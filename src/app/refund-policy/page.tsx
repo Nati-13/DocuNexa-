@@ -7,7 +7,7 @@ import { RotateCcw, AlertCircle, CheckCircle2, CreditCard, ShieldCheck } from 'l
 export const metadata: Metadata = {
   title: 'Refund & Cancellation Policy — DocuNexa',
   description:
-    'Clear consumer policy regarding free tools, the $2 Ad-Free one-time upgrade, cryptocurrency payment exceptions, and refund resolution procedures.',
+    'Clear consumer policy regarding free tools, subscription plans, grandfathered lifetime access, cryptocurrency payment exceptions, and refund resolution procedures.',
   alternates: {
     canonical: 'https://docunexa.pro.et/refund-policy',
   },

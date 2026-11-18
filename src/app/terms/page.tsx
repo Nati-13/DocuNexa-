@@ -142,37 +142,37 @@ export default function TermsPage() {
           {/* Section 6: Ad-Free Upgrade & Cryptocurrency Payments */}
           <section className="space-y-4">
             <h2 className="text-xl sm:text-2xl font-bold text-ink">
-              6. Ad-Free Upgrade & Cryptocurrency Payments
+              6. Ad-Free Subscriptions & Cryptocurrency Payments
             </h2>
             <p>
-              DocuNexa offers an optional paid upgrade for users who prefer an advertising-free workspace:
+              DocuNexa offers optional paid subscription plans for users who prefer an advertising-free workspace:
             </p>
             <div className="p-5 rounded-md bg-surface border border-border space-y-3 text-xs sm:text-sm">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3 border-b border-border text-ink">
                 <div>
-                  <span className="block text-[11px] font-bold uppercase text-muted">Price</span>
-                  <span className="font-bold text-ink">$2.00 USD</span>
+                  <span className="block text-[11px] font-bold uppercase text-muted">Starting Rate</span>
+                  <span className="font-bold text-ink">From $1.00 USD</span>
                 </div>
                 <div>
                   <span className="block text-[11px] font-bold uppercase text-muted">Currency</span>
-                  <span className="font-bold text-ink">USDT</span>
+                  <span className="font-bold text-ink">USDT / USDC</span>
                 </div>
                 <div>
-                  <span className="block text-[11px] font-bold uppercase text-muted">Network</span>
-                  <span className="font-bold text-ink">Polygon (PoS)</span>
+                  <span className="block text-[11px] font-bold uppercase text-muted">Networks</span>
+                  <span className="font-bold text-ink">Polygon / Aptos / TRON</span>
                 </div>
                 <div>
-                  <span className="block text-[11px] font-bold uppercase text-muted">Type</span>
-                  <span className="font-bold text-ink">One-time payment</span>
+                  <span className="block text-[11px] font-bold uppercase text-muted">Billing</span>
+                  <span className="font-bold text-ink">Manual Renewals</span>
                 </div>
               </div>
 
               <ul className="list-disc pl-5 space-y-2 text-muted">
                 <li>
-                  <strong>Pricing &amp; Plans Catalog:</strong> DocuNexa offers flexible subscription tiers alongside its baseline $2.00 USD rate, including Weekly ($1/wk), Weekly Pro ($2/wk), Monthly ($3/mo, Save 25%), Monthly Pro ($6/mo, Save 25%), Yearly ($27/yr, 25% off monthly), and Yearly Pro ($54/yr, 25% off monthly). Grandfathered one-time payment purchasers retain permanent Lifetime Ad-Free access without additional fees. When a valid promotional coupon is applied, the final payable amount is discounted accordingly.
+                  <strong>Pricing &amp; Plans Catalog:</strong> DocuNexa offers flexible subscription tiers including Weekly ($1/wk), Weekly Pro ($2/wk), Monthly ($3/mo, Save 25%), Monthly Pro ($6/mo, Save 25%), Yearly ($27/yr, 25% off monthly), and Yearly Pro ($54/yr, 25% off monthly). Grandfathered one-time payment purchasers retain permanent Lifetime Ad-Free access without additional fees. When a valid promotional coupon is applied, the final payable amount is discounted accordingly.
                 </li>
                 <li>
-                  <strong>Unique Payment Amount:</strong> Each order generates a unique payment amount based on the final price (e.g. 2.004821 USDT for normal orders or 1.504821 USDT when discounted) with 6 decimal places to uniquely identify your deposit on the Polygon blockchain without requiring personal banking information.
+                  <strong>Unique Payment Amount:</strong> Each order generates a unique payment amount based on the selected plan rate with 6 decimal places to uniquely identify your deposit on the blockchain without requiring personal banking information.
                 </li>
                 <li>
                   <strong>Exact Amount Requirement:</strong> Customers must send <strong>EXACTLY</strong> the displayed amount. Any discrepancy (even $0.000001) will prevent automatic activation and will require manual administrative review.

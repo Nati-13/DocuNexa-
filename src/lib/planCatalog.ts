@@ -27,6 +27,17 @@ export type PlanId =
   | 'yearly_pro'
   | 'ad_free';
 
+export const ACTIVE_SUBSCRIPTION_PLANS = [
+  'weekly',
+  'weekly_pro',
+  'monthly',
+  'monthly_pro',
+  'yearly',
+  'yearly_pro',
+] as const;
+
+export type PurchaseablePlanId = (typeof ACTIVE_SUBSCRIPTION_PLANS)[number];
+
 export interface PlanDefinition {
   id: PlanId;
   name: string;
@@ -210,8 +221,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     tier: 'lifetime',
     billingInterval: 'lifetime',
     durationDays: 0,
-    priceUsd: 2.0,
-    formattedPrice: 'Lifetime',
+    priceUsd: 0,
+    formattedPrice: 'Grandfathered',
     periodLabel: 'Permanent access',
     isPro: false,
     isAdFree: true,
@@ -234,23 +245,61 @@ export function getPlan(planId: string | null | undefined): PlanDefinition {
 }
 
 /**
- * Checks whether a given plan identifier represents a recognized paid plan
+ * Checks whether a given plan identifier is an active purchaseable subscription plan
+ */
+export function isPurchaseablePlan(planId: string | null | undefined): planId is PurchaseablePlanId {
+  if (!planId) return false;
+  return (ACTIVE_SUBSCRIPTION_PLANS as readonly string[]).includes(planId.toLowerCase().trim());
+}
+
+/**
+ * Checks whether a given plan identifier represents an active purchaseable paid plan
+ * (weekly, weekly_pro, monthly, monthly_pro, yearly, yearly_pro).
+ * Standalone 'ad_free' is retired from purchase and returns false.
  */
 export function isPaidPlan(planId: string | null | undefined): boolean {
-  if (!planId) return false;
-  const key = planId.toLowerCase() as PlanId;
-  return key in PLAN_CATALOG && key !== 'free';
+  return isPurchaseablePlan(planId);
 }
 
 /**
  * Evaluates whether a user has active ad-free entitlement.
- * Handles grandfathered lifetime purchases ('ad_free'), active subscriptions,
- * and expired subscriptions.
+ * Handles grandfathered lifetime purchases ('ad_free' plan or explicit is_lifetime_ad_free flag),
+ * active subscriptions, and expired subscriptions.
+ *
+ * Accepts either:
+ * - isUserAdFree(userObject)
+ * - isUserAdFree(plan, expiresAt, isLifetime)
  */
 export function isUserAdFree(
-  plan: string | null | undefined,
-  expiresAt?: string | null
+  planOrUser:
+    | string
+    | null
+    | undefined
+    | {
+        plan?: string | null;
+        subscription_expires_at?: string | null;
+        is_lifetime_ad_free?: boolean | null;
+      },
+  expiresAt?: string | null,
+  isLifetime?: boolean | null
 ): boolean {
+  let plan: string | null | undefined;
+  let exp: string | null | undefined = expiresAt;
+  let lifetime: boolean | null | undefined = isLifetime;
+
+  if (planOrUser && typeof planOrUser === 'object') {
+    plan = planOrUser.plan;
+    exp = planOrUser.subscription_expires_at ?? expiresAt;
+    lifetime = planOrUser.is_lifetime_ad_free ?? isLifetime;
+  } else {
+    plan = planOrUser;
+  }
+
+  // 1. Explicit lifetime entitlement is permanent and immune to temporary plan changes or expiration
+  if (lifetime === true) {
+    return true;
+  }
+
   if (!plan) return false;
   const cleanPlan = plan.toLowerCase() as PlanId;
 
@@ -273,11 +322,11 @@ export function isUserAdFree(
     cleanPlan === 'yearly' ||
     cleanPlan === 'yearly_pro'
   ) {
-    if (!expiresAt) {
+    if (!exp) {
       // Missing or NULL expiration timestamp fails closed
       return false;
     }
-    const expiryTime = new Date(expiresAt).getTime();
+    const expiryTime = new Date(exp).getTime();
     if (isNaN(expiryTime)) {
       // Invalid timestamp fails closed
       return false;
@@ -291,11 +340,31 @@ export function isUserAdFree(
 
 /**
  * Evaluates whether a user has active Pro entitlement (early access to future tools).
+ * Accepts either:
+ * - isUserPro(userObject)
+ * - isUserPro(plan, expiresAt)
  */
 export function isUserPro(
-  plan: string | null | undefined,
+  planOrUser:
+    | string
+    | null
+    | undefined
+    | {
+        plan?: string | null;
+        subscription_expires_at?: string | null;
+      },
   expiresAt?: string | null
 ): boolean {
+  let plan: string | null | undefined;
+  let exp: string | null | undefined = expiresAt;
+
+  if (planOrUser && typeof planOrUser === 'object') {
+    plan = planOrUser.plan;
+    exp = planOrUser.subscription_expires_at ?? expiresAt;
+  } else {
+    plan = planOrUser;
+  }
+
   if (!plan) return false;
   const cleanPlan = plan.toLowerCase() as PlanId;
 
@@ -304,11 +373,11 @@ export function isUserPro(
     cleanPlan === 'monthly_pro' ||
     cleanPlan === 'yearly_pro'
   ) {
-    if (!expiresAt) {
+    if (!exp) {
       // Missing or NULL expiration timestamp fails closed
       return false;
     }
-    const expiryTime = new Date(expiresAt).getTime();
+    const expiryTime = new Date(exp).getTime();
     if (isNaN(expiryTime)) {
       // Invalid timestamp fails closed
       return false;

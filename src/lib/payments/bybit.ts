@@ -92,7 +92,7 @@ export function generateBybitV5Signature(
  */
 export function generateUniquePaymentAmount(
   activeAmounts?: Iterable<string | number | bigint> | null,
-  baseAmountUsd: string | number = '2.00'
+  baseAmountUsd: string | number = '3.00'
 ): string {
   const activeMicroSet = new Set<bigint>();
   if (activeAmounts) {

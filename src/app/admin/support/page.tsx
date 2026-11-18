@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   Radio,
 } from 'lucide-react';
-import { TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
+import { TELEGRAM_BOT_HANDLE, TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
 
 export default function AdminSupportInboxPage() {
   const [tickets, setTickets] = useState<any[]>([]);
@@ -158,12 +158,12 @@ export default function AdminSupportInboxPage() {
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <a
-            href={TELEGRAM_BOT_URL}
+            href={tgData?.status?.url || TELEGRAM_BOT_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 font-bold text-xs hover:bg-sky-500/20 transition-colors cursor-pointer"
           >
-            <Send size={13} className="rotate-45" /> Telegram Bot: @docunexa_bot <ExternalLink size={12} />
+            <Send size={13} className="rotate-45" /> Telegram Bot: {tgData?.status?.handle || TELEGRAM_BOT_HANDLE} <ExternalLink size={12} />
           </a>
         </div>
       </div>
@@ -203,7 +203,11 @@ export default function AdminSupportInboxPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => handleTelegramAction('sync_webhook')}
+              onClick={() =>
+                handleTelegramAction('sync_webhook', {
+                  url: `${window.location.origin}/api/telegram/webhook`,
+                })
+              }
               disabled={tgActionLoading !== null}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
               title="Registers the live webhook URL with Telegram"

@@ -148,7 +148,7 @@ export default function CookiePolicyPage() {
           <li><strong>Third-Party Ad Cookies &amp; Storage:</strong> Monetag and its advertising demand partners may place or read third-party cookies, local storage keys, and device identifiers to measure impressions, perform ad fraud verification, and control frequency capping (e.g. limiting popunder and banner repeats).</li>
           <li><strong>Sandbox Isolation:</strong> Even with advertising active, advertising scripts operate in standard browser sandbox isolation and have <strong>strictly zero access</strong> to your PDF files, in-memory buffers, or document text.</li>
           <li>
-            <strong>Complete Ad &amp; Ad-Tracker Suppression:</strong> Upgrading to <Link href="/choose-plan" className="text-brand font-semibold hover:underline">Ad-Free ($2.00 USD one-time)</Link> completely suppresses all Monetag script tags at the server render level and unregisters any active advertising service workers, ensuring zero third-party advertising cookies are loaded for your account.
+            <strong>Complete Ad &amp; Ad-Tracker Suppression:</strong> Upgrading to an <Link href="/choose-plan" className="text-brand font-semibold hover:underline">Ad-Free subscription plan</Link> completely suppresses all Monetag script tags at the server render level and unregisters any active advertising service workers, ensuring zero third-party advertising cookies are loaded for your account. Grandfathered one-time purchasers retain permanent lifetime ad suppression.
           </li>
         </ul>
       </section>

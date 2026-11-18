@@ -221,7 +221,7 @@ export default function PrivacyPage() {
               <div className="p-3.5 rounded-md bg-surface border border-border">
                 <p className="font-bold text-ink">F. Cryptocurrency Payment Processing & Bybit Verification:</p>
                 <p className="mt-0.5">
-                  When you choose to upgrade to the $2 USD Ad-Free plan, payments are made directly in cryptocurrency (USDT on the Polygon PoS network) to a Bybit-hosted deposit address. DocuNexa queries Bybit&apos;s read-only deposit record API (<code>GET /v5/asset/deposit/query-record</code>) to match and verify your on-chain payment. Public blockchain transaction information (including transaction hash, recipient address, block timestamp, confirmations, and amount) is retrieved and processed to confirm payment. Our database (Supabase) stores the minimum payment/order metadata (order ID, user ID, status, transaction ID, and timestamp) necessary to activate and maintain your Ad-Free entitlement. We do not process or store private keys, fund passwords, or personal financial account credentials. We do not claim 100% anonymity, zero data processing, or zero third-party requests; network operations and payment verifications require strictly disclosed server communications.
+                  When you choose to upgrade to an Ad-Free subscription plan, payments are made directly in cryptocurrency (USDT or USDC on supported networks) to a Bybit-hosted deposit address. DocuNexa queries Bybit&apos;s read-only deposit record API (<code>GET /v5/asset/deposit/query-record</code>) to match and verify your on-chain payment. Public blockchain transaction information (including transaction hash, recipient address, block timestamp, confirmations, and amount) is retrieved and processed to confirm payment. Our database (Supabase) stores the minimum payment/order metadata (order ID, user ID, status, transaction ID, and timestamp) necessary to activate and maintain your Ad-Free entitlement. We do not process or store private keys, fund passwords, or personal financial account credentials. We do not claim 100% anonymity, zero data processing, or zero third-party requests; network operations and payment verifications require strictly disclosed server communications. Grandfathered purchasers of the retired $2 one-time upgrade retain permanent Lifetime Ad-Free access.
                 </p>
               </div>
             </div>
@@ -234,7 +234,7 @@ export default function PrivacyPage() {
               6. Advertising and Monetization Disclosures
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              DocuNexa offers free PDF tools supported by advertisements, alongside an optional $2 USD one-time Ad-Free plan.
+              DocuNexa offers free PDF tools supported by advertisements, alongside flexible subscription plans to remove ads. Grandfathered lifetime purchasers retain permanent ad-free status.
             </p>
             <div className="p-4 rounded-md bg-slate-800/80 border border-slate-700 space-y-2 text-xs text-slate-300">
               <p className="font-semibold text-white">

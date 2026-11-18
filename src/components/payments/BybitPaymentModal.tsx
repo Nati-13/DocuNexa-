@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   QrCode as QrIcon,
   Tag,
+  Sparkles,
 } from 'lucide-react';
 import { QrCode } from './QrCode';
 import { formatPaymentAmount } from '@/lib/payments/format';
@@ -35,13 +36,18 @@ export interface PaymentOrderData {
   destinationAddress: string;
   expiresAt: string; // ISO string
   expiresInSeconds: number;
+  plan?: string;
+  planName?: string;
+  formattedPrice?: string;
+  durationDays?: number;
+  billingInterval?: string;
 }
 
 interface BybitPaymentModalProps {
   order: PaymentOrderData;
   onClose: () => void;
   onConfirmed: () => void;
-  onNewOrder: (couponCode?: string, methodOrNetwork?: string) => void;
+  onNewOrder: (couponCode?: string, methodOrNetwork?: string, planId?: string) => void | Promise<void>;
 }
 
 export function BybitPaymentModal({
@@ -339,13 +345,17 @@ export function BybitPaymentModal({
 
         {/* Scrollable Content Body */}
         <div className="p-3.5 sm:p-6 md:p-8 space-y-4 sm:space-y-5 overflow-y-auto overscroll-contain">
-          {/* Header Title */}
-          <div className="text-center space-y-1">
+          {/* Header Title with Plan & Duration Details */}
+          <div className="text-center space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand/10 border border-brand/20 text-brand text-xs font-semibold">
+              <Sparkles size={13} /> {order.planName || 'DocuNexa Plan'} &bull; {order.durationDays ? `${order.durationDays} Days Access` : (order.plan === 'ad_free' ? 'Lifetime Ad-Free' : 'Subscription')}
+            </div>
             <h2 id="payment-modal-title" className="text-xl sm:text-2xl font-black text-ink">
-              Remove DocuNexa Ads
+              {order.planName ? `Upgrade to ${order.planName}` : 'DocuNexa Subscription'}
             </h2>
             <p className="text-xs text-muted">
               Order <span className="font-mono text-ink font-semibold">{order.orderId}</span>
+              {order.formattedPrice && <span> &bull; Base Price: <strong className="text-ink">{order.formattedPrice}</strong></span>}
             </p>
           </div>
 
@@ -357,7 +367,7 @@ export function BybitPaymentModal({
                 Payment Confirmed!
               </h3>
               <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                Your Ad-Free entitlement has been activated. Advertising is now disabled for your DocuNexa account.
+                Your {order.planName || 'Ad-Free'} entitlement has been activated. Advertising is now disabled for your DocuNexa account.
               </p>
               {txId && (
                 <a
@@ -405,7 +415,7 @@ export function BybitPaymentModal({
                           onClick={async () => {
                             if (isSelected) return;
                             setNetworkSwitching(true);
-                            await onNewOrder(order.couponCode || undefined, method.id);
+                            await onNewOrder(order.couponCode || undefined, method.id, order.plan);
                             setNetworkSwitching(false);
                           }}
                           className={`py-2.5 px-2.5 sm:px-3 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-2 min-w-0 ${
@@ -468,7 +478,7 @@ export function BybitPaymentModal({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onNewOrder('', order.network)}
+                        onClick={() => onNewOrder('', order.network, order.plan)}
                         className="text-xs font-semibold text-rose-500 hover:text-rose-600 hover:underline cursor-pointer"
                       >
                         Remove
@@ -478,7 +488,7 @@ export function BybitPaymentModal({
                     <div className="space-y-1 text-xs text-muted pt-1 border-t border-border dark:border-slate-700/60">
                       <div className="flex justify-between">
                         <span>Original Price</span>
-                        <span className="line-through text-muted">${formatPaymentAmount(order.originalPriceUsd || order.basePriceUsd || '2.00')}</span>
+                        <span className="line-through text-muted">${formatPaymentAmount(order.originalPriceUsd || order.basePriceUsd || '3.00')}</span>
                       </div>
                       <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                         <span>Coupon Discount</span>
@@ -494,7 +504,9 @@ export function BybitPaymentModal({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted font-medium">Have a coupon code?</span>
-                      <span className="font-bold text-ink">Normal Price: $2.00</span>
+                      <span className="font-bold text-ink">
+                        Normal Price: {order.formattedPrice || `$${formatPaymentAmount(order.basePriceUsd || '3.00')}`}
+                      </span>
                     </div>
                     <form
                       onSubmit={async (e) => {
@@ -507,11 +519,11 @@ export function BybitPaymentModal({
                           const vRes = await fetch('/api/coupons/validate', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ code: trimmed }),
+                            body: JSON.stringify({ code: trimmed, planId: order.plan }),
                           });
                           const vData = await vRes.json();
                           if (!vRes.ok) throw new Error(vData.error || 'Invalid coupon');
-                          onNewOrder(trimmed.toUpperCase(), order.network);
+                          onNewOrder(trimmed.toUpperCase(), order.network, order.plan);
                         } catch (err: any) {
                           setCouponError(err.message || 'Invalid coupon code');
                         } finally {
@@ -843,7 +855,7 @@ export function BybitPaymentModal({
               {(status === 'expired' || status === 'late_payment' || status === 'amount_mismatch') && (
                 <div className="pt-2">
                   <button
-                    onClick={() => onNewOrder(order.couponCode || undefined, order.network)}
+                    onClick={() => onNewOrder(order.couponCode || undefined, order.network, order.plan)}
                     className="w-full py-3 px-4 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <RefreshCw size={16} /> Generate New Payment Order

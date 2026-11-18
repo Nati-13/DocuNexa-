@@ -8,7 +8,9 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
 import { ToolCategory } from '@/types';
 import { useAuth } from '@/context/AuthContext';
+import { isUserAdFree } from '@/lib/planCatalog';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
+import { TELEGRAM_BOT_HANDLE, TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -154,14 +156,14 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
               Support Center
             </Link>
             <a
-              href="https://t.me/docunexa_bot"
+              href={TELEGRAM_BOT_URL}
               target="_blank"
               rel="noopener noreferrer"
               onClick={onClose}
               className="flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-accent hover:bg-paper transition-colors"
             >
               <span>Telegram Support</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/10 border border-accent/20 text-accent font-bold">@docunexa_bot</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/10 border border-accent/20 text-accent font-bold">{TELEGRAM_BOT_HANDLE}</span>
             </a>
             <Link
               href="/contact"
@@ -276,7 +278,7 @@ const MobileDrawerAuth: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     );
   }
 
-  const isAdFree = user.plan === 'ad_free';
+  const isAdFree = isUserAdFree(user.plan, user.subscription_expires_at, user.is_lifetime_ad_free);
 
   return (
     <div className="pt-2 border-t border-border space-y-2 px-3">

@@ -1,17 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Check, ShieldCheck, Zap, ArrowRight, Loader2, AlertCircle, Tag, Sparkles, Clock, Globe } from 'lucide-react';
-import { PLAN_CATALOG, PlanId, getPlan, isUserAdFree, isUserPro } from '@/lib/planCatalog';
+import { PLAN_CATALOG, PlanId, getPlan, isUserAdFree, isUserPro, isPaidPlan } from '@/lib/planCatalog';
+import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
 
 export function PlanSelection() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, refreshUser } = useAuth();
   const [billingCycle, setBillingCycle] = useState<'weekly' | 'monthly' | 'yearly'>('monthly');
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeOrder, setActiveOrder] = useState<PaymentOrderData | null>(null);
+
+  const checkoutParam = searchParams.get('checkout');
+  const couponParam = searchParams.get('coupon');
 
   // Coupon state
   const [couponCode, setCouponCode] = useState('');
@@ -87,17 +93,138 @@ export function PlanSelection() {
     }
   };
 
-  const handleSelectPaidPlan = async (planId: PlanId) => {
-    setLoadingPlan(planId);
-    setError(null);
+  const handleStartCheckout = useCallback(
+    async (planId: PlanId | string, couponCodeParam?: string, methodOrNetwork?: string) => {
+      if (planId === 'ad_free') {
+        setError('The standalone $2 Ad-Free upgrade is no longer available. Please select one of our active subscription plans.');
+        setLoadingPlan(null);
+        return;
+      }
 
-    // If 100% coupon applied, execute immediate zero-cost order activation
-    if (appliedCoupon && (appliedCoupon.finalAmountUsdt === '0.000000' || appliedCoupon.finalAmountUsdt === '0.0000')) {
+      setLoadingPlan(planId);
+      setError(null);
+
+      // Rule 4: If authentication is required, redirect to sign-in and return visitor to checkout
+      if (!user) {
+        const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
+        const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}${couponQ}`;
+        router.push(`/login?redirect=${encodeURIComponent(returnTarget)}`);
+        return;
+      }
+
+      let networkParam = 'Polygon';
+      let currencyParam = 'USDT';
+      let methodParam = methodOrNetwork || 'polygon_usdt';
+
+      if (methodOrNetwork === 'tron_usdt' || methodOrNetwork === 'TRON') {
+        networkParam = 'TRON';
+        currencyParam = 'USDT';
+        methodParam = 'tron_usdt';
+      } else if (methodOrNetwork === 'polygon_usdc' || methodOrNetwork === 'Polygon_USDC') {
+        networkParam = 'Polygon';
+        currencyParam = 'USDC';
+        methodParam = 'polygon_usdc';
+      } else if (methodOrNetwork === 'aptos_usdt' || methodOrNetwork === 'Aptos') {
+        networkParam = 'Aptos';
+        currencyParam = 'USDT';
+        methodParam = 'aptos_usdt';
+      } else if (
+        methodOrNetwork === 'bybit_uid' ||
+        methodOrNetwork === 'Bybit_UID' ||
+        methodOrNetwork === 'Bybit'
+      ) {
+        networkParam = 'Bybit_UID';
+        currencyParam = 'USDT';
+        methodParam = 'bybit_uid';
+      }
+
       try {
         const res = await fetch('/api/payments/create-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan: planId, couponCode: appliedCoupon.code }),
+          body: JSON.stringify({
+            plan: planId,
+            planId: planId,
+            couponCode: couponCodeParam || undefined,
+            network: networkParam,
+            currency: currencyParam,
+            method: methodParam,
+          }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          if (res.status === 401) {
+            const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
+            const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}${couponQ}`;
+            router.push(`/login?redirect=${encodeURIComponent(returnTarget)}`);
+            return;
+          }
+          if (res.status === 403 && data.code === 'CONSENT_REQUIRED') {
+            const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
+            const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}${couponQ}`;
+            router.push(`/accept-terms?redirect=${encodeURIComponent(returnTarget)}`);
+            return;
+          }
+          throw new Error(data.error || 'Failed to start payment order');
+        }
+
+        if (data.alreadyPaid || data.zeroCost || data.activated) {
+          await refreshUser();
+          router.push('/account');
+          return;
+        }
+
+        setActiveOrder({
+          orderId: data.orderId,
+          amount: data.amount,
+          basePriceUsd: data.basePriceUsd || data.originalPriceUsd || '2.00',
+          originalPriceUsd: data.originalPriceUsd || '2.00',
+          finalPriceUsdt: data.finalPriceUsdt || data.amount,
+          discountAmountUsdt: data.discountAmountUsdt || '0.000000',
+          couponCode: data.couponCode || null,
+          formattedDiscount: data.formattedDiscount || null,
+          currency: data.currency || currencyParam,
+          network: data.network || networkParam,
+          destinationAddress: data.destinationAddress,
+          expiresAt: data.expiresAt,
+          expiresInSeconds: data.expiresInSeconds || 1200,
+          plan: data.plan || (typeof planId === 'string' ? planId : undefined),
+          planName: data.planName,
+          formattedPrice: data.formattedPrice,
+          durationDays: data.durationDays,
+          billingInterval: data.billingInterval,
+        });
+      } catch (err: any) {
+        setError(err.message || 'Payment initiation failed');
+      } finally {
+        setLoadingPlan(null);
+      }
+    },
+    [user, refreshUser, router]
+  );
+
+  const handleSelectPaidPlan = async (planId: PlanId) => {
+    if (planId === 'ad_free') {
+      setError('The standalone $2 Ad-Free upgrade is no longer available. Please select one of our active subscription plans.');
+      return;
+    }
+
+    // If 100% coupon applied, execute immediate zero-cost order activation
+    if (appliedCoupon && (appliedCoupon.finalAmountUsdt === '0.000000' || appliedCoupon.finalAmountUsdt === '0.0000')) {
+      if (!user) {
+        const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}&coupon=${encodeURIComponent(appliedCoupon.code)}`;
+        router.push(`/login?redirect=${encodeURIComponent(returnTarget)}`);
+        return;
+      }
+      setLoadingPlan(planId);
+      setError(null);
+      try {
+        const res = await fetch('/api/payments/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plan: planId, planId: planId, couponCode: appliedCoupon.code }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to activate coupon');
@@ -111,9 +238,21 @@ export function PlanSelection() {
       }
     }
 
-    const couponParam = appliedCoupon?.code ? `&coupon=${encodeURIComponent(appliedCoupon.code)}` : '';
-    router.push(`/account?checkout=${planId}${couponParam}`);
+    await handleStartCheckout(planId, appliedCoupon?.code);
   };
+
+  // If page was loaded with ?checkout=<planId>, open checkout automatically
+  useEffect(() => {
+    if (checkoutParam) {
+      if (checkoutParam === 'ad_free') {
+        setError('The standalone $2 Ad-Free upgrade is no longer available. Please select one of our active subscription plans.');
+        return;
+      }
+      if (user && !activeOrder) {
+        handleStartCheckout(checkoutParam, couponParam || undefined);
+      }
+    }
+  }, [checkoutParam, couponParam, user, activeOrder, handleStartCheckout]);
 
   // Resolve standard & pro plans for active billing cycle
   const standardPlanId: PlanId =
@@ -425,6 +564,22 @@ export function PlanSelection() {
           </p>
         </div>
       </div>
+
+      {/* Interactive Payment Modal */}
+      {activeOrder && (
+        <BybitPaymentModal
+          order={activeOrder}
+          onClose={() => setActiveOrder(null)}
+          onConfirmed={async () => {
+            await refreshUser();
+            setActiveOrder(null);
+            router.push('/account');
+          }}
+          onNewOrder={(code, method, plan) =>
+            handleStartCheckout(plan || activeOrder.plan || standardPlanId, code, method)
+          }
+        />
+      )}
     </div>
   );
 }

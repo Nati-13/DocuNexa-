@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
 import { useAuth } from '@/context/AuthContext';
+import { sanitizeReturnTo } from '@/lib/security/redirect';
 import {
   AlertCircle,
   Lock,
@@ -93,9 +94,10 @@ export function LoginForm() {
       }
 
       await refreshUser();
+      const rawTarget = data.redirect || searchParams.get('returnTo') || searchParams.get('redirect');
       const redirectTarget = data.needsConsent
         ? '/accept-terms'
-        : (data.redirect || searchParams.get('redirect') || '/account');
+        : sanitizeReturnTo(rawTarget, '/account');
       router.push(redirectTarget);
       router.refresh();
     } catch (err: any) {

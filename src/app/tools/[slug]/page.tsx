@@ -96,6 +96,7 @@ import {
 import { convertPdfToMarkdown, MarkdownResult } from '@/lib/tools/pdfToMarkdown';
 import { getToolDefinition } from '@/lib/tools/toolRegistry';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 
 export default function UniversalToolPage() {
   const params = useParams();
@@ -426,6 +427,13 @@ export default function UniversalToolPage() {
   // ----------------------------------------------------
   const handleProcessTool = async () => {
     if (getDisabledReason()) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess(tool.id);
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setProgress(10);

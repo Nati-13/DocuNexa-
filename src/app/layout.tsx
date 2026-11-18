@@ -33,7 +33,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://docunexa.pro.et'),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://docunexa.pro.et'
+  ),
   title: {
     default: 'DocuNexa — Every PDF tool. One simple workspace.',
     template: '%s | DocuNexa',
@@ -68,7 +70,7 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: 'https://docunexa.pro.et/icon.svg',
+        url: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
         width: 512,
         height: 512,
         alt: 'DocuNexa — Every PDF tool. One simple workspace.',
@@ -80,17 +82,19 @@ export const metadata: Metadata = {
     title: 'DocuNexa — Every PDF tool. One simple workspace.',
     description:
       'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
-    images: ['https://docunexa.pro.et/icon.svg'],
+    images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon.ico', sizes: '32x32' },
     ],
     apple: [
       { url: '/apple-icon.png', sizes: '180x180', type: 'image/png' },
     ],
   },
+  manifest: '/manifest.json',
   verification: {
     google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || undefined,
     other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
@@ -126,7 +130,7 @@ export default async function RootLayout({
         '@id': 'https://docunexa.pro.et/#organization',
         name: 'DocuNexa',
         url: 'https://docunexa.pro.et/',
-        logo: 'https://docunexa.pro.et/icon.svg',
+        logo: 'https://docunexa.pro.et/images/docunexa-logo.png',
       },
     ],
   };

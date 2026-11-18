@@ -8,6 +8,7 @@ import { rotatePdf } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
 import {
   RotateCw,
@@ -89,6 +90,13 @@ export function RotatePdfTool() {
 
   const handleApplyRotate = async () => {
     if (!file || !fileBuffer) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('rotate-pdf');
+    if (!access.allowed) {
+      setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setErrorMessage(null);

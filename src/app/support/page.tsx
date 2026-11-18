@@ -2,15 +2,18 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { SupportClient } from './SupportClient';
 import { LifeBuoy } from 'lucide-react';
+import { getActiveTelegramBotHandle } from '@/lib/telegram/constants';
 
-export const metadata: Metadata = {
-  title: 'DocuNexa Support — Help Center, Telegram & Website Ticket',
-  description:
-    'Need help with PDF Unit Cutter, coupons, or plan upgrades? Contact DocuNexa support via Telegram @docunexa_bot or submit a support ticket.',
-  alternates: {
-    canonical: 'https://docunexa.pro.et/support',
-  },
-};
+export function generateMetadata(): Metadata {
+  const telegramBotHandle = getActiveTelegramBotHandle();
+  return {
+    title: 'DocuNexa Support — Help Center, Telegram & Website Ticket',
+    description: `Need help with PDF Unit Cutter, coupons, or plan upgrades? Contact DocuNexa support via Telegram ${telegramBotHandle} or submit a support ticket.`,
+    alternates: {
+      canonical: 'https://docunexa.pro.et/support',
+    },
+  };
+}
 
 export default function SupportPage() {
   return (

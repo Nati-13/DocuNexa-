@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { isUserAdFree } from '@/lib/planCatalog';
 import { isRouteExcludedFromAds } from './MonetagZone';
 import { ShieldCheck, ArrowRight, Zap, Check } from 'lucide-react';
 
@@ -23,8 +24,8 @@ export const AdFreePromoBanner: React.FC<AdFreePromoBannerProps> = ({
   const { user } = useAuth();
   const pathname = usePathname();
 
-  // Never display to users already on the Ad-Free plan
-  if (user?.plan === 'ad_free') {
+  // Never display to users with active Ad-Free entitlement (subscription or grandfathered)
+  if (user && isUserAdFree(user.plan, user.subscription_expires_at, user.is_lifetime_ad_free)) {
     return null;
   }
 
@@ -49,11 +50,11 @@ export const AdFreePromoBanner: React.FC<AdFreePromoBannerProps> = ({
                 Enjoy DocuNexa Ad-Free
               </h3>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-brand/10 border border-brand/20 text-brand">
-                $2 One-Time
+                From $1/week
               </span>
             </div>
             <p className="text-xs text-muted mt-0.5">
-              Upgrade to the Ad-Free plan for a cleaner document workspace without advertising.
+              Upgrade to an Ad-Free subscription for a cleaner document workspace without advertising.
             </p>
           </div>
         </div>
@@ -62,7 +63,7 @@ export const AdFreePromoBanner: React.FC<AdFreePromoBannerProps> = ({
           href="/choose-plan"
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-xs transition-colors shrink-0 cursor-pointer"
         >
-          <span>Explore Ad-Free Plan</span>
+          <span>Explore Subscription Plans</span>
           <ArrowRight size={14} />
         </Link>
       </aside>
@@ -78,7 +79,7 @@ export const AdFreePromoBanner: React.FC<AdFreePromoBannerProps> = ({
         <div className="space-y-3 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-paper border border-border text-brand text-xs font-semibold">
             <ShieldCheck size={14} className="text-brand" />
-            <span>Ad-Free Upgrade • $2 One-Time</span>
+            <span>Ad-Free Subscriptions • From $1/week</span>
           </div>
 
           <h3 className="text-xl sm:text-2xl font-serif font-bold tracking-tight text-ink">
@@ -86,7 +87,7 @@ export const AdFreePromoBanner: React.FC<AdFreePromoBannerProps> = ({
           </h3>
 
           <p className="text-sm text-muted leading-relaxed">
-            Upgrade to the Ad-Free plan for a cleaner document workspace without advertising.
+            Upgrade to an Ad-Free subscription for a cleaner document workspace without advertising.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-muted pt-1">

@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1F3A5F" />
+      <stop offset="50%" stop-color="#152B46" />
+      <stop offset="100%" stop-color="#0E1E31" />
+    </linearGradient>
+    <linearGradient id="cardGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03" />
+    </linearGradient>
+    <linearGradient id="badgeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bgGrad)" />
+
+  <!-- Subtle grid / geometric accents -->
+  <circle cx="1100" cy="100" r="300" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="2" />
+  <circle cx="1100" cy="100" r="180" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1.5" />
+  <circle cx="100" cy="550" r="220" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="2" />
+
+  <!-- Top Header Bar with DocuNexa Logo -->
+  <g transform="translate(80, 60)">
+    <!-- Brand Icon Badge -->
+    <rect width="64" height="64" rx="16" fill="#FFFFFF" />
+    <g transform="translate(14, 14) scale(1.5)">
+      <path
+        d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"
+        stroke="#1F3A5F"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      />
+      <polyline
+        points="14 2 14 8 20 8"
+        stroke="#1F3A5F"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      />
+      <path
+        d="M 8.5 11.5 H 10.5 L 14.5 17.5 V 11.5 H 16.5 V 19.5 H 14.5 L 10.5 13.5 V 19.5 H 8.5 Z"
+        fill="#1F3A5F"
+      />
+    </g>
+    <!-- Brand Text -->
+    <text x="80" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="38" font-weight="800" letter-spacing="-1">
+      <tspan fill="#FFFFFF">Docu</tspan><tspan fill="#60A5FA">Nexa</tspan>
+    </text>
+    
+    <!-- AI Specialist Pill Badge -->
+    <rect x="300" y="14" width="240" height="36" rx="18" fill="url(#badgeGrad)" />
+    <text x="420" y="37" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.8">
+      AI PDF SPECIALIST &amp; SUPPORT
+    </text>
+  </g>
+
+  <!-- Main Hero Titles -->
+  <text x="80" y="200" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="800" fill="#FFFFFF" letter-spacing="-0.5">
+    DocuNexa Telegram Assistant
+  </text>
+  <text x="80" y="240" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="400" fill="#CBD5E1">
+    Official AI-powered customer support and PDF specialist. 24/7 assistance directly in Telegram.
+  </text>
+
+  <!-- Feature Pillar Cards (3 Columns) -->
+  <!-- Card 1: PDF Unit Cutter Specialist -->
+  <g transform="translate(80, 285)">
+    <rect width="320" height="215" rx="16" fill="url(#cardGrad1)" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="1.5" />
+    <rect x="24" y="24" width="48" height="48" rx="12" fill="#2563EB" fill-opacity="0.25" stroke="#3B82F6" stroke-width="1" />
+    <text x="48" y="56" font-size="24" text-anchor="middle">✂️</text>
+    
+    <text x="24" y="105" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">
+      PDF Unit Cutter Guide
+    </text>
+    <text x="24" y="136" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Automatic TOC detection
+    </text>
+    <text x="24" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Custom page-range syntax
+    </text>
+    <text x="24" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Offset &amp; download assistance
+    </text>
+  </g>
+
+  <!-- Card 2: 34 Client-Side PDF Tools -->
+  <g transform="translate(440, 285)">
+    <rect width="320" height="215" rx="16" fill="url(#cardGrad1)" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="1.5" />
+    <rect x="24" y="24" width="48" height="48" rx="12" fill="#10B981" fill-opacity="0.25" stroke="#10B981" stroke-width="1" />
+    <text x="48" y="56" font-size="24" text-anchor="middle">🛠️</text>
+    
+    <text x="24" y="105" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">
+      34 PDF Tools Knowledge
+    </text>
+    <text x="24" y="136" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Organize, Split, Merge, OCR
+    </text>
+    <text x="24" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Word, Excel, JPG Conversions
+    </text>
+    <text x="24" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • 100% In-Browser Privacy
+    </text>
+  </g>
+
+  <!-- Card 3: Complaints & Human Support -->
+  <g transform="translate(800, 285)">
+    <rect width="320" height="215" rx="16" fill="url(#cardGrad1)" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="1.5" />
+    <rect x="24" y="24" width="48" height="48" rx="12" fill="#F59E0B" fill-opacity="0.25" stroke="#F59E0B" stroke-width="1" />
+    <text x="48" y="56" font-size="24" text-anchor="middle">🎫</text>
+    
+    <text x="24" y="105" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">
+      Tickets &amp; Human Support
+    </text>
+    <text x="24" y="136" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Structured complaint logging
+    </text>
+    <text x="24" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Direct operator escalation
+    </text>
+    <text x="24" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#94A3B8">
+      • Live ticket reference tracking
+    </text>
+  </g>
+
+  <!-- Bottom Brand Footer -->
+  <g transform="translate(80, 565)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#64748B">
+      POWERED BY NVIDIA AI ENGINE • OFFICIAL TELEGRAM BOT @docunexa_bot • HTTPS://DOCUNEXA.PRO.ET
+    </text>
+  </g>
+</svg>

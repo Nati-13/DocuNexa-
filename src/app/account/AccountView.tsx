@@ -38,8 +38,8 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
   const checkoutParam = searchParams.get('checkout');
   const orderIdParam = searchParams.get('order_id');
 
-  // Handle starting a crypto payment order (with optional coupon and method/network)
-  const handleStartCheckout = useCallback(async (couponCode?: string, methodOrNetwork?: string) => {
+  // Handle starting a crypto payment order (with optional coupon, method/network, and plan)
+  const handleStartCheckout = useCallback(async (couponCode?: string, methodOrNetwork?: string, requestedPlan?: string) => {
     setCheckoutLoading(true);
     setCheckoutError(null);
 
@@ -59,13 +59,27 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
       networkParam = 'Aptos';
       currencyParam = 'USDT';
       methodParam = 'aptos_usdt';
+    } else if (methodOrNetwork === 'bybit_uid' || methodOrNetwork === 'Bybit_UID' || methodOrNetwork === 'Bybit') {
+      networkParam = 'Bybit_UID';
+      currencyParam = 'USDT';
+      methodParam = 'bybit_uid';
     }
+
+    if (requestedPlan === 'ad_free' || checkoutParam === 'ad_free') {
+      setCheckoutError('The standalone $2 Ad-Free upgrade is no longer available. Please select an active subscription plan.');
+      setCheckoutLoading(false);
+      return;
+    }
+
+    const targetPlan = requestedPlan || checkoutParam || 'monthly';
 
     try {
       const res = await fetch('/api/payments/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          plan: targetPlan,
+          planId: targetPlan,
           couponCode: couponCode || undefined,
           network: networkParam,
           currency: currencyParam,
@@ -80,7 +94,7 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
       }
 
       if (data.alreadyPaid || data.zeroCost || data.activated) {
-        setUser(prev => ({ ...prev, plan: 'ad_free' }));
+        setUser(prev => ({ ...prev, plan: data.plan || 'ad_free' }));
         await refreshUser();
         setCheckoutLoading(false);
         setActiveOrder(null);
@@ -101,22 +115,27 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
         destinationAddress: data.destinationAddress,
         expiresAt: data.expiresAt,
         expiresInSeconds: data.expiresInSeconds || 1200,
+        plan: data.plan || targetPlan,
+        planName: data.planName,
+        formattedPrice: data.formattedPrice,
+        durationDays: data.durationDays,
+        billingInterval: data.billingInterval,
       });
     } catch (err: any) {
       setCheckoutError(err.message || 'Payment initiation failed');
     } finally {
       setCheckoutLoading(false);
     }
-  }, [refreshUser]);
+  }, [checkoutParam, refreshUser]);
 
   const couponParam = searchParams.get('coupon');
 
-  // If page was loaded with ?checkout=ad_free, open checkout automatically
+  // If page was loaded with ?checkout=<planId>, open checkout automatically
   useEffect(() => {
-    if (checkoutParam === 'ad_free' && user.plan !== 'ad_free') {
-      handleStartCheckout(couponParam || undefined);
+    if (checkoutParam) {
+      handleStartCheckout(couponParam || undefined, undefined, checkoutParam);
     }
-  }, [checkoutParam, couponParam, user.plan, handleStartCheckout]);
+  }, [checkoutParam, couponParam, handleStartCheckout]);
 
   // If orderId was in URL, check status
   useEffect(() => {
@@ -125,7 +144,7 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
         .then(res => res.json())
         .then(data => {
           if (data.isAdFree) {
-            setUser(prev => ({ ...prev, plan: 'ad_free' }));
+            setUser(prev => ({ ...prev, plan: data.plan || prev.plan }));
             refreshUser();
           }
         })
@@ -134,7 +153,6 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
   }, [orderIdParam, refreshUser]);
 
   const handleOrderConfirmed = async () => {
-    setUser(prev => ({ ...prev, plan: 'ad_free' }));
     await refreshUser();
     setActiveOrder(null);
     // Refresh payment list
@@ -395,7 +413,7 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
           order={activeOrder}
           onClose={() => setActiveOrder(null)}
           onConfirmed={handleOrderConfirmed}
-          onNewOrder={(code, net) => handleStartCheckout(code, net)}
+          onNewOrder={(code, net, plan) => handleStartCheckout(code, net, plan || activeOrder.plan)}
         />
       )}
     </div>

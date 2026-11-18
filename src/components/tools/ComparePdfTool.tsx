@@ -6,6 +6,7 @@ import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { comparePdfs, PdfComparisonResult } from '@/lib/pdfEngine';
 import { downloadFile } from '@/lib/cutter';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { 
   GitCompare, 
   FileText, 
@@ -61,6 +62,13 @@ export function ComparePdfTool() {
 
   const handleCompare = async () => {
     if (!isFormValid || !fileA || !bufferA || !fileB || !bufferB) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('compare-pdf');
+    if (!access.allowed) {
+      setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setProgress(20);

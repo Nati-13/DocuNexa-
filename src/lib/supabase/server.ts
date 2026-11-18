@@ -2,6 +2,27 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { Database, Profile } from './types';
+import {
+  assertDatabaseAccessSafety,
+  assertServerDatabaseAccessSafety,
+  assertBrowserDatabaseAccessSafety,
+  extractSupabaseProjectRef,
+  isGenuineProductionDeployment,
+  isGenuineProductionServerDeployment,
+  PRODUCTION_SUPABASE_PROJECT_REF,
+  STAGING_SUPABASE_PROJECT_REF,
+} from './envGuard';
+
+export {
+  assertDatabaseAccessSafety,
+  assertServerDatabaseAccessSafety,
+  assertBrowserDatabaseAccessSafety,
+  extractSupabaseProjectRef,
+  isGenuineProductionDeployment,
+  isGenuineProductionServerDeployment,
+  PRODUCTION_SUPABASE_PROJECT_REF,
+  STAGING_SUPABASE_PROJECT_REF,
+};
 
 let mockServerClient: any = null;
 
@@ -35,6 +56,9 @@ export async function createServerSupabaseClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     '';
+
+  // Environment and project ref security guard: fail closed if production is targeted locally
+  assertDatabaseAccessSafety(url, 'createServerSupabaseClient');
 
   return createServerClient<Database>(url, key, {
     cookies: {
@@ -140,6 +164,9 @@ export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseCli
   if (!serviceKey) {
     throw new Error('Supabase server secret key is required for privileged operations.');
   }
+
+  // Environment and project ref security guard: fail closed if production is targeted locally
+  assertDatabaseAccessSafety(url, 'createAdminSupabaseClient');
 
   return createSupabaseClient<Database>(url, serviceKey, {
     auth: {

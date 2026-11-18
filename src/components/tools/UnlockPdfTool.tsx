@@ -6,6 +6,7 @@ import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { decryptPdfFile, checkPdfIsEncrypted } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PDFDocument } from 'pdf-lib';
 import { 
   Unlock, 
@@ -61,6 +62,13 @@ export function UnlockPdfTool() {
 
   const handleUnlockPdf = async () => {
     if (!isFormValid || !file || !fileBuffer) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('unlock-pdf');
+    if (!access.allowed) {
+      setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setProgress(25);

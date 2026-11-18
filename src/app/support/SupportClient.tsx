@@ -123,11 +123,11 @@ export function SupportClient() {
               rel="noopener noreferrer"
               className="w-full py-3.5 px-4 rounded-md bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Open @docunexa_bot in Telegram</span>
+              <span>Open {TELEGRAM_BOT_HANDLE} in Telegram</span>
               <ExternalLink size={15} />
             </a>
             <p className="text-[11px] text-center text-muted mt-2">
-              Opens the official @docunexa_bot Telegram client
+              Opens the official {TELEGRAM_BOT_HANDLE} Telegram client
             </p>
           </div>
         </div>
@@ -303,7 +303,7 @@ export function SupportClient() {
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-border">
             <div className="text-[11px] text-muted">
-              Or chat via Telegram: <a href={TELEGRAM_BOT_URL} target="_blank" rel="noopener noreferrer" className="text-sky-600 dark:text-sky-400 font-bold hover:underline">@docunexa_bot</a>
+              Or chat via Telegram: <a href={TELEGRAM_BOT_URL} target="_blank" rel="noopener noreferrer" className="text-sky-600 dark:text-sky-400 font-bold hover:underline">{TELEGRAM_BOT_HANDLE}</a>
             </div>
 
             <button

@@ -7,7 +7,7 @@ import { getPolygonUsdcConfig, isValidEvmAddress } from '@/lib/payments/polygonU
 import { validateCouponForUser, normalizeCouponCode } from '@/lib/coupons';
 import { CouponDiscountType, PaymentNetwork, PaymentCurrency } from '@/lib/supabase/types';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
-import { getPlan } from '@/lib/planCatalog';
+import { getPlan, isPurchaseablePlan } from '@/lib/planCatalog';
 import { fulfillPaymentOrder } from '@/lib/payments/subscriptionFulfillment';
 
 export async function POST(req: Request) {
@@ -48,7 +48,32 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => ({}));
     const rawCouponCode = body?.couponCode || body?.code;
-    const requestedPlanId = (body?.plan || body?.planId || 'monthly').toString().toLowerCase().trim();
+    const rawProduct = (body?.product || '').toString().toLowerCase().trim();
+    const requestedPlanId = (body?.plan || body?.planId || rawProduct || 'monthly').toString().toLowerCase().trim();
+
+    // Reject standalone ad_free purchases even if directly called via API
+    if (requestedPlanId === 'ad_free' || rawProduct === 'ad_free') {
+      return secureJsonResponse(
+        {
+          error: 'The standalone $2 Ad-Free upgrade is no longer available for purchase. Please select an active subscription plan.',
+          code: 'PLAN_RETIRED',
+        },
+        { status: 400 },
+        requestId
+      );
+    }
+
+    if (!isPurchaseablePlan(requestedPlanId)) {
+      return secureJsonResponse(
+        {
+          error: 'Invalid or retired subscription plan selected. Please choose from Weekly, Monthly, or Yearly plans.',
+          code: 'INVALID_PLAN',
+        },
+        { status: 400 },
+        requestId
+      );
+    }
+
     const planDef = getPlan(requestedPlanId);
 
     if (profile.plan === 'ad_free' && !planDef.isPro) {
@@ -199,11 +224,17 @@ export async function POST(req: Request) {
     // Strict server-side revalidation of coupon code
     if (rawCouponCode && typeof rawCouponCode === 'string' && rawCouponCode.trim().length > 0) {
       const normalizedCode = normalizeCouponCode(rawCouponCode);
-      const validation = await validateCouponForUser(normalizedCode, profile.id);
+      const validation = await validateCouponForUser(normalizedCode, profile.id, {
+        planId: planDef.id,
+        baseAmountUsd: planDef.priceUsd,
+      });
 
       if (!validation.valid || !validation.coupon || !validation.calculation) {
         return NextResponse.json(
-          { error: validation.error || 'This coupon code is invalid or unavailable.' },
+          {
+            error: validation.error || 'This coupon code is invalid or unavailable.',
+            code: validation.code || 'COUPON_INVALID',
+          },
           { status: 400 }
         );
       }
@@ -224,339 +255,191 @@ export async function POST(req: Request) {
     // Safe Complimentary Zero-Cost Order Flow (100% Discount)
     // -------------------------------------------------------------------------
     if (finalAmountUsdt === '0.0000' && couponCode && couponId) {
-      if ((profile.plan as string) === 'ad_free') {
+      if ((profile.plan as string) === 'ad_free' && planDef.id === 'ad_free') {
         return secureJsonResponse({
           success: true,
           alreadyPaid: true,
-          message: 'Your account is already Ad-Free.',
+          message: 'Your account is already grandfathered with permanent Lifetime Ad-Free access.',
           redirect: '/account',
         }, { status: 200 }, requestId);
       }
 
       const orderId = `DNX-FREE-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
-      // 1. Try atomic PostgreSQL procedure (row-locked, ACID transaction)
-      try {
-        const { data: rpcRes, error: rpcErr } = await admin.rpc('redeem_zero_cost_coupon_atomic', {
-          p_user_id: profile.id,
-          p_coupon_id: couponId,
-          p_order_id: orderId,
-        });
-
-        if (!rpcErr && rpcRes) {
-          const rpcResult = rpcRes as any;
-          if (rpcResult.already_paid) {
-            return secureJsonResponse({
-              success: true,
-              alreadyPaid: true,
-              message: 'Your account is already Ad-Free.',
-              redirect: '/account',
-            }, { status: 200 }, requestId);
-          }
-
-          if (rpcResult.success) {
-            return NextResponse.json({
-              success: true,
-              zeroCost: true,
-              activated: true,
-              alreadyPaid: false,
-              orderId,
-              amount: '0.0000',
-              originalPriceUsd: originalAmountUsd,
-              discountAmountUsdt,
-              couponCode,
-              formattedDiscount: '100% off',
-              message: '100% coupon applied! Ad-Free plan is now active.',
-              redirect: '/account',
-            });
-          }
-
-          if (rpcResult.error) {
-            return NextResponse.json({ error: rpcResult.error }, { status: 400 });
-          }
-        }
-      } catch {
-        // Fall through to transactional rollback-safe application flow
-      }
-
-      // 2. Rollback-Safe Application Fallback Sequence
-      // Step A: Insert confirmed zero-cost order
-      const { data: newOrder, error: orderError } = await admin
-        .from('payment_orders')
-        .insert({
-          user_id: profile.id,
-          order_id: orderId,
-          product: planDef.id,
-          base_amount_usd: planDef.priceUsd,
-          original_amount_usd: originalAmountUsd,
-          discount_amount_usdt: discountAmountUsdt,
-          final_amount_usdt: '0.0000',
-          payment_amount_usdt: '0.0000',
-          coupon_id: couponId,
-          coupon_code: couponCode,
-          discount_type: discountType,
-          currency: 'USDT',
-          network: requestedNetwork,
-          destination_address: 'COMPLIMENTARY_ACTIVATION',
-          status: 'confirmed',
-          expires_at: nowIso,
-          created_at: nowIso,
-          detected_at: null,
-          confirmed_at: nowIso,
-          bybit_deposit_id: null,
-          tx_id: null,
-          block_hash: null,
-          confirmations: null,
-          received_amount: '0.0000',
-          failure_reason: null,
-          updated_at: nowIso,
-        })
-        .select('*')
-        .single();
-
-      if (orderError || !newOrder) {
-        return NextResponse.json(
-          { error: 'Failed to process complimentary activation. Please try again.' },
-          { status: 500 }
-        );
-      }
-
-      // Step B: Record coupon redemption
-      const { data: redemptionData, error: redemptionError } = await admin
-        .from('coupon_redemptions')
-        .insert({
-          coupon_id: couponId,
-          user_id: profile.id,
-          payment_order_id: newOrder.id,
-          discount_amount_usdt: discountAmountUsdt,
-          redeemed_at: nowIso,
-        })
-        .select('id')
-        .single();
-
-      if (redemptionError || !redemptionData) {
-        // ROLLBACK Step A: Remove the payment order
-        await admin.from('payment_orders').delete().eq('id', newOrder.id);
-        return NextResponse.json(
-          { error: 'Could not record coupon redemption. No order was charged.' },
-          { status: 500 }
-        );
-      }
-
-      // Step C: Increment coupon redemption count
-      const { data: couponData } = await admin
-        .from('coupons')
-        .select('redemption_count')
-        .eq('id', couponId)
-        .single();
-
-      const { error: couponCountError } = await admin
-        .from('coupons')
-        .update({
-          redemption_count: ((couponData?.redemption_count as number) || 0) + 1,
-          updated_at: nowIso,
-        })
-        .eq('id', couponId);
-
-      if (couponCountError) {
-        // ROLLBACK Steps A & B
-        await admin.from('coupon_redemptions').delete().eq('id', redemptionData.id);
-        await admin.from('payment_orders').delete().eq('id', newOrder.id);
-        return NextResponse.json(
-          { error: 'Could not update coupon counter. Activation rolled back safely.' },
-          { status: 500 }
-        );
-      }
-
-      // Step D: Activate user entitlement in profile
-      try {
-        await fulfillPaymentOrder(admin, profile.id, planDef.id, nowIso);
-      } catch (profileError: any) {
-        // ROLLBACK Steps A, B & C
-        await admin
-          .from('coupons')
-          .update({
-            redemption_count: (couponData?.redemption_count as number) || 0,
-            updated_at: nowIso,
-          })
-          .eq('id', couponId);
-        await admin.from('coupon_redemptions').delete().eq('id', redemptionData.id);
-        await admin.from('payment_orders').delete().eq('id', newOrder.id);
-
-        return NextResponse.json(
-          { error: 'Failed to activate Ad-Free plan. Transaction rolled back safely.' },
-          { status: 500 }
-        );
-      }
-
-      // Step E: Cancel prior pending payment orders
-      await admin
-        .from('payment_orders')
-        .update({
-          status: 'cancelled',
-          failure_reason: 'Superseded by complimentary 100% coupon activation',
-          updated_at: nowIso,
-        })
-        .eq('user_id', profile.id)
-        .eq('status', 'pending');
-
-      return NextResponse.json({
-        success: true,
-        zeroCost: true,
-        activated: true,
-        alreadyPaid: false,
-        orderId,
-        amount: '0.0000',
-        originalPriceUsd: originalAmountUsd,
-        discountAmountUsdt,
-        couponCode,
-        formattedDiscount: '100% off',
-        message: '100% coupon applied! Ad-Free plan is now active.',
-        redirect: '/account',
+      // Atomic PostgreSQL procedure (row-locked, ACID transaction)
+      const { data: rpcRes, error: rpcErr } = await admin.rpc('redeem_zero_cost_coupon_atomic', {
+        p_user_id: profile.id,
+        p_coupon_id: couponId,
+        p_order_id: orderId,
+        p_plan_id: planDef.id,
       });
-    }
 
-    // Check if user already has an active, non-expired pending or detected order
-    const { data: existingActive } = await admin
-      .from('payment_orders')
-      .select('*')
-      .eq('user_id', profile.id)
-      .in('status', ['pending', 'detected'])
-      .gt('expires_at', nowIso)
-      .order('created_at', { ascending: false })
-      .limit(1);
+      if (rpcErr) {
+        console.error('[create-order] redeem_zero_cost_coupon_atomic RPC error:', rpcErr);
+        return NextResponse.json(
+          { error: rpcErr.message || 'Failed to process complimentary activation. Please try again.' },
+          { status: 500 }
+        );
+      }
 
-    if (existingActive && existingActive.length > 0) {
-      const activeOrder = existingActive[0];
-      const remainingSeconds = Math.max(
-        0,
-        Math.floor((new Date(activeOrder.expires_at).getTime() - Date.now()) / 1000)
-      );
+      const rpcResult = rpcRes as any;
+      if (rpcResult?.already_paid) {
+        return secureJsonResponse({
+          success: true,
+          alreadyPaid: true,
+          message: rpcResult.message || 'Your account already has this entitlement.',
+          redirect: '/account',
+        }, { status: 200 }, requestId);
+      }
 
-      // Check if requested coupon matches existing order coupon terms AND network/currency matches
-      const existingCoupon = activeOrder.coupon_code ? normalizeCouponCode(activeOrder.coupon_code) : null;
-      const requestedCoupon = couponCode ? normalizeCouponCode(couponCode) : null;
-      const activeNetwork = activeOrder.network || 'Polygon';
-      const activeCurrency = activeOrder.currency || 'USDT';
-
-      if (
-        existingCoupon === requestedCoupon &&
-        activeNetwork === requestedNetwork &&
-        activeCurrency === requestedCurrency &&
-        remainingSeconds > 120
-      ) {
+      if (rpcResult?.success) {
+        const planName = planDef.name || rpcResult.plan || 'Ad-Free';
         return NextResponse.json({
           success: true,
-          orderId: activeOrder.order_id,
-          amount: formatPaymentAmount(activeOrder.payment_amount_usdt),
-          basePriceUsd: formatPaymentAmount(activeOrder.original_amount_usd || '2.00'),
-          originalPriceUsd: formatPaymentAmount(activeOrder.original_amount_usd || '2.00'),
-          finalPriceUsdt: formatPaymentAmount(activeOrder.final_amount_usdt || activeOrder.payment_amount_usdt),
-          discountAmountUsdt: formatPaymentAmount(activeOrder.discount_amount_usdt || '0.0000'),
-          couponCode: activeOrder.coupon_code || null,
-          currency: activeCurrency,
-          network: activeNetwork,
-          destinationAddress: activeOrder.destination_address,
-          expiresAt: activeOrder.expires_at,
-          expiresInSeconds: remainingSeconds,
+          zeroCost: true,
+          activated: true,
+          alreadyPaid: false,
+          orderId,
+          amount: '0.0000',
+          originalPriceUsd: originalAmountUsd,
+          discountAmountUsdt,
+          couponCode,
+          formattedDiscount: '100% off',
+          plan: rpcResult.plan || planDef.id,
+          subscriptionExpiresAt: rpcResult.subscription_expires_at,
+          message: `100% coupon applied! ${planName} plan is now active.`,
+          redirect: '/account',
         });
-      } else {
-        // User changed coupon terms or switched network/token: cancel older pending order
-        if (activeOrder.status === 'pending') {
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'cancelled',
-              failure_reason: activeNetwork !== requestedNetwork || activeCurrency !== requestedCurrency
-                ? `Superseded by switch to ${requestedCurrency} on ${requestedNetwork}`
-                : 'Superseded by updated coupon checkout',
-            })
-            .eq('id', activeOrder.id);
-        }
       }
+
+      return NextResponse.json(
+        {
+          error: rpcResult?.error || 'Coupon redemption rejected by database constraints.',
+          code: rpcResult?.code || 'COUPON_REJECTED',
+        },
+        { status: 400 }
+      );
     }
 
-    // Query all currently active amounts across all users to guarantee collision prevention
-    const { data: activeOrders } = await admin
-      .from('payment_orders')
-      .select('payment_amount_usdt')
-      .in('status', ['pending', 'detected'])
-      .gt('expires_at', nowIso);
-
-    const activeAmounts = new Set<string>();
-    if (activeOrders) {
-      for (const ord of activeOrders) {
-        if (ord.payment_amount_usdt !== null && ord.payment_amount_usdt !== undefined) {
-          activeAmounts.add(ord.payment_amount_usdt.toString());
-        }
-      }
-    }
-
-    // Crucial requirement: generate unique amount based on final discounted payable price with exact 4 decimals
-    const uniqueAmount = generateUniquePaymentAmount(activeAmounts, finalAmountUsdt);
     const orderId = `DNX-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
     const expiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
 
-    const { error: insertError } = await admin.from('payment_orders').insert({
-      user_id: profile.id,
-      order_id: orderId,
-      product: planDef.id,
-      plan_id: planDef.id,
-      subscription_duration_days: planDef.durationDays,
-      base_amount_usd: planDef.priceUsd,
-      original_amount_usd: originalAmountUsd,
-      discount_amount_usdt: discountAmountUsdt,
-      final_amount_usdt: finalAmountUsdt,
-      coupon_id: couponId,
-      coupon_code: couponCode,
-      discount_type: discountType,
-      payment_amount_usdt: uniqueAmount,
-      currency: requestedCurrency,
-      network: requestedNetwork,
-      destination_address: destinationAddress,
-      status: 'pending',
-      expires_at: expiresAt,
-      created_at: nowIso,
-      detected_at: null,
-      confirmed_at: null,
-      bybit_deposit_id: null,
-      tx_id: null,
-      block_hash: null,
-      confirmations: null,
-      received_amount: null,
-      failure_reason: null,
-      updated_at: nowIso,
-    });
+    // -------------------------------------------------------------------------
+    // 1. Atomic PostgreSQL Procedure (Cross-instance serialization & row locks)
+    // -------------------------------------------------------------------------
+    try {
+      const { data: rpcRes, error: rpcErr } = await admin.rpc('create_payment_order_atomic', {
+        p_user_id: profile.id,
+        p_order_id: orderId,
+        p_plan_id: planDef.id,
+        p_duration_days: planDef.durationDays,
+        p_base_amount_usd: planDef.priceUsd,
+        p_original_amount_usd: parseFloat(originalAmountUsd),
+        p_discount_amount_usdt: parseFloat(discountAmountUsdt),
+        p_final_amount_usdt: parseFloat(finalAmountUsdt),
+        p_coupon_id: couponId,
+        p_coupon_code: couponCode,
+        p_discount_type: discountType,
+        p_currency: requestedCurrency,
+        p_network: requestedNetwork,
+        p_destination_address: destinationAddress,
+        p_expires_at: expiresAt,
+      });
 
-    if (insertError) {
+      if (rpcErr) {
+        console.error('[create-order] create_payment_order_atomic error/unavailable:', rpcErr);
+        // Fail-closed: Never fall back to an uncoordinated application sequence without cross-instance locks
+        return NextResponse.json(
+          {
+            error: 'Payment checkout system is temporarily unavailable during database synchronization. Please try again shortly.',
+            code: 'CHECKOUT_SERVICE_UNAVAILABLE',
+          },
+          { status: 503 }
+        );
+      }
+
+      if (rpcRes) {
+        const rpcResult = rpcRes as any;
+
+        if (rpcResult.already_paid) {
+          return secureJsonResponse({
+            success: true,
+            alreadyPaid: true,
+            message: rpcResult.message || 'Your account is already grandfathered with permanent Lifetime Ad-Free access.',
+            redirect: '/account',
+          }, { status: 200 }, requestId);
+        }
+
+        if (
+          rpcResult.conflict ||
+          rpcResult.code === 'ORDER_PAYMENT_DETECTED' ||
+          rpcResult.code === 'ORDER_PAYMENT_PENDING_REVIEW'
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                rpcResult.error ||
+                'A payment has already been detected for this order and is being verified. Please wait for confirmation.',
+              code: rpcResult.code || 'ORDER_PAYMENT_DETECTED',
+              ...(rpcResult.order_id ? { orderId: rpcResult.order_id } : {}),
+            },
+            { status: 409 }
+          );
+        }
+
+        if (rpcResult.success) {
+          const matchedPlan = getPlan(rpcResult.plan || planDef.id);
+          return NextResponse.json({
+            success: true,
+            orderId: rpcResult.order_id,
+            amount: formatPaymentAmount(rpcResult.payment_amount_usdt),
+            basePriceUsd: formatPaymentAmount(rpcResult.original_amount_usd || matchedPlan.priceUsd),
+            originalPriceUsd: formatPaymentAmount(rpcResult.original_amount_usd || matchedPlan.priceUsd),
+            finalPriceUsdt: formatPaymentAmount(rpcResult.final_amount_usdt || rpcResult.payment_amount_usdt),
+            plan: matchedPlan.id,
+            planName: matchedPlan.name,
+            formattedPrice: matchedPlan.formattedPrice,
+            durationDays: rpcResult.duration_days || matchedPlan.durationDays,
+            billingInterval: matchedPlan.billingInterval,
+            renewalInstructions: 'Subscriptions are renewed manually using Polygon or Aptos USDT payments.',
+            discountAmountUsdt: formatPaymentAmount(rpcResult.discount_amount_usdt || '0.0000'),
+            couponCode: rpcResult.coupon_code || null,
+            formattedDiscount,
+            currency: rpcResult.currency || requestedCurrency,
+            network: rpcResult.network || requestedNetwork,
+            destinationAddress: rpcResult.destination_address || destinationAddress,
+            expiresAt: rpcResult.expires_at,
+            expiresInSeconds: rpcResult.expires_in_seconds ?? 1200,
+            reused: !!rpcResult.reused,
+          });
+        }
+
+        if (rpcResult.error) {
+          const isExhausted = rpcResult.code === 'AMOUNTS_EXHAUSTED';
+          return NextResponse.json(
+            { error: rpcResult.error, code: rpcResult.code },
+            { status: isExhausted ? 409 : (rpcResult.code === 'CANCELLATION_FAILED' ? 500 : 400) }
+          );
+        }
+      }
+
       return NextResponse.json(
-        { error: 'Failed to create payment order. Please try again.' },
+        {
+          error: 'Payment order could not be generated. Please retry shortly.',
+          code: 'ORDER_CREATION_FAILED',
+        },
         { status: 500 }
       );
+    } catch (err: any) {
+      console.error('[create-order] Exception calling create_payment_order_atomic:', err);
+      return NextResponse.json(
+        {
+          error: 'Payment checkout system is temporarily unavailable. Please try again shortly.',
+          code: 'CHECKOUT_SERVICE_UNAVAILABLE',
+        },
+        { status: 503 }
+      );
     }
-
-    return NextResponse.json({
-      success: true,
-      orderId,
-      amount: uniqueAmount,
-      basePriceUsd: originalAmountUsd,
-      originalPriceUsd: originalAmountUsd,
-      finalPriceUsdt: finalAmountUsdt,
-      plan: planDef.id,
-      planName: planDef.name,
-      formattedPrice: planDef.formattedPrice,
-      durationDays: planDef.durationDays,
-      billingInterval: planDef.billingInterval,
-      renewalInstructions: 'Subscriptions are renewed manually using Polygon or Aptos USDT payments.',
-      discountAmountUsdt: discountAmountUsdt,
-      couponCode,
-      formattedDiscount,
-      currency: requestedCurrency,
-      network: requestedNetwork,
-      destinationAddress,
-      expiresAt,
-      expiresInSeconds: 1200,
-    });
   } catch (err: any) {
     const isExhausted = err?.message?.includes('All unique payment amounts');
     return NextResponse.json(

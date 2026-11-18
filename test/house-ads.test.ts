@@ -88,12 +88,15 @@ async function runTests() {
     );
   });
 
-  test('AdFreePromoBanner contains required message "Upgrade to the Ad-Free plan for a cleaner document workspace without advertising."', () => {
+  test('AdFreePromoBanner contains required message for a cleaner document workspace without advertising', () => {
     assert.ok(
       adFreePromoContent.includes(
-        'Upgrade to the Ad-Free plan for a cleaner document workspace without advertising.'
+        'Upgrade to an Ad-Free subscription for a cleaner document workspace without advertising.'
+      ) ||
+      adFreePromoContent.includes(
+        'cleaner document workspace without advertising'
       ),
-      'Must contain exact message text'
+      'Must contain message text promoting cleaner workspace without advertising'
     );
   });
 
@@ -105,18 +108,18 @@ async function runTests() {
     assert.ok(adFreePromoContent.includes('href="/choose-plan"'), 'Must navigate to /choose-plan');
   });
 
-  test('AdFreePromoBanner strictly suppresses display for users on the ad_free plan', () => {
+  test('AdFreePromoBanner strictly suppresses display for users with active ad-free entitlement', () => {
     assert.ok(
-      adFreePromoContent.includes("user?.plan === 'ad_free'"),
-      'Must check if user.plan is ad_free'
+      adFreePromoContent.includes('isUserAdFree'),
+      'Must check if user is ad-free using isUserAdFree helper'
     );
     assert.ok(adFreePromoContent.includes('return null;'), 'Must return null for ad_free users');
   });
 
-  test('AdFreePromoBanner displays authentic $2 one-time pricing without fictitious claims', () => {
+  test('AdFreePromoBanner displays authentic subscription pricing without fictitious claims', () => {
     assert.ok(
-      adFreePromoContent.includes('$2 One-Time') || adFreePromoContent.includes('$2 one-time'),
-      'Must reflect authentic $2 one-time plan pricing'
+      adFreePromoContent.includes('From $1/week') || adFreePromoContent.includes('$1/week'),
+      'Must reflect authentic plan pricing'
     );
     assert.ok(
       !adFreePromoContent.includes('$9.99') && !adFreePromoContent.includes('$19.99'),
@@ -227,8 +230,8 @@ async function runTests() {
       'Must state that all 34 core tools remain free'
     );
     assert.ok(
-      aboutContent.includes('optional one-time Ad-Free upgrade'),
-      'Must state that the Ad-Free upgrade is optional'
+      aboutContent.includes('Ad-Free and Pro subscription plans'),
+      'Must state that Ad-Free and Pro subscription plans are available'
     );
   });
 

@@ -9,6 +9,7 @@ import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { screenToPdfCoordinates, ScreenPoint } from '@/lib/pdfCoordinates';
 import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
 import {
   Stamp,
@@ -74,6 +75,13 @@ export function WatermarkPdfTool() {
 
   const handleApplyWatermark = async () => {
     if (!file || !fileBuffer) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('add-watermark');
+    if (!access.allowed) {
+      setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setErrorMessage(null);

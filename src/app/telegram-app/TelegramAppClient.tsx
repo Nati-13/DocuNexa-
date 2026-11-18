@@ -175,7 +175,7 @@ export function TelegramAppClient() {
     },
     {
       q: 'How do I contact human support and how fast is the reply?',
-      a: 'You can chat directly with @docunexa_bot on Telegram or submit a ticket using the form above. Our human support team monitors inquiries around the clock and normally replies within 24 hours.',
+      a: `You can chat directly with ${TELEGRAM_BOT_HANDLE} on Telegram or submit a ticket using the form above. Our human support team monitors inquiries around the clock and normally replies within 24 hours.`,
     },
   ];
 
@@ -497,7 +497,7 @@ export function TelegramAppClient() {
                 className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-md bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold transition-all shadow-sm shadow-blue-500/20"
               >
                 <MessageSquare size={14} />
-                <span>Chat @docunexa_bot</span>
+                <span>Chat {TELEGRAM_BOT_HANDLE}</span>
               </a>
 
               <button

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
-import { calculateCouponDiscount } from '@/lib/coupons';
+import { calculateCouponDiscount, validateApplicablePlanIds } from '@/lib/coupons';
 import { Database } from '@/lib/supabase/types';
 
 export async function PATCH(
@@ -79,6 +79,21 @@ export async function PATCH(
       updates.max_redemptions_per_user = perUser;
     }
 
+    // Max unique users update
+    const rawMaxUniqueUsers = body.maxUniqueUsers !== undefined ? body.maxUniqueUsers : body.max_unique_users;
+    if (rawMaxUniqueUsers !== undefined) {
+      const maxU = rawMaxUniqueUsers !== null && rawMaxUniqueUsers !== ''
+        ? parseInt(rawMaxUniqueUsers, 10)
+        : null;
+      if (maxU !== null && (isNaN(maxU) || maxU <= 0)) {
+        return NextResponse.json(
+          { error: 'Maximum unique users must be a positive integer or null.' },
+          { status: 400 }
+        );
+      }
+      updates.max_unique_users = maxU;
+    }
+
     // Discount value update
     if (body.discountValue !== undefined) {
       const calc = calculateCouponDiscount(existingCoupon.discount_type, body.discountValue);
@@ -89,6 +104,20 @@ export async function PATCH(
         );
       }
       updates.discount_value = calc.discountValue;
+    }
+
+    // Applicable plans update
+    const rawApplicablePlans = body.applicablePlanIds !== undefined ? body.applicablePlanIds : body.applicable_plan_ids;
+    if (rawApplicablePlans !== undefined) {
+      const planValidation = validateApplicablePlanIds(rawApplicablePlans);
+      if (!planValidation.valid || !planValidation.plans) {
+        return NextResponse.json(
+          { error: planValidation.error || 'At least one applicable plan must be selected.' },
+          { status: 400 }
+        );
+      }
+      updates.applicable_plan_ids = planValidation.plans;
+      auditActions.push('coupon_plans_updated');
     }
 
     if (Object.keys(updates).length === 0) {

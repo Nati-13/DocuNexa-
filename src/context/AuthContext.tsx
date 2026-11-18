@@ -13,6 +13,7 @@ export interface AuthUser {
   plan: UserPlan;
   subscription_expires_at?: string | null;
   subscription_started_at?: string | null;
+  is_lifetime_ad_free?: boolean;
   created_at?: string;
 }
 
@@ -96,8 +97,8 @@ export function AuthProvider({
     }
   };
 
-  const isAdFree = isUserAdFree(user?.plan, user?.subscription_expires_at);
-  const isPro = isUserPro(user?.plan, user?.subscription_expires_at);
+  const isAdFree = isUserAdFree(user);
+  const isPro = isUserPro(user);
 
   return (
     <AuthContext.Provider value={{ user, loading, isAdFree, isPro, refreshUser, logout }}>

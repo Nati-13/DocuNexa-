@@ -198,7 +198,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
           <li><strong>Essential Authentication Cookies:</strong> <code>sb-*-auth-token</code> cookies issued by Supabase Auth to maintain secure authenticated sessions for logged-in users.</li>
           <li><strong>Local Browser Storage:</strong> HTML5 <code>localStorage</code> is used to persist your dark/light theme preference and UI workspace states. No personal trackers are placed in local storage.</li>
-          <li><strong>Advertising Cookies (Free Plan Only):</strong> For non-upgraded users, third-party advertising scripts (Monetag) may place cookies to prevent ad fraud and serve relevant ad impressions. Upgrading to Ad-Free ($2 one-time) completely disables all advertising scripts.</li>
+          <li><strong>Advertising Cookies (Free Plan Only):</strong> For non-upgraded users, third-party advertising scripts (Monetag) may place cookies to prevent ad fraud and serve relevant ad impressions. Upgrading to an Ad-Free subscription plan completely disables all advertising scripts. Grandfathered lifetime purchasers retain permanent ad suppression.</li>
         </ul>
       </section>
 

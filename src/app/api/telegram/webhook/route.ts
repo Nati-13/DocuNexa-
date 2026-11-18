@@ -3,27 +3,35 @@ import {
   getTelegramBotStatus,
   getTelegramWebhookInfo,
   handleTelegramWebhookUpdate,
-  TELEGRAM_BOT_HANDLE,
-  TELEGRAM_BOT_URL,
+  getActiveTelegramBotHandle,
+  getActiveTelegramBotUrl,
 } from '@/lib/telegram/bot';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const status = getTelegramBotStatus();
+  const handle = getActiveTelegramBotHandle();
+  const url = getActiveTelegramBotUrl();
   let liveWebhook = null;
 
   if (status.configured) {
     liveWebhook = await getTelegramWebhookInfo();
   }
 
+  const isAiConfigured = Boolean(
+    process.env.NVIDIA_API_KEY && process.env.NVIDIA_API_KEY.trim().length > 10
+  );
+
   return NextResponse.json({
     status: status.configured ? 'ready' : 'awaiting_token',
-    handle: TELEGRAM_BOT_HANDLE,
-    url: TELEGRAM_BOT_URL,
+    handle,
+    url,
     configured: status.configured,
     ownerConfigured: status.ownerConfigured,
     webhookSecretConfigured: status.webhookSecretConfigured,
+    aiConfigured: isAiConfigured,
+    aiModel: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
     liveWebhook: liveWebhook ? {
       hasTelegramWebhook: liveWebhook.configured,
       pendingUpdates: liveWebhook.info?.pendingUpdateCount || 0,
@@ -41,8 +49,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error: 'Telegram bot processing is dormant. TELEGRAM_BOT_TOKEN is not configured on the server.',
-        handle: TELEGRAM_BOT_HANDLE,
-        url: TELEGRAM_BOT_URL,
+        handle: getActiveTelegramBotHandle(),
+        url: getActiveTelegramBotUrl(),
       },
       { status: 503 }
     );

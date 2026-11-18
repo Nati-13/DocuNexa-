@@ -217,7 +217,13 @@ export default function AdminUsersPage() {
           >
             <option value="all">All Plans</option>
             <option value="free">FREE Plan</option>
-            <option value="ad_free">AD-FREE Plan</option>
+            <option value="weekly">Weekly Plan</option>
+            <option value="weekly_pro">Weekly Pro Plan</option>
+            <option value="monthly">Monthly Plan</option>
+            <option value="monthly_pro">Monthly Pro Plan</option>
+            <option value="yearly">Yearly Plan</option>
+            <option value="yearly_pro">Yearly Pro Plan</option>
+            <option value="ad_free">Lifetime Ad-Free (Grandfathered)</option>
           </select>
 
           <select

@@ -3,11 +3,12 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Globe, CreditCard, Layers, Tag, ScrollText, ShieldAlert, Settings, LifeBuoy } from 'lucide-react';
+import { LayoutDashboard, Users, Globe, CreditCard, Layers, Tag, ScrollText, ShieldAlert, Settings, LifeBuoy, Wrench } from 'lucide-react';
 
 const NAV_ITEMS = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
   { href: '/admin/users', label: 'Users', icon: Users },
+  { href: '/admin/tools', label: 'Tool Access', icon: Wrench },
   { href: '/admin/analytics', label: 'Analytics', icon: Globe },
   { href: '/admin/payments', label: 'Payments', icon: CreditCard },
   { href: '/admin/plans', label: 'Plans', icon: Layers },

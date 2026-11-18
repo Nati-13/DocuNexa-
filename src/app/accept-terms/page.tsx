@@ -16,7 +16,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function AcceptTermsPage() {
+export default async function AcceptTermsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ redirect?: string }>;
+}) {
+  const { redirect: redirectUrl } = (await searchParams) || {};
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -25,7 +30,7 @@ export default async function AcceptTermsPage() {
 
   // If unauthenticated, redirect to login
   if (userError || !user) {
-    redirect('/login?redirect=/accept-terms');
+    redirect(`/login?redirect=${encodeURIComponent(redirectUrl || '/accept-terms')}`);
   }
 
   // Reject administratively blocked accounts (server-managed app_metadata)
@@ -34,10 +39,10 @@ export default async function AcceptTermsPage() {
     redirect('/login');
   }
 
-  // If user has already accepted the current terms in public.legal_acceptances, proceed to account
+  // If user has already accepted the current terms in public.legal_acceptances, proceed to target
   const hasConsent = await hasUserAcceptedCurrentTerms(user.id);
   if (hasConsent) {
-    redirect('/account');
+    redirect(redirectUrl || '/account');
   }
 
   return (

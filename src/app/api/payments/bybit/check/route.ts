@@ -4,10 +4,341 @@ import { fetchBybitDeposits, matchDepositToOrder, fetchBybitInternalDeposits, ma
 import { fetchAptosUsdtDeposits, matchAptosDepositToOrder } from '@/lib/payments/aptos';
 import { fetchTronTrc20Deposits, matchTronDepositToOrder } from '@/lib/payments/tron';
 import { fetchPolygonUsdcTransfers, matchPolygonUsdcTransferToOrder } from '@/lib/payments/polygonUsdc';
+import {
+  fetchPolygonUsdtTransfers,
+  matchPolygonUsdtTransferToOrder,
+  recordProvisionalPaymentObservation,
+  confirmPolygonUsdtPaymentAtomic,
+  reconcilePaymentDiscrepancy,
+  DEFAULT_MIN_POLYGON_CONFIRMATIONS,
+  PaymentConfirmationInput,
+} from '@/lib/payments/observation';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { fulfillPaymentOrder } from '@/lib/payments/subscriptionFulfillment';
 
 export const dynamic = 'force-dynamic';
+
+type PaymentOrderCheckRecord = {
+  order_id: string;
+  status: string;
+  tx_id?: string | null;
+  bybit_deposit_id?: string | null;
+  detected_at?: string | null;
+  confirmed_at?: string | null;
+  block_hash?: string | null;
+  confirmations?: number | null;
+  received_amount?: number | string | null;
+  failure_reason?: string | null;
+};
+
+/**
+ * Matches SQL payment_order_has_evidence() semantics so polling endpoints and
+ * create_payment_order_atomic() agree on which orders must stay protected from auto-expiry.
+ */
+function hasRecordedPaymentEvidence(order: PaymentOrderCheckRecord): boolean {
+  if (order.status === 'detected' || order.status === 'confirmed') return true;
+  if (order.detected_at || order.confirmed_at) return true;
+  if (order.tx_id && String(order.tx_id).trim().length > 0) return true;
+  if (order.bybit_deposit_id && String(order.bybit_deposit_id).trim().length > 0) return true;
+  if (order.block_hash && String(order.block_hash).trim().length > 0) return true;
+  if (order.confirmations !== null && order.confirmations !== undefined) return true;
+  if (order.received_amount !== null && order.received_amount !== undefined && Number(order.received_amount) > 0) {
+    return true;
+  }
+  return false;
+}
+
+interface OrderConfirmationResult {
+  success: boolean;
+  error?: string;
+  code?: string;
+  alreadyConfirmed?: boolean;
+  plan?: string;
+  subscriptionExpiresAt?: string | null;
+  routedToManualReview?: boolean;
+}
+
+/**
+ * Atomically confirms a payment order, marks coupon redemption, and grants the corresponding
+ * subscription entitlement via a single PostgreSQL stored procedure transaction.
+ *
+ * Invariant: All mutations (order confirmation, coupon redemption, profile entitlement) occur
+ * inside public.confirm_payment_order(). If the RPC fails or rolls back, no partial changes
+ * survive and execution strictly fails closed without non-atomic JS fallbacks.
+ */
+async function executeOrderConfirmation({
+  admin,
+  profile,
+  order,
+  depId,
+  txHash,
+  receivedAmount,
+  confirmations = 1,
+  blockHash = null,
+  nowIso,
+  onChainUsdtEvidence,
+}: {
+  admin: ReturnType<typeof createAdminSupabaseClient>;
+  profile: { id: string; plan?: string };
+  order: any;
+  depId: string;
+  txHash: string;
+  receivedAmount: string | number;
+  confirmations?: number | null;
+  blockHash?: string | null;
+  nowIso: string;
+  onChainUsdtEvidence?: PaymentConfirmationInput;
+}): Promise<OrderConfirmationResult> {
+  // 1. Authoritative on-chain Polygon USDT atomic confirmation (Section 11.1)
+  if (onChainUsdtEvidence) {
+    try {
+      const res = await confirmPolygonUsdtPaymentAtomic(admin, onChainUsdtEvidence);
+      if (!res.success) {
+        return {
+          success: false,
+          error: res.error || 'Polygon USDT atomic confirmation rejected.',
+          code: res.code || 'CONFIRMATION_REJECTED',
+          routedToManualReview: Boolean(res.routedToManualReview),
+        };
+      }
+      return {
+        success: true,
+        alreadyConfirmed: Boolean(res.alreadyConfirmed),
+        plan: res.plan || order.plan_id || order.product || 'ad_free',
+        subscriptionExpiresAt: res.subscriptionExpiresAt,
+      };
+    } catch (err: any) {
+      console.error('[executeOrderConfirmation] confirmPolygonUsdtPaymentAtomic exception:', err);
+      return {
+        success: false,
+        error: err.message || 'Unexpected exception during atomic confirmation.',
+        code: 'CONFIRMATION_EXCEPTION',
+      };
+    }
+  }
+
+  // 2. Canonical / provider-verified confirmation procedure (confirm_payment_order RPC)
+  const numericAmount =
+    typeof receivedAmount === 'string' ? parseFloat(receivedAmount) : receivedAmount;
+
+  try {
+    const { data: rpcRes, error: rpcErr } = await admin.rpc('confirm_payment_order', {
+      p_order_id: order.order_id,
+      p_bybit_deposit_id: depId,
+      p_tx_id: txHash,
+      p_block_hash: blockHash,
+      p_confirmations: confirmations,
+      p_received_amount: numericAmount,
+    });
+
+    if (rpcErr) {
+      console.error('[executeOrderConfirmation] confirm_payment_order RPC error:', rpcErr);
+      return {
+        success: false,
+        error: rpcErr.message || 'Payment confirmation failed in database transaction.',
+        code: rpcErr.code || 'RPC_TRANSACTION_ERROR',
+      };
+    }
+
+    if (!rpcRes) {
+      return {
+        success: false,
+        error: 'Empty response from confirmation procedure.',
+        code: 'RPC_EMPTY_RESPONSE',
+      };
+    }
+
+    const res = rpcRes as any;
+    if (res.success) {
+      return {
+        success: true,
+        alreadyConfirmed: !!res.already_confirmed,
+        plan: res.plan || order.plan_id || order.product || 'ad_free',
+        subscriptionExpiresAt: res.subscription_expires_at,
+      };
+    }
+
+    return {
+      success: false,
+      error: res.error || 'Payment confirmation rejected by database constraint.',
+      code: res.code || 'CONFIRMATION_REJECTED',
+      routedToManualReview: Boolean(res.routed_to_manual_review),
+    };
+  } catch (err: any) {
+    console.error('[executeOrderConfirmation] RPC call exception:', err);
+    return {
+      success: false,
+      error: err.message || 'Unexpected exception during payment confirmation.',
+      code: 'CONFIRMATION_EXCEPTION',
+    };
+  }
+}
+
+function handleConfirmationFailure(
+  confirmation: OrderConfirmationResult,
+  order: any,
+  txHash: string,
+  network: string,
+  currency: string
+): NextResponse {
+  if (confirmation.routedToManualReview) {
+    return NextResponse.json({
+      status: 'detected',
+      isAdFree: false,
+      orderId: order.order_id,
+      txId: txHash,
+      network,
+      currency,
+      message: 'Payment detected! Coupon capacity was exhausted, so your order has been preserved and routed to administrator review.',
+      code: confirmation.code,
+    });
+  }
+  return NextResponse.json(
+    { error: confirmation.error || 'Payment confirmation failed.', code: confirmation.code },
+    { status: 409 }
+  );
+}
+
+async function respondForElapsedWindow({
+  admin,
+  order,
+  network,
+  currency,
+  nowIso,
+  failureReason,
+  expiredMessage,
+}: {
+  admin: ReturnType<typeof createAdminSupabaseClient>;
+  order: PaymentOrderCheckRecord;
+  network?: string;
+  currency?: string;
+  nowIso: string;
+  failureReason: string;
+  expiredMessage: string;
+}): Promise<NextResponse> {
+  const networkField = network ? { network } : {};
+  const currencyField = currency ? { currency } : {};
+
+  if (order.status === 'detected') {
+    return NextResponse.json({
+      status: 'detected',
+      isAdFree: false,
+      orderId: order.order_id,
+      ...(order.tx_id ? { txId: order.tx_id } : {}),
+      ...networkField,
+      ...currencyField,
+      message: 'Payment detected and awaiting confirmation. Your order will not be expired automatically.',
+    });
+  }
+
+  if (order.status === 'late_payment' || order.status === 'amount_mismatch') {
+    return NextResponse.json({
+      status: order.status,
+      isAdFree: false,
+      orderId: order.order_id,
+      ...(order.tx_id ? { txId: order.tx_id } : {}),
+      ...networkField,
+      ...currencyField,
+      message:
+        order.failure_reason ||
+        (order.status === 'late_payment'
+          ? 'Payment was received after the 20-minute order window expired. Please contact support.'
+          : 'A transfer with an incorrect amount was detected. Please contact support.'),
+    });
+  }
+
+  if (order.status === 'pending' && hasRecordedPaymentEvidence(order)) {
+    return NextResponse.json({
+      status: 'pending',
+      pendingReview: true,
+      isAdFree: false,
+      orderId: order.order_id,
+      ...(order.tx_id ? { txId: order.tx_id } : {}),
+      ...networkField,
+      ...currencyField,
+      message: order.failure_reason || 'Payment evidence is recorded and awaiting verification.',
+    });
+  }
+
+  if (order.status === 'pending') {
+    const { data: expiredRows } = await admin
+      .from('payment_orders')
+      .update({
+        status: 'expired',
+        failure_reason: order.failure_reason || failureReason,
+        updated_at: nowIso,
+      })
+      .eq('order_id', order.order_id)
+      .eq('status', 'pending')
+      .lte('expires_at', nowIso)
+      .is('detected_at', null)
+      .is('confirmed_at', null)
+      .is('tx_id', null)
+      .is('bybit_deposit_id', null)
+      .is('block_hash', null)
+      .is('confirmations', null)
+      .select('status');
+
+    const updatedCount = Array.isArray(expiredRows) ? expiredRows.length : 0;
+    if (updatedCount === 0) {
+      const { data: freshOrder } = await admin
+        .from('payment_orders')
+        .select(
+          'order_id, status, tx_id, bybit_deposit_id, detected_at, confirmed_at, block_hash, confirmations, received_amount, failure_reason'
+        )
+        .eq('order_id', order.order_id)
+        .maybeSingle();
+
+      if (freshOrder) {
+        if (freshOrder.status === 'confirmed') {
+          return NextResponse.json({
+            status: 'confirmed',
+            isAdFree: true,
+            orderId: freshOrder.order_id,
+            txId: freshOrder.tx_id,
+            confirmedAt: freshOrder.confirmed_at,
+            ...networkField,
+            ...currencyField,
+          });
+        }
+        if (
+          freshOrder.status === 'detected' ||
+          freshOrder.status === 'late_payment' ||
+          freshOrder.status === 'amount_mismatch' ||
+          freshOrder.status === 'cancelled' ||
+          (freshOrder.status === 'pending' && hasRecordedPaymentEvidence(freshOrder))
+        ) {
+          if (freshOrder.status === 'cancelled') {
+            return NextResponse.json({
+              status: 'cancelled',
+              isAdFree: false,
+              orderId: freshOrder.order_id,
+              message: 'Order was cancelled.',
+            });
+          }
+          return respondForElapsedWindow({
+            admin,
+            order: freshOrder,
+            network,
+            currency,
+            nowIso,
+            failureReason,
+            expiredMessage,
+          });
+        }
+      }
+    }
+  }
+
+  return NextResponse.json({
+    status: 'expired',
+    isAdFree: false,
+    orderId: order.order_id,
+    ...networkField,
+    ...currencyField,
+    message: expiredMessage,
+  });
+}
 
 export async function GET(req: NextRequest) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -74,20 +405,31 @@ export async function GET(req: NextRequest) {
     const nowMs = Date.now();
     const orderCreatedMs = new Date(order.created_at).getTime();
     const orderExpiresMs = new Date(order.expires_at).getTime();
-    const isPastExpiration = nowMs > orderExpiresMs;
+    const isPastExpiration = nowMs >= orderExpiresMs;
 
-    // Fetch consumed deposit IDs from other orders to prevent double-spending / replay
-    const { data: consumedRows } = await admin
+    // Fetch consumed deposit IDs and transaction hashes from other orders to prevent double-spending / replay
+    let consumedQuery = admin
       .from('payment_orders')
       .select('bybit_deposit_id, tx_id')
-      .neq('order_id', order.order_id)
-      .not('bybit_deposit_id', 'is', null);
+      .neq('order_id', order.order_id);
+    if (typeof (consumedQuery as any).or === 'function') {
+      consumedQuery = (consumedQuery as any).or('bybit_deposit_id.not.is.null,tx_id.not.is.null');
+    }
+    const { data: consumedRows } = await consumedQuery;
 
     const consumedSet = new Set<string>();
     if (consumedRows) {
       for (const row of consumedRows) {
-        if (row.bybit_deposit_id) consumedSet.add(row.bybit_deposit_id);
-        if (row.tx_id) consumedSet.add(row.tx_id);
+        if (row.bybit_deposit_id && typeof row.bybit_deposit_id === 'string' && row.bybit_deposit_id.trim().length > 0) {
+          const cleanDepId = row.bybit_deposit_id.trim();
+          consumedSet.add(cleanDepId);
+          consumedSet.add(cleanDepId.toLowerCase());
+        }
+        if (row.tx_id && typeof row.tx_id === 'string' && row.tx_id.trim().length > 0) {
+          const cleanTxId = row.tx_id.trim();
+          consumedSet.add(cleanTxId);
+          consumedSet.add(cleanTxId.toLowerCase());
+        }
       }
     }
 
@@ -246,61 +588,19 @@ export async function GET(req: NextRequest) {
         const depId = dep.txID || dep.id || `bybit_uid:${order.order_id}`;
         const txHash = dep.txID || depId;
 
-        // Try atomic confirmation RPC first
-        const { error: rpcErr } = await admin.rpc('confirm_payment_order', {
-          p_order_id: order.order_id,
-          p_bybit_deposit_id: depId,
-          p_tx_id: txHash,
-          p_block_hash: null,
-          p_confirmations: 1,
-          p_received_amount: dep.amount,
+        const confirmation = await executeOrderConfirmation({
+          admin,
+          profile,
+          order,
+          depId,
+          txHash,
+          receivedAmount: dep.amount,
+          confirmations: 1,
+          nowIso,
         });
 
-        if (rpcErr) {
-          // Fallback transactional flow
-          if (order.coupon_id) {
-            const { data: couponRow } = await admin
-              .from('coupons')
-              .select('*')
-              .eq('id', order.coupon_id)
-              .single();
-
-            if (couponRow) {
-              await admin.from('coupon_redemptions').insert({
-                coupon_id: order.coupon_id,
-                user_id: profile.id,
-                payment_order_id: order.id,
-                discount_amount_usdt: order.discount_amount_usdt || '0.000000',
-                redeemed_at: nowIso,
-              });
-
-              await admin
-                .from('coupons')
-                .update({
-                  redemption_count: (couponRow.redemption_count || 0) + 1,
-                  updated_at: nowIso,
-                })
-                .eq('id', order.coupon_id);
-            }
-          }
-
-          // Update payment order to confirmed
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'confirmed',
-              confirmed_at: nowIso,
-              bybit_deposit_id: depId,
-              tx_id: txHash,
-              confirmations: 1,
-              received_amount: dep.amount,
-              failure_reason: null,
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-
-          // Elevate user profile according to purchased plan
-          await fulfillPaymentOrder(admin, profile.id, order.product || 'ad_free', nowIso);
+        if (!confirmation.success) {
+          return handleConfirmationFailure(confirmation, order, txHash, 'Bybit_UID', 'USDT');
         }
 
         return NextResponse.json({
@@ -316,12 +616,26 @@ export async function GET(req: NextRequest) {
           couponCode: order.coupon_code || null,
           currency: 'USDT',
           network: 'Bybit_UID',
+          plan: confirmation.plan,
+          subscriptionExpiresAt: confirmation.subscriptionExpiresAt,
           message: 'Internal transfer confirmed on Bybit! Plan status activated.',
         });
       }
 
       // 2. Detected / Processing on Bybit
       if (match.matched && match.status === 'detected' && match.deposit) {
+        await admin
+          .from('payment_orders')
+          .update({
+            status: 'detected',
+            detected_at: order.detected_at || nowIso,
+            tx_id: match.deposit.txID || order.tx_id || null,
+            received_amount: match.deposit.amount,
+            updated_at: nowIso,
+          })
+          .eq('order_id', order.order_id)
+          .in('status', ['pending', 'expired']);
+
         return NextResponse.json({
           status: 'detected',
           isAdFree: false,
@@ -414,25 +728,15 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      // Expired check
+      // Expired check (never expires detected, confirmed, or evidenced orders)
       if (isPastExpiration) {
-        if (order.status === 'pending') {
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'expired',
-              failure_reason: 'Validity period expired without Bybit transfer',
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-        }
-
-        return NextResponse.json({
-          status: 'expired',
-          isAdFree: false,
-          orderId: order.order_id,
+        return respondForElapsedWindow({
+          admin,
+          order,
           network: 'Bybit_UID',
-          message: 'Payment window expired. Please generate a new order.',
+          nowIso,
+          failureReason: 'Validity period expired without Bybit transfer',
+          expiredMessage: 'Payment window expired. Please generate a new order.',
         });
       }
 
@@ -478,61 +782,19 @@ export async function GET(req: NextRequest) {
         const txHash = match.txHash || depId;
         const receivedAmount = (Number(act.amount) / 1000000).toFixed(6);
 
-        // Try atomic confirmation RPC first
-        const { error: rpcErr } = await admin.rpc('confirm_payment_order', {
-          p_order_id: order.order_id,
-          p_bybit_deposit_id: depId,
-          p_tx_id: txHash,
-          p_block_hash: null,
-          p_confirmations: 1,
-          p_received_amount: receivedAmount,
+        const confirmation = await executeOrderConfirmation({
+          admin,
+          profile,
+          order,
+          depId,
+          txHash,
+          receivedAmount,
+          confirmations: 1,
+          nowIso,
         });
 
-        if (rpcErr) {
-          // Fallback transactional flow
-          if (order.coupon_id) {
-            const { data: couponRow } = await admin
-              .from('coupons')
-              .select('*')
-              .eq('id', order.coupon_id)
-              .single();
-
-            if (couponRow) {
-              await admin.from('coupon_redemptions').insert({
-                coupon_id: order.coupon_id,
-                user_id: profile.id,
-                payment_order_id: order.id,
-                discount_amount_usdt: order.discount_amount_usdt || '0.000000',
-                redeemed_at: nowIso,
-              });
-
-              await admin
-                .from('coupons')
-                .update({
-                  redemption_count: (couponRow.redemption_count || 0) + 1,
-                  updated_at: nowIso,
-                })
-                .eq('id', order.coupon_id);
-            }
-          }
-
-          // Update payment order to confirmed
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'confirmed',
-              confirmed_at: nowIso,
-              bybit_deposit_id: depId,
-              tx_id: txHash,
-              confirmations: 1,
-              received_amount: receivedAmount,
-              failure_reason: null,
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-
-          // Elevate user profile according to purchased plan
-          await fulfillPaymentOrder(admin, profile.id, order.product || 'ad_free', nowIso);
+        if (!confirmation.success) {
+          return handleConfirmationFailure(confirmation, order, txHash, 'Aptos', 'USDT');
         }
 
         return NextResponse.json({
@@ -548,6 +810,8 @@ export async function GET(req: NextRequest) {
           couponCode: order.coupon_code || null,
           currency: 'USDT',
           network: 'Aptos',
+          plan: confirmation.plan,
+          subscriptionExpiresAt: confirmation.subscriptionExpiresAt,
           message: 'Payment confirmed on Aptos mainnet! Ad-Free status activated.',
         });
       }
@@ -605,25 +869,15 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      // 4. Expired Order (time elapsed without valid deposit)
+      // 4. Expired Order (never expires detected, confirmed, or evidenced orders)
       if (isPastExpiration) {
-        if (order.status === 'pending') {
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'expired',
-              failure_reason: '20-minute validity period expired without Aptos payment',
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-        }
-
-        return NextResponse.json({
-          status: 'expired',
-          isAdFree: false,
-          orderId: order.order_id,
+        return respondForElapsedWindow({
+          admin,
+          order,
           network: 'Aptos',
-          message: 'Payment window expired. Please generate a new payment order.',
+          nowIso,
+          failureReason: '20-minute validity period expired without Aptos payment',
+          expiredMessage: 'Payment window expired. Please generate a new payment order.',
         });
       }
 
@@ -670,59 +924,19 @@ export async function GET(req: NextRequest) {
         const txHash = tx.transaction_id;
         const receivedAmount = (Number(tx.value) / 1000000).toFixed(6);
 
-        // Try atomic confirmation RPC first
-        const { error: rpcErr } = await admin.rpc('confirm_payment_order', {
-          p_order_id: order.order_id,
-          p_bybit_deposit_id: depId,
-          p_tx_id: txHash,
-          p_block_hash: null,
-          p_confirmations: 1,
-          p_received_amount: receivedAmount,
+        const confirmation = await executeOrderConfirmation({
+          admin,
+          profile,
+          order,
+          depId,
+          txHash,
+          receivedAmount,
+          confirmations: 1,
+          nowIso,
         });
 
-        if (rpcErr) {
-          // Fallback transactional flow
-          if (order.coupon_id) {
-            const { data: couponRow } = await admin
-              .from('coupons')
-              .select('*')
-              .eq('id', order.coupon_id)
-              .single();
-
-            if (couponRow) {
-              await admin.from('coupon_redemptions').insert({
-                coupon_id: order.coupon_id,
-                user_id: profile.id,
-                payment_order_id: order.id,
-                discount_amount_usdt: order.discount_amount_usdt || '0.000000',
-                redeemed_at: nowIso,
-              });
-
-              await admin
-                .from('coupons')
-                .update({
-                  redemption_count: (couponRow.redemption_count || 0) + 1,
-                  updated_at: nowIso,
-                })
-                .eq('id', order.coupon_id);
-            }
-          }
-
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'confirmed',
-              confirmed_at: nowIso,
-              bybit_deposit_id: depId,
-              tx_id: txHash,
-              confirmations: 1,
-              received_amount: receivedAmount,
-              failure_reason: null,
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-
-          await fulfillPaymentOrder(admin, profile.id, order.product || 'ad_free', nowIso);
+        if (!confirmation.success) {
+          return handleConfirmationFailure(confirmation, order, txHash, 'TRON', 'USDT');
         }
 
         return NextResponse.json({
@@ -738,6 +952,8 @@ export async function GET(req: NextRequest) {
           couponCode: order.coupon_code || null,
           currency: 'USDT',
           network: 'TRON',
+          plan: confirmation.plan,
+          subscriptionExpiresAt: confirmation.subscriptionExpiresAt,
           message: 'Payment confirmed on TRON network! Ad-Free status activated.',
         });
       }
@@ -794,23 +1010,13 @@ export async function GET(req: NextRequest) {
       }
 
       if (isPastExpiration) {
-        if (order.status === 'pending') {
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'expired',
-              failure_reason: '20-minute validity period expired without TRON payment',
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-        }
-
-        return NextResponse.json({
-          status: 'expired',
-          isAdFree: false,
-          orderId: order.order_id,
+        return respondForElapsedWindow({
+          admin,
+          order,
           network: 'TRON',
-          message: 'Payment window expired. Please generate a new payment order.',
+          nowIso,
+          failureReason: '20-minute validity period expired without TRON payment',
+          expiredMessage: 'Payment window expired. Please generate a new payment order.',
         });
       }
 
@@ -855,59 +1061,19 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        // Try atomic confirmation RPC first
-        const { error: rpcErr } = await admin.rpc('confirm_payment_order', {
-          p_order_id: order.order_id,
-          p_bybit_deposit_id: depId,
-          p_tx_id: txHash,
-          p_block_hash: null,
-          p_confirmations: transfer.confirmations || 1,
-          p_received_amount: receivedAmount,
+        const confirmation = await executeOrderConfirmation({
+          admin,
+          profile,
+          order,
+          depId,
+          txHash,
+          receivedAmount,
+          confirmations: transfer.confirmations || 32,
+          nowIso,
         });
 
-        if (rpcErr) {
-          // Fallback transactional flow
-          if (order.coupon_id) {
-            const { data: couponRow } = await admin
-              .from('coupons')
-              .select('*')
-              .eq('id', order.coupon_id)
-              .single();
-
-            if (couponRow) {
-              await admin.from('coupon_redemptions').insert({
-                coupon_id: order.coupon_id,
-                user_id: profile.id,
-                payment_order_id: order.id,
-                discount_amount_usdt: order.discount_amount_usdt || '0.000000',
-                redeemed_at: nowIso,
-              });
-
-              await admin
-                .from('coupons')
-                .update({
-                  redemption_count: (couponRow.redemption_count || 0) + 1,
-                  updated_at: nowIso,
-                })
-                .eq('id', order.coupon_id);
-            }
-          }
-
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'confirmed',
-              confirmed_at: nowIso,
-              bybit_deposit_id: depId,
-              tx_id: txHash,
-              confirmations: transfer.confirmations || 1,
-              received_amount: receivedAmount,
-              failure_reason: null,
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-
-          await fulfillPaymentOrder(admin, profile.id, order.product || 'ad_free', nowIso);
+        if (!confirmation.success) {
+          return handleConfirmationFailure(confirmation, order, txHash, 'Polygon', 'USDC');
         }
 
         return NextResponse.json({
@@ -923,7 +1089,69 @@ export async function GET(req: NextRequest) {
           couponCode: order.coupon_code || null,
           currency: 'USDC',
           network: 'Polygon',
+          plan: confirmation.plan,
+          subscriptionExpiresAt: confirmation.subscriptionExpiresAt,
           message: 'Payment confirmed on Polygon PoS (Native USDC)! Ad-Free status activated.',
+        });
+      }
+
+      // Detected on Polygon PoS (awaiting confirmation depth threshold)
+      if (match.matched && match.status === 'detected' && match.transfer) {
+        const transfer = match.transfer;
+        const depId = match.depositId || `polygon_usdc:${transfer.txHash.toLowerCase()}`;
+        const txHash = transfer.txHash;
+        const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
+
+        await admin
+          .from('payment_orders')
+          .update({
+            status: 'detected',
+            detected_at: order.detected_at || nowIso,
+            tx_id: txHash,
+            confirmations: transfer.confirmations || 1,
+            received_amount: receivedAmount,
+            updated_at: nowIso,
+          })
+          .eq('order_id', order.order_id)
+          .in('status', ['pending', 'expired']);
+
+        return NextResponse.json({
+          status: 'detected',
+          isAdFree: false,
+          orderId: order.order_id,
+          txId: txHash,
+          network: 'Polygon',
+          currency: 'USDC',
+          confirmations: (transfer.confirmations || 1).toString(),
+          message: match.reason || 'USDC transfer detected on Polygon PoS; awaiting block confirmations.',
+        });
+      }
+
+      // Late payment on Polygon USDC
+      if (match.matched && match.status === 'late_payment' && match.transfer) {
+        const transfer = match.transfer;
+        const txHash = transfer.txHash;
+        const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
+
+        await admin
+          .from('payment_orders')
+          .update({
+            status: 'late_payment',
+            tx_id: txHash,
+            received_amount: receivedAmount,
+            failure_reason: match.reason || 'Deposit arrived after 20-minute window expired on Polygon USDC',
+            updated_at: nowIso,
+          })
+          .eq('order_id', order.order_id);
+
+        return NextResponse.json({
+          status: 'late_payment',
+          isAdFree: false,
+          orderId: order.order_id,
+          txId: txHash,
+          network: 'Polygon',
+          currency: 'USDC',
+          message: 'Payment was received on Polygon USDC after the 20-minute order window expired. Please contact support.',
         });
       }
 
@@ -954,24 +1182,14 @@ export async function GET(req: NextRequest) {
       }
 
       if (isPastExpiration) {
-        if (order.status === 'pending') {
-          await admin
-            .from('payment_orders')
-            .update({
-              status: 'expired',
-              failure_reason: '20-minute validity period expired without Polygon USDC payment',
-              updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
-        }
-
-        return NextResponse.json({
-          status: 'expired',
-          isAdFree: false,
-          orderId: order.order_id,
+        return respondForElapsedWindow({
+          admin,
+          order,
           network: 'Polygon',
           currency: 'USDC',
-          message: 'Payment window expired. Please generate a new payment order.',
+          nowIso,
+          failureReason: '20-minute validity period expired without Polygon USDC payment',
+          expiredMessage: 'Payment window expired. Please generate a new payment order.',
         });
       }
 
@@ -990,8 +1208,232 @@ export async function GET(req: NextRequest) {
     }
 
     // =========================================================================
-    // POLYGON (BYBIT) VERIFICATION PATH
+    // POLYGON USDT / ON-CHAIN & BYBIT VERIFICATION PATH
     // =========================================================================
+    // 1. First attempt authoritative on-chain Polygon Bor RPC observation (USDT)
+    const onChainUsdtResult = await fetchPolygonUsdtTransfers({
+      receivingAddress: order.destination_address,
+      fromBlockOffset: 1200,
+    });
+
+    if (onChainUsdtResult.success && onChainUsdtResult.transfers.length > 0) {
+      const onChainMatch = await matchPolygonUsdtTransferToOrder(
+        order,
+        onChainUsdtResult.transfers,
+        consumedSet
+      );
+
+      // 1.1 Confirmed on-chain Polygon USDT (>= 32 blocks)
+      if (onChainMatch.matched && onChainMatch.status === 'confirmed' && onChainMatch.transfer) {
+        const transfer = onChainMatch.transfer;
+        const depId = onChainMatch.depositId || `polygon_usdt:${transfer.txHash.toLowerCase()}:${transfer.logIndex}`;
+        const txHash = transfer.txHash;
+        const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
+
+        // Record provisional observation before final atomic confirmation
+        await recordProvisionalPaymentObservation(admin, {
+          orderId: order.order_id,
+          chainId: onChainUsdtResult.chainId,
+          tokenContract: onChainUsdtResult.tokenContract,
+          txHash,
+          logIndex: transfer.logIndex,
+          fromAddress: transfer.from,
+          toAddress: transfer.to,
+          amountAtomic: transfer.value,
+          blockNumber: transfer.blockNumber,
+          blockHash: transfer.blockHash,
+          blockTimestamp: new Date(transfer.blockTimestampMs || Date.now()),
+          confirmations: transfer.confirmations,
+          observedBy: 'polygon_usdt_runtime_checker',
+        });
+
+        const confirmation = await executeOrderConfirmation({
+          admin,
+          profile,
+          order,
+          depId,
+          txHash,
+          receivedAmount,
+          confirmations: transfer.confirmations,
+          blockHash: transfer.blockHash,
+          nowIso,
+          onChainUsdtEvidence: {
+            orderId: order.order_id,
+            chainId: onChainUsdtResult.chainId,
+            tokenContract: onChainUsdtResult.tokenContract,
+            txHash,
+            logIndex: transfer.logIndex,
+            payerAddress: transfer.from,
+            recipientAddress: transfer.to,
+            amountAtomic: transfer.value,
+            blockNumber: transfer.blockNumber,
+            blockHash: transfer.blockHash,
+            blockTimestamp: new Date(transfer.blockTimestampMs || Date.now()),
+            confirmationDepth: transfer.confirmations,
+            confirmedBy: 'polygon_usdt_runtime_checker',
+          },
+        });
+
+        if (!confirmation.success) {
+          return handleConfirmationFailure(confirmation, order, txHash, 'Polygon', 'USDT');
+        }
+
+        return NextResponse.json({
+          status: 'confirmed',
+          isAdFree: true,
+          orderId: order.order_id,
+          txId: txHash,
+          confirmedAt: nowIso,
+          amount: formatPaymentAmount(order.payment_amount_usdt),
+          originalPriceUsd: formatPaymentAmount(order.original_amount_usd || '2.00'),
+          finalPriceUsdt: formatPaymentAmount(order.final_amount_usdt || order.payment_amount_usdt),
+          discountAmountUsdt: formatPaymentAmount(order.discount_amount_usdt || '0.0000'),
+          couponCode: order.coupon_code || null,
+          currency: 'USDT',
+          network: 'Polygon',
+          plan: confirmation.plan,
+          subscriptionExpiresAt: confirmation.subscriptionExpiresAt,
+          message: 'Payment confirmed on Polygon PoS (USDT)! Ad-Free status activated.',
+        });
+      }
+
+      // 1.2 Detected on-chain (awaiting block confirmations)
+      if (onChainMatch.matched && onChainMatch.status === 'detected' && onChainMatch.transfer) {
+        const transfer = onChainMatch.transfer;
+        const txHash = transfer.txHash;
+        const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
+
+        await recordProvisionalPaymentObservation(admin, {
+          orderId: order.order_id,
+          chainId: onChainUsdtResult.chainId,
+          tokenContract: onChainUsdtResult.tokenContract,
+          txHash,
+          logIndex: transfer.logIndex,
+          fromAddress: transfer.from,
+          toAddress: transfer.to,
+          amountAtomic: transfer.value,
+          blockNumber: transfer.blockNumber,
+          blockHash: transfer.blockHash,
+          blockTimestamp: new Date(transfer.blockTimestampMs || Date.now()),
+          confirmations: transfer.confirmations,
+          observedBy: 'polygon_usdt_runtime_checker',
+        });
+
+        await admin
+          .from('payment_orders')
+          .update({
+            status: 'detected',
+            detected_at: order.detected_at || nowIso,
+            tx_id: txHash,
+            confirmations: transfer.confirmations || 1,
+            received_amount: receivedAmount,
+            updated_at: nowIso,
+          })
+          .eq('order_id', order.order_id)
+          .in('status', ['pending', 'expired']);
+
+        return NextResponse.json({
+          status: 'detected',
+          isAdFree: false,
+          orderId: order.order_id,
+          txId: txHash,
+          network: 'Polygon',
+          currency: 'USDT',
+          confirmations: (transfer.confirmations || 1).toString(),
+          message: onChainMatch.reason || `USDT transfer detected on Polygon PoS; awaiting block confirmations (${transfer.confirmations || 1}/${DEFAULT_MIN_POLYGON_CONFIRMATIONS}).`,
+        });
+      }
+
+      // 1.3 Late payment on-chain
+      if (onChainMatch.matched && onChainMatch.status === 'late_payment' && onChainMatch.transfer) {
+        const transfer = onChainMatch.transfer;
+        const txHash = transfer.txHash;
+        const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
+
+        await recordProvisionalPaymentObservation(admin, {
+          orderId: order.order_id,
+          chainId: onChainUsdtResult.chainId,
+          tokenContract: onChainUsdtResult.tokenContract,
+          txHash,
+          logIndex: transfer.logIndex,
+          fromAddress: transfer.from,
+          toAddress: transfer.to,
+          amountAtomic: transfer.value,
+          blockNumber: transfer.blockNumber,
+          blockHash: transfer.blockHash,
+          blockTimestamp: new Date(transfer.blockTimestampMs || Date.now()),
+          confirmations: transfer.confirmations,
+          observedBy: 'polygon_usdt_runtime_checker',
+        });
+
+        await admin
+          .from('payment_orders')
+          .update({
+            status: 'late_payment',
+            tx_id: txHash,
+            received_amount: receivedAmount,
+            failure_reason: onChainMatch.reason || 'Deposit arrived after 20-minute window expired on Polygon USDT',
+            updated_at: nowIso,
+          })
+          .eq('order_id', order.order_id);
+
+        return NextResponse.json({
+          status: 'late_payment',
+          isAdFree: false,
+          orderId: order.order_id,
+          txId: txHash,
+          network: 'Polygon',
+          currency: 'USDT',
+          message: 'Payment was received on Polygon USDT after the 20-minute order window expired. Please contact support.',
+        });
+      }
+
+      // 1.4 Amount mismatch on-chain
+      if (onChainMatch.status === 'amount_mismatch' && onChainMatch.transfer) {
+        const transfer = onChainMatch.transfer;
+        const txHash = transfer.txHash;
+        const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
+
+        await reconcilePaymentDiscrepancy(admin, {
+          order,
+          transfer: {
+            chainId: onChainUsdtResult.chainId,
+            tokenContract: onChainUsdtResult.tokenContract,
+            txHash,
+            logIndex: transfer.logIndex,
+            fromAddress: transfer.from,
+            toAddress: transfer.to,
+            amountAtomic: transfer.value,
+            blockNumber: transfer.blockNumber,
+            blockHash: transfer.blockHash,
+            blockTimestamp: new Date(transfer.blockTimestampMs || Date.now()),
+            confirmations: transfer.confirmations,
+          },
+        });
+
+        await admin
+          .from('payment_orders')
+          .update({
+            status: 'amount_mismatch',
+            tx_id: txHash,
+            received_amount: receivedAmount,
+            failure_reason: onChainMatch.reason || 'Amount mismatch on Polygon USDT',
+            updated_at: nowIso,
+          })
+          .eq('order_id', order.order_id);
+
+        return NextResponse.json({
+          status: 'amount_mismatch',
+          isAdFree: false,
+          orderId: order.order_id,
+          network: 'Polygon',
+          currency: 'USDT',
+          message: onChainMatch.reason || 'A Polygon USDT transfer with an incorrect amount was detected.',
+        });
+      }
+    }
+
+    // 2. Fall back to authoritative Bybit custodial deposit verification
     const depositsResult = await fetchBybitDeposits({
       coin: 'USDT',
       startTime: Math.max(0, orderCreatedMs - 60000), // Allow 60s clock skew
@@ -1015,62 +1457,20 @@ export async function GET(req: NextRequest) {
       const dep = match.deposit;
       const depId = dep.id || dep.depositId || dep.txID;
 
-      // Try atomic confirmation RPC first
-      const { error: rpcErr } = await admin.rpc('confirm_payment_order', {
-        p_order_id: order.order_id,
-        p_bybit_deposit_id: depId,
-        p_tx_id: dep.txID,
-        p_block_hash: dep.blockHash || null,
-        p_confirmations: dep.confirmations ? parseInt(dep.confirmations, 10) : null,
-        p_received_amount: dep.amount,
+      const confirmation = await executeOrderConfirmation({
+        admin,
+        profile,
+        order,
+        depId,
+        txHash: dep.txID,
+        receivedAmount: dep.amount,
+        confirmations: dep.confirmations ? parseInt(dep.confirmations, 10) : null,
+        blockHash: dep.blockHash || null,
+        nowIso,
       });
 
-      if (rpcErr) {
-        // Fallback transactional flow
-        if (order.coupon_id) {
-          const { data: couponRow } = await admin
-            .from('coupons')
-            .select('*')
-            .eq('id', order.coupon_id)
-            .single();
-
-          if (couponRow) {
-            await admin.from('coupon_redemptions').insert({
-              coupon_id: order.coupon_id,
-              user_id: profile.id,
-              payment_order_id: order.id,
-              discount_amount_usdt: order.discount_amount_usdt || '0.000000',
-              redeemed_at: nowIso,
-            });
-
-            await admin
-              .from('coupons')
-              .update({
-                redemption_count: (couponRow.redemption_count || 0) + 1,
-                updated_at: nowIso,
-              })
-              .eq('id', order.coupon_id);
-          }
-        }
-
-        // Update payment order to confirmed
-        await admin
-          .from('payment_orders')
-          .update({
-            status: 'confirmed',
-            confirmed_at: nowIso,
-            bybit_deposit_id: depId,
-            tx_id: dep.txID,
-            block_hash: dep.blockHash || null,
-            confirmations: dep.confirmations ? parseInt(dep.confirmations, 10) : null,
-            received_amount: dep.amount,
-            failure_reason: null,
-            updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
-
-        // Elevate user profile according to purchased plan
-        await fulfillPaymentOrder(admin, profile.id, order.product || 'ad_free', nowIso);
+      if (!confirmation.success) {
+        return handleConfirmationFailure(confirmation, order, dep.txID, 'Polygon', 'USDT');
       }
 
       return NextResponse.json({
@@ -1086,6 +1486,8 @@ export async function GET(req: NextRequest) {
         couponCode: order.coupon_code || null,
         currency: 'USDT',
         network: 'Polygon',
+        plan: confirmation.plan,
+        subscriptionExpiresAt: confirmation.subscriptionExpiresAt,
         message: 'Payment confirmed! Ad-Free status activated.',
       });
     }
@@ -1104,7 +1506,8 @@ export async function GET(req: NextRequest) {
           received_amount: dep.amount,
           updated_at: nowIso,
         })
-        .eq('order_id', order.order_id);
+        .eq('order_id', order.order_id)
+        .in('status', ['pending', 'expired']);
 
       return NextResponse.json({
         status: 'detected',
@@ -1161,24 +1564,14 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 5. Expired Order (time elapsed without valid deposit)
+    // 5. Expired Order (never expires detected, confirmed, or evidenced orders)
     if (isPastExpiration) {
-      if (order.status === 'pending') {
-        await admin
-          .from('payment_orders')
-          .update({
-            status: 'expired',
-            failure_reason: '20-minute validity period expired without payment',
-            updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
-      }
-
-      return NextResponse.json({
-        status: 'expired',
-        isAdFree: false,
-        orderId: order.order_id,
-        message: 'Payment window expired. Please generate a new payment order.',
+      return respondForElapsedWindow({
+        admin,
+        order,
+        nowIso,
+        failureReason: '20-minute validity period expired without payment',
+        expiredMessage: 'Payment window expired. Please generate a new payment order.',
       });
     }
 

@@ -15,7 +15,15 @@ import {
   Edit2,
   Sparkles,
   Trash2,
+  Check,
+  AlertCircle,
 } from 'lucide-react';
+import {
+  ALL_ELIGIBLE_COUPON_PLANS,
+  ACTIVE_SUBSCRIPTION_COUPON_PLANS,
+  COUPON_PLAN_LABELS,
+  EligibleCouponPlan,
+} from '@/lib/coupons/plans';
 
 export default function AdminCouponsPage() {
   const [coupons, setCoupons] = useState<any[]>([]);
@@ -46,8 +54,25 @@ export default function AdminCouponsPage() {
   const [expiresAt, setExpiresAt] = useState('');
   const [maxRedemptions, setMaxRedemptions] = useState('');
   const [maxRedemptionsPerUser, setMaxRedemptionsPerUser] = useState('1');
+  const [maxUniqueUsers, setMaxUniqueUsers] = useState('');
+  const [applicablePlans, setApplicablePlans] = useState<EligibleCouponPlan[]>([
+    ...ACTIVE_SUBSCRIPTION_COUPON_PLANS,
+  ]);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Modal State for Editing Coupon
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingCoupon, setEditingCoupon] = useState<any | null>(null);
+  const [editDiscountValue, setEditDiscountValue] = useState('');
+  const [editExpiresAt, setEditExpiresAt] = useState('');
+  const [editMaxRedemptions, setEditMaxRedemptions] = useState('');
+  const [editMaxRedemptionsPerUser, setEditMaxRedemptionsPerUser] = useState('1');
+  const [editMaxUniqueUsers, setEditMaxUniqueUsers] = useState('');
+  const [editApplicablePlans, setEditApplicablePlans] = useState<EligibleCouponPlan[]>([]);
+  const [editActive, setEditActive] = useState(true);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const handleGenerateRandomCode = () => {
     const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -62,6 +87,110 @@ export default function AdminCouponsPage() {
       codeStr += chars[array[i] % chars.length];
     }
     setCode(`DOCU-${codeStr}`);
+  };
+
+  const handleToggleAllPlans = () => {
+    if (applicablePlans.length === ACTIVE_SUBSCRIPTION_COUPON_PLANS.length) {
+      setApplicablePlans([]);
+    } else {
+      setApplicablePlans([...ACTIVE_SUBSCRIPTION_COUPON_PLANS]);
+    }
+  };
+
+  const handleTogglePlan = (plan: EligibleCouponPlan) => {
+    if (applicablePlans.includes(plan)) {
+      setApplicablePlans(applicablePlans.filter((p) => p !== plan));
+    } else {
+      setApplicablePlans([...applicablePlans, plan]);
+    }
+  };
+
+  const handleEditClick = (coupon: any) => {
+    setNotification(null);
+    setEditingCoupon(coupon);
+    setEditDiscountValue(String(coupon.discount_value));
+    setEditExpiresAt(
+      coupon.expires_at ? new Date(coupon.expires_at).toISOString().slice(0, 16) : ''
+    );
+    setEditMaxRedemptions(
+      coupon.max_redemptions !== null && coupon.max_redemptions !== undefined
+        ? String(coupon.max_redemptions)
+        : ''
+    );
+    setEditMaxRedemptionsPerUser(String(coupon.max_redemptions_per_user || 1));
+    setEditMaxUniqueUsers(
+      coupon.max_unique_users !== null && coupon.max_unique_users !== undefined
+        ? String(coupon.max_unique_users)
+        : ''
+    );
+    setEditApplicablePlans(
+      coupon.applicable_plan_ids && Array.isArray(coupon.applicable_plan_ids) && coupon.applicable_plan_ids.length > 0
+        ? [...coupon.applicable_plan_ids]
+        : [...ALL_ELIGIBLE_COUPON_PLANS]
+    );
+    setEditActive(Boolean(coupon.active));
+    setEditError(null);
+    setEditModalOpen(true);
+  };
+
+  const handleToggleAllEditPlans = () => {
+    if (editApplicablePlans.length === ALL_ELIGIBLE_COUPON_PLANS.length) {
+      setEditApplicablePlans([]);
+    } else {
+      setEditApplicablePlans([...ALL_ELIGIBLE_COUPON_PLANS]);
+    }
+  };
+
+  const handleToggleEditPlan = (plan: EligibleCouponPlan) => {
+    if (editApplicablePlans.includes(plan)) {
+      setEditApplicablePlans(editApplicablePlans.filter((p) => p !== plan));
+    } else {
+      setEditApplicablePlans([...editApplicablePlans, plan]);
+    }
+  };
+
+  const handleSaveEditCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCoupon) return;
+
+    if (editApplicablePlans.length === 0) {
+      setEditError('At least one applicable plan must be selected.');
+      return;
+    }
+
+    setEditLoading(true);
+    setEditError(null);
+
+    try {
+      const res = await fetch(`/api/admin/coupons/${editingCoupon.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          discountValue: editDiscountValue.trim(),
+          expiresAt: editExpiresAt ? new Date(editExpiresAt).toISOString() : null,
+          maxRedemptions: editMaxRedemptions.trim() ? parseInt(editMaxRedemptions, 10) : null,
+          maxRedemptionsPerUser: parseInt(editMaxRedemptionsPerUser, 10) || 1,
+          maxUniqueUsers: editMaxUniqueUsers.trim() ? parseInt(editMaxUniqueUsers, 10) : null,
+          applicablePlanIds: editApplicablePlans,
+          active: editActive,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update coupon');
+
+      setEditModalOpen(false);
+      setEditingCoupon(null);
+      setNotification({
+        type: 'success',
+        message: `Coupon ${editingCoupon.code} updated successfully.`,
+      });
+      fetchCoupons();
+    } catch (err: any) {
+      setEditError(err.message || 'Error updating coupon');
+    } finally {
+      setEditLoading(false);
+    }
   };
 
   // Edit / Toggle State
@@ -92,6 +221,11 @@ export default function AdminCouponsPage() {
 
   const handleCreateCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (applicablePlans.length === 0) {
+      setCreateError('At least one applicable plan must be selected.');
+      return;
+    }
+
     setCreateLoading(true);
     setCreateError(null);
 
@@ -107,6 +241,8 @@ export default function AdminCouponsPage() {
           expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
           maxRedemptions: maxRedemptions.trim() ? parseInt(maxRedemptions, 10) : null,
           maxRedemptionsPerUser: parseInt(maxRedemptionsPerUser, 10) || 1,
+          maxUniqueUsers: maxUniqueUsers.trim() ? parseInt(maxUniqueUsers, 10) : null,
+          applicablePlanIds: applicablePlans,
           active: true,
         }),
       });
@@ -120,6 +256,9 @@ export default function AdminCouponsPage() {
       setStartsAt('');
       setExpiresAt('');
       setMaxRedemptions('');
+      setMaxRedemptionsPerUser('1');
+      setMaxUniqueUsers('');
+      setApplicablePlans([...ACTIVE_SUBSCRIPTION_COUPON_PLANS]);
       fetchCoupons();
     } catch (err: any) {
       setCreateError(err.message || 'Error creating coupon');
@@ -279,7 +418,8 @@ export default function AdminCouponsPage() {
                   <th className="py-3 px-4">Coupon Code</th>
                   <th className="py-3 px-4">Type</th>
                   <th className="py-3 px-4">Discount</th>
-                  <th className="py-3 px-4">Payable on $2.00</th>
+                  <th className="py-3 px-4">Sample Payable (Monthly $3)</th>
+                  <th className="py-3 px-4">Applicable Plans</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Redemptions</th>
                   <th className="py-3 px-4">Per User</th>
@@ -294,11 +434,16 @@ export default function AdminCouponsPage() {
                     ? `${Number(c.discount_value).toFixed(0)}%`
                     : `${Number(c.discount_value).toFixed(2)} USDT`;
 
+                  const monthlyBase = 3.0;
                   const payableCalculated = isPercent
-                    ? (2 * (1 - Number(c.discount_value) / 100)).toFixed(2)
-                    : (2 - Number(c.discount_value)).toFixed(2);
+                    ? (monthlyBase * (1 - Number(c.discount_value) / 100)).toFixed(2)
+                    : Math.max(0, monthlyBase - Number(c.discount_value)).toFixed(2);
 
                   const isExpired = c.expires_at && new Date() >= new Date(c.expires_at);
+                  const isExhausted = !c.active && (
+                    (c.max_redemptions !== null && c.redemption_count >= c.max_redemptions) ||
+                    (c.max_unique_users !== null && c.max_unique_users !== undefined && (c.unique_users_count || 0) >= c.max_unique_users)
+                  );
 
                   return (
                     <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-surface/40">
@@ -317,7 +462,31 @@ export default function AdminCouponsPage() {
                         ${payableCalculated} USD
                       </td>
                       <td className="py-3 px-4">
-                        {c.active && !isExpired ? (
+                        {!c.applicable_plan_ids ||
+                        c.applicable_plan_ids.length === 0 ||
+                        c.applicable_plan_ids.length === ALL_ELIGIBLE_COUPON_PLANS.length ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 font-bold text-[10px]">
+                            All Plans
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1 max-w-[220px]">
+                            {c.applicable_plan_ids.map((pid: string) => (
+                              <span
+                                key={pid}
+                                className="px-1.5 py-0.5 rounded bg-paper border border-border text-[10px] font-mono text-ink"
+                              >
+                                {COUPON_PLAN_LABELS[pid as EligibleCouponPlan] || pid}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        {isExhausted ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
+                            <AlertCircle size={10} /> Exhausted
+                          </span>
+                        ) : c.active && !isExpired ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
                             <CheckCircle2 size={10} /> Active
                           </span>
@@ -332,8 +501,13 @@ export default function AdminCouponsPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 font-mono">
-                        <span className="font-bold text-ink">{c.redemption_count}</span>
-                        <span className="text-muted"> / {c.max_redemptions ?? '∞'}</span>
+                        <div>
+                          <span className="font-bold text-ink">{c.redemption_count}</span>
+                          <span className="text-muted"> / {c.max_redemptions ?? '∞'}</span>
+                        </div>
+                        <div className="text-[11px] text-muted font-sans mt-0.5 whitespace-nowrap">
+                          Used {c.unique_users_count || 0} / {c.max_unique_users ?? '∞'} people
+                        </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-muted">
                         {c.max_redemptions_per_user || 1}
@@ -343,6 +517,15 @@ export default function AdminCouponsPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5 justify-end">
+                          <button
+                            onClick={() => handleEditClick(c)}
+                            title={`Edit coupon ${c.code}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-border text-ink bg-paper hover:bg-slate-100 dark:hover:bg-surface cursor-pointer"
+                          >
+                            <Edit2 size={11} />
+                            <span>Edit</span>
+                          </button>
+
                           <button
                             disabled={actionLoadingId === c.id}
                             onClick={() => handleToggleActive(c)}
@@ -405,7 +588,7 @@ export default function AdminCouponsPage() {
               </div>
               <div>
                 <h3 className="text-base font-bold text-ink">Create New Coupon</h3>
-                <p className="text-xs text-muted">Configure discount code for Ad-Free ($2.00 USD).</p>
+                <p className="text-xs text-muted">Configure discount code and select applicable subscription plans.</p>
               </div>
             </div>
 
@@ -452,23 +635,23 @@ export default function AdminCouponsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block font-semibold text-ink">
-                    {discountType === 'percent' ? 'Discount Percentage (1–100)' : 'Discount Amount (0.01–2.00 USDT)'}
+                    {discountType === 'percent' ? 'Discount Percentage (1–100)' : 'Discount Amount (USDT)'}
                   </label>
                   <input
                     type="number"
                     step={discountType === 'percent' ? '1' : '0.01'}
                     min={discountType === 'percent' ? '1' : '0.01'}
-                    max={discountType === 'percent' ? '100' : '2.00'}
+                    max={discountType === 'percent' ? '100' : '100.00'}
                     value={discountValue}
                     onChange={(e) => setDiscountValue(e.target.value)}
-                    placeholder={discountType === 'percent' ? '100' : '2.00'}
+                    placeholder={discountType === 'percent' ? '100' : '1.00'}
                     className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                     required
                   />
                   <p className="text-[10px] text-muted">
                     {discountType === 'percent'
                       ? 'e.g. 100 gives 100% complimentary access'
-                      : 'e.g. 0.50 reduces $2.00 to $1.50'}
+                      : 'e.g. 1.00 reduces $3.00 monthly to $2.00'}
                   </p>
                 </div>
 
@@ -488,7 +671,7 @@ export default function AdminCouponsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <label className="block font-semibold text-ink">
                     Total Redemptions Cap (Optional)
@@ -498,9 +681,25 @@ export default function AdminCouponsPage() {
                     min="1"
                     value={maxRedemptions}
                     onChange={(e) => setMaxRedemptions(e.target.value)}
-                    placeholder="Leave blank for unlimited"
+                    placeholder="Unlimited"
                     className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                   />
+                  <p className="text-[10px] text-muted">Global count limit</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">
+                    Max Unique Users (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={maxUniqueUsers}
+                    onChange={(e) => setMaxUniqueUsers(e.target.value)}
+                    placeholder="Unlimited"
+                    className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                  />
+                  <p className="text-[10px] text-muted">Unique people limit</p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -513,6 +712,59 @@ export default function AdminCouponsPage() {
                     onChange={(e) => setExpiresAt(e.target.value)}
                     className="w-full px-3 py-2 rounded-md bg-paper border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                   />
+                  <p className="text-[10px] text-muted">Leave blank for perpetual</p>
+                </div>
+              </div>
+
+              {/* Applicable Plans Section */}
+              <div className="space-y-2 p-3 bg-paper rounded-md border border-border">
+                <div className="flex items-center justify-between">
+                  <label className="block font-semibold text-ink">
+                    Applicable Plans <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-[11px] font-medium text-muted">
+                    {applicablePlans.length === ACTIVE_SUBSCRIPTION_COUPON_PLANS.length
+                      ? 'All active subscription plans selected'
+                      : `${applicablePlans.length} of ${ACTIVE_SUBSCRIPTION_COUPON_PLANS.length} plans selected`}
+                  </span>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  {/* Master toggle */}
+                  <label className="flex items-center gap-2 p-2 rounded-md bg-surface border border-border hover:bg-slate-50 dark:hover:bg-surface/80 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={applicablePlans.length === ACTIVE_SUBSCRIPTION_COUPON_PLANS.length}
+                      onChange={handleToggleAllPlans}
+                      className="rounded border-border text-brand focus:ring-brand w-4 h-4 cursor-pointer"
+                    />
+                    <span className="font-bold text-xs text-ink">All active subscription plans</span>
+                  </label>
+
+                  {/* Individual plan options */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {ACTIVE_SUBSCRIPTION_COUPON_PLANS.map((planId) => {
+                      const isChecked = applicablePlans.includes(planId);
+                      return (
+                        <label
+                          key={planId}
+                          className={`flex items-center gap-2 p-2 rounded-md text-xs border cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-300 dark:border-brand-800 text-brand-900 dark:text-brand-200 font-semibold'
+                              : 'bg-surface border-border text-muted hover:text-ink hover:bg-slate-50 dark:hover:bg-surface/50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleTogglePlan(planId)}
+                            className="rounded border-border text-brand focus:ring-brand w-3.5 h-3.5 cursor-pointer"
+                          />
+                          <span>{COUPON_PLAN_LABELS[planId]}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -532,11 +784,217 @@ export default function AdminCouponsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={createLoading || !code.trim() || !discountValue.trim()}
+                  disabled={createLoading || !code.trim() || !discountValue.trim() || applicablePlans.length === 0}
                   className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                 >
                   {createLoading ? <Loader2 size={13} className="animate-spin" /> : null}
                   Create Coupon
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Coupon Modal */}
+      {editModalOpen && editingCoupon && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-fade-in">
+          <div className="relative w-full max-w-lg bg-surface border border-border rounded-md p-6 shadow-subtle space-y-4 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => {
+                setEditModalOpen(false);
+                setEditingCoupon(null);
+              }}
+              className="absolute top-4 right-4 p-1.5 text-muted hover:text-ink rounded-full cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-md bg-brand-500/10 text-brand">
+                <Edit2 size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-ink">Edit Coupon</h3>
+                <p className="text-xs text-muted">
+                  Update coupon configuration and applicable subscription plans.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveEditCoupon} className="space-y-4 pt-1 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">Coupon Code</label>
+                  <input
+                    type="text"
+                    value={editingCoupon.code}
+                    disabled
+                    className="w-full px-3 py-2 rounded-md bg-paper/60 border border-border font-mono font-bold uppercase tracking-wider text-muted cursor-not-allowed"
+                  />
+                  <p className="text-[10px] text-muted">Coupon code cannot be changed once created.</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">
+                    {editingCoupon.discount_type === 'percent'
+                      ? 'Discount Percentage (1–100)'
+                      : 'Discount Amount (0.01–2.00 USDT)'}
+                  </label>
+                  <input
+                    type="number"
+                    step={editingCoupon.discount_type === 'percent' ? '1' : '0.01'}
+                    min={editingCoupon.discount_type === 'percent' ? '1' : '0.01'}
+                    max={editingCoupon.discount_type === 'percent' ? '100' : '2.00'}
+                    value={editDiscountValue}
+                    onChange={(e) => setEditDiscountValue(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">Total Redemptions Cap (Optional)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editMaxRedemptions}
+                    onChange={(e) => setEditMaxRedemptions(e.target.value)}
+                    placeholder="Unlimited"
+                    className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                  />
+                  <p className="text-[10px] text-muted">Global count limit</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">Max Unique Users (Optional)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editMaxUniqueUsers}
+                    onChange={(e) => setEditMaxUniqueUsers(e.target.value)}
+                    placeholder="Unlimited"
+                    className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                  />
+                  <p className="text-[10px] text-muted">Unique people limit</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">Per-User Limit</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editMaxRedemptionsPerUser}
+                    onChange={(e) => setEditMaxRedemptionsPerUser(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md bg-paper border border-border font-mono text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                    required
+                  />
+                  <p className="text-[10px] text-muted">Uses per account</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-ink">Expiration Date (Optional)</label>
+                  <input
+                    type="datetime-local"
+                    value={editExpiresAt}
+                    onChange={(e) => setEditExpiresAt(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md bg-paper border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                  />
+                </div>
+
+                <div className="space-y-1.5 flex flex-col justify-end">
+                  <label className="flex items-center gap-2 p-2 rounded-md bg-paper border border-border cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editActive}
+                      onChange={(e) => setEditActive(e.target.checked)}
+                      className="rounded border-border text-brand focus:ring-brand w-4 h-4 cursor-pointer"
+                    />
+                    <span className="font-semibold text-xs text-ink">Active (Accepting Redemptions)</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Applicable Plans Section */}
+              <div className="space-y-2 p-3 bg-paper rounded-md border border-border">
+                <div className="flex items-center justify-between">
+                  <label className="block font-semibold text-ink">
+                    Applicable Plans <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-[11px] font-medium text-muted">
+                    {editApplicablePlans.length === ALL_ELIGIBLE_COUPON_PLANS.length
+                      ? 'All eligible plans selected'
+                      : `${editApplicablePlans.length} of ${ALL_ELIGIBLE_COUPON_PLANS.length} plans selected`}
+                  </span>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  {/* Master toggle */}
+                  <label className="flex items-center gap-2 p-2 rounded-md bg-surface border border-border hover:bg-slate-50 dark:hover:bg-surface/80 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={editApplicablePlans.length === ALL_ELIGIBLE_COUPON_PLANS.length}
+                      onChange={handleToggleAllEditPlans}
+                      className="rounded border-border text-brand focus:ring-brand w-4 h-4 cursor-pointer"
+                    />
+                    <span className="font-bold text-xs text-ink">All eligible plans</span>
+                  </label>
+
+                  {/* Individual plan options */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {ALL_ELIGIBLE_COUPON_PLANS.map((planId) => {
+                      const isChecked = editApplicablePlans.includes(planId);
+                      return (
+                        <label
+                          key={planId}
+                          className={`flex items-center gap-2 p-2 rounded-md text-xs border cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'bg-brand-50 dark:bg-brand-950/40 border-brand-300 dark:border-brand-800 text-brand-900 dark:text-brand-200 font-semibold'
+                              : 'bg-surface border-border text-muted hover:text-ink hover:bg-slate-50 dark:hover:bg-surface/50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleToggleEditPlan(planId)}
+                            className="rounded border-border text-brand focus:ring-brand w-3.5 h-3.5 cursor-pointer"
+                          />
+                          <span>{COUPON_PLAN_LABELS[planId]}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {editError && (
+                <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs">
+                  {editError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditModalOpen(false);
+                    setEditingCoupon(null);
+                  }}
+                  className="px-4 py-2 rounded-md text-muted hover:bg-slate-100 dark:hover:bg-surface font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editLoading || !editDiscountValue.trim() || editApplicablePlans.length === 0}
+                  className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                >
+                  {editLoading ? <Loader2 size={13} className="animate-spin" /> : null}
+                  Save Changes
                 </button>
               </div>
             </form>

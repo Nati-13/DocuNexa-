@@ -55,6 +55,7 @@ import { ProgressModal } from '@/components/ProgressModal';
 import { CompletionModal } from '@/components/CompletionModal';
 import { ToolLayout } from '@/components/tools/ToolLayout';
 import { getToolBySlug } from '@/config/tools';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 
 export default function PdfUnitCutterPage() {
   const tool = getToolBySlug('pdf-unit-cutter')!;
@@ -405,6 +406,13 @@ export default function PdfUnitCutterPage() {
   // OCR Enhancement for Scanned Documents
   const handleRunOcr = async () => {
     if (!fileInfo) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
     const activeBuf = await getActiveBuffer();
     if (!activeBuf) {
       alert('Cannot access PDF document data.');
@@ -562,6 +570,13 @@ export default function PdfUnitCutterPage() {
   // Download Single Part
   const handleDownloadSinglePart = async (part: DetectedPart) => {
     if (!fileInfo) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
     if (
       part.startPage < 1 ||
       part.endPage < part.startPage ||
@@ -610,6 +625,13 @@ export default function PdfUnitCutterPage() {
     if (!fileInfo || parts.length === 0) return;
     if (!validation.isValid) {
       alert('Please correct errors in your page ranges before cutting.');
+      return;
+    }
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
       return;
     }
 

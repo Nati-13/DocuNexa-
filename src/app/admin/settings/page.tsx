@@ -343,8 +343,8 @@ export default function AdminSettingsPage() {
           </div>
           <ul className="space-y-2.5 text-xs text-muted">
             <li className="flex items-center justify-between">
-              <span>Base Product Price</span>
-              <strong className="text-ink">$2.00 USDT (One-time)</strong>
+              <span>Active Subscription Plans</span>
+              <strong className="text-ink">Weekly ($1), Monthly ($3), Yearly ($27), Pro tiers</strong>
             </li>
             <li className="flex items-center justify-between">
               <span>Payment Window</span>
@@ -363,6 +363,32 @@ export default function AdminSettingsPage() {
               <strong className="text-emerald-600 font-bold">Consumed Deposit ID Tracking</strong>
             </li>
           </ul>
+        </div>
+
+        <div className="p-6 rounded-md bg-surface border border-border shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={18} className="text-brand" />
+              <h3 className="text-sm font-bold text-ink">Tool Access Management</h3>
+            </div>
+            <a
+              href="/admin/tools"
+              className="text-xs font-semibold text-brand hover:underline"
+            >
+              Configure Tools →
+            </a>
+          </div>
+          <p className="text-xs text-muted leading-relaxed">
+            Configure access rules per PDF tool. Choose between public unrestricted access or mandatory sign-up per tool.
+          </p>
+          <div className="pt-2">
+            <a
+              href="/admin/tools"
+              className="inline-flex items-center justify-center w-full px-3 py-2 rounded-md bg-brand text-white text-xs font-semibold hover:bg-brand/90 transition-colors"
+            >
+              Open Tool Access Dashboard
+            </a>
+          </div>
         </div>
 
         <div className="p-6 rounded-md bg-surface border border-border shadow-sm space-y-4">

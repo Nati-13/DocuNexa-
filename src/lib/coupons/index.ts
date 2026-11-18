@@ -1,9 +1,19 @@
 import { DbCoupon, CouponDiscountType } from '@/lib/supabase/types';
 import { parseExactUsdt, roundMicroUnitsTo4Decimals } from '@/lib/payments/bybit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { getPlan, PlanId } from '@/lib/planCatalog';
+import {
+  AD_FREE_BASE_PRICE_USD,
+  AD_FREE_BASE_MICRO,
+  ACTIVE_SUBSCRIPTION_COUPON_PLANS,
+  ALL_ELIGIBLE_COUPON_PLANS,
+  EligibleCouponPlan,
+  COUPON_PLAN_LABELS,
+  isValidCouponPlanId,
+  validateApplicablePlanIds,
+} from './plans';
 
-export const AD_FREE_BASE_PRICE_USD = '2.000000';
-export const AD_FREE_BASE_MICRO = 2000000n; // 2.00 USDT in micro-units
+export * from './plans';
 
 export interface CouponDiscountCalculation {
   valid: boolean;
@@ -19,6 +29,7 @@ export interface CouponDiscountCalculation {
 export interface CouponValidationResult {
   valid: boolean;
   error?: string;
+  code?: string;
   coupon?: DbCoupon;
   calculation?: CouponDiscountCalculation;
 }
@@ -140,11 +151,11 @@ export function calculateCouponDiscount(
       };
     }
 
-    // Fixed bounds check: must be > 0 and < baseMicro ($2.00)
+    // Fixed bounds check: must be > 0 and < baseMicro
     if (parsedFixed.microUnits <= 0n || parsedFixed.microUnits >= baseMicro) {
       return {
         valid: false,
-        error: 'Fixed discount must be greater than 0 and less than $2.00 USD.',
+        error: `Fixed discount must be greater than 0 and less than ${formatMicroUnits(baseMicro)} USD.`,
         originalAmountUsd: formatMicroUnits(baseMicro),
         discountAmountUsdt: '0.000000',
         finalAmountUsdt: formatMicroUnits(baseMicro),
@@ -200,11 +211,16 @@ export function calculateCouponDiscount(
 }
 
 /**
- * Server-side evaluation of coupon validity against business rules, dates, and redemption limits.
+ * Server-side evaluation of coupon validity against business rules, dates, redemption limits,
+ * and plan applicability restrictions.
  */
 export async function validateCouponForUser(
   rawCode: string,
-  userId: string
+  userId: string,
+  options?: {
+    planId?: string | null;
+    baseAmountUsd?: string | number | null;
+  }
 ): Promise<CouponValidationResult> {
   const code = normalizeCouponCode(rawCode);
   if (!code || !isValidCouponCodeFormat(code)) {
@@ -297,11 +313,75 @@ export async function validateCouponForUser(
     };
   }
 
-  // 6. Calculate Discount and Final Price
+  // 5.B. Verify Maximum Unique Users Limit (Capacity Check)
+  if (activeCoupon.max_unique_users !== null && activeCoupon.max_unique_users !== undefined) {
+    const userAlreadyRedeemed = (userRedemptionsCount || 0) > 0 || (orderRedemptionsCount || 0) > 0;
+
+    if (!userAlreadyRedeemed) {
+      const { data: redemptions } = await admin
+        .from('coupon_redemptions')
+        .select('user_id')
+        .eq('coupon_id', activeCoupon.id);
+
+      const uniqueUsersSet = new Set((redemptions || []).map((r: any) => r.user_id));
+
+      const { data: activeOrders } = await admin
+        .from('payment_orders')
+        .select('user_id')
+        .eq('coupon_id', activeCoupon.id)
+        .in('status', ['pending', 'detected'])
+        .gt('expires_at', new Date().toISOString());
+
+      for (const po of activeOrders || []) {
+        uniqueUsersSet.add((po as any).user_id);
+      }
+
+      if (!uniqueUsersSet.has(userId) && uniqueUsersSet.size >= activeCoupon.max_unique_users) {
+        return {
+          valid: false,
+          error: 'This coupon code has reached its maximum unique user capacity.',
+          code: 'COUPON_CAPACITY_EXHAUSTED',
+        };
+      }
+    }
+  }
+
+  // 6. Verify Plan Applicability
+  // NULL or empty applicable_plan_ids preserves unrestricted access across all plans
+  if (
+    activeCoupon.applicable_plan_ids &&
+    Array.isArray(activeCoupon.applicable_plan_ids) &&
+    activeCoupon.applicable_plan_ids.length > 0
+  ) {
+    if (options?.planId) {
+      const cleanPlanId = options.planId.toLowerCase().trim();
+      if (!activeCoupon.applicable_plan_ids.includes(cleanPlanId)) {
+        const planLabel = COUPON_PLAN_LABELS[cleanPlanId as EligibleCouponPlan] || cleanPlanId;
+        return {
+          valid: false,
+          error: `This coupon code is not valid for the selected plan (${planLabel}).`,
+          code: 'COUPON_NOT_VALID_FOR_PLAN',
+        };
+      }
+    }
+  }
+
+  // 7. Determine Base Price for Discount Calculation
+  let basePriceToUse = AD_FREE_BASE_PRICE_USD;
+  if (options?.baseAmountUsd !== undefined && options?.baseAmountUsd !== null) {
+    basePriceToUse = String(options.baseAmountUsd);
+  } else if (options?.planId) {
+    const pDef = getPlan(options.planId);
+    if (pDef && pDef.priceUsd > 0) {
+      basePriceToUse = pDef.priceUsd.toFixed(6);
+    }
+  }
+
+  // 8. Calculate Discount and Final Price
   const calculation = calculateCouponDiscount(
     activeCoupon.discount_type,
     activeCoupon.discount_value,
-    AD_FREE_BASE_PRICE_USD
+    basePriceToUse
   );
 
   if (!calculation.valid) {

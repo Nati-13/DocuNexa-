@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
 import { useAuth } from '@/context/AuthContext';
+import { sanitizeReturnTo } from '@/lib/security/redirect';
 import {
   AlertCircle,
   Lock,
@@ -16,6 +17,7 @@ import {
 
 export function SignupForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { refreshUser } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -77,9 +79,11 @@ export function SignupForm() {
         throw new Error(data.error || 'Failed to create account.');
       }
 
-      // Refresh session client-side and redirect directly to /choose-plan
+      // Refresh session client-side and redirect using safe redirect sanitizer
       await refreshUser();
-      router.push(data.redirect || '/choose-plan');
+      const rawTarget = searchParams.get('returnTo') || searchParams.get('redirect') || data.redirect;
+      const redirectTarget = sanitizeReturnTo(rawTarget, '/account');
+      router.push(redirectTarget);
     } catch (err: any) {
       setError(err.message || 'An error occurred during signup.');
       setLoading(false);
@@ -94,7 +98,7 @@ export function SignupForm() {
           Create Your Account
         </h1>
         <p className="text-xs sm:text-sm text-muted">
-          Sign up to choose between our free ad-supported plan or $2 ad-free upgrade.
+          Sign up to choose between our free ad-supported plan or flexible ad-free subscription plans.
         </p>
       </div>
 

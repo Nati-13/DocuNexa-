@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { Database } from './types';
+import { assertDatabaseAccessSafety } from './envGuard';
 
 /**
  * Updates the Supabase session in Next.js middleware.
@@ -16,6 +17,9 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     '';
+
+  // Environment and project ref security guard: fail closed if production is targeted locally
+  assertDatabaseAccessSafety(url, 'middleware:updateSession');
 
   const supabase = createServerClient<Database>(url, key, {
     cookies: {

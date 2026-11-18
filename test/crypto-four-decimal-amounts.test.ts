@@ -259,6 +259,7 @@ async function runTests() {
     to: usdcOrder.destination_address,
     value: '2008600', // 2.0086 USDC
     contractAddress: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359',
+    confirmations: 32,
   };
   const usdcMatch = await matchPolygonUsdcTransferToOrder(usdcOrder, [usdcTransfer], new Set());
   assert(

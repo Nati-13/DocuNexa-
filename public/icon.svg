@@ -1,53 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <defs>
-    <linearGradient id="docGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4F46E5"/>
-      <stop offset="100%" stop-color="#3730A3"/>
-    </linearGradient>
-    <linearGradient id="foldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#A5B4FC"/>
-      <stop offset="100%" stop-color="#818CF8"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Document Sheet with Folded Top-Right Corner -->
-  <path
-    d="M 7 2
-       H 20
-       L 28 10
-       V 27
-       A 3 3 0 0 1 25 30
-       H 7
-       A 3 3 0 0 1 4 27
-       V 5
-       A 3 3 0 0 1 7 2
-       Z"
-    fill="url(#docGrad)"
-  />
-
-  <!-- Top-Right Fold Flap -->
-  <path
-    d="M 20 2
-       L 20 8
-       A 2 2 0 0 0 22 10
-       L 28 10
-       Z"
-    fill="url(#foldGrad)"
-  />
-
-  <!-- Stylized Geometric 'N' -->
-  <path
-    d="M 8.5 11
-       H 11.5
-       L 20.5 20.5
-       V 11
-       H 23.5
-       V 25
-       H 20.5
-       L 11.5 15.5
-       V 25
-       H 8.5
-       Z"
-    fill="#FFFFFF"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <rect width="32" height="32" rx="7" fill="#1F3A5F" />
+  <rect x="2" y="2" width="28" height="28" rx="5.5" fill="#FFFFFF" />
+  <g transform="translate(4, 4)">
+    <path
+      d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"
+      stroke="#1F3A5F"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      fill="none"
+    />
+    <polyline
+      points="14 2 14 8 20 8"
+      stroke="#1F3A5F"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      fill="none"
+    />
+    <path
+      d="M 8.5 11.5 H 10.5 L 14.5 17.5 V 11.5 H 16.5 V 19.5 H 14.5 L 10.5 13.5 V 19.5 H 8.5 Z"
+      fill="#1F3A5F"
+    />
+  </g>
 </svg>

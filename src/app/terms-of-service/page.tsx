@@ -239,14 +239,14 @@ export default function TermsOfServicePage() {
             </p>
           </div>
           <div className="p-5 rounded-md bg-brand-50/60 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/60 space-y-2">
-            <span className="font-bold text-brand-700 dark:text-brand-300 text-base">AD-FREE Upgrade ($2.00 USD)</span>
+            <span className="font-bold text-brand-700 dark:text-brand-300 text-base">AD-FREE Subscription Plans</span>
             <p className="text-muted">
-              One-time payment for permanent ad removal across your account. No recurring subscription fees or surprise annual renewals.
+              Flexible Weekly ($1), Monthly ($3), or Yearly ($27) subscription plans, along with Pro tiers, for complete ad removal. Manual crypto renewals with zero automated card rebills. Grandfathered one-time purchasers retain permanent lifetime access.
             </p>
           </div>
         </div>
         <p className="text-xs text-muted">
-          When valid promotional coupon codes are applied at checkout, discounts are deducted directly from the base price (e.g. 25% off reduces the payable price to $1.50).
+          When valid promotional coupon codes are applied at checkout, discounts are deducted directly from the plan price (e.g. 25% off monthly reduces the payable price to $2.25).
         </p>
       </section>
 

@@ -172,7 +172,7 @@ async function runAllCryptoTests() {
     to: testEvmAddress,
     value: '2000820', // 2.000820 * 1,000,000
     contractAddress: OFFICIAL_POLYGON_USDC_NATIVE,
-    confirmations: 12,
+    confirmations: 32,
   };
 
   const emptyUsdcConsumed = new Set<string>();

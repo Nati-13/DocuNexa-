@@ -2,8 +2,12 @@ import React from 'react';
 import Link from 'next/link';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
 import { ShieldCheck, Scale } from 'lucide-react';
+import { getActiveTelegramBotHandle, getActiveTelegramBotUrl } from '@/lib/telegram/constants';
 
 export const Footer: React.FC = () => {
+  const telegramBotUrl = getActiveTelegramBotUrl();
+  const telegramBotHandle = getActiveTelegramBotHandle();
+
   return (
     <footer className="w-full bg-surface text-muted border-t border-border transition-colors">
       {/* Top Banner: Privacy Promise */}
@@ -89,12 +93,12 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <a
-                  href="https://t.me/docunexa_bot"
+                  href={telegramBotUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-accent hover:underline font-semibold transition-colors"
                 >
-                  Telegram (@docunexa_bot)
+                  Telegram ({telegramBotHandle})
                 </a>
               </li>
             </ul>

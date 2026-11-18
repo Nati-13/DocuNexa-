@@ -1,0 +1,183 @@
+/**
+ * DocuNexa — Dedicated Offline Test Runner
+ *
+ * Guarantees strict environment isolation for the entire test harness:
+ * 1. Sets DOCUNEXA_TEST_ENV='true' fail-closed before any test executes.
+ * 2. Sanitizes environment: removes real secrets, connection strings, and production markers.
+ * 3. Prevents loading of .env.local, .env.staging.local, and .env.production.
+ * 4. Injects synthetic offline test credentials only.
+ * 5. Runs all unit and regression test suites sequentially and reports status.
+ *
+ * Usage:
+ *   node scripts/run-tests.mjs [filter]
+ */
+
+import { spawnSync } from 'child_process';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, '..');
+
+// All 28 regression & unit test suites in standard test harness
+export const TEST_SUITES = [
+  'test/environment-isolation.test.ts',
+  'test/test-encrypt-decrypt.ts',
+  'test/unit-detector.test.ts',
+  'test/full-tool-audit.test.ts',
+  'test/test-conversions.test.ts',
+  'test/test-runtime-fixes.test.ts',
+  'test/test-browser-handoff.test.ts',
+  'test/test-download-contract.test.ts',
+  'test/test-visual-workspace.test.ts',
+  'test/test-unit-cutter-2.test.ts',
+  'test/textbook-detection-regression.test.ts',
+  'test/verify-step4-report.ts',
+  'test/seo-inventory.test.ts',
+  'test/trust-legal-audit.test.ts',
+  'test/account-monetization.test.ts',
+  'test/security-layers.test.ts',
+  'test/house-ads.test.ts',
+  'test/unit-cutter-workflow.test.ts',
+  'test/aptos-payments.test.ts',
+  'test/crypto-all-methods.test.ts',
+  'test/crypto-four-decimal-amounts.test.ts',
+  'test/auth-admin-reset.test.ts',
+  'test/auth-lockout-recovery.test.ts',
+  'test/login-route-security.test.ts',
+  'test/ethiopic-pdf-cutter.test.ts',
+  'test/pdf-unit-cutter-large.test.ts',
+  'test/multilingual-pdf-cutter.test.ts',
+  'test/admin-coupon-deletion.test.ts',
+  'test/telegram-outbox-maintenance.test.ts',
+  'test/telegram-admin-enrollment.test.ts',
+  'test/post-recovery-security-hardening.test.ts',
+];
+
+// OS passthrough variables needed for Node.js and tsx to run
+const OS_PASSTHROUGH_KEYS = new Set([
+  'PATH',
+  'PATHEXT',
+  'SYSTEMROOT',
+  'COMSPEC',
+  'WINDIR',
+  'TEMP',
+  'TMP',
+  'HOME',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'PROGRAMDATA',
+  'NODE_EXTRA_CA_CERTS',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'TZ',
+  'LANG',
+  'LC_ALL',
+]);
+
+export function buildSanitizedTestEnv() {
+  const sanitized = Object.create(null);
+
+  // Preserve OS essential runtime variables
+  for (const key of Object.keys(process.env)) {
+    if (OS_PASSTHROUGH_KEYS.has(key)) {
+      sanitized[key] = process.env[key];
+    }
+  }
+
+  // Strictly enforce offline test flags
+  sanitized.NODE_ENV = 'test';
+  sanitized.DOCUNEXA_TEST_ENV = 'true';
+
+  // Synthetic dummy credentials only (never real secrets)
+  sanitized.NEXT_PUBLIC_SUPABASE_URL = 'https://geohojaknkovgecxgroa.supabase.co';
+  sanitized.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'synthetic-offline-test-anon-key';
+  sanitized.SUPABASE_SERVICE_ROLE_KEY = 'synthetic-offline-test-service-key';
+  sanitized.BYBIT_API_KEY = 'synthetic-offline-bybit-key';
+  sanitized.BYBIT_API_SECRET = 'synthetic-offline-bybit-secret';
+  sanitized.TELEGRAM_BOT_TOKEN = '123456789:synthetic-offline-telegram-token';
+  sanitized.TELEGRAM_BOT_USERNAME = 'DocuNexa_Staging_Support_bot';
+  sanitized.APTOS_NODE_URL = 'http://127.0.0.1:8080/mock-aptos';
+  sanitized.TRON_NODE_URL = 'http://127.0.0.1:8080/mock-tron';
+
+  return sanitized;
+}
+
+function runTests() {
+  const filter = process.argv[2]?.trim().toLowerCase();
+  const suitesToRun = filter
+    ? TEST_SUITES.filter((s) => s.toLowerCase().includes(filter))
+    : TEST_SUITES;
+
+  if (suitesToRun.length === 0) {
+    console.error(`No test suite matched filter: "${filter}"`);
+    process.exit(1);
+  }
+
+  console.log('======================================================');
+  console.log('   DOCUNEXA 2.0 — DEDICATED OFFLINE TEST HARNESS     ');
+  console.log('   Strict Isolation: DOCUNEXA_TEST_ENV=true          ');
+  console.log('   Zero Real DB/API Calls. Synthetic Credentials.    ');
+  console.log('======================================================\n');
+
+  const testEnv = buildSanitizedTestEnv();
+  const tsxCli = path.resolve(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+
+  let passedCount = 0;
+  let failedCount = 0;
+  const failedSuites = [];
+
+  for (let i = 0; i < suitesToRun.length; i++) {
+    const suite = suitesToRun[i];
+    const suiteName = path.basename(suite);
+    const progress = `[${i + 1}/${suitesToRun.length}]`;
+
+    process.stdout.write(`⏳ ${progress} Running ${suiteName}... `);
+
+    const result = spawnSync(process.execPath, [tsxCli, suite], {
+      cwd: projectRoot,
+      env: testEnv,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+
+    if (result.status === 0) {
+      process.stdout.write('✅ PASS\n');
+      passedCount++;
+    } else {
+      process.stdout.write('❌ FAIL\n');
+      failedCount++;
+      failedSuites.push({
+        suite,
+        stdout: result.stdout,
+        stderr: result.stderr,
+      });
+    }
+  }
+
+  console.log('\n======================================================');
+  console.log(`TEST SUMMARY: ${passedCount} PASSED, ${failedCount} FAILED (${suitesToRun.length} Total)`);
+  console.log('======================================================\n');
+
+  if (failedCount > 0) {
+    console.error('❌ Failed Test Suites:\n');
+    for (const fail of failedSuites) {
+      console.error(`--- ${fail.suite} ---`);
+      if (fail.stdout) console.error(fail.stdout);
+      if (fail.stderr) console.error(fail.stderr);
+      console.error('------------------------------------------------------\n');
+    }
+    process.exit(1);
+  } else {
+    console.log('🎉 ALL TEST SUITES PASSED STRICTLY OFFLINE WITH ZERO ERRORS!\n');
+    process.exit(0);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  runTests();
+}

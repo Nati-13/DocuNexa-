@@ -54,12 +54,10 @@ export async function POST(req: Request) {
     }
 
     if (plan === 'ad_free') {
-      // AD-FREE selection: preserve session and route to checkout
       return secureJsonResponse({
-        success: true,
-        plan: profile.plan,
-        redirect: '/account?checkout=ad_free',
-      }, { status: 200 }, requestId);
+        error: 'The standalone $2 Ad-Free upgrade is no longer available. Please select an active subscription plan.',
+        code: 'PLAN_RETIRED',
+      }, { status: 400 }, requestId);
     }
 
     if (isPaidPlan(plan)) {

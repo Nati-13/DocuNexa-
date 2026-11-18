@@ -1,11 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ChevronRight, ShieldCheck, ArrowRight } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { ChevronRight, ShieldCheck, ArrowRight, Lock, LogIn, UserPlus } from 'lucide-react';
 import { ToolItem } from '@/types';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '@/config/tools';
+import { useAuth } from '@/context/AuthContext';
 import { ToolSeoSection } from './ToolSeoSection';
 
 interface ToolLayoutProps {
@@ -14,10 +16,39 @@ interface ToolLayoutProps {
 }
 
 export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
-  const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
+  const pathname = usePathname();
+  const { user, loading: authLoading } = useAuth();
+  const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
+  const [checkingAccess, setCheckingAccess] = useState(true);
 
-  // Find 3 other tools in same or adjacent categories
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAccess() {
+      try {
+        const res = await fetch(`/api/tools/${tool.id}/access`);
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && data.accessMode) {
+            setAccessMode(data.accessMode);
+          }
+        }
+      } catch {
+        // Fallback to public
+      } finally {
+        if (isMounted) setCheckingAccess(false);
+      }
+    }
+    loadAccess();
+    return () => {
+      isMounted = false;
+    };
+  }, [tool.id]);
+
+  const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
   const relatedTools = ALL_TOOLS.filter((t) => t.id !== tool.id && t.category === tool.category).slice(0, 3);
+  const currentUrl = pathname || `/tools/${tool.slug}`;
+  const isProtected = accessMode === 'signup_required';
+  const showAuthPrompt = isProtected && !user && !authLoading && !checkingAccess;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink transition-colors">
@@ -48,9 +79,16 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             <DynamicIcon name={tool.iconName} size={24} />
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-serif font-bold tracking-tight text-ink">
-            {tool.name}
-          </h1>
+          <div className="flex items-center justify-center gap-2">
+            <h1 className="text-3xl sm:text-4xl font-serif font-bold tracking-tight text-ink">
+              {tool.name}
+            </h1>
+            {isProtected && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
+                <Lock size={10} /> Sign-in Required
+              </span>
+            )}
+          </div>
 
           <p className="text-sm sm:text-base text-muted leading-relaxed">
             {tool.description}
@@ -63,9 +101,56 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
           </div>
         </div>
 
-        {/* Primary Interactive Workspace Area */}
+        {/* Primary Interactive Workspace Area or Protected Sign-in Required Prompt */}
         <div className="w-full mb-16">
-          {children}
+          {showAuthPrompt ? (
+            <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in">
+              <div className="w-14 h-14 mx-auto rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                <Lock size={26} />
+              </div>
+
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
+                  Account Required
+                </span>
+                <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">
+                  Sign in to use {tool.name}
+                </h2>
+                <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
+                  This tool requires an account to process documents. Sign in with your existing account or create a free account to continue immediately.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <Link
+                  href={`/login?returnTo=${encodeURIComponent(currentUrl)}`}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-brand text-white font-semibold text-xs hover:bg-brand/90 transition-all shadow-xs"
+                >
+                  <LogIn size={14} />
+                  <span>Sign In</span>
+                </Link>
+                <Link
+                  href={`/signup?returnTo=${encodeURIComponent(currentUrl)}`}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:bg-slate-100 dark:hover:bg-surface transition-colors"
+                >
+                  <UserPlus size={14} />
+                  <span>Create Free Account</span>
+                </Link>
+              </div>
+
+              <div className="pt-4 border-t border-border flex items-center justify-center gap-4 text-[11px] text-muted">
+                <span className="flex items-center gap-1">
+                  <ShieldCheck size={12} className="text-brand" /> 100% Free Option
+                </span>
+                <span>•</span>
+                <span>Local In-Browser Processing</span>
+                <span>•</span>
+                <span>Zero Document Retention</span>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
         </div>
 
         {/* Informative Server-Rendered Documentation & Specifications */}

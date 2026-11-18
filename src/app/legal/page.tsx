@@ -64,7 +64,7 @@ const POLICIES: PolicyCard[] = [
     title: 'Refund & Cancellation Policy',
     category: 'Payments & Consumer',
     description:
-      'Clear consumer terms covering the $2 one-time Ad-Free upgrade, blockchain payment exception resolutions (wrong amounts, duplicate transfers), and non-waivable statutory rights.',
+      'Clear consumer terms covering subscription plans, grandfathered lifetime access, blockchain payment exception resolutions (wrong amounts, duplicate transfers), and non-waivable statutory rights.',
     icon: RotateCcw,
     version: 'v2026.11',
   },

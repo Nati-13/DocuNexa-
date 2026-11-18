@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
-import { normalizeCouponCode, isValidCouponCodeFormat, calculateCouponDiscount } from '@/lib/coupons';
+import {
+  normalizeCouponCode,
+  isValidCouponCodeFormat,
+  calculateCouponDiscount,
+  validateApplicablePlanIds,
+} from '@/lib/coupons';
 import { CouponDiscountType } from '@/lib/supabase/types';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 
@@ -48,9 +53,29 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    // Query distinct redemptions per coupon to accurately compute unique_users_count
+    const { data: redemptions } = await admin
+      .from('coupon_redemptions')
+      .select('coupon_id, user_id');
+
+    const uniqueUsersMap = new Map<string, Set<string>>();
+    for (const r of redemptions || []) {
+      const cid = (r as any).coupon_id;
+      const uid = (r as any).user_id;
+      if (!uniqueUsersMap.has(cid)) {
+        uniqueUsersMap.set(cid, new Set<string>());
+      }
+      uniqueUsersMap.get(cid)!.add(uid);
+    }
+
+    const enrichedCoupons = (coupons || []).map((c: any) => ({
+      ...c,
+      unique_users_count: uniqueUsersMap.has(c.id) ? uniqueUsersMap.get(c.id)!.size : 0,
+    }));
+
     return NextResponse.json({
       success: true,
-      coupons: coupons || [],
+      coupons: enrichedCoupons,
     });
   } catch (err: any) {
     const s = err.statusCode || 500;
@@ -79,7 +104,13 @@ export async function POST(req: NextRequest) {
       body?.maxRedemptionsPerUser !== undefined && body?.maxRedemptionsPerUser !== null
         ? Math.max(1, parseInt(body.maxRedemptionsPerUser, 10))
         : 1;
+    const rawMaxUniqueUsers = body?.maxUniqueUsers ?? body?.max_unique_users;
+    const maxUniqueUsers =
+      rawMaxUniqueUsers !== undefined && rawMaxUniqueUsers !== null && rawMaxUniqueUsers !== ''
+        ? parseInt(rawMaxUniqueUsers, 10)
+        : null;
     const active = body?.active !== undefined ? Boolean(body.active) : true;
+    const rawApplicablePlans = body?.applicablePlanIds ?? body?.applicable_plan_ids;
 
     // 1. Code normalization & format validation
     const code = normalizeCouponCode(rawCode);
@@ -90,7 +121,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Discount type validation
+    // 2. Applicable plans validation
+    const planValidation = validateApplicablePlanIds(rawApplicablePlans);
+    if (!planValidation.valid || !planValidation.plans) {
+      return NextResponse.json(
+        { error: planValidation.error || 'At least one applicable plan must be selected.' },
+        { status: 400 }
+      );
+    }
+
+    // 3. Discount type validation
     if (!['percent', 'fixed_usdt'].includes(discountType)) {
       return NextResponse.json(
         { error: "Discount type must be 'percent' or 'fixed_usdt'." },
@@ -119,6 +159,14 @@ export async function POST(req: NextRequest) {
     if (maxRedemptions !== null && (isNaN(maxRedemptions) || maxRedemptions <= 0)) {
       return NextResponse.json(
         { error: 'Max redemptions must be a positive integer or left empty for unlimited.' },
+        { status: 400 }
+      );
+    }
+
+    // 5.B. Max unique users validation
+    if (maxUniqueUsers !== null && (isNaN(maxUniqueUsers) || maxUniqueUsers <= 0)) {
+      return NextResponse.json(
+        { error: 'Maximum unique users must be a positive integer or left empty for unlimited.' },
         { status: 400 }
       );
     }
@@ -153,6 +201,8 @@ export async function POST(req: NextRequest) {
         expires_at: expiresAt,
         max_redemptions: maxRedemptions,
         max_redemptions_per_user: maxRedemptionsPerUser,
+        max_unique_users: maxUniqueUsers,
+        applicable_plan_ids: planValidation.plans,
         redemption_count: 0,
         created_by: adminProfile.id,
         created_at: nowIso,
@@ -178,7 +228,9 @@ export async function POST(req: NextRequest) {
         discountType: newCoupon.discount_type,
         discountValue: newCoupon.discount_value,
         maxRedemptions: newCoupon.max_redemptions,
+        maxUniqueUsers: newCoupon.max_unique_users,
         expiresAt: newCoupon.expires_at,
+        applicablePlans: newCoupon.applicable_plan_ids,
         adminEmail: adminProfile.email,
       },
     });

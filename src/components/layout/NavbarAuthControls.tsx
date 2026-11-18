@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import { isUserAdFree } from '@/lib/planCatalog';
 import { User, LogOut, CheckCircle2, ChevronDown, Sparkles, ShieldCheck } from 'lucide-react';
 
 export const NavbarAuthControls: React.FC = () => {
@@ -58,7 +59,7 @@ export const NavbarAuthControls: React.FC = () => {
     );
   }
 
-  const isAdFree = user.plan === 'ad_free';
+  const isAdFree = isUserAdFree(user.plan, user.subscription_expires_at, user.is_lifetime_ad_free);
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -125,12 +126,12 @@ export const NavbarAuthControls: React.FC = () => {
 
             {!isAdFree && (
               <Link
-                href="/account"
+                href="/choose-plan"
                 onClick={() => setDropdownOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 rounded-md text-brand hover:bg-brand-50 dark:hover:bg-brand-950/40 font-semibold transition-colors"
               >
                 <Sparkles size={14} className="text-brand" />
-                <span>Remove Ads — $2</span>
+                <span>Upgrade to Ad-Free</span>
               </Link>
             )}
           </div>

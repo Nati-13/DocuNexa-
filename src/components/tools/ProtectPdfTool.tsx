@@ -7,6 +7,7 @@ import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
 import { encryptPdfFile } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PDFDocument } from 'pdf-lib';
 import { 
   Lock, 
@@ -98,6 +99,13 @@ export function ProtectPdfTool() {
 
   const handleProtectPdf = async () => {
     if (!isFormValid || !file || !fileBuffer) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('protect-pdf');
+    if (!access.allowed) {
+      setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setProgress(20);

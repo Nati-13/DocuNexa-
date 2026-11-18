@@ -238,9 +238,18 @@ export async function fetchPolygonUsdcTransfers(params?: {
 
       const confirmations = Math.max(1, currentBlock - blockNumber + 1);
 
+      let blockTimestampMs: number | undefined;
+      try {
+        const ts = await fetchPolygonBlockTimestamp(blockNumber, config.rpcUrls);
+        if (ts) blockTimestampMs = ts;
+      } catch {
+        // graceful fallback if RPC eth_getBlockByNumber fails
+      }
+
       transfers.push({
         txHash,
         blockNumber,
+        blockTimestampMs,
         from: fromAddr,
         to: toAddr,
         value: microUnits,
@@ -263,8 +272,77 @@ export async function fetchPolygonUsdcTransfers(params?: {
   }
 }
 
+export const DEFAULT_MIN_POLYGON_USDC_CONFIRMATIONS = 32;
+
+/**
+ * Earliest possible timestamp for Polygon mainnet (May 30, 2020: 1590800000000 ms).
+ */
+export const POLYGON_GENESIS_TIMESTAMP_MS = 1590800000000;
+
+/**
+ * Validates whether an on-chain block timestamp is finite, plausible, and verified.
+ * Rejects missing, NaN, non-positive, pre-genesis, and impossible future timestamps.
+ */
+export function isValidBlockTimestamp(timestampMs: unknown): timestampMs is number {
+  if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) {
+    return false;
+  }
+  return (
+    timestampMs >= POLYGON_GENESIS_TIMESTAMP_MS &&
+    timestampMs <= Date.now() + 600000 // max 10-minute future skew allowance
+  );
+}
+
+/**
+ * Fetches the exact block timestamp (in ms) from the Polygon RPC provider.
+ */
+export async function fetchPolygonBlockTimestamp(
+  blockNumber: number,
+  rpcUrls: string[]
+): Promise<number | null> {
+  try {
+    const blockHex = '0x' + blockNumber.toString(16);
+    const block = await polygonRpcCall('eth_getBlockByNumber', [blockHex, false], rpcUrls);
+    if (block?.timestamp) {
+      const raw = block.timestamp;
+      let sec: number;
+      if (typeof raw === 'string') {
+        sec = raw.startsWith('0x') || raw.startsWith('0X')
+          ? parseInt(raw, 16)
+          : parseInt(raw, 10);
+      } else if (typeof raw === 'number') {
+        sec = raw;
+      } else {
+        return null;
+      }
+
+      if (!Number.isFinite(sec) || sec <= 0) {
+        return null;
+      }
+
+      const ms = sec * 1000;
+      if (isValidBlockTimestamp(ms)) {
+        return ms;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Matches detected Polygon Native USDC transfers to a DocuNexa payment order.
+ * Enforces:
+ * 1. Destination address matches order destination address.
+ * 2. Contract address matches official native USDC (0x3c49...).
+ * 3. Exact payment amount using 6-decimal integer micro-units.
+ * 4. Transfer timestamp must not precede order created_at beyond 60s clock skew.
+ * 5. Transfers arriving after order expires_at (+60s grace) are routed to late_payment.
+ * 6. Minimum confirmation threshold (default: 32 blocks on Polygon PoS). Below threshold -> 'detected'.
+ * 7. Replay protection against consumed deposit IDs and tx hashes.
+ * 8. FAIL-CLOSED timestamp validation: Missing or unverified block timestamps are NEVER
+ *    substituted with Date.now() and return safe 'detected' status preserving transfer evidence.
  */
 export async function matchPolygonUsdcTransferToOrder(
   order: {
@@ -275,20 +353,33 @@ export async function matchPolygonUsdcTransferToOrder(
     expires_at: string;
   },
   transfers: PolygonUsdcTransfer[],
-  consumedSet: Set<string>
+  consumedSet: Set<string>,
+  options?: { minConfirmations?: number }
 ): Promise<PolygonUsdcMatchResult> {
+  const minConfirmations = options?.minConfirmations ?? DEFAULT_MIN_POLYGON_USDC_CONFIRMATIONS;
   const targetAddress = order.destination_address.toLowerCase();
+  const orderCreatedMs = new Date(order.created_at).getTime();
+  const orderExpiresMs = new Date(order.expires_at).getTime();
+  const allowedStartMs = orderCreatedMs - 60000; // 60s clock skew buffer
 
   // Target amount in 6 decimals
   const expectedAmountNormalized = normalizeAmount(order.payment_amount_usdt);
   const expectedMicros = Math.round(Number(expectedAmountNormalized) * 1000000);
 
   let detectedMismatch: PolygonUsdcTransfer | null = null;
+  let detectedLate: PolygonUsdcTransfer | null = null;
+  let detectedUnconfirmed: PolygonUsdcTransfer | null = null;
+  let detectedUnverified: PolygonUsdcTransfer | null = null;
 
   for (const transfer of transfers) {
     // 1. Replay prevention
     const depId = `polygon_usdc:${transfer.txHash.toLowerCase()}`;
-    if (consumedSet.has(depId) || consumedSet.has(transfer.txHash.toLowerCase())) {
+    if (
+      consumedSet.has(depId) ||
+      consumedSet.has(depId.toLowerCase()) ||
+      consumedSet.has(transfer.txHash) ||
+      consumedSet.has(transfer.txHash.toLowerCase())
+    ) {
       continue;
     }
 
@@ -305,8 +396,45 @@ export async function matchPolygonUsdcTransferToOrder(
     const txMicros = parseInt(transfer.value, 10);
     const amountMatches = Math.abs(txMicros - expectedMicros) <= 1; // 1 unit tolerance
 
-    // 4. Exact amount match
-    if (amountMatches) {
+    // 4. Block timestamp validation - FAIL CLOSED: Never substitute Date.now()
+    const txTimeMs = transfer.blockTimestampMs;
+    const hasValidTimestamp = isValidBlockTimestamp(txTimeMs);
+
+    if (!hasValidTimestamp) {
+      // Missing or unverified block timestamp: NEVER confirm, NEVER classify as late or timely.
+      // Record as detected/unverified to preserve transfer evidence and permit a safe retry.
+      if (amountMatches && !detectedUnverified) {
+        detectedUnverified = transfer;
+      }
+      continue;
+    }
+
+    // At this point, txTimeMs is a verified on-chain timestamp number.
+    // 5. Pre-order transfer rejection (beyond allowed clock skew buffer)
+    if (txTimeMs < allowedStartMs) {
+      continue;
+    }
+
+    // 6. Late payment check: transfer arrived after expiration window (+60s grace buffer)
+    if (amountMatches && txTimeMs > orderExpiresMs + 60000) {
+      if (!detectedLate) detectedLate = transfer;
+      continue;
+    }
+
+    // 7. Amount mismatch check within validity window
+    if (!amountMatches && txTimeMs >= allowedStartMs && txTimeMs <= orderExpiresMs + 60000) {
+      if (!detectedMismatch) detectedMismatch = transfer;
+      continue;
+    }
+
+    // 8. Amount matches and within validity window: verify confirmation depth
+    if (amountMatches && txTimeMs >= allowedStartMs && txTimeMs <= orderExpiresMs + 60000) {
+      const confs = transfer.confirmations || 1;
+      if (confs < minConfirmations) {
+        if (!detectedUnconfirmed) detectedUnconfirmed = transfer;
+        continue;
+      }
+
       return {
         matched: true,
         status: 'confirmed',
@@ -314,19 +442,55 @@ export async function matchPolygonUsdcTransferToOrder(
         txHash: transfer.txHash,
         depositId: depId,
       };
-    } else {
-      if (!detectedMismatch) detectedMismatch = transfer;
     }
+  }
+
+  if (detectedUnconfirmed) {
+    const depId = `polygon_usdc:${detectedUnconfirmed.txHash.toLowerCase()}`;
+    const confs = detectedUnconfirmed.confirmations || 1;
+    return {
+      matched: true,
+      status: 'detected',
+      transfer: detectedUnconfirmed,
+      txHash: detectedUnconfirmed.txHash,
+      depositId: depId,
+      reason: `USDC transfer detected on Polygon PoS; awaiting block confirmations (${confs}/${minConfirmations}).`,
+    };
+  }
+
+  if (detectedUnverified) {
+    const depId = `polygon_usdc:${detectedUnverified.txHash.toLowerCase()}`;
+    return {
+      matched: true,
+      status: 'detected',
+      transfer: detectedUnverified,
+      txHash: detectedUnverified.txHash,
+      depositId: depId,
+      reason: 'USDC transfer detected on Polygon PoS; awaiting verified block timestamp from blockchain RPC.',
+    };
+  }
+
+  if (detectedLate) {
+    const depId = `polygon_usdc:${detectedLate.txHash.toLowerCase()}`;
+    return {
+      matched: true,
+      status: 'late_payment',
+      transfer: detectedLate,
+      txHash: detectedLate.txHash,
+      depositId: depId,
+      reason: 'Polygon USDC transfer arrived after order window expired.',
+    };
   }
 
   if (detectedMismatch) {
     const actualUsdc = (parseInt(detectedMismatch.value, 10) / 1000000).toFixed(6);
+    const depId = `polygon_usdc:${detectedMismatch.txHash.toLowerCase()}`;
     return {
       matched: false,
       status: 'amount_mismatch',
       transfer: detectedMismatch,
       txHash: detectedMismatch.txHash,
-      depositId: `polygon_usdc:${detectedMismatch.txHash.toLowerCase()}`,
+      depositId: depId,
       reason: `Detected Polygon USDC transfer of ${actualUsdc} USDC, expected ${formatPaymentAmount(order.payment_amount_usdt)} USDC.`,
     };
   }
