@@ -22,9 +22,10 @@ const MAX_DISPLAY_COLUMNS = 8;
 
 export async function convertExcelToPdf(
   excelBuffer: ArrayBuffer,
-  baseName: string
+  baseName: string,
+  options: { isServerUpload?: boolean } = {}
 ): Promise<OfficeConversionResult> {
-  if (!isUploadsEnabled()) {
+  if (options.isServerUpload && !isUploadsEnabled()) {
     throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
   }
 
@@ -43,6 +44,7 @@ export async function convertExcelToPdf(
       maxTotalUncompressedBytes: 50 * 1024 * 1024,
       maxSingleEntryBytes: 25 * 1024 * 1024,
       maxDecompressionRatio: 100,
+      isServerUpload: options.isServerUpload,
     });
   }
 
@@ -227,9 +229,10 @@ function wrapText(text: string, maxChars = 80): string[] {
  */
 export async function convertWordToPdf(
   docxBuffer: ArrayBuffer,
-  baseName: string
+  baseName: string,
+  options: { isServerUpload?: boolean } = {}
 ): Promise<OfficeConversionResult> {
-  if (!isUploadsEnabled()) {
+  if (options.isServerUpload && !isUploadsEnabled()) {
     throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
   }
 
@@ -251,6 +254,7 @@ export async function convertWordToPdf(
       maxTotalUncompressedBytes: 50 * 1024 * 1024,
       maxSingleEntryBytes: 25 * 1024 * 1024,
       maxDecompressionRatio: 100,
+      isServerUpload: options.isServerUpload,
     });
   } catch (err: any) {
     throw new Error(`Invalid Word document: File is not a valid ZIP/DOCX package: ${err.message || err}`);
@@ -401,9 +405,10 @@ export async function convertWordToPdf(
  */
 export async function convertPowerPointToPdf(
   pptxBuffer: ArrayBuffer,
-  baseName: string
+  baseName: string,
+  options: { isServerUpload?: boolean } = {}
 ): Promise<OfficeConversionResult> {
-  if (!isUploadsEnabled()) {
+  if (options.isServerUpload && !isUploadsEnabled()) {
     throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
   }
 
@@ -425,6 +430,7 @@ export async function convertPowerPointToPdf(
       maxTotalUncompressedBytes: 50 * 1024 * 1024,
       maxSingleEntryBytes: 25 * 1024 * 1024,
       maxDecompressionRatio: 100,
+      isServerUpload: options.isServerUpload,
     });
   } catch (err: any) {
     throw new Error(`Invalid PowerPoint document: File is not a valid ZIP/PPTX package: ${err.message || err}`);
@@ -599,9 +605,10 @@ export async function convertPowerPointToPdf(
  */
 export async function convertHtmlToPdf(
   htmlInput: string | ArrayBuffer,
-  baseName: string
+  baseName: string,
+  options: { isServerUpload?: boolean } = {}
 ): Promise<OfficeConversionResult> {
-  if (!isUploadsEnabled()) {
+  if (options.isServerUpload && !isUploadsEnabled()) {
     throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
   }
 

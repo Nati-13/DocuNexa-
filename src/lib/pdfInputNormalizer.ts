@@ -33,6 +33,11 @@ export interface NormalizePdfOptions {
    * Optional tool name for human-readable error descriptions.
    */
   toolName?: string;
+  /**
+   * If true, enforces the server upload kill switch.
+   * Defaults to false so local browser-side tools continue uninterrupted.
+   */
+  isServerUpload?: boolean;
 }
 
 /**
@@ -43,12 +48,12 @@ export async function normalizePdfInput(
   input: File | Blob | ArrayBuffer | Uint8Array | null | undefined,
   options: NormalizePdfOptions = {}
 ): Promise<NormalizedPdf> {
-  const { requirePdfHeader = true, toolName } = options;
+  const { requirePdfHeader = true, toolName, isServerUpload = false } = options;
   const toolPrefix = toolName ? `[${toolName}] ` : '';
 
-  if (!isUploadsEnabled()) {
+  if (isServerUpload && !isUploadsEnabled()) {
     throw new Error(
-      `${toolPrefix}Document processing and file uploads are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).`
+      `${toolPrefix}Server file uploads are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).`
     );
   }
 
@@ -105,6 +110,7 @@ export async function normalizePdfInput(
   // Level 2 Upload Defense: Validate against executables, malware signatures, and size limits
   const defenseResult = validateUploadBinary(rawBytes, {
     expectedType: requirePdfHeader ? 'pdf' : undefined,
+    isServerUpload,
   });
 
   if (!defenseResult.valid) {

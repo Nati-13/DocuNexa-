@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isTelegramEnabled } from '@/lib/security/killSwitches';
+import { isTelegramEnabled, isAiEnabled } from '@/lib/security/killSwitches';
 import {
   getTelegramBotStatus,
   getTelegramWebhookInfo,
@@ -31,8 +31,7 @@ export async function GET() {
     configured: status.configured,
     ownerConfigured: status.ownerConfigured,
     webhookSecretConfigured: status.webhookSecretConfigured,
-    aiConfigured: isAiConfigured,
-    aiModel: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
+    aiAssistantActive: isAiConfigured && isAiEnabled(),
     liveWebhook: liveWebhook ? {
       hasTelegramWebhook: liveWebhook.configured,
       pendingUpdates: liveWebhook.info?.pendingUpdateCount || 0,

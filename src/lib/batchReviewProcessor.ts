@@ -74,8 +74,11 @@ export function detectLanguageFromPages(pages: Array<{ lines: string[] }>): stri
 /**
  * Validates a ZIP bundle by reading its entries and opening each PDF with PDFDocument.load()
  */
-export async function validateZipBundle(zipBlob: Blob): Promise<{ isValid: boolean; entryCount: number; error?: string }> {
-  if (!isUploadsEnabled()) {
+export async function validateZipBundle(
+  zipBlob: Blob,
+  options: { isServerUpload?: boolean } = {}
+): Promise<{ isValid: boolean; entryCount: number; error?: string }> {
+  if (options.isServerUpload && !isUploadsEnabled()) {
     return {
       isValid: false,
       entryCount: 0,
@@ -90,6 +93,7 @@ export async function validateZipBundle(zipBlob: Blob): Promise<{ isValid: boole
       maxTotalUncompressedBytes: 50 * 1024 * 1024,
       maxSingleEntryBytes: 25 * 1024 * 1024,
       maxDecompressionRatio: 100,
+      isServerUpload: options.isServerUpload,
     });
     const entries = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
 

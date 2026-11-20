@@ -1,5 +1,6 @@
 import assert from 'assert';
 import JSZip from 'jszip';
+import { PDFDocument } from 'pdf-lib';
 import {
   validateUploadBinary,
   safeLoadAndValidateZip,
@@ -23,6 +24,7 @@ import {
 import { validateZipBundle } from '../src/lib/batchReviewProcessor';
 import { ALL_TOOLS, getPublicTools } from '../src/config/tools';
 import { TELEGRAM_WELCOME_MESSAGE, getTelegramFaqTopics } from '../src/lib/telegram/constants';
+import { GET as getTelegramWebhookStatus } from '../src/app/api/telegram/webhook/route';
 
 console.log('================================================================');
 console.log('   DOCUNEXA 2.0 — PHASE 1 SECURITY FOUNDATION ACCEPTANCE TEST   ');
@@ -159,82 +161,98 @@ async function runTests() {
     assert.strictEqual(isTelegramEnabled(), true);
   });
 
-  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects normalizePdfInput()', async () => {
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS: In-browser local processing (normalizePdfInput) SUCCEEDS when kill switch is active', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    const fakePdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+    const norm = await normalizePdfInput(fakePdf); // default local mode
+    delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+
+    assert.strictEqual(norm.hasPdfHeader, true);
+    assert.strictEqual(norm.pdfVersion, '1.7');
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS: Server upload mode (normalizePdfInput with isServerUpload: true) is REJECTED', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    const fakePdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+    let caught = false;
+    try {
+      await normalizePdfInput(fakePdf, { isServerUpload: true });
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+    } finally {
+      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+    }
+    assert.strictEqual(caught, true, 'Server upload must be rejected when upload kill switch is active');
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS: Local validateUploadBinary() SUCCEEDS; server mode is REJECTED with UPLOADS_PAUSED', () => {
     process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
     const fakePdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
     
-    let caught = false;
-    try {
-      await normalizePdfInput(fakePdf);
-    } catch (err: any) {
-      caught = true;
-      assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
-    } finally {
-      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
-    }
-    assert.strictEqual(caught, true, 'normalizePdfInput must be rejected when upload kill switch is active');
-  });
+    // Local validation passes
+    const localResult = validateUploadBinary(fakePdf);
+    assert.strictEqual(localResult.valid, true);
 
-  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects validateUploadBinary()', () => {
-    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
-    const fakePdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
-    const result = validateUploadBinary(fakePdf);
+    // Server-side upload validation fails closed
+    const serverResult = validateUploadBinary(fakePdf, { isServerUpload: true });
     delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
 
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'UPLOADS_PAUSED');
+    assert.strictEqual(serverResult.valid, false);
+    assert.strictEqual(serverResult.errorCode, 'UPLOADS_PAUSED');
   });
 
-  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects Word to PDF conversion', async () => {
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS: Core in-browser tools (PDF Unit Cutter, Merge, Split) operate cleanly when uploads are paused', async () => {
     process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
-    let caught = false;
+    // Simulate creating and manipulating a PDF entirely in browser memory
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 200]);
+    doc.addPage([300, 300]);
+    const pdfBytes = await doc.save();
+
+    // Local normalization succeeds
+    const norm = await normalizePdfInput(pdfBytes, { toolName: 'PDF Unit Cutter' });
+    const loaded = await PDFDocument.load(norm.arrayBuffer);
+    delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+
+    assert.strictEqual(loaded.getPageCount(), 2);
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects server conversion endpoints when isServerUpload: true', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    let caughtWord = false;
     try {
-      await convertWordToPdf(new ArrayBuffer(100), 'sample');
+      await convertWordToPdf(new ArrayBuffer(100), 'sample', { isServerUpload: true });
     } catch (err: any) {
-      caught = true;
+      caughtWord = true;
       assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
-    } finally {
-      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
     }
-    assert.strictEqual(caught, true, 'convertWordToPdf must be rejected when upload kill switch is active');
-  });
 
-  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects PowerPoint to PDF conversion', async () => {
-    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
-    let caught = false;
+    let caughtPpt = false;
     try {
-      await convertPowerPointToPdf(new ArrayBuffer(100), 'sample');
+      await convertPowerPointToPdf(new ArrayBuffer(100), 'sample', { isServerUpload: true });
     } catch (err: any) {
-      caught = true;
+      caughtPpt = true;
       assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
-    } finally {
-      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
     }
-    assert.strictEqual(caught, true, 'convertPowerPointToPdf must be rejected when upload kill switch is active');
-  });
 
-  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects Excel to PDF conversion', async () => {
-    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
-    let caught = false;
+    let caughtExcel = false;
     try {
-      await convertExcelToPdf(new ArrayBuffer(100), 'sample');
+      await convertExcelToPdf(new ArrayBuffer(100), 'sample', { isServerUpload: true });
     } catch (err: any) {
-      caught = true;
+      caughtExcel = true;
       assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
-    } finally {
-      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
     }
-    assert.strictEqual(caught, true, 'convertExcelToPdf must be rejected when upload kill switch is active');
-  });
 
-  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects validateZipBundle()', async () => {
-    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
     const dummyBlob = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]);
-    const result = await validateZipBundle(dummyBlob);
+    const zipResult = await validateZipBundle(dummyBlob, { isServerUpload: true });
     delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
 
-    assert.strictEqual(result.isValid, false);
-    assert.ok(result.error?.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+    assert.strictEqual(caughtWord, true);
+    assert.strictEqual(caughtPpt, true);
+    assert.strictEqual(caughtExcel, true);
+    assert.strictEqual(zipResult.isValid, false);
+    assert.ok(zipResult.error?.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
   });
 
   await test('DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT status reflects flag; documented as pending chat implementation', () => {
@@ -351,6 +369,55 @@ async function runTests() {
     assert.ok(loaded.files['test.txt'], 'Legitimate archive should load without errors');
   });
 
+  await test('Archive Defense: Streaming safeReadZipEntryBuffer halts in-flight when actual data exceeds limit despite misleading small declared size', async () => {
+    const zip = new JSZip();
+    // 64 KB of data
+    zip.file('misleading.txt', 'M'.repeat(64 * 1024));
+    const file = zip.file('misleading.txt')!;
+    // Forcibly spoof internal metadata to simulate forged ZIP header claiming only 20 bytes
+    (file as any)._data.uncompressedSize = 20;
+
+    let caught = false;
+    try {
+      // Limit to 1024 bytes: metadata pre-check (20) passes, but streaming decompression must halt in-flight!
+      await safeReadZipEntryBuffer(file, 1024);
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('size exceeds maximum safe limit'), `Expected size limit error, got: ${err.message}`);
+    }
+    assert.strictEqual(caught, true, 'Streaming bounded decompression must intercept misleading metadata in-flight');
+  });
+
+  await test('Archive Defense: Rejects entry with malformed negative uncompressed size metadata', async () => {
+    const zip = new JSZip();
+    zip.file('negative.txt', 'Valid small payload');
+    const file = zip.file('negative.txt')!;
+    // Forcibly inject negative size (signed 32-bit wrap or corruption)
+    (file as any)._data.uncompressedSize = -500;
+
+    let caught = false;
+    try {
+      await safeReadZipEntryBuffer(file, 10000);
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('malformed negative uncompressed size'), `Expected negative size error, got: ${err.message}`);
+    }
+    assert.strictEqual(caught, true, 'Must reject entry with negative uncompressed size');
+  });
+
+  await test('Archive Defense: safeReadZipEntryString and safeReadZipEntryBuffer cleanly decompress valid entries', async () => {
+    const zip = new JSZip();
+    const content = 'DocuNexa Level 2 verified safe extraction test string.';
+    zip.file('safe.txt', content);
+    const file = zip.file('safe.txt')!;
+
+    const text = await safeReadZipEntryString(file, 1024);
+    assert.strictEqual(text, content);
+
+    const buffer = await safeReadZipEntryBuffer(file, 1024);
+    assert.strictEqual(buffer.length, new TextEncoder().encode(content).length);
+  });
+
   // --- 4. WEAK TOOLS CLASSIFICATION & REDACT HIDING ---
   console.log('\n--- 4. WEAK TOOLS CLASSIFICATION & REDACT HIDING ---');
 
@@ -404,6 +471,16 @@ async function runTests() {
     const topics = getTelegramFaqTopics('https://docunexa.pro.et');
     assert.ok(topics.support.includes('support@docunexa.pro.et'), 'Must include official support mailbox');
     assert.ok(topics.support.includes('docunexa.security@gmail.com'), 'Must include security disclosure email');
+  });
+
+  await test('GET /api/telegram/webhook returns safe public status without leaking NVIDIA or model name', async () => {
+    const res = await getTelegramWebhookStatus();
+    const data = await res.json();
+    assert.strictEqual(typeof data.aiAssistantActive, 'boolean', 'aiAssistantActive must be boolean');
+    assert.strictEqual(data.aiModel, undefined, 'aiModel must NOT be exposed in public webhook response');
+    const fullJson = JSON.stringify(data).toLowerCase();
+    assert.strictEqual(fullJson.includes('nvidia'), false, 'Response must NOT contain provider name "nvidia"');
+    assert.strictEqual(fullJson.includes('nemotron'), false, 'Response must NOT contain model name "nemotron"');
   });
 
   console.log(`\n================================================================`);
