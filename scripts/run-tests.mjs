@@ -54,6 +54,9 @@ export const TEST_SUITES = [
   'test/telegram-admin-enrollment.test.ts',
   'test/post-recovery-security-hardening.test.ts',
   'test/phase1-security-foundation.test.ts',
+  'test/unit-cutter-instruction-parser.test.ts',
+  'test/unit-cutter-confidence-and-hierarchy.test.ts',
+  'test/unit-cutter-hardening.test.ts',
 ];
 
 // OS passthrough variables needed for Node.js and tsx to run

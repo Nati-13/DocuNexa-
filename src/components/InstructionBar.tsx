@@ -23,7 +23,7 @@ interface InstructionBarProps {
   detectedParts: DetectedPart[];
   hasFrontMatter?: boolean;
   frontMatterRange?: { start: number; end: number };
-  onApplyResult: (result: InstructionParseResult) => void;
+  onApplyResult: (result: InstructionParseResult) => { success: boolean; error?: string } | void;
   onReset: () => void;
   isCustomized?: boolean;
 }
@@ -79,13 +79,21 @@ export const InstructionBar: React.FC<InstructionBarProps> = ({
       const localResult = parseInstructionLocally(text, context);
 
       if (localResult && localResult.success && localResult.confidence >= 85) {
-        setFeedback({
-          type: 'success',
-          message: localResult.explanation,
-          source: 'local_deterministic',
-          confidence: localResult.confidence,
-        });
-        onApplyResult(localResult);
+        const applyRes = onApplyResult(localResult);
+        if (applyRes && !applyRes.success) {
+          setFeedback({
+            type: 'error',
+            message: applyRes.error || 'Could not apply instruction to detected units.',
+            source: 'local_deterministic',
+          });
+        } else {
+          setFeedback({
+            type: 'success',
+            message: localResult.explanation,
+            source: 'local_deterministic',
+            confidence: localResult.confidence,
+          });
+        }
         setIsLoading(false);
         return;
       }
@@ -100,7 +108,7 @@ export const InstructionBar: React.FC<InstructionBarProps> = ({
         return;
       }
 
-      // 2. Server-Side AI Gateway Fallback (Privacy-Preserved: Zero PDF bytes or textbook text sent)
+      // 2. Server-Side AI Gateway Fallback (Privacy-Preserved: Zero PDF bytes, document text, or unit names sent)
       const aiResponse = await fetch('/api/ai/instruction-parser', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -108,35 +116,47 @@ export const InstructionBar: React.FC<InstructionBarProps> = ({
           instruction: text,
           context: {
             totalPages,
-            unitCount: detectedParts.length,
-            unitTitles: detectedParts.slice(0, 20).map((p) => p.title),
-            hasFrontMatter,
-            frontMatterRange,
+            detectedUnitCount: detectedParts.length,
           },
         }),
       });
 
       if (!aiResponse.ok) {
         const errJson = await aiResponse.json().catch(() => ({}));
-        throw new Error(errJson.error || `Server responded with HTTP ${aiResponse.status}`);
+        throw new Error(errJson.message || errJson.error || `Server responded with HTTP ${aiResponse.status}`);
       }
 
-      const aiResult: InstructionParseResult = await aiResponse.json();
+      const responseData = await aiResponse.json();
 
-      if (aiResult.success) {
-        setFeedback({
-          type: 'success',
-          message: aiResult.explanation,
-          source: 'nvidia_nemotron',
-          confidence: aiResult.confidence,
-        });
-        onApplyResult(aiResult);
+      if (responseData && typeof responseData.success === 'boolean') {
+        if (responseData.success && responseData.result) {
+          const proposal: InstructionParseResult = responseData.result;
+          const applyRes = onApplyResult(proposal);
+          if (applyRes && !applyRes.success) {
+            setFeedback({
+              type: 'error',
+              message: applyRes.error || 'Could not apply AI proposal to detected units.',
+              source: 'nvidia_nemotron',
+            });
+          } else {
+            setFeedback({
+              type: 'success',
+              message: proposal.explanation,
+              source: 'nvidia_nemotron',
+              confidence: proposal.confidence,
+            });
+          }
+        } else {
+          const clarification = responseData.result?.clarificationNeeded || responseData.result?.error;
+          const errorMsg = clarification || responseData.message || responseData.error || 'Could not interpret instruction.';
+          setFeedback({
+            type: responseData.result?.clarificationNeeded ? 'clarification' : 'error',
+            message: errorMsg,
+            source: 'nvidia_nemotron',
+          });
+        }
       } else {
-        setFeedback({
-          type: aiResult.clarificationNeeded ? 'clarification' : 'error',
-          message: aiResult.clarificationNeeded || aiResult.error || 'Could not interpret instruction.',
-          source: 'nvidia_nemotron',
-        });
+        throw new Error('Unrecognized response format from server.');
       }
     } catch (err: any) {
       console.warn('Instruction parsing fallback notice:', err);

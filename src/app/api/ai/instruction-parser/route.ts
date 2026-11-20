@@ -1,5 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { isAiEnabled } from '@/lib/security/killSwitches';
+import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { validateModelParseResult } from '@/lib/instructionParser';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +10,6 @@ interface RequestPayload {
   context?: {
     totalPages?: number;
     detectedUnitCount?: number;
-    detectedUnitsSummary?: Array<{ unitNumber: number; startPage: number; endPage: number }>;
   };
 }
 
@@ -17,86 +18,155 @@ interface RequestPayload {
  *
  * Privacy Invariants:
  * 1. ZERO document text, chapter titles, page images, or PDF bytes are transmitted.
- * 2. Only the user's natural instruction and minimal structural integers (page counts) are sent.
- * 3. Protected by DOCUNEXA_KILL_SWITCH_AI and strict schema validation.
+ * 2. Only the user's natural instruction and minimal structural integers (page counts) are accepted.
+ * 3. Enforces rate limits, maximum body size of 16 KB, and request timeouts.
+ * 4. Protected by DOCUNEXA_KILL_SWITCH_AI and strict runtime schema validation.
+ * 5. Upstream errors are masked with customer-safe, generic status messages.
  */
 export async function POST(req: NextRequest) {
-  // 1. Operational Kill Switch Check
+  // 1. Guard API request: method enforcement, 16 KB body limit, and per-IP rate limiting
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: 16 * 1024, // 16 KB strict body limit
+    rateLimitAction: 'ai_instruction_parser',
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
+
+  if (errorResponse) {
+    return errorResponse;
+  }
+
+  // 2. Operational Kill Switch Check
   if (!isAiEnabled()) {
-    return NextResponse.json(
+    return secureJsonResponse(
       {
         success: false,
         error: 'AI_KILL_SWITCH_ACTIVE',
-        message: 'AI assistant is temporarily paused by administrator kill switch (DOCUNEXA_KILL_SWITCH_AI).',
+        message: 'AI assistant is temporarily paused by administrator policy.',
       },
-      { status: 503 }
+      { status: 503 },
+      requestId
     );
   }
 
-  // 2. Parse and audit request payload
+  // 3. Parse and audit request payload
   let payload: RequestPayload;
   try {
     payload = await req.json();
   } catch {
-    return NextResponse.json(
+    return secureJsonResponse(
       { success: false, error: 'INVALID_JSON', message: 'Malformed JSON payload.' },
-      { status: 400 }
+      { status: 400 },
+      requestId
     );
   }
 
   const instruction = payload?.instruction?.trim();
   if (!instruction) {
-    return NextResponse.json(
+    return secureJsonResponse(
       { success: false, error: 'EMPTY_INSTRUCTION', message: 'Instruction string is required.' },
-      { status: 400 }
+      { status: 400 },
+      requestId
     );
   }
 
-  // 3. Privacy & Payload Security Guards
+  // 4. Privacy & Payload Security Guards
   // Reject excessive instruction length (prevent prompt stuffing / binary injection)
   if (instruction.length > 500) {
-    return NextResponse.json(
+    return secureJsonResponse(
       {
         success: false,
         error: 'INSTRUCTION_TOO_LONG',
         message: 'Instruction exceeds maximum allowed length of 500 characters.',
       },
-      { status: 400 }
+      { status: 400 },
+      requestId
     );
   }
 
   // Ensure no binary PDF headers (%PDF-) or base64 blobs are embedded in instruction
   if (instruction.includes('%PDF-') || /^[A-Za-z0-9+/]{200,}={0,2}$/.test(instruction)) {
-    return NextResponse.json(
+    return secureJsonResponse(
       {
         success: false,
         error: 'PRIVACY_VIOLATION',
         message: 'Binary data or document content cannot be submitted to the AI instruction parser.',
       },
-      { status: 400 }
+      { status: 400 },
+      requestId
     );
   }
 
-  // 4. Check NVIDIA credentials
+  // Strictly enforce privacy: reject payload if any document text, titles, or binary fields are present
+  const rawPayload = payload as Record<string, any>;
+  const rawContext = rawPayload.context || {};
+  const forbiddenKeys = ['unitTitles', 'chapterTitles', 'text', 'pdf', 'bytes', 'data', 'images', 'content', 'fileName', 'filename'];
+  for (const key of forbiddenKeys) {
+    if (rawPayload[key] !== undefined || rawContext[key] !== undefined) {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'PRIVACY_VIOLATION',
+          message: 'Document text, unit titles, or file metadata cannot be sent to the server AI endpoint.',
+        },
+        { status: 400 },
+        requestId
+      );
+    }
+  }
+
+  // Validate context fields if supplied
+  let totalPages = 0;
+  if (rawContext.totalPages !== undefined) {
+    if (!Number.isInteger(rawContext.totalPages) || rawContext.totalPages < 1 || rawContext.totalPages > 50000) {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'INVALID_CONTEXT',
+          message: 'totalPages must be a positive integer between 1 and 50,000.',
+        },
+        { status: 400 },
+        requestId
+      );
+    }
+    totalPages = rawContext.totalPages;
+  }
+
+  let detectedCount = 0;
+  if (rawContext.detectedUnitCount !== undefined) {
+    if (!Number.isInteger(rawContext.detectedUnitCount) || rawContext.detectedUnitCount < 0 || rawContext.detectedUnitCount > 5000) {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'INVALID_CONTEXT',
+          message: 'detectedUnitCount must be an integer between 0 and 5,000.',
+        },
+        { status: 400 },
+        requestId
+      );
+    }
+    detectedCount = rawContext.detectedUnitCount;
+  }
+
+  // 5. Check NVIDIA credentials
   const apiKey = process.env.NVIDIA_API_KEY?.trim();
   const model = process.env.NVIDIA_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b';
   const baseUrl = (process.env.NVIDIA_API_BASE_URL?.trim() || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
 
   if (!apiKey || apiKey.length < 10) {
-    return NextResponse.json(
+    return secureJsonResponse(
       {
         success: false,
-        error: 'NVIDIA_UNCONFIGURED',
-        message: 'NVIDIA AI integration is awaiting server-side configuration.',
+        error: 'AI_UNAVAILABLE',
+        message: 'AI assistant service is currently unconfigured. Please use standard instruction phrasing.',
       },
-      { status: 503 }
+      { status: 503 },
+      requestId
     );
   }
 
-  const totalPages = payload.context?.totalPages || 0;
-  const detectedCount = payload.context?.detectedUnitCount || 0;
-
-  // 5. Build strict, bounded system prompt
+  // 6. Build strict, bounded system prompt
   const systemPrompt = `You are the DocuNexa PDF Unit Cutter Instruction Interpreter.
 Your ONLY job is to interpret the user's natural language request for partitioning a PDF document.
 Document Context: Total Pages = ${totalPages || 'unknown'}, Detected Units Count = ${detectedCount || 'unknown'}.
@@ -147,37 +217,54 @@ JSON Schema:
           { role: 'user', content: instruction },
         ],
         temperature: 0.1,
-        max_tokens: 2048, // Required for Nemotron reasoning tokens + content
+        max_tokens: 2048,
       }),
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      return NextResponse.json(
+      clearTimeout(timeoutId);
+      // Mask upstream HTTP status and internal errors with generic safe message
+      return secureJsonResponse(
         {
           success: false,
-          error: `UPSTREAM_ERROR_${res.status}`,
-          message: 'Upstream AI provider returned an error.',
-          details: errText.slice(0, 200),
+          error: 'UPSTREAM_UNAVAILABLE',
+          message: 'The AI assistant is temporarily unavailable. Please use standard instruction phrasing.',
         },
-        { status: 502 }
+        { status: 502 },
+        requestId
       );
     }
 
-    const data = await res.json();
-    const rawContent = data.choices?.[0]?.message?.content;
+    // Read response text under the same timeout signal
+    const rawResText = await res.text();
+    clearTimeout(timeoutId);
 
-    if (!rawContent) {
-      return NextResponse.json(
+    let data: any;
+    try {
+      data = JSON.parse(rawResText);
+    } catch {
+      return secureJsonResponse(
         {
           success: false,
-          error: 'EMPTY_MODEL_RESPONSE',
-          message: 'AI model did not return text content.',
+          error: 'UPSTREAM_UNAVAILABLE',
+          message: 'The AI assistant response could not be parsed.',
         },
-        { status: 502 }
+        { status: 502 },
+        requestId
+      );
+    }
+
+    const rawContent = data.choices?.[0]?.message?.content;
+    if (!rawContent) {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'UPSTREAM_EMPTY_RESPONSE',
+          message: 'The AI assistant did not return content. Please rephrase your instruction.',
+        },
+        { status: 502 },
+        requestId
       );
     }
 
@@ -192,46 +279,67 @@ JSON Schema:
     try {
       parsedResult = JSON.parse(cleaned);
     } catch {
-      return NextResponse.json(
+      return secureJsonResponse(
         {
           success: false,
-          error: 'MALFORMED_JSON',
-          message: 'Model response could not be parsed as valid JSON schema.',
+          error: 'INVALID_MODEL_OUTPUT',
+          message: 'AI response was not formatted correctly. Please try rephrasing.',
         },
-        { status: 502 }
+        { status: 422 },
+        requestId
       );
     }
 
-    // Validate required fields
-    if (typeof parsedResult.success !== 'boolean') {
-      parsedResult.success = true;
-    }
-    parsedResult.source = 'nvidia_nemotron';
-
-    return NextResponse.json({
-      success: parsedResult.success,
-      result: parsedResult,
+    // Pass untrusted model JSON through strict schema validation
+    const validated = validateModelParseResult(parsedResult, {
+      totalPages,
+      detectedUnitCount: detectedCount,
     });
+
+    if (!validated.valid || !validated.result) {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'INVALID_MODEL_SCHEMA',
+          message: validated.error || 'AI proposal failed safety validation.',
+        },
+        { status: 422 },
+        requestId
+      );
+    }
+
+    // Return agreed standardized contract: { success: boolean, result: InstructionParseResult }
+    return secureJsonResponse(
+      {
+        success: validated.result.success,
+        result: validated.result,
+      },
+      { status: 200 },
+      requestId
+    );
   } catch (err: any) {
     clearTimeout(timeoutId);
     if (err.name === 'AbortError') {
-      return NextResponse.json(
+      return secureJsonResponse(
         {
           success: false,
           error: 'TIMEOUT',
-          message: 'AI instruction parsing timed out (15s limit). Continuing with local parsing.',
+          message: 'AI instruction parsing timed out. Please try again or use direct page ranges.',
         },
-        { status: 504 }
+        { status: 504 },
+        requestId
       );
     }
 
-    return NextResponse.json(
+    // Mask internal error messages from client
+    return secureJsonResponse(
       {
         success: false,
-        error: 'FETCH_ERROR',
-        message: err.message || 'Unknown network error communicating with AI service.',
+        error: 'SERVICE_ERROR',
+        message: 'Unable to communicate with the AI parsing service. Please try again or use direct page ranges.',
       },
-      { status: 500 }
+      { status: 500 },
+      requestId
     );
   }
 }

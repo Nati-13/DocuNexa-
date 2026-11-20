@@ -339,13 +339,17 @@ export default function PdfUnitCutterPage() {
   };
 
   // Apply natural-language instruction (fast local or NVIDIA assistant)
-  const handleApplyInstruction = (result: InstructionParseResult) => {
-    if (!fileInfo) return;
+  const handleApplyInstruction = (result: InstructionParseResult): { success: boolean; error?: string } => {
+    if (!fileInfo) return { success: false, error: 'No document loaded.' };
     const baseParts = hierarchyLevel === 1 ? level1Parts : level2Parts;
-    const applied = applyInstructionToParts(result, baseParts, fileInfo.totalPages);
+    const applied = applyInstructionToParts(result, baseParts, fileInfo.totalPages, fileInfo.name);
+    if (!applied.success) {
+      return { success: false, error: applied.error || 'Failed to apply instruction.' };
+    }
     setParts(applied.parts);
     setIsInstructionApplied(true);
     setIsBoundariesConfirmed(false);
+    return { success: true };
   };
 
   const handleResetInstruction = () => {

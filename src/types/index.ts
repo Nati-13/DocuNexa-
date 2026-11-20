@@ -15,7 +15,7 @@ export interface DetectedPart {
   endPage: number;
   filename: string;
   confidence: ConfidenceLevel;
-  confidenceScore?: number; // 0 - 100 calibrated score
+  confidenceScore?: number; // 0 - 100 heuristic detection score
   confidenceFactors?: ConfidenceFactors;
   level?: 1 | 2;
   source?: 'heading' | 'toc' | 'manual' | 'outline' | 'instruction';

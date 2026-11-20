@@ -733,7 +733,7 @@ export interface UnitDetectionResult {
   assignedPagesCount: number;
   unassignedPagesCount: number;
   overallConfidence: ConfidenceLevel;
-  overallConfidenceScore?: number; // 0 - 100 average calibrated score
+  overallConfidenceScore?: number; // 0 - 100 average heuristic detection score
 }
 
 /**
@@ -850,7 +850,7 @@ export function detectDocumentUnits(
 }
 
 /**
- * DocuNexa 2.0 Calibrated Confidence Scoring Formula:
+ * DocuNexa 2.0 Heuristic Detection Scoring Formula:
  *
  * Total Score = S_heading + S_toc + S_seq + S_length (clamped between 0 and 100)
  *

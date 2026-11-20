@@ -351,10 +351,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           </div>
         </div>
 
-        {/* Unit Page Thumbnail Navigation Strip */}
+        {/* Unit Page Quick-Jump Navigation Strip */}
         <div className="px-6 py-2.5 bg-surface border-t border-border flex items-center gap-1.5 overflow-x-auto text-xs shrink-0">
-          <span className="text-[11px] text-muted font-semibold shrink-0 mr-1 flex items-center">
-            Pages in Unit:
+          <span className="text-[11px] text-muted font-semibold shrink-0 mr-1 flex items-center" title="Quick-jump navigation across pages in this unit">
+            Quick-Jump Navigation:
           </span>
           {Array.from({ length: Math.min(100, endPage - startPage + 1) }, (_, i) => startPage + i).map((pg) => {
             const isCurrent = pg === currentPage;

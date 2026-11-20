@@ -397,16 +397,229 @@ export function parseInstructionLocally(
   return null;
 }
 
+export interface ApplyInstructionResult {
+  success: boolean;
+  parts: DetectedPart[];
+  summary: string;
+  error?: string;
+}
+
+export interface ModelValidationResult {
+  valid: boolean;
+  result?: InstructionParseResult;
+  error?: string;
+}
+
+/**
+ * Validates untrusted model outputs against the strict DocuNexa 2.0 Instruction schema.
+ * Enforces boolean success, safe integers, bounded page ranges, non-overlapping targets,
+ * and valid mode enumerations.
+ */
+export function validateModelParseResult(
+  data: any,
+  context?: { totalPages?: number; detectedUnitCount?: number }
+): ModelValidationResult {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { valid: false, error: 'Model response must be a non-null JSON object.' };
+  }
+
+  // 1. Success must be a strict boolean. Never convert missing, null, undefined, or string to true!
+  if (typeof data.success !== 'boolean') {
+    return { valid: false, error: 'Model response missing valid boolean "success" property.' };
+  }
+
+  // Handle explicit model failure proposal
+  if (data.success === false) {
+    return {
+      valid: true,
+      result: {
+        success: false,
+        confidence:
+          typeof data.confidence === 'number' && Number.isFinite(data.confidence)
+            ? Math.max(0, Math.min(100, Math.round(data.confidence)))
+            : 0,
+        source: 'nvidia_nemotron',
+        mode: typeof data.mode === 'string' ? data.mode : 'custom',
+        targets: [],
+        explanation:
+          typeof data.explanation === 'string' && data.explanation.trim()
+            ? data.explanation.trim()
+            : 'Instruction could not be interpreted by the AI assistant.',
+        error:
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error.trim()
+            : 'Instruction could not be processed.',
+        clarificationNeeded:
+          typeof data.clarificationNeeded === 'string' && data.clarificationNeeded.trim()
+            ? data.clarificationNeeded.trim()
+            : undefined,
+      },
+    };
+  }
+
+  // 2. Mode validation
+  const allowedModes: InstructionParseMode[] = ['units', 'ranges', 'chunks', 'remove_pages', 'custom'];
+  if (!data.mode || !allowedModes.includes(data.mode)) {
+    return {
+      valid: false,
+      error: `Invalid mode "${data.mode}". Expected one of: ${allowedModes.join(', ')}.`,
+    };
+  }
+
+  // 3. Confidence validation (0 - 100)
+  if (
+    typeof data.confidence !== 'number' ||
+    !Number.isFinite(data.confidence) ||
+    data.confidence < 0 ||
+    data.confidence > 100
+  ) {
+    return { valid: false, error: 'Confidence score must be a number between 0 and 100.' };
+  }
+
+  // 4. Targets validation
+  if (!Array.isArray(data.targets)) {
+    return { valid: false, error: 'Targets field must be an array.' };
+  }
+
+  const totalPages =
+    context?.totalPages && Number.isInteger(context.totalPages) && context.totalPages > 0
+      ? context.totalPages
+      : null;
+
+  const validatedTargets: InstructionTarget[] = [];
+  const allowedTypes = ['unit', 'chapter', 'range', 'chunk'];
+
+  for (let i = 0; i < data.targets.length; i++) {
+    const t = data.targets[i];
+    if (!t || typeof t !== 'object' || Array.isArray(t)) {
+      return { valid: false, error: `Target at index ${i} is not a valid object.` };
+    }
+
+    if (t.type && !allowedTypes.includes(t.type)) {
+      return { valid: false, error: `Target at index ${i} has invalid type "${t.type}".` };
+    }
+
+    // Page range validation
+    if (t.start !== undefined || t.end !== undefined) {
+      if (t.start === undefined || t.end === undefined) {
+        return {
+          valid: false,
+          error: `Target at index ${i} has incomplete range (both start and end page numbers are required).`,
+        };
+      }
+      if (!Number.isInteger(t.start) || !Number.isInteger(t.end)) {
+        return { valid: false, error: `Target at index ${i} page numbers must be safe integers.` };
+      }
+      if (t.start < 1) {
+        return { valid: false, error: `Target at index ${i} start page (${t.start}) must be >= 1.` };
+      }
+      if (t.start > t.end) {
+        return {
+          valid: false,
+          error: `Target at index ${i} has inverted page range: start (${t.start}) > end (${t.end}).`,
+        };
+      }
+      if (totalPages !== null && (t.start > totalPages || t.end > totalPages)) {
+        return {
+          valid: false,
+          error: `Target at index ${i} page range (${t.start}–${t.end}) exceeds total document pages (${totalPages}).`,
+        };
+      }
+    }
+
+    // Unit number validation
+    if (t.unitNumber !== undefined) {
+      if (!Number.isInteger(t.unitNumber) || t.unitNumber < 1) {
+        return { valid: false, error: `Target at index ${i} unit number must be a positive integer.` };
+      }
+    }
+
+    // Chunk size validation
+    if (t.chunkSize !== undefined) {
+      if (!Number.isInteger(t.chunkSize) || t.chunkSize < 1) {
+        return { valid: false, error: `Target at index ${i} chunk size must be a positive integer >= 1.` };
+      }
+      if (totalPages !== null && t.chunkSize > totalPages) {
+        return {
+          valid: false,
+          error: `Target at index ${i} chunk size (${t.chunkSize}) exceeds total document pages (${totalPages}).`,
+        };
+      }
+    }
+
+    validatedTargets.push({
+      type: t.type || (t.chunkSize ? 'chunk' : t.unitNumber ? 'unit' : 'range'),
+      unitNumber: t.unitNumber,
+      start: t.start,
+      end: t.end,
+      chunkSize: t.chunkSize,
+      label: typeof t.label === 'string' ? t.label.slice(0, 100) : undefined,
+    });
+  }
+
+  // 5. Check for overlapping target ranges when concrete page numbers are provided
+  const rangeTargets = validatedTargets.filter(
+    (t) => t.start !== undefined && t.end !== undefined
+  );
+  for (let i = 0; i < rangeTargets.length; i++) {
+    for (let j = i + 1; j < rangeTargets.length; j++) {
+      const a = rangeTargets[i];
+      const b = rangeTargets[j];
+      if (a.start! <= b.end! && b.start! <= a.end!) {
+        return {
+          valid: false,
+          error: `Proposed target ranges overlap: (${a.start}–${a.end}) and (${b.start}–${b.end}).`,
+        };
+      }
+    }
+  }
+
+  // 6. Top-level chunk size
+  let topChunkSize: number | undefined = undefined;
+  if (data.chunkSize !== undefined && data.chunkSize !== null) {
+    if (!Number.isInteger(data.chunkSize) || data.chunkSize < 1) {
+      return { valid: false, error: 'Top-level chunkSize must be a positive integer >= 1.' };
+    }
+    if (totalPages !== null && data.chunkSize > totalPages) {
+      return {
+        valid: false,
+        error: `Chunk size (${data.chunkSize}) exceeds total document pages (${totalPages}).`,
+      };
+    }
+    topChunkSize = data.chunkSize;
+  }
+
+  return {
+    valid: true,
+    result: {
+      success: true,
+      confidence: Math.round(data.confidence),
+      source: 'nvidia_nemotron',
+      mode: data.mode,
+      targets: validatedTargets,
+      skipFrontMatter: Boolean(data.skipFrontMatter),
+      chunkSize: topChunkSize,
+      explanation:
+        typeof data.explanation === 'string' && data.explanation.trim()
+          ? data.explanation.trim().slice(0, 500)
+          : 'Natural-language instruction proposal generated.',
+      error: undefined,
+      clarificationNeeded: undefined,
+    },
+  };
+}
+
 /**
  * Applies a successfully parsed instruction result to the current DetectedPart array.
  * Reconstructs or filters the parts list deterministically without losing metadata.
+ * Never invents fabricated unit boundaries when units are missing.
  */
 export function applyInstructionToParts(
   parsed: InstructionParseResult,
   currentParts: DetectedPart[],
   totalPages: number,
   originalFileName = 'Document'
-): { parts: DetectedPart[]; summary: string } {
+): ApplyInstructionResult {
   const baseName = sanitizeFilename(originalFileName.replace(/\.pdf$/i, ''));
 
   // Case 1: Chunks Mode
@@ -424,8 +637,8 @@ export function applyInstructionToParts(
         startPage: start,
         endPage: end,
         filename: `${baseName} - Part ${partNum}.pdf`,
-        confidence: 'High',
-        confidenceScore: 98,
+        confidence: 'Medium',
+        confidenceScore: 70, // Heuristic score for generated equal chunks
         source: 'instruction',
       });
       start = end + 1;
@@ -433,6 +646,7 @@ export function applyInstructionToParts(
     }
 
     return {
+      success: true,
       parts: newParts,
       summary: `Document divided into ${newParts.length} parts (${size} pages each).`,
     };
@@ -440,46 +654,88 @@ export function applyInstructionToParts(
 
   // Case 2: Specific Units Selection
   if (parsed.mode === 'units' && parsed.targets.length > 0) {
-    const targetUnitNums = new Set(
-      parsed.targets
-        .filter((t) => t.unitNumber !== undefined)
-        .map((t) => t.unitNumber!)
-    );
-
-    // If currentParts has detected units, match by unit number in title
-    const matchedParts = currentParts.filter((p) => {
-      // Check if title or originalHeading matches any target unit number
-      for (const u of targetUnitNums) {
-        const regex = new RegExp(`\\b(unit|chapter|ምዕራፍ|boqonnaa|ክፍሊ)\\s*${u}\\b`, 'i');
-        if (regex.test(p.title) || (p.originalHeading && regex.test(p.originalHeading))) {
-          return true;
-        }
+    const targetUnitNums = new Set<number>();
+    for (const t of parsed.targets) {
+      if (t.unitNumber !== undefined && Number.isInteger(t.unitNumber)) {
+        targetUnitNums.add(t.unitNumber);
       }
-      return false;
-    });
+    }
 
-    if (matchedParts.length > 0) {
+    if (targetUnitNums.size === 0) {
       return {
-        parts: matchedParts,
-        summary: `Filtered to ${matchedParts.length} selected units: ${matchedParts.map((p) => p.title).join(', ')}.`,
+        success: false,
+        parts: currentParts,
+        summary: 'No specific units identified.',
+        error: 'No valid unit numbers were specified in the instruction.',
       };
     }
 
-    // Fallback: If currentParts was empty or no match, synthesize unit parts
-    const synthesized: DetectedPart[] = parsed.targets.map((t, idx) => ({
-      id: `unit_${t.unitNumber || idx + 1}`,
-      title: t.label || `Unit ${t.unitNumber || idx + 1}`,
-      startPage: t.start || (idx * 20 + 1),
-      endPage: t.end || Math.min((idx + 1) * 20, totalPages),
-      filename: `${baseName} - ${t.label || `Unit ${t.unitNumber || idx + 1}`}.pdf`,
-      confidence: 'Medium',
-      confidenceScore: 75,
-      source: 'instruction',
-    }));
+    // Safety: If current document has 0 detected units, never fabricate 20-page blocks!
+    if (currentParts.length === 0) {
+      return {
+        success: false,
+        parts: currentParts,
+        summary: 'No detected units available in document.',
+        error:
+          'No units have been detected in this document yet. Please analyze the document first or specify exact page ranges (e.g. "Extract pages 1-20").',
+      };
+    }
+
+    // Match requested unit numbers against current detected parts
+    const matchedParts: DetectedPart[] = [];
+    const matchedUnitNums = new Set<number>();
+
+    for (const u of targetUnitNums) {
+      const unitRegex = new RegExp(
+        `\\b(unit|chapter|module|section|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\\s*${u}\\b`,
+        'i'
+      );
+      const prefixRegex = new RegExp(`^${u}[.:\\-\\s]`, 'i');
+
+      const foundPart = currentParts.find((p) => {
+        if (unitRegex.test(p.title) || (p.originalHeading && unitRegex.test(p.originalHeading))) {
+          return true;
+        }
+        if (prefixRegex.test(p.title) || (p.originalHeading && prefixRegex.test(p.originalHeading))) {
+          return true;
+        }
+        if (p.id === `unit_${u}` || p.id === `part_${u}`) {
+          return true;
+        }
+        return false;
+      });
+
+      if (foundPart) {
+        matchedUnitNums.add(u);
+        if (!matchedParts.some((mp) => mp.id === foundPart.id)) {
+          matchedParts.push(foundPart);
+        }
+      }
+    }
+
+    const missingUnits = Array.from(targetUnitNums).filter((u) => !matchedUnitNums.has(u));
+
+    // If ANY requested unit is missing, return clear clarification/error and preserve original parts
+    if (missingUnits.length > 0) {
+      const foundList = Array.from(matchedUnitNums);
+      return {
+        success: false,
+        parts: currentParts, // PRESERVE ORIGINAL UNTOUCHED
+        summary: `Requested unit${missingUnits.length > 1 ? 's' : ''} not found.`,
+        error:
+          foundList.length > 0
+            ? `Requested Unit ${missingUnits.join(', ')} not found in document. Available matching units: Unit ${foundList.join(', ')}.`
+            : `Requested units (${Array.from(targetUnitNums).join(', ')}) were not found in the detected document structure.`,
+      };
+    }
+
+    // Sort matched parts by startPage order
+    matchedParts.sort((a, b) => a.startPage - b.startPage);
 
     return {
-      parts: synthesized,
-      summary: `Created ${synthesized.length} unit partitions from instruction.`,
+      success: true,
+      parts: matchedParts,
+      summary: `Filtered to ${matchedParts.length} selected units: ${matchedParts.map((p) => p.title).join(', ')}.`,
     };
   }
 
@@ -494,13 +750,14 @@ export function applyInstructionToParts(
         startPage: start,
         endPage: end,
         filename: `${baseName} - Pages ${start}-${end}.pdf`,
-        confidence: 'High',
-        confidenceScore: 98,
+        confidence: 'Medium',
+        confidenceScore: 75, // Heuristic score for custom ranges
         source: 'instruction',
       };
     });
 
     return {
+      success: true,
       parts: rangeParts,
       summary: `Configured ${rangeParts.length} explicit page range${rangeParts.length > 1 ? 's' : ''}.`,
     };
@@ -516,14 +773,26 @@ export function applyInstructionToParts(
         startPage: Math.max(p.startPage, cutoff + 1),
       }));
 
+    if (adjusted.length === 0) {
+      return {
+        success: false,
+        parts: currentParts,
+        summary: 'Front-matter exclusion would remove all units.',
+        error: `Skipping pages 1–${cutoff} would exclude all detected units in the document.`,
+      };
+    }
+
     return {
+      success: true,
       parts: adjusted,
       summary: `Excluded front-matter pages 1–${cutoff}. Updated ${adjusted.length} remaining units.`,
     };
   }
 
   return {
+    success: false,
     parts: currentParts,
     summary: 'No changes applied.',
+    error: 'The instruction did not yield any changes to the current parts.',
   };
 }

@@ -83,6 +83,31 @@ export const CutConfirmationModal: React.FC<CutConfirmationModalProps> = ({
     (p) => (p.confidenceScore !== undefined && p.confidenceScore < 60) || p.confidence === 'Low'
   );
 
+  // Detect overlapping ranges among parts
+  const overlappingPairs: Array<{
+    partA: DetectedPart;
+    partB: DetectedPart;
+    overlapStart: number;
+    overlapEnd: number;
+  }> = [];
+
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      const a = parts[i];
+      const b = parts[j];
+      const s = Math.max(a.startPage, b.startPage);
+      const e = Math.min(a.endPage, b.endPage);
+      if (s <= e) {
+        overlappingPairs.push({
+          partA: a,
+          partB: b,
+          overlapStart: s,
+          overlapEnd: e,
+        });
+      }
+    }
+  }
+
   // Estimated total download size based on page ratio
   const avgBytesPerPage = totalPages > 0 ? originalFileSize / totalPages : 0;
   const estimatedTotalBytes = Math.round(avgBytesPerPage * assignedCount * 1.05); // slight overhead for individual PDF headers
@@ -142,6 +167,32 @@ export const CutConfirmationModal: React.FC<CutConfirmationModalProps> = ({
               <span className="font-bold text-ink text-base">{formatBytes(estimatedTotalBytes)}</span>
             </div>
           </div>
+
+          {/* Overlapping Ranges Alert */}
+          {overlappingPairs.length > 0 && (
+            <div className="p-3.5 rounded-md bg-rose-500/10 border border-rose-500/30 text-rose-900 dark:text-rose-200 space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <span className="font-bold">
+                  {overlappingPairs.length} Overlapping Page Range{overlappingPairs.length > 1 ? 's' : ''} Detected
+                </span>
+              </div>
+              <p className="text-muted leading-relaxed">
+                The following parts share pages. The overlapping pages will be extracted into multiple PDF files:
+              </p>
+              <ul className="space-y-1 pl-6 list-disc text-muted">
+                {overlappingPairs.map((pair, idx) => (
+                  <li key={idx}>
+                    <span className="font-semibold text-ink">{pair.partA.title}</span> (Pages {pair.partA.startPage}–{pair.partA.endPage}) and{' '}
+                    <span className="font-semibold text-ink">{pair.partB.title}</span> (Pages {pair.partB.startPage}–{pair.partB.endPage}){' '}
+                    overlap on <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                      {pair.overlapStart === pair.overlapEnd ? `Page ${pair.overlapStart}` : `Pages ${pair.overlapStart}–${pair.overlapEnd}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Unassigned Pages Alert */}
           {unassignedCount > 0 && (

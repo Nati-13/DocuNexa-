@@ -202,7 +202,7 @@ export const PartsTable: React.FC<PartsTableProps> = ({
       <div className="inline-flex flex-col items-center gap-0.5">
         <span
           className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${badgeClass}`}
-          title={explanation || `${displayScore}${confidence} confidence`}
+          title={explanation || `${displayScore}${confidence} confidence (Heuristic Score)`}
         >
           {isWarning && (
             <AlertTriangle className="w-3 h-3 mr-1 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -330,7 +330,9 @@ export const PartsTable: React.FC<PartsTableProps> = ({
             </h4>
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted">Overall Confidence:</span>
+            <span className="text-muted" title="Heuristic detection score based on visual heading formatting, TOC verification, and sequence continuity (0–100)">
+              Heuristic Score:
+            </span>
             {getConfidenceBadge(computedConfidence, overallConfidenceScore)}
           </div>
         </div>
