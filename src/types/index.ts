@@ -1,5 +1,13 @@
 export type ConfidenceLevel = 'High' | 'Medium' | 'Low';
 
+export interface ConfidenceFactors {
+  headingProminence: number; // 0 - 25
+  tocMatch: number; // 0 - 25
+  sequentialAlignment: number; // 0 - 25
+  reasonableLength: number; // 0 - 25
+  explanation?: string;
+}
+
 export interface DetectedPart {
   id: string;
   title: string;
@@ -7,7 +15,10 @@ export interface DetectedPart {
   endPage: number;
   filename: string;
   confidence: ConfidenceLevel;
-  source?: 'heading' | 'toc' | 'manual' | 'outline';
+  confidenceScore?: number; // 0 - 100 calibrated score
+  confidenceFactors?: ConfidenceFactors;
+  level?: 1 | 2;
+  source?: 'heading' | 'toc' | 'manual' | 'outline' | 'instruction';
   originalHeading?: string;
 }
 

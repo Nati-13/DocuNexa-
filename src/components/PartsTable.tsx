@@ -32,6 +32,11 @@ interface PartsTableProps {
   originalFileName: string;
   splitMode: 'auto' | 'manual';
   setSplitMode: (mode: 'auto' | 'manual') => void;
+  hierarchyLevel?: 1 | 2;
+  onSelectHierarchy?: (level: 1 | 2) => void;
+  level1Count?: number;
+  level2Count?: number;
+  overallConfidenceScore?: number;
   onUpdatePart: (id: string, updated: Partial<DetectedPart>) => void;
   onAddPart: (part: Omit<DetectedPart, 'id'>) => void;
   onDuplicatePart: (id: string) => void;
@@ -64,6 +69,11 @@ export const PartsTable: React.FC<PartsTableProps> = ({
   originalFileName,
   splitMode,
   setSplitMode,
+  hierarchyLevel = 1,
+  onSelectHierarchy,
+  level1Count,
+  level2Count,
+  overallConfidenceScore,
   onUpdatePart,
   onAddPart,
   onDuplicatePart,
@@ -173,34 +183,50 @@ export const PartsTable: React.FC<PartsTableProps> = ({
     overallConfidence ||
     (parts.length > 0 && parts.every((p) => p.confidence === 'High') ? 'High' : 'Medium');
 
-  const getConfidenceBadge = (confidence: ConfidenceLevel) => {
-    switch (confidence) {
-      case 'High':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-brand/10 text-brand border border-brand/20">
-            High
-          </span>
-        );
-      case 'Medium':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-            Medium
-          </span>
-        );
-      case 'Low':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-paper text-muted border border-border">
-            Low
-          </span>
-        );
+  const getConfidenceBadge = (
+    confidence: ConfidenceLevel,
+    score?: number,
+    explanation?: string
+  ) => {
+    const isWarning = (score !== undefined && score < 60) || confidence === 'Low';
+    const displayScore = score !== undefined ? `${score}% ` : '';
+
+    let badgeClass = 'bg-brand/10 text-brand border-brand/20';
+    if (confidence === 'Medium') {
+      badgeClass = 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30';
+    } else if (confidence === 'Low') {
+      badgeClass = 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30';
     }
+
+    return (
+      <div className="inline-flex flex-col items-center gap-0.5">
+        <span
+          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${badgeClass}`}
+          title={explanation || `${displayScore}${confidence} confidence`}
+        >
+          {isWarning && (
+            <AlertTriangle className="w-3 h-3 mr-1 text-amber-600 dark:text-amber-400 shrink-0" />
+          )}
+          {displayScore}
+          {confidence}
+        </span>
+        {isWarning && explanation && (
+          <span
+            className="text-[10px] text-amber-700 dark:text-amber-400 max-w-[130px] truncate text-center leading-tight"
+            title={explanation}
+          >
+            {explanation}
+          </span>
+        )}
+      </div>
+    );
   };
 
   return (
     <div className="bg-surface rounded-md border border-border p-6 shadow-subtle space-y-6 relative overflow-hidden text-ink">
       {/* Top Bar: Mode Selection & Quick Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="bg-paper p-1 rounded-md flex items-center space-x-1 border border-border">
             <button
               type="button"
@@ -225,6 +251,37 @@ export const PartsTable: React.FC<PartsTableProps> = ({
               Manual Split
             </button>
           </div>
+
+          {/* Hierarchy Level Switch (Chapters vs Sections) */}
+          {onSelectHierarchy && splitMode === 'auto' && (
+            <div className="bg-paper p-1 rounded-md flex items-center space-x-1 border border-border text-xs">
+              <span className="text-[11px] text-muted font-medium px-1.5">Split by:</span>
+              <button
+                type="button"
+                onClick={() => onSelectHierarchy(1)}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                  hierarchyLevel === 1
+                    ? 'bg-brand text-brand-fg font-bold shadow-subtle'
+                    : 'text-muted hover:text-ink hover:bg-surface'
+                }`}
+              >
+                Chapters / Units {level1Count !== undefined ? `(${level1Count})` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectHierarchy(2)}
+                disabled={level2Count === 0}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                  hierarchyLevel === 2
+                    ? 'bg-brand text-brand-fg font-bold shadow-subtle'
+                    : 'text-muted hover:text-ink hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed'
+                }`}
+                title={level2Count === 0 ? 'No sub-sections detected in this document' : 'Split by Sections / Topics'}
+              >
+                Sections / Topics {level2Count !== undefined ? `(${level2Count})` : ''}
+              </button>
+            </div>
+          )}
 
           <span className="text-xs text-muted hidden md:inline-block">
             {parts.length} {parts.length === 1 ? 'part' : 'parts'} defined
@@ -274,7 +331,7 @@ export const PartsTable: React.FC<PartsTableProps> = ({
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span className="text-muted">Overall Confidence:</span>
-            {getConfidenceBadge(computedConfidence)}
+            {getConfidenceBadge(computedConfidence, overallConfidenceScore)}
           </div>
         </div>
 
@@ -644,7 +701,11 @@ export const PartsTable: React.FC<PartsTableProps> = ({
 
                   {/* Confidence Badge */}
                   <td className="py-2 px-3 text-center">
-                    {getConfidenceBadge(part.confidence)}
+                    {getConfidenceBadge(
+                      part.confidence,
+                      part.confidenceScore,
+                      part.confidenceFactors?.explanation
+                    )}
                   </td>
 
                   {/* Output Filename */}

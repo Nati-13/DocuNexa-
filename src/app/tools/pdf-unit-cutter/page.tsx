@@ -53,9 +53,12 @@ import { PartsTable } from '@/components/PartsTable';
 import { PdfPreviewModal } from '@/components/PdfPreviewModal';
 import { ProgressModal } from '@/components/ProgressModal';
 import { CompletionModal } from '@/components/CompletionModal';
+import { InstructionBar } from '@/components/InstructionBar';
+import { CutConfirmationModal } from '@/components/CutConfirmationModal';
 import { ToolLayout } from '@/components/tools/ToolLayout';
 import { getToolBySlug } from '@/config/tools';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
+import { applyInstructionToParts, InstructionParseResult } from '@/lib/instructionParser';
 
 export default function PdfUnitCutterPage() {
   const tool = getToolBySlug('pdf-unit-cutter')!;
@@ -74,6 +77,18 @@ export default function PdfUnitCutterPage() {
   const [splitMode, setSplitMode] = useState<'auto' | 'manual'>('auto');
   const [parts, setParts] = useState<DetectedPart[]>([]);
   const [originalParts, setOriginalParts] = useState<DetectedPart[]>([]);
+
+  // Hierarchy levels (Level 1 Chapters/Units vs Level 2 Sections/Topics)
+  const [level1Parts, setLevel1Parts] = useState<DetectedPart[]>([]);
+  const [level2Parts, setLevel2Parts] = useState<DetectedPart[]>([]);
+  const [hierarchyLevel, setHierarchyLevel] = useState<1 | 2>(1);
+  const [overallConfidenceScore, setOverallConfidenceScore] = useState<number | undefined>(undefined);
+
+  // Natural language instruction state
+  const [isInstructionApplied, setIsInstructionApplied] = useState<boolean>(false);
+
+  // Explicit confirmation modal before cutting
+  const [isConfirmationOpen, setIsConfirmationOpen] = useState<boolean>(false);
 
   // Front matter & analysis summary
   const [hasFrontMatter, setHasFrontMatter] = useState<boolean>(false);
@@ -215,6 +230,12 @@ export default function PdfUnitCutterPage() {
     setHasAnalyzed(false);
     setParts([]);
     setOriginalParts([]);
+    setLevel1Parts([]);
+    setLevel2Parts([]);
+    setHierarchyLevel(1);
+    setOverallConfidenceScore(undefined);
+    setIsInstructionApplied(false);
+    setIsConfirmationOpen(false);
     setHasFrontMatter(false);
     setFrontMatterRange(undefined);
     setDetectionSummary({});
@@ -265,8 +286,16 @@ export default function PdfUnitCutterPage() {
 
       const result = detectDocumentUnits(pages, fileInfo.totalPages, fileInfo.name, outlines);
 
+      const l1 = result.level1Parts && result.level1Parts.length > 0 ? result.level1Parts : result.parts;
+      const l2 = result.level2Parts || [];
+
+      setLevel1Parts(l1);
+      setLevel2Parts(l2);
+      setHierarchyLevel(1);
       setParts(result.parts);
       setOriginalParts(JSON.parse(JSON.stringify(result.parts)));
+      setOverallConfidenceScore(result.overallConfidenceScore);
+      setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
       setDetectionSummary({
@@ -283,6 +312,49 @@ export default function PdfUnitCutterPage() {
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  // Switch between Level 1 (Chapters/Units) and Level 2 (Sections/Topics)
+  const handleSelectHierarchy = (level: 1 | 2) => {
+    if (level === hierarchyLevel) return;
+
+    const hasManualChanges = JSON.stringify(parts) !== JSON.stringify(originalParts);
+    if (hasManualChanges) {
+      const confirmSwitch = window.confirm(
+        'Switching hierarchy level will replace your current manual range adjustments. Do you want to proceed?'
+      );
+      if (!confirmSwitch) return;
+    }
+
+    setHierarchyLevel(level);
+    if (level === 1) {
+      setParts(JSON.parse(JSON.stringify(level1Parts)));
+      setOriginalParts(JSON.parse(JSON.stringify(level1Parts)));
+    } else {
+      setParts(JSON.parse(JSON.stringify(level2Parts)));
+      setOriginalParts(JSON.parse(JSON.stringify(level2Parts)));
+    }
+    setIsInstructionApplied(false);
+    setIsBoundariesConfirmed(false);
+  };
+
+  // Apply natural-language instruction (fast local or NVIDIA assistant)
+  const handleApplyInstruction = (result: InstructionParseResult) => {
+    if (!fileInfo) return;
+    const baseParts = hierarchyLevel === 1 ? level1Parts : level2Parts;
+    const applied = applyInstructionToParts(result, baseParts, fileInfo.totalPages);
+    setParts(applied.parts);
+    setIsInstructionApplied(true);
+    setIsBoundariesConfirmed(false);
+  };
+
+  const handleResetInstruction = () => {
+    if (hierarchyLevel === 1) {
+      setParts(JSON.parse(JSON.stringify(level1Parts)));
+    } else {
+      setParts(JSON.parse(JSON.stringify(level2Parts)));
+    }
+    setIsInstructionApplied(false);
   };
 
   const handleManualMode = () => {
@@ -1048,41 +1120,59 @@ export default function PdfUnitCutterPage() {
 
             {/* Step 3: Detected Units & Parts Table */}
             {parts.length > 0 && (
-              <PartsTable
-                parts={parts}
-                originalParts={originalParts}
-                totalPages={fileInfo.totalPages}
-                originalFileName={fileInfo.name}
-                splitMode={splitMode}
-                setSplitMode={setSplitMode}
-                validation={validation}
-                hasFrontMatter={hasFrontMatter}
-                frontMatterRange={frontMatterRange}
-                selectedFolderText={selectedFolderText}
-                isFolderSupported={isFolderSupported}
-                onUpdatePart={handleUpdatePart}
-                onAddPart={handleAddPart}
-                onDuplicatePart={handleDuplicatePart}
-                onDeletePart={handleDeletePart}
-                onMovePart={handleMovePart}
-                onResetParts={handleResetParts}
-                onApplyAll={handleApplyAll}
-                onHandleFrontMatter={handleFrontMatter}
-                onPreviewPart={(part, initialPage) => {
-                  setPreviewPart(part);
-                  setPreviewInitialPage(initialPage);
-                }}
-                onDownloadSinglePart={handleDownloadSinglePart}
-                onChooseFolder={handleChooseFolder}
-                onCutPdf={handleCutPdf}
-                onSaveProject={handleExportProject}
-                onLoadProject={handleImportProjectClick}
-                isUncertain={splitMode === 'manual' ? false : detectionSummary.isUncertain}
-                uncertaintyReason={detectionSummary.uncertaintyReason}
-                overallConfidence={detectionSummary.overallConfidence}
-                isBoundariesConfirmed={isBoundariesConfirmed}
-                onConfirmBoundaries={() => setIsBoundariesConfirmed(true)}
-              />
+              <div className="space-y-4">
+                {/* Natural-Language Extraction Instruction Assistant */}
+                <InstructionBar
+                  totalPages={fileInfo.totalPages}
+                  detectedParts={parts}
+                  hasFrontMatter={hasFrontMatter}
+                  frontMatterRange={frontMatterRange}
+                  onApplyResult={handleApplyInstruction}
+                  onReset={handleResetInstruction}
+                  isCustomized={isInstructionApplied}
+                />
+
+                <PartsTable
+                  parts={parts}
+                  originalParts={originalParts}
+                  totalPages={fileInfo.totalPages}
+                  originalFileName={fileInfo.name}
+                  splitMode={splitMode}
+                  setSplitMode={setSplitMode}
+                  hierarchyLevel={hierarchyLevel}
+                  onSelectHierarchy={handleSelectHierarchy}
+                  level1Count={level1Parts.length}
+                  level2Count={level2Parts.length}
+                  overallConfidenceScore={overallConfidenceScore}
+                  validation={validation}
+                  hasFrontMatter={hasFrontMatter}
+                  frontMatterRange={frontMatterRange}
+                  selectedFolderText={selectedFolderText}
+                  isFolderSupported={isFolderSupported}
+                  onUpdatePart={handleUpdatePart}
+                  onAddPart={handleAddPart}
+                  onDuplicatePart={handleDuplicatePart}
+                  onDeletePart={handleDeletePart}
+                  onMovePart={handleMovePart}
+                  onResetParts={handleResetParts}
+                  onApplyAll={handleApplyAll}
+                  onHandleFrontMatter={handleFrontMatter}
+                  onPreviewPart={(part, initialPage) => {
+                    setPreviewPart(part);
+                    setPreviewInitialPage(initialPage);
+                  }}
+                  onDownloadSinglePart={handleDownloadSinglePart}
+                  onChooseFolder={handleChooseFolder}
+                  onCutPdf={() => setIsConfirmationOpen(true)}
+                  onSaveProject={handleExportProject}
+                  onLoadProject={handleImportProjectClick}
+                  isUncertain={splitMode === 'manual' ? false : detectionSummary.isUncertain}
+                  uncertaintyReason={detectionSummary.uncertaintyReason}
+                  overallConfidence={detectionSummary.overallConfidence}
+                  isBoundariesConfirmed={isBoundariesConfirmed}
+                  onConfirmBoundaries={() => setIsBoundariesConfirmed(true)}
+                />
+              </div>
             )}
           </div>
         )}
@@ -1100,6 +1190,20 @@ export default function PdfUnitCutterPage() {
             }}
           />
         )}
+
+        {/* Explicit Customer Confirmation Modal Before Cutting */}
+        <CutConfirmationModal
+          isOpen={isConfirmationOpen}
+          parts={parts}
+          totalPages={fileInfo?.totalPages || 1}
+          originalFileSize={fileInfo?.size || 0}
+          originalFileName={fileInfo?.name || 'Document'}
+          onConfirm={() => {
+            setIsConfirmationOpen(false);
+            handleCutPdf();
+          }}
+          onClose={() => setIsConfirmationOpen(false)}
+        />
 
         {/* Responsive Cutting Progress Modal */}
         <ProgressModal

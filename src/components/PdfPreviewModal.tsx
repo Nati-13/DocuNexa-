@@ -12,7 +12,8 @@ import {
   AlertCircle,
   SkipBack,
   SkipForward,
-  RotateCcw
+  RotateCcw,
+  Sparkles
 } from 'lucide-react';
 import { DetectedPart } from '@/types';
 import { renderPdfPageToCanvas, cancelActiveCanvasRender, getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
@@ -209,10 +210,18 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-surface">
           <div>
-            <h3 className="font-semibold text-ink text-base sm:text-lg flex items-center">
-              <FileText className="w-5 h-5 text-brand mr-2" />
-              {part.title}
-            </h3>
+            <div className="flex items-center space-x-2">
+              <h3 className="font-semibold text-ink text-base sm:text-lg flex items-center">
+                <FileText className="w-5 h-5 text-brand mr-2" />
+                {part.title}
+              </h3>
+              {currentPage === startPage && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand/10 text-brand border border-brand/20">
+                  <Sparkles className="w-3 h-3 mr-1" />
+                  Heading Page
+                </span>
+              )}
+            </div>
             <p className="text-xs text-muted mt-0.5">
               Assigned Range: Pages {startPage}–{endPage} ({endPage - startPage + 1} pages) • File: {part.filename}
             </p>
@@ -340,6 +349,39 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           <div className={`border border-border rounded-sm bg-white p-0.5 shadow-subtle ${renderError ? 'hidden' : 'block'}`}>
             <canvas ref={canvasRef} className="block max-w-full bg-white" />
           </div>
+        </div>
+
+        {/* Unit Page Thumbnail Navigation Strip */}
+        <div className="px-6 py-2.5 bg-surface border-t border-border flex items-center gap-1.5 overflow-x-auto text-xs shrink-0">
+          <span className="text-[11px] text-muted font-semibold shrink-0 mr-1 flex items-center">
+            Pages in Unit:
+          </span>
+          {Array.from({ length: Math.min(100, endPage - startPage + 1) }, (_, i) => startPage + i).map((pg) => {
+            const isCurrent = pg === currentPage;
+            const isStart = pg === startPage;
+            const isEnd = pg === endPage;
+            return (
+              <button
+                key={pg}
+                type="button"
+                onClick={() => setCurrentPage(pg)}
+                className={`relative px-2.5 py-1 rounded-sm border font-mono text-[11px] shrink-0 transition-colors cursor-pointer ${
+                  isCurrent
+                    ? 'bg-brand text-brand-fg border-brand font-bold shadow-xs'
+                    : 'bg-paper text-ink border-border hover:bg-surface'
+                }`}
+                title={`Page ${pg}${isStart ? ' (Unit Start)' : isEnd ? ' (Unit End)' : ''}`}
+              >
+                p. {pg}
+                {isStart && (
+                  <span
+                    className="absolute -top-1 -right-0.5 w-2 h-2 rounded-full bg-brand"
+                    title="Heading page"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
