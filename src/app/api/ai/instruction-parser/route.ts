@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { isAiEnabled } from '@/lib/security/killSwitches';
-import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/security/apiGuard';
 import { validateModelParseResult } from '@/lib/instructionParser';
 
 export const dynamic = 'force-dynamic';
@@ -24,13 +24,14 @@ interface RequestPayload {
  * 5. Upstream errors are masked with customer-safe, generic status messages.
  */
 export async function POST(req: NextRequest) {
-  // 1. Guard API request: method enforcement, 16 KB body limit, and per-IP rate limiting
+  // 1. Guard API request: method enforcement, 16 KB body limit, per-IP rate limiting, and fail-closed security
   const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['POST'],
     maxBodyBytes: 16 * 1024, // 16 KB strict body limit
     rateLimitAction: 'ai_instruction_parser',
     maxRequests: 20,
     windowSeconds: 60,
+    failClosedOnUnavailable: true,
   });
 
   if (errorResponse) {
@@ -50,16 +51,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 3. Parse and audit request payload
-  let payload: RequestPayload;
-  try {
-    payload = await req.json();
-  } catch {
-    return secureJsonResponse(
-      { success: false, error: 'INVALID_JSON', message: 'Malformed JSON payload.' },
-      { status: 400 },
-      requestId
-    );
+  // 3. Read and audit request payload with genuine byte-bounded streaming
+  const { data: payload, errorResponse: bodyError } = await readBoundedJson<RequestPayload>(
+    req,
+    16 * 1024,
+    requestId
+  );
+
+  if (bodyError) {
+    return bodyError;
   }
 
   const instruction = payload?.instruction?.trim();

@@ -486,6 +486,22 @@ export function validateModelParseResult(
       ? context.totalPages
       : null;
 
+  // Mode consistency validation
+  if (data.mode === 'ranges') {
+    if (data.targets.length === 0) {
+      return { valid: false, error: 'Mode "ranges" requires at least one target page range.' };
+    }
+    if (totalPages === null) {
+      return { valid: false, error: 'A valid totalPages context (> 0) is required to validate page range targets.' };
+    }
+  }
+
+  if (data.mode === 'units') {
+    if (data.targets.length === 0) {
+      return { valid: false, error: 'Mode "units" requires at least one target unit.' };
+    }
+  }
+
   const validatedTargets: InstructionTarget[] = [];
   const allowedTypes = ['unit', 'chapter', 'range', 'chunk'];
 
@@ -495,16 +511,46 @@ export function validateModelParseResult(
       return { valid: false, error: `Target at index ${i} is not a valid object.` };
     }
 
+    const targetType =
+      t.type ||
+      (data.mode === 'ranges' ? 'range' : data.mode === 'units' ? 'unit' : data.mode === 'chunks' ? 'chunk' : undefined);
+
     if (t.type && !allowedTypes.includes(t.type)) {
       return { valid: false, error: `Target at index ${i} has invalid type "${t.type}".` };
     }
 
-    // Page range validation
-    if (t.start !== undefined || t.end !== undefined) {
+    // Enforce target matches declared instruction mode
+    if (data.mode === 'ranges' && targetType !== 'range') {
+      return {
+        valid: false,
+        error: `Target at index ${i} with type "${targetType}" contradicts declared mode "ranges".`,
+      };
+    }
+    if (data.mode === 'units' && targetType !== 'unit' && targetType !== 'chapter') {
+      return {
+        valid: false,
+        error: `Target at index ${i} with type "${targetType}" contradicts declared mode "units".`,
+      };
+    }
+    if (data.mode === 'chunks' && targetType !== 'chunk') {
+      return {
+        valid: false,
+        error: `Target at index ${i} with type "${targetType}" contradicts declared mode "chunks".`,
+      };
+    }
+
+    // Page range validation: every range target MUST have both start and end as safe integers
+    if (targetType === 'range' || t.start !== undefined || t.end !== undefined) {
+      if (totalPages === null) {
+        return {
+          valid: false,
+          error: 'A valid totalPages context (> 0) is required to validate page range targets.',
+        };
+      }
       if (t.start === undefined || t.end === undefined) {
         return {
           valid: false,
-          error: `Target at index ${i} has incomplete range (both start and end page numbers are required).`,
+          error: `Target at index ${i} has incomplete range: both start and end page numbers are strictly required. Missing ${t.start === undefined ? 'start' : 'end'}.`,
         };
       }
       if (!Number.isInteger(t.start) || !Number.isInteger(t.end)) {
@@ -519,7 +565,7 @@ export function validateModelParseResult(
           error: `Target at index ${i} has inverted page range: start (${t.start}) > end (${t.end}).`,
         };
       }
-      if (totalPages !== null && (t.start > totalPages || t.end > totalPages)) {
+      if (t.end > totalPages) {
         return {
           valid: false,
           error: `Target at index ${i} page range (${t.start}–${t.end}) exceeds total document pages (${totalPages}).`,
@@ -528,27 +574,31 @@ export function validateModelParseResult(
     }
 
     // Unit number validation
-    if (t.unitNumber !== undefined) {
+    if (targetType === 'unit' || targetType === 'chapter' || t.unitNumber !== undefined) {
+      if (t.unitNumber === undefined) {
+        return { valid: false, error: `Target at index ${i} of type unit requires a valid unitNumber.` };
+      }
       if (!Number.isInteger(t.unitNumber) || t.unitNumber < 1) {
         return { valid: false, error: `Target at index ${i} unit number must be a positive integer.` };
       }
     }
 
     // Chunk size validation
-    if (t.chunkSize !== undefined) {
-      if (!Number.isInteger(t.chunkSize) || t.chunkSize < 1) {
+    if (targetType === 'chunk' || t.chunkSize !== undefined) {
+      const size = t.chunkSize || data.chunkSize;
+      if (size === undefined || !Number.isInteger(size) || size < 1) {
         return { valid: false, error: `Target at index ${i} chunk size must be a positive integer >= 1.` };
       }
-      if (totalPages !== null && t.chunkSize > totalPages) {
+      if (totalPages !== null && size > totalPages) {
         return {
           valid: false,
-          error: `Target at index ${i} chunk size (${t.chunkSize}) exceeds total document pages (${totalPages}).`,
+          error: `Target at index ${i} chunk size (${size}) exceeds total document pages (${totalPages}).`,
         };
       }
     }
 
     validatedTargets.push({
-      type: t.type || (t.chunkSize ? 'chunk' : t.unitNumber ? 'unit' : 'range'),
+      type: (targetType || (t.chunkSize ? 'chunk' : t.unitNumber ? 'unit' : 'range')) as any,
       unitNumber: t.unitNumber,
       start: t.start,
       end: t.end,
@@ -607,6 +657,47 @@ export function validateModelParseResult(
       clarificationNeeded: undefined,
     },
   };
+}
+
+/**
+ * Unicode-aware matching for unit/chapter headings across English, Amharic,
+ * Afaan Oromo, and Tigrinya.
+ * Handles Ethiopic script (ምዕራፍ, አሃድ, ክፍሊ) without relying on ASCII-only \b word boundaries.
+ */
+export function matchesUnitHeading(title: string, u: number): boolean {
+  if (!title) return false;
+  const clean = title.trim();
+
+  // Ethiopic numeral equivalent for 1-20
+  const ethiopicNumerals: Record<number, string> = {
+    1: '፩', 2: '፪', 3: '፫', 4: '፬', 5: '፭',
+    6: '፮', 7: '፯', 8: '፰', 9: '፱', 10: '፲',
+    11: '፲፩', 12: '፲፪', 13: '፲፫', 14: '፲፬', 15: '፲፭',
+    16: '፲፮', 17: '፲፯', 18: '፲፰', 19: '፲፱', 20: '፳',
+  };
+  const ethNum = ethiopicNumerals[u];
+  const numPattern = ethNum ? `(?:${u}|${ethNum})` : `${u}`;
+
+  // Multilingual keywords: English, Amharic, Afaan Oromo, Tigrinya
+  const keywordPattern = '(?:unit|chapter|module|section|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)';
+
+  // Match keyword followed by separator and the unit number, respecting Unicode character boundaries
+  const keywordRegex = new RegExp(
+    `(?:^|[^\\p{L}\\p{N}])` + keywordPattern + `(?:[\\s.:\\-_]+|\\s*)` + numPattern + `(?![0-9\\p{N}])`,
+    'iu'
+  );
+  if (keywordRegex.test(clean)) return true;
+
+  // Match leading number prefix: e.g. "1. Introduction", "1: Introduction", "1 - Introduction"
+  const prefixRegex = new RegExp(`^(?:` + numPattern + `)[.:\\-\\s]`, 'u');
+  if (prefixRegex.test(clean)) return true;
+
+  // Direct identifier matching
+  if (clean.toLowerCase() === `unit ${u}` || clean.toLowerCase() === `chapter ${u}`) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -681,22 +772,16 @@ export function applyInstructionToParts(
       };
     }
 
-    // Match requested unit numbers against current detected parts
+    // Match requested unit numbers against current detected parts using Unicode-aware matching
     const matchedParts: DetectedPart[] = [];
     const matchedUnitNums = new Set<number>();
 
     for (const u of targetUnitNums) {
-      const unitRegex = new RegExp(
-        `\\b(unit|chapter|module|section|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\\s*${u}\\b`,
-        'i'
-      );
-      const prefixRegex = new RegExp(`^${u}[.:\\-\\s]`, 'i');
-
       const foundPart = currentParts.find((p) => {
-        if (unitRegex.test(p.title) || (p.originalHeading && unitRegex.test(p.originalHeading))) {
+        if (matchesUnitHeading(p.title, u)) {
           return true;
         }
-        if (prefixRegex.test(p.title) || (p.originalHeading && prefixRegex.test(p.originalHeading))) {
+        if (p.originalHeading && matchesUnitHeading(p.originalHeading, u)) {
           return true;
         }
         if (p.id === `unit_${u}` || p.id === `part_${u}`) {
@@ -739,12 +824,42 @@ export function applyInstructionToParts(
     };
   }
 
-  // Case 3: Explicit Page Ranges
-  if (parsed.mode === 'ranges' && parsed.targets.length > 0) {
-    const rangeParts: DetectedPart[] = parsed.targets.map((t, idx) => {
-      const start = t.start || 1;
-      const end = t.end || totalPages;
+  // Case 3: Explicit Page Ranges (Strictly validates start and end; NEVER defaults to 1 or totalPages)
+  if (parsed.mode === 'ranges') {
+    if (!parsed.targets || parsed.targets.length === 0) {
       return {
+        success: false,
+        parts: currentParts,
+        summary: 'No page ranges specified in instruction.',
+        error: 'No target page ranges were specified in the instruction. Preserving original detected units.',
+      };
+    }
+
+    const rangeParts: DetectedPart[] = [];
+    for (let idx = 0; idx < parsed.targets.length; idx++) {
+      const t = parsed.targets[idx];
+
+      // Incomplete range check - NEVER fallback to 1 or totalPages!
+      if (
+        t.start === undefined ||
+        t.end === undefined ||
+        !Number.isInteger(t.start) ||
+        !Number.isInteger(t.end) ||
+        t.start < 1 ||
+        t.start > t.end ||
+        (totalPages > 0 && t.end > totalPages)
+      ) {
+        return {
+          success: false,
+          parts: currentParts,
+          summary: 'Incomplete or invalid page range rejected.',
+          error: `Target range at index ${idx} is incomplete or invalid (start: ${t.start}, end: ${t.end}). Both start and end are strictly required within total pages (${totalPages}). Preserving original detected units.`,
+        };
+      }
+
+      const start = t.start;
+      const end = t.end;
+      rangeParts.push({
         id: `range_${idx + 1}_${start}_${end}`,
         title: t.label || `Pages ${start}–${end}`,
         startPage: start,
@@ -753,8 +868,8 @@ export function applyInstructionToParts(
         confidence: 'Medium',
         confidenceScore: 75, // Heuristic score for custom ranges
         source: 'instruction',
-      };
-    });
+      });
+    }
 
     return {
       success: true,

@@ -1,4 +1,8 @@
 import assert from 'assert';
+
+// Ensure offline test isolation
+process.env.DOCUNEXA_TEST_ENV = 'true';
+
 import {
   parseInstructionLocally,
   applyInstructionToParts,
