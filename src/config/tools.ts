@@ -170,6 +170,7 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'optimize',
     description: 'Diagnose and reconstruct corrupted, unreadable, or damaged PDF documents.',
     iconName: 'Wrench',
+    status: 'active',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['repair', 'fix', 'recover', 'corrupt', 'damaged'],
@@ -182,6 +183,7 @@ export const ALL_TOOLS: ToolItem[] = [
     description: 'Extract text from scanned documents and images to make them fully searchable.',
     iconName: 'FileSearch',
     badge: 'Popular',
+    status: 'active',
     clientSide: true,
     supportedInputTypes: ['.pdf', '.jpg', '.png'],
     keywords: ['ocr', 'text recognition', 'scanned', 'searchable', 'amharic', 'english'],
@@ -205,8 +207,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Word to PDF',
     slug: 'word-to-pdf',
     category: 'convert-to',
-    description: 'Convert Microsoft Word documents (.docx) into pristine, universal PDF files.',
+    description: 'Convert Microsoft Word documents (.docx) into universal PDF files.',
     iconName: 'FileType2',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.docx', '.doc'],
     keywords: ['word', 'docx', 'doc', 'microsoft word', 'document'],
@@ -218,6 +222,8 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'convert-to',
     description: 'Convert PowerPoint slide presentations (.pptx) into printable PDF format.',
     iconName: 'Presentation',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pptx', '.ppt'],
     keywords: ['powerpoint', 'pptx', 'presentation', 'slides'],
@@ -229,6 +235,8 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'convert-to',
     description: 'Transform Excel spreadsheets (.xlsx) into clean, neatly formatted PDF tables.',
     iconName: 'Sheet',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.xlsx', '.xls', '.csv'],
     keywords: ['excel', 'xlsx', 'spreadsheet', 'csv', 'sheets'],
@@ -300,6 +308,7 @@ export const ALL_TOOLS: ToolItem[] = [
     description: 'Prepare PDF metadata for archival preservation workflows (Experimental).',
     iconName: 'ShieldCheck',
     badge: 'Experimental',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['pdf/a', 'archive', 'iso', 'compliance', 'preservation'],
@@ -358,6 +367,7 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'edit',
     description: 'Add free text, shapes, highlights, drawings, and annotations onto document pages.',
     iconName: 'PenTool',
+    status: 'active',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['edit', 'annotate', 'draw', 'text', 'highlight', 'shapes'],
@@ -416,6 +426,8 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'security',
     description: 'Permanently sanitize underlying text streams and apply blackout boxes over sensitive content.',
     iconName: 'EyeOff',
+    status: 'hidden',
+    isHidden: true,
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['redact', 'blackout', 'sanitize', 'privacy', 'censor', 'erase'],
@@ -440,7 +452,8 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'intelligence',
     description: 'Extract structured executive overviews, key takeaways, and study questions locally.',
     iconName: 'Sparkles',
-    badge: 'Smart',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['summarize', 'summary', 'overview', 'key points', 'study questions', 'notes'],
@@ -452,7 +465,8 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'intelligence',
     description: 'Translate extracted PDF text between English, Amharic, and other languages.',
     iconName: 'Languages',
-    badge: 'Multilingual',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['translate', 'translation', 'amharic', 'language', 'glossary'],
@@ -486,10 +500,14 @@ export function getToolBySlug(slug: string): ToolItem | undefined {
   return ALL_TOOLS.find((t) => t.slug === slug);
 }
 
-export function getToolsByCategory(cat: ToolCategory): ToolItem[] {
-  return ALL_TOOLS.filter((t) => t.category === cat);
+export function getPublicTools(): ToolItem[] {
+  return ALL_TOOLS.filter((t) => !t.isHidden);
+}
+
+export function getToolsByCategory(cat: ToolCategory, includeHidden = false): ToolItem[] {
+  return ALL_TOOLS.filter((t) => t.category === cat && (includeHidden || !t.isHidden));
 }
 
 export function getPopularTools(): ToolItem[] {
-  return POPULAR_TOOL_SLUGS.map((slug) => getToolBySlug(slug)!).filter(Boolean);
+  return POPULAR_TOOL_SLUGS.map((slug) => getToolBySlug(slug)!).filter((t) => t && !t.isHidden);
 }

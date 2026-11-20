@@ -184,7 +184,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
             <div className="space-y-1">
               {TOOL_CATEGORIES.map((cat) => {
                 const isExpanded = expandedCategory === cat.id;
-                const categoryTools = ALL_TOOLS.filter((t) => t.category === cat.id);
+                const categoryTools = ALL_TOOLS.filter((t) => t.category === cat.id && !t.isHidden);
 
                 return (
                   <div key={cat.id} className="rounded-md border border-border overflow-hidden">

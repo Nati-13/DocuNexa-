@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isTelegramEnabled } from '@/lib/security/killSwitches';
 import {
   getTelegramBotStatus,
   getTelegramWebhookInfo,
@@ -43,6 +44,16 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isTelegramEnabled()) {
+    return NextResponse.json(
+      {
+        error: 'Telegram webhook processing is paused by operational kill switch.',
+        paused: true,
+      },
+      { status: 503 }
+    );
+  }
+
   const token = process.env.TELEGRAM_BOT_TOKEN;
 
   if (!token) {

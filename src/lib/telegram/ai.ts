@@ -11,6 +11,7 @@ import {
 } from './knowledge';
 import { getActiveSiteUrl } from './constants';
 import { getUserHistory, appendUserMessage } from './memory';
+import { isAiEnabled } from '@/lib/security/killSwitches';
 
 export interface AiResponseResult {
   ok: boolean;
@@ -243,8 +244,8 @@ export async function askDocuNexaAiSpecialist(
   const model = process.env.NVIDIA_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b';
   const baseUrl = (process.env.NVIDIA_API_BASE_URL?.trim() || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
 
-  // Fallback if NVIDIA API key is not configured
-  if (!apiKey || apiKey.length < 10) {
+  // Fallback if AI is disabled by kill switch or API key is not configured
+  if (!isAiEnabled() || !apiKey || apiKey.length < 10) {
     return {
       ok: false,
       text: `Hello! DocuNexa AI Assistant is currently in maintenance mode. 
@@ -257,7 +258,7 @@ You can browse our 34 PDF tools directly on our website or submit a support tick
         [{ text: '🛠️ Browse All Tools', url: `${siteUrl}/tools` }],
         [{ text: '🎟️ Contact Support', url: `${siteUrl}/support` }],
       ],
-      error: 'NVIDIA_API_KEY not configured',
+      error: !isAiEnabled() ? 'AI_KILL_SWITCH_ACTIVE' : 'NVIDIA_API_KEY not configured',
     };
   }
 

@@ -28,11 +28,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({ isOpen, onClose }) => 
 
   // Filter tools based on query
   const filteredTools = React.useMemo(() => {
+    const publicTools = ALL_TOOLS.filter((t) => !t.isHidden);
     if (!query.trim()) {
-      return ALL_TOOLS.slice(0, 8); // show popular / first batch when empty
+      return publicTools.slice(0, 8); // show popular / first batch when empty
     }
     const cleanQuery = query.toLowerCase().trim();
-    return ALL_TOOLS.filter((tool) => {
+    return publicTools.filter((tool) => {
       return (
         tool.name.toLowerCase().includes(cleanQuery) ||
         tool.description.toLowerCase().includes(cleanQuery) ||

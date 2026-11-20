@@ -53,7 +53,7 @@ export const MegaMenu: React.FC<MegaMenuProps> = ({ isOpen, onClose }) => {
         {/* 7 Categorized Columns / Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-6">
           {TOOL_CATEGORIES.map((cat) => {
-            const categoryTools = ALL_TOOLS.filter((t) => t.category === cat.id);
+            const categoryTools = ALL_TOOLS.filter((t) => t.category === cat.id && !t.isHidden);
 
             return (
               <div key={cat.id} className="flex flex-col space-y-3">

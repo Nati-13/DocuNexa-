@@ -253,10 +253,10 @@ Your online PDF workspace helps you split textbooks into units, merge and conver
 • 🎟 Contact Human Support (submit complaints, bug reports, and tickets)
 • 🌐 Open DocuNexa Mini App for mobile access
 
-💬 Inquiries and AI-assisted replies are provided by an NVIDIA-hosted model.
+💬 Inquiries and AI-assisted replies are provided by DocuNexa's AI support assistant.
 When actual browser-based PDF processing is required, please access our website.
 
-For personal assistance, simply send your message here. Our human team normally replies within 24 hours.`;
+For personal assistance, simply send your message here. Our human support team will review and reply to your ticket as soon as possible.`;
 
 /**
  * Reusable Telegram Inline Navigation Keyboard
@@ -354,8 +354,8 @@ DocuNexa offers promotional coupon codes for Ad-Free upgrades.
 • Activate at: <a href="${siteUrl}/choose-plan">${siteUrl}/choose-plan</a>`,
 
     privacy: `🔒 <b>DocuNexa Privacy &amp; Architecture:</b>
-• <b>Client-Side Document Tools:</b> PDF utilities (Unit Cutter, Split, Merge, Compress, conversions) execute 100% locally in your web browser via WebAssembly. Your files are NOT uploaded to DocuNexa or NVIDIA servers for core processing.
-• <b>Telegram Assistant &amp; AI Processing:</b> Text inquiries sent in this chat are processed via NVIDIA's hosted AI service (Nemotron model) for customer support. Conversation memory is ephemeral.
+• <b>Client-Side Document Tools:</b> PDF utilities (Unit Cutter, Split, Merge, Compress, conversions) execute 100% locally in your web browser via WebAssembly. Your files are NEVER uploaded to DocuNexa servers for core processing.
+• <b>Telegram Assistant &amp; AI Processing:</b> Text inquiries sent in this chat are processed via DocuNexa's AI support assistant for customer service. Conversation memory is ephemeral.
 • <b>Support Tickets &amp; Files:</b> Structured tickets are securely stored in DocuNexa's database. File attachments and screenshots are routed directly to human support staff, never submitted to AI.
 • <b>Data Minimization:</b> Do not share passwords, payment card numbers, or private keys in chat.
 
@@ -365,7 +365,8 @@ DocuNexa offers promotional coupon codes for Ad-Free upgrades.
 Need human assistance?
 • 💬 <b>Telegram:</b> Type <code>/complaint</code> or send your inquiry here. Our support team is notified directly!
 • 🌐 <b>Web Support Form:</b> <a href="${siteUrl}/support">${siteUrl}/support</a>
-• 📧 <b>Official Support Email:</b> support@docunexa.pro.et`,
+• 📧 <b>Official Support Email:</b> support@docunexa.pro.et
+• 🛡️ <b>Security Disclosures:</b> docunexa.security@gmail.com`,
 
     help: `💡 <b>DocuNexa Telegram Assistant Commands:</b>
 • <code>/start</code> — Welcome experience &amp; main menu
@@ -378,7 +379,7 @@ Need human assistance?
 • <code>/privacy</code> — AI &amp; privacy explanation
 • <code>/cancel</code> — Reset conversation context or cancel flow
 
-💬 <i>You can also just type any question in plain English, and our NVIDIA AI specialist will answer immediately!</i>`,
+💬 <i>You can also just type any question in plain English, and our AI support assistant will answer immediately!</i>`,
   };
 }
 

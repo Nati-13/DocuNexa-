@@ -96,6 +96,7 @@ export default function HomePage() {
 
   // Filter tools
   const filteredTools = ALL_TOOLS.filter((tool) => {
+    if (tool.isHidden) return false;
     const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
@@ -546,7 +547,7 @@ export default function HomePage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.length})
+            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
           </button>
           {TOOL_CATEGORIES.map((c) => (
             <button

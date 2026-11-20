@@ -27,7 +27,7 @@ export interface PDFToolInfo {
  * Dynamically resolves all 34 registered DocuNexa PDF tools using the active site URL
  */
 export function getVerifiedPdfTools(siteUrl = getActiveSiteUrl()): PDFToolInfo[] {
-  return ALL_TOOLS.map((t) => {
+  return ALL_TOOLS.filter((t) => !t.isHidden).map((t) => {
     const cat = TOOL_CATEGORIES.find((c) => c.id === t.category);
     return {
       id: t.id,
@@ -152,8 +152,8 @@ export function getPrivacyDisclosure(
 DocuNexa PDF utilities (including PDF Unit Cutter, Merge, Split, Compress, and conversions) execute locally inside your web browser using WebAssembly. Your documents are <b>NOT uploaded</b> to DocuNexa servers for processing.
 
 2. <b>Telegram Customer Support & AI Processing:</b>
-When you chat with this Telegram bot (${botHandle}), your text inquiries are processed using <b>NVIDIA's hosted AI service</b> (Nemotron model) to provide answers, tool guides, and troubleshooting.
-• Messages sent to the bot are transmitted to NVIDIA's AI API for generation.
+When you chat with this Telegram bot (${botHandle}), your text inquiries are processed using <b>DocuNexa's AI support assistant</b> to provide answers, tool guides, and troubleshooting.
+• Messages sent to the bot are processed via DocuNexa's AI support assistant.
 • Do not send sensitive personal data, passwords, or financial keys in chat.
 • Support tickets and contact requests are stored securely in DocuNexa's encrypted database for support staff review.
 

@@ -2199,7 +2199,7 @@ export async function sendCustomerAcknowledgment(
   const siteUrl = getActiveSiteUrl();
 
   if (deliverySuccess) {
-    messageText = `Thank you for contacting DocuNexa Support! Your message has been received and forwarded to our support team. We normally reply within 24 hours.
+    messageText = `Thank you for contacting DocuNexa Support! Your message has been received and forwarded to our support team. Our human support team will review and reply as soon as possible.
 
 Ticket: #${safeRef}
 Category: ${safeCat}

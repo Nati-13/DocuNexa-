@@ -11,6 +11,8 @@
  * 4. Transparent, honest error reporting when invalid binary input is supplied.
  */
 
+import { validateUploadBinary } from '@/lib/security/uploadDefense';
+
 export interface NormalizedPdf {
   arrayBuffer: ArrayBuffer;
   uint8Array: Uint8Array;
@@ -91,6 +93,15 @@ export async function normalizePdfInput(
 
   if (rawBytes.byteLength === 0) {
     throw new Error(`${toolPrefix}Document binary size is 0 bytes.`);
+  }
+
+  // Level 2 Upload Defense: Validate against executables, malware signatures, and size limits
+  const defenseResult = validateUploadBinary(rawBytes, {
+    expectedType: requirePdfHeader ? 'pdf' : undefined,
+  });
+
+  if (!defenseResult.valid) {
+    throw new Error(`${toolPrefix}${defenseResult.error}`);
   }
 
   // Scan for PDF Magic Header (%PDF-) within the first 1024 bytes

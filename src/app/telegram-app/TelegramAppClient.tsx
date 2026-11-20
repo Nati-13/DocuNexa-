@@ -109,6 +109,7 @@ export function TelegramAppClient() {
   // Filter tools based on category and search query
   const filteredTools = useMemo(() => {
     return ALL_TOOLS.filter((tool) => {
+      if (tool.isHidden) return false;
       const matchesCategory =
         selectedCategory === 'all' || tool.category === selectedCategory;
       const q = searchQuery.toLowerCase().trim();
@@ -349,7 +350,7 @@ export function TelegramAppClient() {
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold tracking-tight text-ink">
-                🛠️ Browse All Tools ({ALL_TOOLS.length})
+                🛠️ Browse All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
               </h3>
               {searchQuery && (
                 <button

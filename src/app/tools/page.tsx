@@ -46,6 +46,7 @@ export default function ToolsDirectoryPage() {
 
   // Filter tools
   const filteredTools = ALL_TOOLS.filter((tool) => {
+    if (tool.isHidden) return false;
     const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
@@ -98,7 +99,7 @@ export default function ToolsDirectoryPage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.length})
+            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
           </button>
           {TOOL_CATEGORIES.map((cat) => (
             <button
