@@ -12,6 +12,7 @@
  */
 
 import { validateUploadBinary } from '@/lib/security/uploadDefense';
+import { isUploadsEnabled } from '@/lib/security/killSwitches';
 
 export interface NormalizedPdf {
   arrayBuffer: ArrayBuffer;
@@ -44,6 +45,12 @@ export async function normalizePdfInput(
 ): Promise<NormalizedPdf> {
   const { requirePdfHeader = true, toolName } = options;
   const toolPrefix = toolName ? `[${toolName}] ` : '';
+
+  if (!isUploadsEnabled()) {
+    throw new Error(
+      `${toolPrefix}Document processing and file uploads are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).`
+    );
+  }
 
   if (!input) {
     throw new Error(`${toolPrefix}No document input was provided.`);

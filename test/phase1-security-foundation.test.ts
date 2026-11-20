@@ -1,5 +1,12 @@
 import assert from 'assert';
-import { validateUploadBinary } from '../src/lib/security/uploadDefense';
+import JSZip from 'jszip';
+import {
+  validateUploadBinary,
+  safeLoadAndValidateZip,
+  safeReadZipEntryString,
+  safeReadZipEntryBuffer,
+  assertSafeDecompressionRatio,
+} from '../src/lib/security/uploadDefense';
 import {
   isAiEnabled,
   isTelegramEnabled,
@@ -7,6 +14,13 @@ import {
   isSupportChatEnabled,
   getKillSwitchStatus,
 } from '../src/lib/security/killSwitches';
+import { normalizePdfInput } from '../src/lib/pdfInputNormalizer';
+import {
+  convertWordToPdf,
+  convertPowerPointToPdf,
+  convertExcelToPdf,
+} from '../src/lib/tools/officeToPdf';
+import { validateZipBundle } from '../src/lib/batchReviewProcessor';
 import { ALL_TOOLS, getPublicTools } from '../src/config/tools';
 import { TELEGRAM_WELCOME_MESSAGE, getTelegramFaqTopics } from '../src/lib/telegram/constants';
 
@@ -18,10 +32,10 @@ async function runTests() {
   let passed = 0;
   let total = 0;
 
-  function test(name: string, fn: () => void | Promise<void>) {
+  async function test(name: string, fn: () => void | Promise<void>) {
     total++;
     try {
-      fn();
+      await fn();
       console.log(`✓ [PASS] ${name}`);
       passed++;
     } catch (err: any) {
@@ -33,42 +47,42 @@ async function runTests() {
   // --- 1. UPLOAD DEFENSE & BINARY SECURITY ---
   console.log('--- 1. UPLOAD DEFENSE & BINARY SECURITY ---');
 
-  test('Valid PDF signature (%PDF-) is accepted', () => {
+  await test('Valid PDF signature (%PDF-) is accepted', () => {
     const pdfBytes = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
     const result = validateUploadBinary(pdfBytes);
     assert.strictEqual(result.valid, true);
     assert.strictEqual(result.detectedType, 'pdf');
   });
 
-  test('Valid PNG signature (\\x89PNG) is accepted', () => {
+  await test('Valid PNG signature (\\x89PNG) is accepted', () => {
     const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
     const result = validateUploadBinary(pngHeader);
     assert.strictEqual(result.valid, true);
     assert.strictEqual(result.detectedType, 'png');
   });
 
-  test('Valid JPEG signature (\\xFF\\xD8\\xFF) is accepted', () => {
+  await test('Valid JPEG signature (\\xFF\\xD8\\xFF) is accepted', () => {
     const jpegHeader = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
     const result = validateUploadBinary(jpegHeader);
     assert.strictEqual(result.valid, true);
     assert.strictEqual(result.detectedType, 'jpg');
   });
 
-  test('Valid OpenXML ZIP signature (PK\\x03\\x04) is accepted', () => {
+  await test('Valid OpenXML ZIP signature (PK\\x03\\x04) is accepted', () => {
     const zipHeader = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
     const result = validateUploadBinary(zipHeader, { expectedType: 'docx' });
     assert.strictEqual(result.valid, true);
     assert.strictEqual(result.detectedType, 'docx');
   });
 
-  test('Zero-byte empty file is rejected with EMPTY_FILE', () => {
+  await test('Zero-byte empty file is rejected with EMPTY_FILE', () => {
     const emptyBytes = new Uint8Array(0);
     const result = validateUploadBinary(emptyBytes);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errorCode, 'EMPTY_FILE');
   });
 
-  test('DOS/Windows PE executable (MZ) is immediately blocked', () => {
+  await test('DOS/Windows PE executable (MZ) is immediately blocked', () => {
     const mzBinary = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
     const result = validateUploadBinary(mzBinary);
     assert.strictEqual(result.valid, false);
@@ -76,7 +90,7 @@ async function runTests() {
     assert.ok(result.error?.includes('DOS/Windows PE'));
   });
 
-  test('Linux/Unix ELF executable (\\x7fELF) is immediately blocked', () => {
+  await test('Linux/Unix ELF executable (\\x7fELF) is immediately blocked', () => {
     const elfBinary = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00]);
     const result = validateUploadBinary(elfBinary);
     assert.strictEqual(result.valid, false);
@@ -84,7 +98,7 @@ async function runTests() {
     assert.ok(result.error?.includes('ELF'));
   });
 
-  test('Shell script (#! /bin/sh) is immediately blocked', () => {
+  await test('Shell script (#! /bin/sh) is immediately blocked', () => {
     const shellScript = new TextEncoder().encode('#!/bin/bash\nrm -rf /');
     const result = validateUploadBinary(shellScript);
     assert.strictEqual(result.valid, false);
@@ -92,14 +106,14 @@ async function runTests() {
     assert.ok(result.error?.includes('executable scripts'));
   });
 
-  test('EICAR antivirus test signature is blocked with EICAR_DETECTED', () => {
+  await test('EICAR antivirus test signature is blocked with EICAR_DETECTED', () => {
     const eicar = new TextEncoder().encode('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*');
     const result = validateUploadBinary(eicar);
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.errorCode, 'EICAR_DETECTED');
   });
 
-  test('Enforces maximum file size limit', () => {
+  await test('Enforces maximum file size limit', () => {
     const fakeData = new Uint8Array(2048);
     fakeData[0] = 0x25; fakeData[1] = 0x50; fakeData[2] = 0x44; fakeData[3] = 0x46; fakeData[4] = 0x2d; // %PDF-
     const result = validateUploadBinary(fakeData, { maxSizeBytes: 1024 });
@@ -107,7 +121,7 @@ async function runTests() {
     assert.strictEqual(result.errorCode, 'EXCEEDS_SIZE_LIMIT');
   });
 
-  test('Detects active executable scripts in PDF stream (/JavaScript)', () => {
+  await test('Detects active executable scripts in PDF stream (/JavaScript)', () => {
     const badPdf = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<</Type /Action /S /JavaScript /JS (app.alert("pwned"))>>\nendobj\n%%EOF');
     const result = validateUploadBinary(badPdf, { allowActiveContent: false });
     assert.strictEqual(result.valid, false);
@@ -115,10 +129,10 @@ async function runTests() {
     assert.ok(result.activeContentFlags?.includes('JAVASCRIPT_ACTIONS'));
   });
 
-  // --- 2. OPERATIONAL KILL SWITCHES ---
-  console.log('\n--- 2. OPERATIONAL KILL SWITCHES ---');
+  // --- 2. OPERATIONAL KILL SWITCHES & REAL OPERATION ENFORCEMENT ---
+  console.log('\n--- 2. OPERATIONAL KILL SWITCHES & REAL OPERATION ENFORCEMENT ---');
 
-  test('Default kill switch status is all-enabled (normal operations)', () => {
+  await test('Default kill switch status is all-enabled (normal operations)', () => {
     delete process.env.DOCUNEXA_KILL_SWITCH_AI;
     delete process.env.DOCUNEXA_KILL_SWITCH_TELEGRAM;
     delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
@@ -131,52 +145,230 @@ async function runTests() {
     assert.strictEqual(status.supportChatEnabled, true);
   });
 
-  test('DOCUNEXA_KILL_SWITCH_AI disables AI features safely', () => {
+  await test('DOCUNEXA_KILL_SWITCH_AI disables AI features safely', () => {
     process.env.DOCUNEXA_KILL_SWITCH_AI = 'true';
     assert.strictEqual(isAiEnabled(), false);
     delete process.env.DOCUNEXA_KILL_SWITCH_AI;
     assert.strictEqual(isAiEnabled(), true);
   });
 
-  test('DOCUNEXA_KILL_SWITCH_TELEGRAM disables Telegram bot cleanly', () => {
+  await test('DOCUNEXA_KILL_SWITCH_TELEGRAM disables Telegram bot cleanly', () => {
     process.env.DOCUNEXA_KILL_SWITCH_TELEGRAM = 'true';
     assert.strictEqual(isTelegramEnabled(), false);
     delete process.env.DOCUNEXA_KILL_SWITCH_TELEGRAM;
     assert.strictEqual(isTelegramEnabled(), true);
   });
 
-  test('DOCUNEXA_KILL_SWITCH_UPLOADS disables uploads', () => {
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects normalizePdfInput()', async () => {
     process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
-    assert.strictEqual(isUploadsEnabled(), false);
-    delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
-    assert.strictEqual(isUploadsEnabled(), true);
+    const fakePdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+    
+    let caught = false;
+    try {
+      await normalizePdfInput(fakePdf);
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+    } finally {
+      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+    }
+    assert.strictEqual(caught, true, 'normalizePdfInput must be rejected when upload kill switch is active');
   });
 
-  test('DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT disables web chat', () => {
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects validateUploadBinary()', () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    const fakePdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+    const result = validateUploadBinary(fakePdf);
+    delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+
+    assert.strictEqual(result.valid, false);
+    assert.strictEqual(result.errorCode, 'UPLOADS_PAUSED');
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects Word to PDF conversion', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    let caught = false;
+    try {
+      await convertWordToPdf(new ArrayBuffer(100), 'sample');
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+    } finally {
+      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+    }
+    assert.strictEqual(caught, true, 'convertWordToPdf must be rejected when upload kill switch is active');
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects PowerPoint to PDF conversion', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    let caught = false;
+    try {
+      await convertPowerPointToPdf(new ArrayBuffer(100), 'sample');
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+    } finally {
+      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+    }
+    assert.strictEqual(caught, true, 'convertPowerPointToPdf must be rejected when upload kill switch is active');
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects Excel to PDF conversion', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    let caught = false;
+    try {
+      await convertExcelToPdf(new ArrayBuffer(100), 'sample');
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+    } finally {
+      delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+    }
+    assert.strictEqual(caught, true, 'convertExcelToPdf must be rejected when upload kill switch is active');
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_UPLOADS actively rejects validateZipBundle()', async () => {
+    process.env.DOCUNEXA_KILL_SWITCH_UPLOADS = 'true';
+    const dummyBlob = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]);
+    const result = await validateZipBundle(dummyBlob);
+    delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
+
+    assert.strictEqual(result.isValid, false);
+    assert.ok(result.error?.includes('DOCUNEXA_KILL_SWITCH_UPLOADS'));
+  });
+
+  await test('DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT status reflects flag; documented as pending chat implementation', () => {
     process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT = 'true';
     assert.strictEqual(isSupportChatEnabled(), false);
     delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
     assert.strictEqual(isSupportChatEnabled(), true);
   });
 
-  // --- 3. WEAK TOOLS CLASSIFICATION & REDACT HIDING ---
-  console.log('\n--- 3. WEAK TOOLS CLASSIFICATION & REDACT HIDING ---');
+  // --- 3. COMPREHENSIVE ZIP-BOMB & ARCHIVE DEFENSE ---
+  console.log('\n--- 3. COMPREHENSIVE ZIP-BOMB & ARCHIVE DEFENSE ---');
 
-  test('redact-pdf is marked as hidden in tools configuration', () => {
+  await test('ZIP Bomb Fixture: High decompression ratio archive (>100:1) is detected and blocked', async () => {
+    const bombZip = new JSZip();
+    // 1 MB buffer of zeros compresses to ~1 KB under DEFLATE (ratio ~1000:1)
+    const bigZeroes = Buffer.alloc(1024 * 1024, 0);
+    bombZip.file('bomb.txt', bigZeroes);
+    const bombBuffer = await bombZip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 9 },
+    });
+
+    let caught = false;
+    try {
+      await safeLoadAndValidateZip(bombBuffer, { maxDecompressionRatio: 100 });
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('Potential Zip Bomb'), `Expected zip bomb notice, got: ${err.message}`);
+      assert.ok(err.message.includes('decompression ratio'), 'Must cite ratio violation');
+    }
+    assert.strictEqual(caught, true, 'High-ratio zip bomb must be blocked');
+  });
+
+  await test('convertWordToPdf() blocks high-ratio ZIP bomb input', async () => {
+    const bombZip = new JSZip();
+    const bigZeroes = Buffer.alloc(1024 * 1024, 0);
+    bombZip.file('word/document.xml', bigZeroes);
+    const bombBuffer = await bombZip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 9 },
+    });
+
+    let caught = false;
+    try {
+      const arrayBuf = bombBuffer.buffer.slice(
+        bombBuffer.byteOffset,
+        bombBuffer.byteOffset + bombBuffer.byteLength
+      ) as ArrayBuffer;
+      await convertWordToPdf(arrayBuf, 'bomb-doc');
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('Potential Zip Bomb') || err.message.includes('decompression ratio'));
+    }
+    assert.strictEqual(caught, true, 'Word processor must block zip-bomb packages');
+  });
+
+  await test('Archive Defense: Rejects archive with excessive entry count (>maxEntries)', async () => {
+    const multiZip = new JSZip();
+    for (let i = 0; i < 25; i++) {
+      multiZip.file(`file_${i}.txt`, `Content ${i}`);
+    }
+    const buf = await multiZip.generateAsync({ type: 'nodebuffer' });
+
+    let caught = false;
+    try {
+      await safeLoadAndValidateZip(buf, { maxEntries: 20 });
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('Archive contains too many entries (25 > 20)'));
+    }
+    assert.strictEqual(caught, true, 'Must reject archives exceeding max entry limit');
+  });
+
+  await test('Archive Defense: Rejects archive exceeding total uncompressed size limit', async () => {
+    const largeZip = new JSZip();
+    // 2 entries of 600 KB each = 1.2 MB uncompressed
+    largeZip.file('file1.bin', Buffer.alloc(600 * 1024, 1));
+    largeZip.file('file2.bin', Buffer.alloc(600 * 1024, 2));
+    const buf = await largeZip.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+
+    let caught = false;
+    try {
+      await safeLoadAndValidateZip(buf, { maxTotalUncompressedBytes: 1024 * 1024 }); // 1 MB limit
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('total uncompressed size'));
+    }
+    assert.strictEqual(caught, true, 'Must reject archive exceeding total expanded size');
+  });
+
+  await test('Archive Defense: Rejects single entry exceeding maxSingleEntryBytes limit', async () => {
+    const bigEntryZip = new JSZip();
+    bigEntryZip.file('huge.bin', Buffer.alloc(600 * 1024, 1)); // 600 KB
+    const buf = await bigEntryZip.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+
+    let caught = false;
+    try {
+      await safeLoadAndValidateZip(buf, { maxSingleEntryBytes: 500 * 1024 }); // 500 KB limit
+    } catch (err: any) {
+      caught = true;
+      assert.ok(err.message.includes('uncompressed size') && err.message.includes('huge.bin'));
+    }
+    assert.strictEqual(caught, true, 'Must reject archive entry exceeding single entry size limit');
+  });
+
+  await test('Archive Defense: Normal archive with safe compression ratio passes cleanly', async () => {
+    const safeZip = new JSZip();
+    safeZip.file('test.txt', 'This is a normal plain text file that compresses mildly.');
+    const buf = await safeZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+
+    const loaded = await safeLoadAndValidateZip(buf);
+    assert.ok(loaded.files['test.txt'], 'Legitimate archive should load without errors');
+  });
+
+  // --- 4. WEAK TOOLS CLASSIFICATION & REDACT HIDING ---
+  console.log('\n--- 4. WEAK TOOLS CLASSIFICATION & REDACT HIDING ---');
+
+  await test('redact-pdf is marked as hidden in tools configuration', () => {
     const redact = ALL_TOOLS.find((t) => t.id === 'redact-pdf');
     assert.ok(redact, 'redact-pdf must exist in tools dictionary');
     assert.strictEqual(redact.status, 'hidden');
     assert.strictEqual(redact.isHidden, true);
   });
 
-  test('getPublicTools() completely excludes redact-pdf from navigation catalog', () => {
+  await test('getPublicTools() completely excludes redact-pdf from navigation catalog', () => {
     const publicTools = getPublicTools();
     const hasRedact = publicTools.some((t) => t.id === 'redact-pdf');
     assert.strictEqual(hasRedact, false, 'redact-pdf must NOT appear in public catalog');
     assert.strictEqual(publicTools.length, ALL_TOOLS.length - 1, 'Expected all tools except redact-pdf to be public');
   });
 
-  test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {
+  await test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {
     const pdfa = ALL_TOOLS.find((t) => t.id === 'pdf-to-pdfa');
     assert.ok(pdfa);
     assert.strictEqual(pdfa.status, 'beta');
@@ -184,7 +376,7 @@ async function runTests() {
     assert.ok(!pdfa.description.toLowerCase().includes('certified ISO'), 'Must not claim unverified certification');
   });
 
-  test('Office converters (word, excel, powerpoint) are marked as beta', () => {
+  await test('Office converters (word, excel, powerpoint) are marked as beta', () => {
     const word = ALL_TOOLS.find((t) => t.id === 'word-to-pdf');
     const excel = ALL_TOOLS.find((t) => t.id === 'excel-to-pdf');
     const ppt = ALL_TOOLS.find((t) => t.id === 'powerpoint-to-pdf');
@@ -194,21 +386,21 @@ async function runTests() {
     assert.strictEqual(ppt?.status, 'beta');
   });
 
-  // --- 4. TELEGRAM COPY & PRIVACY SANITIZATION ---
-  console.log('\n--- 4. TELEGRAM COPY & PRIVACY SANITIZATION ---');
+  // --- 5. TELEGRAM COPY & PRIVACY SANITIZATION ---
+  console.log('\n--- 5. TELEGRAM COPY & PRIVACY SANITIZATION ---');
 
-  test('Telegram welcome message identifies as DocuNexa AI without leaking provider or model name', () => {
+  await test('Telegram welcome message identifies as DocuNexa AI without leaking provider or model name', () => {
     assert.ok(TELEGRAM_WELCOME_MESSAGE.toLowerCase().includes('docunexa\'s ai support assistant'));
     assert.ok(!TELEGRAM_WELCOME_MESSAGE.toLowerCase().includes('nvidia'), 'Must not mention NVIDIA');
     assert.ok(!TELEGRAM_WELCOME_MESSAGE.toLowerCase().includes('nemotron'), 'Must not mention Nemotron');
   });
 
-  test('Telegram welcome message does not promise an unverified 24-hour response SLA', () => {
+  await test('Telegram welcome message does not promise an unverified 24-hour response SLA', () => {
     assert.ok(!TELEGRAM_WELCOME_MESSAGE.includes('within 24 hours'));
     assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('as soon as possible'));
   });
 
-  test('Official contact and security email addresses are present in support copy', () => {
+  await test('Official contact and security email addresses are present in support copy', () => {
     const topics = getTelegramFaqTopics('https://docunexa.pro.et');
     assert.ok(topics.support.includes('support@docunexa.pro.et'), 'Must include official support mailbox');
     assert.ok(topics.support.includes('docunexa.security@gmail.com'), 'Must include security disclosure email');

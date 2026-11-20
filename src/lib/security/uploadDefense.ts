@@ -9,13 +9,16 @@
  * 5. Strict rejection of empty or detached byte buffers.
  */
 
+import JSZip from 'jszip';
+import { isUploadsEnabled } from './killSwitches';
+
 export type SupportedFileType = 'pdf' | 'jpg' | 'png' | 'docx' | 'xlsx' | 'pptx' | 'html';
 
 export interface FileValidationResult {
   valid: boolean;
   detectedType?: string;
   error?: string;
-  errorCode?: 'INVALID_SIGNATURE' | 'MALICIOUS_EXECUTABLE' | 'EICAR_DETECTED' | 'EXCEEDS_SIZE_LIMIT' | 'ZIP_BOMB_DETECTED' | 'EMPTY_FILE';
+  errorCode?: 'INVALID_SIGNATURE' | 'MALICIOUS_EXECUTABLE' | 'EICAR_DETECTED' | 'EXCEEDS_SIZE_LIMIT' | 'ZIP_BOMB_DETECTED' | 'EMPTY_FILE' | 'UPLOADS_PAUSED';
   hasActiveContent?: boolean;
   activeContentFlags?: string[];
 }
@@ -51,6 +54,15 @@ export function validateUploadBinary(
   bytes: Uint8Array | ArrayBuffer,
   options: UploadDefenseOptions = {}
 ): FileValidationResult {
+  // 0. Operational Kill Switch Check (fail-closed if uploads are disabled)
+  if (!isUploadsEnabled()) {
+    return {
+      valid: false,
+      error: 'Security alert: Document processing and file uploads are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).',
+      errorCode: 'UPLOADS_PAUSED',
+    };
+  }
+
   const rawBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const {
     maxSizeBytes = DEFAULT_MAX_SIZE_BYTES,
@@ -252,5 +264,138 @@ export function assertSafeDecompressionRatio(
       `Security violation: Archive decompression ratio (${Math.round(ratio)}:1) exceeds maximum safe threshold of ${maxRatio}:1 (Potential Zip Bomb).`
     );
   }
+}
+
+export interface ZipDefenseOptions {
+  maxEntries?: number;
+  maxTotalUncompressedBytes?: number;
+  maxSingleEntryBytes?: number;
+  maxDecompressionRatio?: number;
+}
+
+export const DEFAULT_ZIP_DEFENSE_OPTIONS: Required<ZipDefenseOptions> = {
+  maxEntries: 500,
+  maxTotalUncompressedBytes: 50 * 1024 * 1024, // 50 MB
+  maxSingleEntryBytes: 25 * 1024 * 1024, // 25 MB
+  maxDecompressionRatio: 100, // 100:1 ratio limit
+};
+
+/**
+ * Safely loads and audits a ZIP / OpenXML archive against zip-bomb and resource exhaustion attacks.
+ * Inspects entry count, declared uncompressed size, and decompression ratio BEFORE full extraction.
+ */
+export async function safeLoadAndValidateZip(
+  input: ArrayBuffer | Uint8Array,
+  options: ZipDefenseOptions = {}
+): Promise<JSZip> {
+  if (!isUploadsEnabled()) {
+    throw new Error(
+      'Document conversion and archive extraction are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).'
+    );
+  }
+
+  const config = { ...DEFAULT_ZIP_DEFENSE_OPTIONS, ...options };
+  const rawBytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+
+  if (rawBytes.byteLength === 0) {
+    throw new Error('Archive buffer is empty (0 bytes).');
+  }
+
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(rawBytes);
+  } catch (err: any) {
+    throw new Error(`Invalid archive: Failed to parse ZIP package headers: ${err.message || err}`);
+  }
+
+  const fileNames = Object.keys(zip.files);
+  if (fileNames.length > config.maxEntries) {
+    throw new Error(
+      `Security violation: Archive contains too many entries (${fileNames.length} > ${config.maxEntries}). Potential zip bomb.`
+    );
+  }
+
+  let totalDeclaredUncompressed = 0;
+  let totalCompressed = 0;
+
+  for (const name of fileNames) {
+    const file = zip.files[name];
+    if (file.dir) continue;
+
+    const data = (file as any)._data;
+    const uncompressedSize = data?.uncompressedSize ?? 0;
+    const compressedSize = data?.compressedSize ?? 0;
+
+    if (uncompressedSize > config.maxSingleEntryBytes) {
+      const entryMb = (uncompressedSize / (1024 * 1024)).toFixed(1);
+      const limitMb = (config.maxSingleEntryBytes / (1024 * 1024)).toFixed(1);
+      throw new Error(
+        `Security violation: Archive entry "${name}" uncompressed size (${entryMb} MB) exceeds maximum limit of ${limitMb} MB.`
+      );
+    }
+
+    totalDeclaredUncompressed += uncompressedSize;
+    totalCompressed += compressedSize;
+
+    if (compressedSize > 0) {
+      const entryRatio = uncompressedSize / compressedSize;
+      if (entryRatio > config.maxDecompressionRatio) {
+        throw new Error(
+          `Security violation: Archive entry "${name}" decompression ratio (${Math.round(entryRatio)}:1) exceeds maximum safe limit of ${config.maxDecompressionRatio}:1 (Potential Zip Bomb).`
+        );
+      }
+    }
+  }
+
+  if (totalDeclaredUncompressed > config.maxTotalUncompressedBytes) {
+    const totalMb = (totalDeclaredUncompressed / (1024 * 1024)).toFixed(1);
+    const limitMb = (config.maxTotalUncompressedBytes / (1024 * 1024)).toFixed(1);
+    throw new Error(
+      `Security violation: Archive total uncompressed size (${totalMb} MB) exceeds maximum safe limit of ${limitMb} MB.`
+    );
+  }
+
+  if (totalCompressed > 0) {
+    const totalRatio = totalDeclaredUncompressed / totalCompressed;
+    if (totalRatio > config.maxDecompressionRatio) {
+      throw new Error(
+        `Security violation: Archive overall decompression ratio (${Math.round(totalRatio)}:1) exceeds maximum safe limit of ${config.maxDecompressionRatio}:1 (Potential Zip Bomb).`
+      );
+    }
+  }
+
+  return zip;
+}
+
+/**
+ * Safely extracts text from a validated ZIP entry, verifying size limits during decompression.
+ */
+export async function safeReadZipEntryString(
+  file: any,
+  maxChars = DEFAULT_ZIP_DEFENSE_OPTIONS.maxSingleEntryBytes
+): Promise<string> {
+  const text = await file.async('string');
+  if (text.length > maxChars) {
+    throw new Error(
+      `Security violation: Decompressed entry "${file.name}" length (${text.length} chars) exceeds maximum limit of ${maxChars} chars.`
+    );
+  }
+  return text;
+}
+
+/**
+ * Safely extracts raw bytes from a validated ZIP entry, verifying size limits during decompression.
+ */
+export async function safeReadZipEntryBuffer(
+  file: any,
+  maxBytes = DEFAULT_ZIP_DEFENSE_OPTIONS.maxSingleEntryBytes
+): Promise<Uint8Array> {
+  const bytes = await file.async('uint8array');
+  if (bytes.byteLength > maxBytes) {
+    throw new Error(
+      `Security violation: Decompressed entry "${file.name}" size (${bytes.byteLength} bytes) exceeds maximum limit of ${maxBytes} bytes.`
+    );
+  }
+  return bytes;
 }
 

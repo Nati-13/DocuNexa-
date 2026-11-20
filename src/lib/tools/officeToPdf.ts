@@ -1,6 +1,8 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
+import { isUploadsEnabled } from '../security/killSwitches';
+import { safeLoadAndValidateZip, safeReadZipEntryString } from '../security/uploadDefense';
 
 export interface OfficeConversionResult {
   filename: string;
@@ -22,11 +24,26 @@ export async function convertExcelToPdf(
   excelBuffer: ArrayBuffer,
   baseName: string
 ): Promise<OfficeConversionResult> {
+  if (!isUploadsEnabled()) {
+    throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
+  }
+
   if (!excelBuffer || excelBuffer.byteLength === 0) {
     throw new Error('Spreadsheet file is empty (0 bytes).');
   }
   if (excelBuffer.byteLength > MAX_EXCEL_BYTES) {
     throw new Error(`Spreadsheet exceeds maximum supported size of 50 MB (file size: ${(excelBuffer.byteLength / (1024 * 1024)).toFixed(1)} MB).`);
+  }
+
+  // Pre-audit OpenXML ZIP spreadsheets against zip-bomb and decompression attacks
+  const excelU8 = new Uint8Array(excelBuffer);
+  if (excelU8.length >= 4 && excelU8[0] === 0x50 && excelU8[1] === 0x4b) {
+    await safeLoadAndValidateZip(excelBuffer, {
+      maxEntries: 1000,
+      maxTotalUncompressedBytes: 50 * 1024 * 1024,
+      maxSingleEntryBytes: 25 * 1024 * 1024,
+      maxDecompressionRatio: 100,
+    });
   }
 
   const xlsxModule = await import('xlsx');
@@ -212,6 +229,10 @@ export async function convertWordToPdf(
   docxBuffer: ArrayBuffer,
   baseName: string
 ): Promise<OfficeConversionResult> {
+  if (!isUploadsEnabled()) {
+    throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
+  }
+
   if (!docxBuffer || docxBuffer.byteLength === 0) {
     throw new Error('Word document buffer is empty (0 bytes).');
   }
@@ -225,7 +246,12 @@ export async function convertWordToPdf(
 
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(docxBuffer.slice(0));
+    zip = await safeLoadAndValidateZip(docxBuffer, {
+      maxEntries: 500,
+      maxTotalUncompressedBytes: 50 * 1024 * 1024,
+      maxSingleEntryBytes: 25 * 1024 * 1024,
+      maxDecompressionRatio: 100,
+    });
   } catch (err: any) {
     throw new Error(`Invalid Word document: File is not a valid ZIP/DOCX package: ${err.message || err}`);
   }
@@ -235,7 +261,7 @@ export async function convertWordToPdf(
     throw new Error('Invalid Word document: word/document.xml is missing from package.');
   }
 
-  const docXml = await docXmlFile.async('string');
+  const docXml = await safeReadZipEntryString(docXmlFile, 25 * 1024 * 1024);
 
   // Extract structured paragraph blocks
   const pMatches = docXml.match(/<w:p[\s>][\s\S]*?<\/w:p>/g) || [];
@@ -377,6 +403,10 @@ export async function convertPowerPointToPdf(
   pptxBuffer: ArrayBuffer,
   baseName: string
 ): Promise<OfficeConversionResult> {
+  if (!isUploadsEnabled()) {
+    throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
+  }
+
   if (!pptxBuffer || pptxBuffer.byteLength === 0) {
     throw new Error('PowerPoint presentation buffer is empty (0 bytes).');
   }
@@ -390,7 +420,12 @@ export async function convertPowerPointToPdf(
 
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(pptxBuffer.slice(0));
+    zip = await safeLoadAndValidateZip(pptxBuffer, {
+      maxEntries: 500,
+      maxTotalUncompressedBytes: 50 * 1024 * 1024,
+      maxSingleEntryBytes: 25 * 1024 * 1024,
+      maxDecompressionRatio: 100,
+    });
   } catch (err: any) {
     throw new Error(`Invalid PowerPoint document: File is not a valid ZIP/PPTX package: ${err.message || err}`);
   }
@@ -412,7 +447,7 @@ export async function convertPowerPointToPdf(
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
 
   for (let idx = 0; idx < slideFiles.length; idx++) {
-    const slideXml = await zip.files[slideFiles[idx]].async('string');
+    const slideXml = await safeReadZipEntryString(zip.files[slideFiles[idx]], 25 * 1024 * 1024);
 
     // Extract all paragraphs in this slide: <a:p>...</a:p>
     const pMatches = slideXml.match(/<a:p[\s>][\s\S]*?<\/a:p>/g) || [];
@@ -566,6 +601,10 @@ export async function convertHtmlToPdf(
   htmlInput: string | ArrayBuffer,
   baseName: string
 ): Promise<OfficeConversionResult> {
+  if (!isUploadsEnabled()) {
+    throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
+  }
+
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);

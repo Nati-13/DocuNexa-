@@ -7,6 +7,8 @@
 
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
+import { isUploadsEnabled } from './security/killSwitches';
+import { safeLoadAndValidateZip, safeReadZipEntryBuffer } from './security/uploadDefense';
 import { extractPdfTextPages } from './pdfReader';
 import { detectDocumentUnits, UnitDetectionResult } from './detector';
 import { extractPdfRange, createZipBundle } from './cutter';
@@ -73,9 +75,22 @@ export function detectLanguageFromPages(pages: Array<{ lines: string[] }>): stri
  * Validates a ZIP bundle by reading its entries and opening each PDF with PDFDocument.load()
  */
 export async function validateZipBundle(zipBlob: Blob): Promise<{ isValid: boolean; entryCount: number; error?: string }> {
+  if (!isUploadsEnabled()) {
+    return {
+      isValid: false,
+      entryCount: 0,
+      error: 'Document uploads and archive processing are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).',
+    };
+  }
+
   try {
     const arrayBuffer = await zipBlob.arrayBuffer();
-    const zip = await JSZip.loadAsync(arrayBuffer);
+    const zip = await safeLoadAndValidateZip(arrayBuffer, {
+      maxEntries: 200,
+      maxTotalUncompressedBytes: 50 * 1024 * 1024,
+      maxSingleEntryBytes: 25 * 1024 * 1024,
+      maxDecompressionRatio: 100,
+    });
     const entries = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
 
     if (entries.length === 0) {
@@ -84,7 +99,7 @@ export async function validateZipBundle(zipBlob: Blob): Promise<{ isValid: boole
 
     for (const entryName of entries) {
       const file = zip.files[entryName];
-      const bytes = await file.async('uint8array');
+      const bytes = await safeReadZipEntryBuffer(file, 25 * 1024 * 1024);
       if (!bytes || bytes.length === 0) {
         return { isValid: false, entryCount: entries.length, error: `ZIP entry "${entryName}" is empty` };
       }
