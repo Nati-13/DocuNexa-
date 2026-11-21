@@ -1,5 +1,6 @@
-import { PDFDocument, degrees, PDFName } from 'pdf-lib';
+import { PDFDocument, degrees, PDFName, PDFArray } from 'pdf-lib';
 import { getPdfJs, getPdfJsDocumentParams } from './pdfReader';
+import { isEncrypted } from '@pdfsmaller/pdf-decrypt';
 
 export interface RedactionArea {
   id?: string;
@@ -123,7 +124,10 @@ export async function createPlatformCanvas(width: number, height: number): Promi
         const buf = canvas.toBuffer(mime);
         return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       },
-      dispose: () => {},
+      dispose: () => {
+        canvas.width = 0;
+        canvas.height = 0;
+      },
     };
   } catch (err: any) {
     throw new Error(
@@ -169,12 +173,14 @@ function toSafeBuffer(source: ArrayBuffer | Uint8Array): ArrayBuffer {
  * 1. For every page selected for redaction:
  *    - Renders the entire page to a clean canvas via PDF.js.
  *    - Composites the selected redaction zones as 100% opaque blackout rectangles directly onto the canvas pixels.
+ *    - Integrates 1px safety bleed and integer pixel boundaries to eliminate subpixel antialiasing fringes.
  *    - Exports the sanitized canvas as a high-resolution raster image (PNG or JPEG).
  *    - Underneath the blackout, text streams, font descriptors, vector paths, and embedded images are permanently destroyed.
  * 2. Unaffected pages (no redactions) can be copied verbatim as vector pages, preserving crispness and searchability.
  * 3. Builds a completely new PDFDocument container from scratch:
  *    - Zero inherited XMP metadata streams.
  *    - Zero active JavaScript / Actions (/AA).
+ *    - Zero document-level embedded files or form dictionaries.
  *    - Sanitized document info dictionary.
  * 4. 100% browser-local execution: 0 uploads, 0 AI calls, 0 network requests. Fail-closed on error.
  */
@@ -185,15 +191,58 @@ export async function trueRedactPdfPages(
 ): Promise<Uint8Array> {
   const signal = options?.signal;
   if (signal?.aborted) {
-    throw new Error('Redaction process was cancelled before execution.');
+    const err = new Error('Redaction process was cancelled before execution.');
+    err.name = 'AbortError';
+    throw err;
   }
 
   const safeBuf = toSafeBuffer(buffer);
+
+  // Pre-flight check: Verify encryption status and fail closed if password-protected
+  try {
+    const encCheck = await isEncrypted(new Uint8Array(safeBuf));
+    if (encCheck && encCheck.encrypted) {
+      throw new Error(
+        'This PDF document is encrypted or password-protected. Please unlock it using the Unlock PDF tool before redacting.'
+      );
+    }
+  } catch (err: any) {
+    if (err?.message?.includes('encrypted') || err?.message?.includes('password')) {
+      throw err;
+    }
+  }
+
   const srcDoc = await PDFDocument.load(safeBuf, { ignoreEncryption: true });
   const totalPages = srcDoc.getPageCount();
 
   if (totalPages === 0) {
     throw new Error('Source PDF contains no valid pages.');
+  }
+
+  // Pre-flight check: Verify redactions array
+  if (!Array.isArray(redactions) || redactions.length === 0) {
+    throw new Error('No redaction zones were specified. Please select at least one area to redact.');
+  }
+
+  // Filter and validate individual redaction zones
+  const validRedactions = redactions.filter((r) => {
+    return (
+      Number.isInteger(r.page) &&
+      r.page >= 1 &&
+      r.page <= totalPages &&
+      Number.isFinite(r.x) &&
+      Number.isFinite(r.y) &&
+      Number.isFinite(r.width) &&
+      Number.isFinite(r.height) &&
+      r.width > 0 &&
+      r.height > 0
+    );
+  });
+
+  if (validRedactions.length === 0) {
+    throw new Error(
+      'All specified redaction zones have invalid coordinates or target pages outside the document range.'
+    );
   }
 
   // Load PDF.js document for high-fidelity raster rendering
@@ -222,12 +271,14 @@ export async function trueRedactPdfPages(
   try {
     for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
       if (signal?.aborted) {
-        throw new Error('Redaction process was cancelled by the user.');
+        const err = new Error('Redaction process was cancelled by the user.');
+        err.name = 'AbortError';
+        throw err;
       }
 
       options?.onProgress?.(pageNum, totalPages, `Processing page ${pageNum} of ${totalPages}...`);
 
-      const pageRedactions = redactions.filter((r) => r.page === pageNum);
+      const pageRedactions = validRedactions.filter((r) => r.page === pageNum);
       const isRedactedPage = pageRedactions.length > 0 || !preserveUnaffected;
 
       if (isRedactedPage) {
@@ -257,7 +308,9 @@ export async function trueRedactPdfPages(
 
         if (signal?.aborted) {
           platformCanvas.dispose();
-          throw new Error('Redaction process was cancelled by the user.');
+          const err = new Error('Redaction process was cancelled by the user.');
+          err.name = 'AbortError';
+          throw err;
         }
 
         // Composite solid blackout rectangles directly onto pixel buffer
@@ -271,10 +324,15 @@ export async function trueRedactPdfPages(
             r.y + r.height,
           ]);
 
-          const minX = Math.min(rect[0], rect[2]);
-          const minY = Math.min(rect[1], rect[3]);
-          const w = Math.abs(rect[2] - rect[0]);
-          const h = Math.abs(rect[3] - rect[1]);
+          // Expand boundaries outwards to integer pixel bounds plus 1px safety bleed
+          // to eliminate any subpixel antialiasing leakage, italic font overhangs, or serif fringes
+          const bleed = 1;
+          const minX = Math.max(0, Math.floor(Math.min(rect[0], rect[2])) - bleed);
+          const minY = Math.max(0, Math.floor(Math.min(rect[1], rect[3])) - bleed);
+          const maxX = Math.min(platformCanvas.canvas.width, Math.ceil(Math.max(rect[0], rect[2])) + bleed);
+          const maxY = Math.min(platformCanvas.canvas.height, Math.ceil(Math.max(rect[1], rect[3])) + bleed);
+          const w = Math.max(1, maxX - minX);
+          const h = Math.max(1, maxY - minY);
 
           ctx.fillRect(minX, minY, w, h);
         }
@@ -314,12 +372,43 @@ export async function trueRedactPdfPages(
           copiedPage.node.delete(PDFName.of('AA'));
         }
 
+        // Sanitize page annotations: strip active JavaScript/Launch actions and file attachments
+        const annotsRef = copiedPage.node.get(PDFName.of('Annots'));
+        if (annotsRef) {
+          const annots = newDoc.context.lookup(annotsRef) as any;
+          if (annots && typeof annots.size === 'function') {
+            for (let aIdx = annots.size() - 1; aIdx >= 0; aIdx--) {
+              const annot = newDoc.context.lookup(annots.get(aIdx)) as any;
+              if (annot && typeof annot.has === 'function') {
+                if (annot.has(PDFName.of('A'))) {
+                  const action = newDoc.context.lookup(annot.get(PDFName.of('A'))) as any;
+                  const sType = action?.get?.(PDFName.of('S'))?.toString();
+                  if (sType === '/JavaScript' || sType === '/Launch') {
+                    annot.delete(PDFName.of('A'));
+                  }
+                }
+                if (annot.has(PDFName.of('AA'))) {
+                  annot.delete(PDFName.of('AA'));
+                }
+                const subtype = annot.get?.(PDFName.of('Subtype'))?.toString();
+                if (subtype === '/FileAttachment') {
+                  if (typeof annots.remove === 'function') {
+                    annots.remove(aIdx);
+                  }
+                }
+              }
+            }
+          }
+        }
+
         newDoc.addPage(copiedPage);
       }
     }
 
     if (signal?.aborted) {
-      throw new Error('Redaction process was cancelled by the user.');
+      const err = new Error('Redaction process was cancelled by the user.');
+      err.name = 'AbortError';
+      throw err;
     }
 
     const finalBytes = await newDoc.save({ useObjectStreams: false });

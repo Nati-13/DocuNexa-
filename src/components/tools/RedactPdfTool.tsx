@@ -106,7 +106,17 @@ export function RedactPdfTool() {
       setCurrentPage(1);
     } catch (err: any) {
       console.error('Failed to load PDF for redaction:', err);
-      setErrorMessage('The selected file could not be read or is corrupted.');
+      if (
+        err?.name === 'PasswordException' ||
+        err?.message?.toLowerCase().includes('password') ||
+        err?.message?.toLowerCase().includes('encrypted')
+      ) {
+        setErrorMessage(
+          'This PDF document is encrypted or password-protected. Please unlock it using the Unlock PDF tool before redacting.'
+        );
+      } else {
+        setErrorMessage('The selected file could not be read or is corrupted.');
+      }
     }
   };
 
