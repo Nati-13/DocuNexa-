@@ -16,7 +16,9 @@ import {
   RotateCcw,
   ArrowRight,
   ShieldCheck,
-  Languages
+  Languages,
+  Loader2,
+  XCircle
 } from 'lucide-react';
 import {
   PdfFileInfo,
@@ -70,10 +72,16 @@ export default function PdfUnitCutterPage() {
   // Analysis & Parts State
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [hasAnalyzed, setHasAnalyzed] = useState<boolean>(false);
-  const [analysisProgress, setAnalysisProgress] = useState<{ current: number; total: number }>({
+  const [analysisProgress, setAnalysisProgress] = useState<{
+    current: number;
+    total: number;
+    stage?: 'extracting' | 'detecting' | 'structuring';
+  }>({
     current: 0,
     total: 0,
+    stage: 'extracting',
   });
+  const isAnalysisCancelledRef = useRef<boolean>(false);
   const [splitMode, setSplitMode] = useState<'auto' | 'manual'>('auto');
   const [parts, setParts] = useState<DetectedPart[]>([]);
   const [originalParts, setOriginalParts] = useState<DetectedPart[]>([]);
@@ -243,6 +251,12 @@ export default function PdfUnitCutterPage() {
     setCompletionItems(null);
   };
 
+  // User cancellation handler for document analysis
+  const handleCancelAnalysis = () => {
+    isAnalysisCancelledRef.current = true;
+    setIsAnalyzing(false);
+  };
+
   // Analyze PDF Page-by-Page
   const handleAnalyze = async () => {
     if (!fileInfo) return;
@@ -252,14 +266,28 @@ export default function PdfUnitCutterPage() {
       return;
     }
 
+    isAnalysisCancelledRef.current = false;
     setIsAnalyzing(true);
-    setAnalysisProgress({ current: 0, total: fileInfo.totalPages });
+    setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'extracting' });
 
     try {
       const { pages, isScanned, avgCharsPerPage, outlines } = await extractPdfTextPages(
         activeBuf,
-        (current, total) => setAnalysisProgress({ current, total })
+        (current, total) => {
+          if (!isAnalysisCancelledRef.current) {
+            setAnalysisProgress({ current, total, stage: 'extracting' });
+          }
+        },
+        () => isAnalysisCancelledRef.current
       );
+
+      if (isAnalysisCancelledRef.current) return;
+
+      // Stage 2: Table of Contents & Heading Scanning
+      setAnalysisProgress({ current: fileInfo.totalPages, total: fileInfo.totalPages, stage: 'detecting' });
+      await new Promise((r) => setTimeout(r, 10));
+
+      if (isAnalysisCancelledRef.current) return;
       documentOutlinesRef.current = outlines || null;
 
       setFileInfo((prev) =>
@@ -284,6 +312,12 @@ export default function PdfUnitCutterPage() {
         setDetectedLanguage(null);
       }
 
+      // Stage 3: Structuring & Hierarchy Calibration
+      setAnalysisProgress({ current: fileInfo.totalPages, total: fileInfo.totalPages, stage: 'structuring' });
+      await new Promise((r) => setTimeout(r, 10));
+
+      if (isAnalysisCancelledRef.current) return;
+
       const result = detectDocumentUnits(pages, fileInfo.totalPages, fileInfo.name, outlines);
 
       const l1 = result.level1Parts && result.level1Parts.length > 0 ? result.level1Parts : result.parts;
@@ -307,6 +341,10 @@ export default function PdfUnitCutterPage() {
       setSplitMode('auto');
       setHasAnalyzed(true);
     } catch (err: any) {
+      if (isAnalysisCancelledRef.current || err.message?.includes('cancelled')) {
+        console.log('PDF analysis cancelled by user.');
+        return;
+      }
       console.error('Analysis error:', err);
       alert(`Analysis encountered an error: ${err.message || 'Unable to parse PDF text.'}`);
     } finally {
@@ -525,7 +563,7 @@ export default function PdfUnitCutterPage() {
 
     setIsOcrProcessing(true);
     setIsAnalyzing(true);
-    setAnalysisProgress({ current: 0, total: fileInfo.totalPages });
+    setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'extracting' });
     isOcrCancelledRef.current = false;
 
     let worker: any = null;
@@ -554,7 +592,7 @@ export default function PdfUnitCutterPage() {
           return;
         }
 
-        setAnalysisProgress({ current: p, total: fileInfo.totalPages });
+        setAnalysisProgress({ current: p, total: fileInfo.totalPages, stage: 'extracting' });
         const page = await pdfDoc.getPage(p);
         try {
           const viewport = page.getViewport({ scale: 1.5 });
@@ -968,7 +1006,15 @@ export default function PdfUnitCutterPage() {
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg text-xs md:text-sm font-semibold disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Sparkles size={16} />
-                      <span>{isAnalyzing ? `Analyzing (${analysisProgress.current}/${analysisProgress.total})...` : 'Analyze & Detect Units'}</span>
+                      <span>
+                        {isAnalyzing
+                          ? analysisProgress.stage === 'detecting'
+                            ? 'Scanning headings...'
+                            : analysisProgress.stage === 'structuring'
+                            ? 'Calibrating units...'
+                            : `Analyzing (${analysisProgress.current}/${analysisProgress.total})...`
+                          : 'Analyze & Detect Units'}
+                      </span>
                     </button>
                     <button
                       onClick={handleManualMode}
@@ -1081,19 +1127,44 @@ export default function PdfUnitCutterPage() {
             {/* Analysis In-Progress Banner */}
             {isAnalyzing && (
               <div className="p-6 rounded-md bg-surface border border-border shadow-subtle space-y-3">
-                <div className="flex justify-between text-sm font-semibold">
-                  <span className="text-brand">
-                    Scanning page headings & Table of Contents...
+                <div className="flex justify-between items-center text-sm font-semibold">
+                  <span className="text-brand flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-brand shrink-0" />
+                    <span>
+                      {analysisProgress.stage === 'extracting'
+                        ? 'Extracting document text page-by-page...'
+                        : analysisProgress.stage === 'detecting'
+                        ? 'Scanning page headings & Table of Contents...'
+                        : 'Calibrating boundaries & unit hierarchy...'}
+                    </span>
                   </span>
-                  <span>
-                    Page {analysisProgress.current} of {analysisProgress.total}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-muted text-xs sm:text-sm">
+                      {analysisProgress.stage === 'extracting'
+                        ? `Page ${analysisProgress.current} of ${analysisProgress.total}`
+                        : 'Processing document'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCancelAnalysis}
+                      className="px-2.5 py-1 text-xs font-medium rounded border border-border bg-paper hover:bg-surface text-danger transition-colors flex items-center gap-1 cursor-pointer"
+                      title="Cancel document analysis"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="w-full h-2 rounded-full bg-paper overflow-hidden border border-border">
                   <div
                     className="h-full bg-brand rounded-full transition-all duration-300"
                     style={{
-                      width: `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 100}%`,
+                      width:
+                        analysisProgress.stage === 'extracting'
+                          ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 85}%`
+                          : analysisProgress.stage === 'detecting'
+                          ? '92%'
+                          : '100%',
                     }}
                   />
                 </div>

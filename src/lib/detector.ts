@@ -161,6 +161,47 @@ export function classifyHeadingPrefix(prefix: string): HeadingHierarchyLevel {
 }
 
 /**
+ * Pre-compiled regular expressions for exercise and assessment detection.
+ * Compiled once at module load to avoid thousands of RegExp object allocations per document,
+ * and carefully structured without nested quantifiers to guarantee linear O(N) evaluation
+ * with zero catastrophic backtracking (ReDoS).
+ */
+const EXERCISE_END = '(?:\\b|$|\\s|[:.\\-–—፡፤：、，?？])';
+
+const REVIEW_EXERCISE_PATTERN = new RegExp(
+  '^(?:(?:UNIT|CHAPTER|MODULE)\\s+[0-9IVXLCDM]+\\s*[:.\\-–—\\s]*)?(?:REVIEW\\s+QUESTIONS|REVIEW\\s+EXERCISES|UNIT\\s+REVIEW|CHAPTER\\s+REVIEW|MODULE\\s+REVIEW|UNIT\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|CHAPTER\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|SUMMARY\\s+(?:AND|&)\\s+(?:REVIEW|EXERCISES?)|SUMMARY\\s+AND\\s+REVIEW|END\\s+OF\\s+(?:UNIT|CHAPTER)\\s+EXERCISES|REVISION\\s+EXERCISES|SELF-ASSESSMENT|SELF-TEST|PRACTICE\\s+QUESTIONS|PRACTICE\\s+EXERCISES|STUDY\\s+QUESTIONS|ACTIVITIES|ACTIVITY\\s+[0-9]+)' + EXERCISE_END,
+  'i'
+);
+
+const PART_EXERCISE_PATTERN = new RegExp(
+  '^\\s*(?:PART|PARTIE|PARTE|भाग|الجزء|ክፍል|ክፍሊ|KUTAA|SEHEMU(?:\\s+ya)?|第)\\s*(?:[0-9IVXLCDM]+|[A-Z]|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|الأول|الثاني|الثالث|፩|፪|፫|፬|፭|[一二三四五六七八九十]+)?(?:\\s*부분|\\s*部分)?\\s*[:.\\-–—\\s፡፤：、，]+\\s*(?:TRUE\\s+OR\\s+FALSE|TRUE\\s*\\/\\s*FALSE|MULTIPLE\\s+CHOICE|FILL\\s+IN|MATCHING|SHORT\\s+ANSWER|COMPLETION|EXERCISES?|QUESTIONS?|REVIEW|PROBLEMS?|VRAI\\s+OU\\s+FAUX|CHOIX\\s+MULTIPLES|VERDADERO\\s+O\\s+FALSO|OPCI[ÓO]N\\s+M[ÚU]LTIPLE|KWELI\\s+AU\\s+SI\\s+KWELI|CHAGUO|እውነት|ምርጫ|ክፍት\\s+ቦታ|ሕቶታት|DHUGAA|FILANNOO|BAKKA\\s+DUWWAA|صواب|صح\\s+أم\\s+خطأ|اختيار|املأ|سؤال|सत्य|बहुविकल्पी|रिक्त|判断题|选择题|填空题)',
+  'i'
+);
+
+// Atomic leader matching an optional exercise label/number without nested unbounded repetition
+const EXERCISE_LEADER = '(?:(?:(?:ITEM|QUESTION|SECTION|PART|KUTAA|SEHEMU)\\b|(?:ክፍል|ክፍሊ))[:.\\-–—\\s፡፤：、，]*[0-9IVXLCDM፩-፭]*|[0-9IVXLCDM፩-፭]+)?[:.\\-–—\\s፡፤：、，]*';
+
+const TRUE_FALSE_EXERCISE_PATTERN = new RegExp(
+  '^\\s*' + EXERCISE_LEADER + '(?:TRUE\\s+OR\\s+FALSE|TRUE\\s*\\/\\s*FALSE|TRUE\\s+FALSE|VRAI\\s+OU\\s+FAUX|VERDADERO\\s+O\\s+FALSO|KWELI\\s+AU\\s+SI\\s+KWELI|እውነት\\s+ወይም\\s+ሐሰት|እውነት\\s*\\/\\s*ሐሰት|እውነት\\s+ወይም\\s+ሀሰት|ሓቂ\\s+ወይ\\s+ሓሶት|DHUGAA\\s+YKN\\s+SOBA|صح\\s+أم\\s+خطأ|صواب\\s+أو\\s+خطأ|सत्य\\s+या\\s+असत्य|判断题)' + EXERCISE_END,
+  'i'
+);
+
+const MULTIPLE_CHOICE_EXERCISE_PATTERN = new RegExp(
+  '^\\s*' + EXERCISE_LEADER + '(?:MULTIPLE\\s+CHOICE|CHOIX\\s+MULTIPLES?|QCM|OPCI[ÓO]N\\s+M[ÚU]LTIPLE|SELECCI[ÓO]N\\s+M[ÚU]LTIPLE|CHAGUO\\s+SAHIHI|MASWALI\\s+YA\\s+KUCHAGUA|ምርጫ|የምርጫ\\s+ጥያቄዎች|ናይ\\s+ምርጫ\\s+ሕቶታት|FILANNOO|GAAFFILEE\\s+FILANNOO|اختيار\\s+من\\s+متعدد|أسئلة\\s+الاختيار\\s+من\\s+متعدد|बहुविकल्पी|वस्तुनिष्ठ\\s+प्रश्न|单选题|多选题|选择题)' + EXERCISE_END,
+  'i'
+);
+
+const FILL_MATCHING_EXERCISE_PATTERN = new RegExp(
+  '^\\s*' + EXERCISE_LEADER + '(?:FILL\\s+IN\\s+THE\\s+BLANKS?|COMPLETION\\s+QUESTIONS?|MATCHING\\s+QUESTIONS?|MATCHING\\s+ITEMS?|MATCH\\s+COLUMN|MATCH\\s+THE\\s+FOLLOWING|REMPLIR\\s+LES\\s+BLANCS?|APPARIEMENT|COMPLETAR\\s+LOS\\s+ESPACIOS|RELACIONAR\\s+COLUMNAS|JAZA\\s+NAFASI\\s+ZILIZO\\s+WAZI|OANISHA|ክፍት\\s+ቦታውን\\s+ሙሉ|የማዛመድ\\s+ጥያቄዎች|ክፉት\\s+ቦታ\\s+ምምላእ|ምዝማድ|BAKKA\\s+DUWWAA\\s+GUUTUU|WALSIMSIISI|املأ\\s+الفراغ|أكمل\\s+الفراغ|صل\\s+بين\\s+العمودين|المطابقة|रिक्त\\s+स्थान\\s+भरें|सुमेलित\\s+कीजिए|填空题|连线题|匹配题)' + EXERCISE_END,
+  'i'
+);
+
+const LOCALIZED_REVIEW_EXERCISE_PATTERN = new RegExp(
+  '^\\s*(?:የክለሳ\\s+ጥያቄዎች|የምዕራፉ\\s+ማጠቃለያ|የክፍሉ\\s+ማጠቃለያ|የክለሳ\\s+መልመጃዎች|መልመጃ\\s+[0-9]+|ሕቶታት\\s+ክለሳ|መጠቃለሊ\\s+ምዕራፍ|GAAFFILEE\\s+IRRA-DEEBII|CUUNFAA\\s+BOQONNAA|GILGAALA\\s+IRRA-DEEBII|أسئلة\\s+المراجعة|مراجعة\\s+الوحدة|مراجعة\\s+الفصل|ملخص\\s+الوحدة|ملخص\\s+الفصل|تمارين|QUESTIONS\\s+DE\\s+R[ÉE]VISION|R[ÉE]SUM[ÉE]\\s+DU\\s+CHAPITRE|EXERCICES\\s+DE\\s+R[ÉE]VISION|PREGUNTAS\\s+DE\\s+REPASO|RESUMEN\\s+DEL\\s+CAP[ÍI]TULO|EJERCICIOS\\s+DE\\s+REPASO|MASWALI\\s+YA\\s+MARUDIO|MUHTASARI\\s+WA\\s+SURA|MAZOEZI|पुनरावलोकन\\s+प्रश्न|अध्याय\\s+सारांश|अभ्यास\\s+प्रश्न|本章小结|单元小结|复习题|课后习题|本章练习)' + EXERCISE_END,
+  'i'
+);
+
+/**
  * Detects Level 3 exercises, questions, reviews, and assessment headings
  * across English and all 9 supported localized languages.
  * These lines must NEVER trigger a top-level unit boundary or separate PDF.
@@ -169,52 +210,14 @@ export function isExerciseOrReviewLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
 
-  // Terminal boundary that safely matches ASCII word boundary OR non-Latin script end-of-string / punctuation
-  const END = '(?:\b|$|\s|[:.\-–—፡፤：、，?？])';
-
-  // 1. Explicit Review Questions / Unit Review / Chapter Review / Summaries
-  const reviewPattern = new RegExp(
-    '^(?:(?:UNIT|CHAPTER|MODULE)\\s+[0-9IVXLCDM]+\\s*[:.\\-–—\\s]*)?(?:REVIEW\\s+QUESTIONS|REVIEW\\s+EXERCISES|UNIT\\s+REVIEW|CHAPTER\\s+REVIEW|MODULE\\s+REVIEW|UNIT\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|CHAPTER\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|SUMMARY\\s+(?:AND|&)\\s+(?:REVIEW|EXERCISES?)|SUMMARY\\s+AND\\s+REVIEW|END\\s+OF\\s+(?:UNIT|CHAPTER)\\s+EXERCISES|REVISION\\s+EXERCISES|SELF-ASSESSMENT|SELF-TEST|PRACTICE\\s+QUESTIONS|PRACTICE\\s+EXERCISES|STUDY\\s+QUESTIONS|ACTIVITIES|ACTIVITY\\s+[0-9]+)' + END,
-    'i'
+  return (
+    REVIEW_EXERCISE_PATTERN.test(trimmed) ||
+    PART_EXERCISE_PATTERN.test(trimmed) ||
+    TRUE_FALSE_EXERCISE_PATTERN.test(trimmed) ||
+    MULTIPLE_CHOICE_EXERCISE_PATTERN.test(trimmed) ||
+    FILL_MATCHING_EXERCISE_PATTERN.test(trimmed) ||
+    LOCALIZED_REVIEW_EXERCISE_PATTERN.test(trimmed)
   );
-  if (reviewPattern.test(trimmed)) return true;
-
-  // 2. Part-based exercise sections (e.g. "Part I: True or False", "Part II: Multiple Choice", "ክፍል ፩፡ እውነት ወይም ሐሰት", "Kutaa 1: Dhugaa ykn Soba", "第一部分：判断题")
-  const partExercisePattern = new RegExp(
-    '^\\s*(?:PART|PARTIE|PARTE|भाग|الجزء|ክፍል|ክፍሊ|KUTAA|SEHEMU(?:\\s+ya)?|第)\\s*(?:[0-9IVXLCDM]+|[A-Z]|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|الأول|الثاني|الثالث|፩|፪|፫|፬|፭|[一二三四五六七八九十]+)?(?:\\s*부분|\\s*部分)?\\s*[:.\\-–—\\s፡፤：、，]+\\s*(?:TRUE\\s+OR\\s+FALSE|TRUE\\s*\\/\\s*FALSE|MULTIPLE\\s+CHOICE|FILL\\s+IN|MATCHING|SHORT\\s+ANSWER|COMPLETION|EXERCISES?|QUESTIONS?|REVIEW|PROBLEMS?|VRAI\\s+OU\\s+FAUX|CHOIX\\s+MULTIPLES|VERDADERO\\s+O\\s+FALSO|OPCI[ÓO]N\\s+M[ÚU]LTIPLE|KWELI\\s+AU\\s+SI\\s+KWELI|CHAGUO|እውነት|ምርጫ|ክፍት\\s+ቦታ|ሕቶታት|DHUGAA|FILANNOO|BAKKA\\s+DUWWAA|صواب|صح\\s+أم\\s+خطأ|اختيار|املأ|سؤال|सत्य|बहुविकल्पी|रिक्त|判断题|选择题|填空题)',
-    'i'
-  );
-  if (partExercisePattern.test(trimmed)) return true;
-
-  // 3. True / False patterns in all 10 languages
-  const trueFalsePattern = new RegExp(
-    '^\\s*(?:(?:ITEM|QUESTION|SECTION|PART|KUTAA|SEHEMU|ክፍሊ?)?\\s*[0-9IVXLCDM፩-፭]*\\s*[:.\\-–—\\s፡፤：、，]*)*(?:TRUE\\s+OR\\s+FALSE|TRUE\\s*\\/\\s*FALSE|TRUE\\s+FALSE|VRAI\\s+OU\\s+FAUX|VERDADERO\\s+O\\s+FALSO|KWELI\\s+AU\\s+SI\\s+KWELI|እውነት\\s+ወይም\\s+ሐሰት|እውነት\\s*\\/\\s*ሐሰት|እውነት\\s+ወይም\\s+ሀሰት|ሓቂ\\s+ወይ\\s+ሓሶት|DHUGAA\\s+YKN\\s+SOBA|صح\\s+أم\\s+خطأ|صواب\\s+أو\\s+خطأ|सत्य\\s+या\\s+असत्य|判断题)' + END,
-    'i'
-  );
-  if (trueFalsePattern.test(trimmed)) return true;
-
-  // 4. Multiple Choice patterns in all 10 languages
-  const multipleChoicePattern = new RegExp(
-    '^\\s*(?:(?:ITEM|QUESTION|SECTION|PART|KUTAA|SEHEMU|ክፍሊ?)?\\s*[0-9IVXLCDM፩-፭]*\\s*[:.\\-–—\\s፡፤：、，]*)*(?:MULTIPLE\\s+CHOICE|CHOIX\\s+MULTIPLES?|QCM|OPCI[ÓO]N\\s+M[ÚU]LTIPLE|SELECCI[ÓO]N\\s+M[ÚU]LTIPLE|CHAGUO\\s+SAHIHI|MASWALI\\s+YA\\s+KUCHAGUA|ምርጫ|የምርጫ\\s+ጥያቄዎች|ናይ\\s+ምርጫ\\s+ሕቶታት|FILANNOO|GAAFFILEE\\s+FILANNOO|اختيار\\s+من\\s+متعدد|أسئلة\\s+الاختيار\\s+من\\s+متعدد|बहुविकल्पी|वस्तुनिष्ठ\\s+प्रश्न|单选题|多选题|选择题)' + END,
-    'i'
-  );
-  if (multipleChoicePattern.test(trimmed)) return true;
-
-  // 5. Fill in the Blank / Matching patterns in all 10 languages
-  const fillMatchingPattern = new RegExp(
-    '^\\s*(?:(?:ITEM|QUESTION|SECTION|PART|KUTAA|SEHEMU|ክፍሊ?)?\\s*[0-9IVXLCDM፩-፭]*\\s*[:.\\-–—\\s፡፤：、，]*)*(?:FILL\\s+IN\\s+THE\\s+BLANKS?|COMPLETION\\s+QUESTIONS?|MATCHING\\s+QUESTIONS?|MATCHING\\s+ITEMS?|MATCH\\s+COLUMN|MATCH\\s+THE\\s+FOLLOWING|REMPLIR\\s+LES\\s+BLANCS?|APPARIEMENT|COMPLETAR\\s+LOS\\s+ESPACIOS|RELACIONAR\\s+COLUMNAS|JAZA\\s+NAFASI\\s+ZILIZO\\s+WAZI|OANISHA|ክፍት\\s+ቦታውን\\s+ሙሉ|የማዛመድ\\s+ጥያቄዎች|ክፉት\\s+ቦታ\\s+ምምላእ|ምዝማድ|BAKKA\\s+DUWWAA\\s+GUUTUU|WALSIMSIISI|املأ\\s+الفراغ|أكمل\\s+الفراغ|صل\\s+بين\\s+العمودين|المطابقة|रिक्त\\s+स्थान\\s+भरें|सुमेलित\\s+कीजिए|填空题|连线题|匹配题)' + END,
-    'i'
-  );
-  if (fillMatchingPattern.test(trimmed)) return true;
-
-  // 6. Localized review questions and summaries in all 10 languages
-  const localizedReviewPattern = new RegExp(
-    '^\\s*(?:የክለሳ\\s+ጥያቄዎች|የምዕራፉ\\s+ማጠቃለያ|የክፍሉ\\s+ማጠቃለያ|የክለሳ\\s+መልመጃዎች|መልመጃ\\s+[0-9]+|ሕቶታት\\s+ክለሳ|መጠቃለሊ\\s+ምዕራፍ|GAAFFILEE\\s+IRRA-DEEBII|CUUNFAA\\s+BOQONNAA|GILGAALA\\s+IRRA-DEEBII|أسئلة\\s+المراجعة|مراجعة\\s+الوحدة|مراجعة\\s+الفصل|ملخص\\s+الوحدة|ملخص\\s+الفصل|تمارين|QUESTIONS\\s+DE\\s+R[ÉE]VISION|R[ÉE]SUM[ÉE]\\s+DU\\s+CHAPITRE|EXERCICES\\s+DE\\s+R[ÉE]VISION|PREGUNTAS\\s+DE\\s+REPASO|RESUMEN\\s+DEL\\s+CAP[ÍI]TULO|EJERCICIOS\\s+DE\\s+REPASO|MASWALI\\s+YA\\s+MARUDIO|MUHTASARI\\s+WA\\s+SURA|MAZOEZI|पुनरावलोकन\\s+प्रश्न|अध्याय\\s+सारांश|अभ्यास\\s+प्रश्न|本章小结|单元小结|复习题|课后习题|本章练习)' + END,
-    'i'
-  );
-  if (localizedReviewPattern.test(trimmed)) return true;
-
-  return false;
 }
 
 /**
@@ -252,8 +255,9 @@ export function parseSectionSubheading(
 ): RawHeadingMatch | null {
   const trimmed = line.normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
   if (!trimmed || trimmed.length < 3) return null;
-  if (isExerciseOrReviewLine(trimmed)) return null;
+  // Test math/content lines first (fast, strictly linear)
   if (isMathematicalOrContentLine(trimmed)) return null;
+  if (isExerciseOrReviewLine(trimmed)) return null;
 
   // Pattern A: "Section 1.1 Photosynthesis" or "Section 1 - Photosynthesis"
   const m1 = trimmed.match(

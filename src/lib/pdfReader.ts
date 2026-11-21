@@ -273,19 +273,28 @@ export function reconstructPageLines(rawItems: any[]): { lines: string[]; rawTex
     return clusterLines;
   };
 
-  // Check for multi-column layout
-  const minX = Math.min(...items.map((i) => i.x));
-  const maxX = Math.max(...items.map((i) => i.x + i.width));
-  const contentWidth = maxX - minX;
+  // Check for multi-column layout without unbounded array spread / stack overflow
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
 
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.x < minX) minX = it.x;
+    const right = it.x + it.width;
+    if (right > maxX) maxX = right;
+    if (it.y < minY) minY = it.y;
+    if (it.y > maxY) maxY = it.y;
+  }
+
+  const contentWidth = isFinite(maxX) && isFinite(minX) ? maxX - minX : 0;
   let isTwoColumn = false;
   let midX = minX + contentWidth / 2;
   let bannerSplitY = -Infinity;
 
   if (contentWidth > 280 && items.length >= 8) {
-    const minY = Math.min(...items.map((i) => i.y));
-    const maxY = Math.max(...items.map((i) => i.y));
-    const height = maxY - minY;
+    const height = isFinite(maxY) && isFinite(minY) ? maxY - minY : 0;
 
     const candidateBodyItems = items.filter(
       (i) => i.y < maxY - height * 0.15 && i.y > minY + height * 0.08
@@ -315,7 +324,10 @@ export function reconstructPageLines(rawItems: any[]): { lines: string[]; rawTex
         isTwoColumn = true;
         const colItems = items.filter((i) => i.x + i.width <= gutterLeft || i.x >= gutterRight);
         if (colItems.length > 0) {
-          const highestColY = Math.max(...colItems.map((i) => i.y));
+          let highestColY = -Infinity;
+          for (let i = 0; i < colItems.length; i++) {
+            if (colItems[i].y > highestColY) highestColY = colItems[i].y;
+          }
           bannerSplitY = highestColY + 8;
         }
       }
@@ -389,48 +401,85 @@ export async function extractPdfTextPages(
         onProgress(pageNum, totalPages);
       }
 
-      const page = await pdfDoc.getPage(pageNum);
+      let page: any = null;
+      let lines: string[] = [];
+      let charCount = 0;
+
       try {
-        let lines: string[] = [];
-        let rawText = '';
+        // Page load with watchdog timeout to isolate corrupted or hanging pages
+        page = await Promise.race([
+          pdfDoc.getPage(pageNum),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`Timeout loading page ${pageNum}`)), 15000)
+          ),
+        ]);
+
         try {
-          const textContent = await page.getTextContent();
+          const textContent = await Promise.race([
+            page.getTextContent(),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`Timeout extracting text for page ${pageNum}`)), 15000)
+            ),
+          ]);
           const reconstructed = reconstructPageLines(textContent.items as any[]);
           lines = reconstructed.lines;
-          rawText = reconstructed.rawText;
-        } catch {
-          // Resilient single-page text recovery: if textContent throws on a complex page,
+        } catch (pageTextErr) {
+          // Resilient single-page text recovery: if textContent throws or times out on a complex page,
           // treat page as having no extractable text rather than failing whole document
+          console.warn(`[pdfReader] Failed to extract text on page ${pageNum}:`, pageTextErr);
           lines = [];
-          rawText = '';
         }
-
-        const charCount = rawText.replace(/\s/g, '').length;
-        totalChars += charCount;
-
-        if (charCount < 10) {
-          pagesWithNoText++;
-        }
-
-        pages.push({
-          pageNumber: pageNum,
-          rawText,
-          lines,
-          hasSubstantialText: charCount >= 25,
-        });
+      } catch (pageLoadErr) {
+        // Resilient single-page load recovery: if getPage fails, record empty page and continue
+        console.warn(`[pdfReader] Failed to load page ${pageNum}:`, pageLoadErr);
+        lines = [];
       } finally {
         // Immediate memory cleanup: release glyph and font cache for this page
         // Essential to prevent out-of-memory crashes on documents with > 700 to 1,500 pages
-        if (typeof page.cleanup === 'function') {
-          page.cleanup();
+        if (page && typeof page.cleanup === 'function') {
+          try {
+            page.cleanup();
+          } catch {}
         }
       }
 
-      // Yield every 5 pages to keep browser UI reactive
-      if (pageNum % 5 === 0) {
+      for (const line of lines) {
+        charCount += line.replace(/\s/g, '').length;
+      }
+      totalChars += charCount;
+
+      if (charCount < 10) {
+        pagesWithNoText++;
+      }
+
+      // Memory-bounded PageTextData with lazy rawText getter
+      pages.push({
+        pageNumber: pageNum,
+        lines,
+        hasSubstantialText: charCount >= 25,
+        get rawText() {
+          return this.lines.join('\n');
+        },
+      });
+
+      // Periodically purge PDF.js worker font cache to prevent memory bloat on large documents (> 300 pages)
+      if (pageNum % 25 === 0 && typeof pdfDoc.cleanup === 'function') {
+        try {
+          pdfDoc.cleanup();
+        } catch {}
+      }
+
+      // Yield event loop so browser UI remains responsive and progress updates render
+      if (pageNum % 2 === 0 || pageNum === 1 || pageNum === totalPages) {
         await new Promise((r) => setTimeout(r, 0));
       }
     }
+
+    // Final UI paint yield before moving to structure analysis
+    if (onProgress) {
+      onProgress(totalPages, totalPages);
+    }
+    await new Promise((r) => setTimeout(r, 0));
   } finally {
     // Release PDF.js worker resources
     if (pdfDoc && typeof pdfDoc.destroy === 'function') {
