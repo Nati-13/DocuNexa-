@@ -444,7 +444,7 @@ export async function extractPdfTextPages(
         );
 
         try {
-          const textContent = await withTimeout(
+          const textContent: any = await withTimeout(
             page.getTextContent(),
             15000,
             `Timeout extracting text for page ${pageNum} after 15000ms`

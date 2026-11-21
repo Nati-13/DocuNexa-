@@ -106,6 +106,8 @@ export default function PdfUnitCutterPage() {
     isUncertain?: boolean;
     uncertaintyReason?: string;
     overallConfidence?: ConfidenceLevel;
+    failedPages?: number[];
+    isExtractionIncomplete?: boolean;
   }>({});
   const [isBoundariesConfirmed, setIsBoundariesConfirmed] = useState<boolean>(false);
 
@@ -336,14 +338,29 @@ export default function PdfUnitCutterPage() {
 
       if (isAnalysisCancelledRef.current) return;
 
-      const l1 = result.level1Parts && result.level1Parts.length > 0 ? result.level1Parts : result.parts;
+      const l1 = result.level1Parts || [];
       const l2 = result.level2Parts || [];
+      const hasGenuineL1 = l1.length > 0;
+      const hasGenuineL2 = l2.length > 0;
+
+      // Select Level 1 when genuine parent units exist; otherwise Level 2 if subsections exist
+      const initialLevel: 1 | 2 = hasGenuineL1 ? 1 : hasGenuineL2 ? 2 : 1;
 
       setLevel1Parts(l1);
       setLevel2Parts(l2);
-      setHierarchyLevel(1);
-      setParts(result.parts);
-      setOriginalParts(JSON.parse(JSON.stringify(result.parts)));
+      setHierarchyLevel(initialLevel);
+
+      const activeParts =
+        initialLevel === 1
+          ? hasGenuineL1
+            ? l1
+            : result.parts
+          : hasGenuineL2
+          ? l2
+          : result.parts;
+
+      setParts(activeParts);
+      setOriginalParts(JSON.parse(JSON.stringify(activeParts)));
       setOverallConfidenceScore(result.overallConfidenceScore);
       setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
@@ -376,6 +393,16 @@ export default function PdfUnitCutterPage() {
   const handleSelectHierarchy = (level: 1 | 2) => {
     if (level === hierarchyLevel) return;
 
+    const targetList = level === 1 ? level1Parts : level2Parts;
+    if (targetList.length === 0) {
+      alert(
+        level === 1
+          ? 'No parent chapters or units were detected for Level 1.'
+          : 'No child sections or topics were detected for Level 2.'
+      );
+      return;
+    }
+
     const hasManualChanges = JSON.stringify(parts) !== JSON.stringify(originalParts);
     if (hasManualChanges) {
       const confirmSwitch = window.confirm(
@@ -385,13 +412,8 @@ export default function PdfUnitCutterPage() {
     }
 
     setHierarchyLevel(level);
-    if (level === 1) {
-      setParts(JSON.parse(JSON.stringify(level1Parts)));
-      setOriginalParts(JSON.parse(JSON.stringify(level1Parts)));
-    } else {
-      setParts(JSON.parse(JSON.stringify(level2Parts)));
-      setOriginalParts(JSON.parse(JSON.stringify(level2Parts)));
-    }
+    setParts(JSON.parse(JSON.stringify(targetList)));
+    setOriginalParts(JSON.parse(JSON.stringify(targetList)));
     setIsInstructionApplied(false);
     setIsBoundariesConfirmed(false);
   };

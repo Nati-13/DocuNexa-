@@ -96,7 +96,7 @@ async function createSynthetic326PageTextbookPdf(): Promise<ArrayBuffer> {
   }
 
   const bytes = await pdfDoc.save();
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
 async function createSyntheticPdf(
@@ -115,7 +115,7 @@ async function createSyntheticPdf(
   }
 
   const bytes = await pdfDoc.save();
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
 async function runLargePdfAnalysisTests() {

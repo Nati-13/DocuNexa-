@@ -169,7 +169,7 @@ export function classifyHeadingPrefix(prefix: string): HeadingHierarchyLevel {
 const EXERCISE_END = '(?:\\b|$|\\s|[:.\\-–—፡፤：、，?？])';
 
 const REVIEW_EXERCISE_PATTERN = new RegExp(
-  '^(?:(?:UNIT|CHAPTER|MODULE)\\s+[0-9IVXLCDM]+\\s*[:.\\-–—\\s]*)?(?:REVIEW\\s+QUESTIONS|REVIEW\\s+EXERCISES|UNIT\\s+REVIEW|CHAPTER\\s+REVIEW|MODULE\\s+REVIEW|UNIT\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|CHAPTER\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|SUMMARY\\s+(?:AND|&)\\s+(?:REVIEW|EXERCISES?)|SUMMARY\\s+AND\\s+REVIEW|END\\s+OF\\s+(?:UNIT|CHAPTER)\\s+EXERCISES|REVISION\\s+EXERCISES|SELF-ASSESSMENT|SELF-TEST|PRACTICE\\s+QUESTIONS|PRACTICE\\s+EXERCISES|STUDY\\s+QUESTIONS|ACTIVITIES|ACTIVITY\\s+[0-9]+)' + EXERCISE_END,
+  '^(?:(?:UNIT|CHAPTER|MODULE)\\s+[0-9IVXLCDM]+\\s*[:.\\-–—\\s]*)?(?:REVIEW\\s+QUESTIONS|REVIEW\\s+EXERCISES|UNIT\\s+REVIEW|CHAPTER\\s+REVIEW|MODULE\\s+REVIEW|UNIT\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|CHAPTER\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|SUMMARY\\s+(?:AND|&)\\s+(?:REVIEW|EXERCISES?)|SUMMARY\\s+AND\\s+REVIEW|END\\s+OF\\s+(?:UNIT|CHAPTER)\\s+EXERCISES|REVISION\\s+EXERCISES|SELF-ASSESSMENT|SELF-TEST|PRACTICE\\s+QUESTIONS|PRACTICE\\s+EXERCISES|STUDY\\s+QUESTIONS|ACTIVITIES|ACTIVITY\\s+[0-9]+(?:\\.[0-9]+)?)' + EXERCISE_END,
   'i'
 );
 
@@ -202,12 +202,20 @@ const LOCALIZED_REVIEW_EXERCISE_PATTERN = new RegExp(
 );
 
 /**
+ * Strips leading publisher decorative icons, activity symbols, and bullet glyphs (e.g. \u02AF 'ʯ')
+ * while preserving legitimate text in English, Amharic, Afaan Oromo, Tigrinya, Arabic, etc.
+ */
+export function stripPublisherIcons(text: string): string {
+  return text.normalize('NFKC').replace(/^[\u02AF\u2022\u25A0\u25CF\u25AA\u25C6\u25BA\u25B6\u2192\u037C\s*]+/u, '').trim();
+}
+
+/**
  * Detects Level 3 exercises, questions, reviews, and assessment headings
  * across English and all 9 supported localized languages.
  * These lines must NEVER trigger a top-level unit boundary or separate PDF.
  */
 export function isExerciseOrReviewLine(line: string): boolean {
-  const trimmed = line.trim();
+  const trimmed = stripPublisherIcons(line);
   if (!trimmed) return false;
 
   return (
@@ -224,7 +232,7 @@ export function isExerciseOrReviewLine(line: string): boolean {
  * Detects Level 2 sections, subsections, and topics that belong inside a parent unit.
  */
 export function isSectionOrSubheadingLine(line: string): boolean {
-  const trimmed = line.trim();
+  const trimmed = stripPublisherIcons(line);
   if (!trimmed) return false;
 
   // Decimal numbered sections like "1.1 Ecosystem Dynamics", "2.4 Energy Flow", "3.1.2 Climate"
@@ -238,7 +246,7 @@ export function isSectionOrSubheadingLine(line: string): boolean {
   }
 
   // Non-decimal subsection keywords
-  if (/^\s*(?:SUBSECTION|TOPIC|SUBTOPIC|ACTIVITY)\s+[0-9IVXLCDM]+/i.test(trimmed)) {
+  if (/^\s*(?:SUBSECTION|TOPIC|SUBTOPIC)\s+[0-9IVXLCDM]+/i.test(trimmed)) {
     return true;
   }
 
@@ -283,8 +291,8 @@ export function parseSectionSubheading(
     };
   }
 
-  // Pattern B: "1.1 Photosynthesis" or "2.4 Energy Flow"
-  const m2 = trimmed.match(/^\s*([0-9]+\.[0-9]+)\s*[:.\-–—\s]+(.*)$/);
+  // Pattern B: "1.1 Photosynthesis" or "2.4 Energy Flow" (strictly Level 2, reject tertiary 1.2.1)
+  const m2 = trimmed.match(/^\s*([0-9]+\.[0-9]+)(?!\.[0-9])\s*[:.\-–—\s]+(.*)$/);
   if (m2) {
     const rawNum = m2[1];
     const numVal = parseFloat(rawNum) || 1;
@@ -664,6 +672,61 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         }
       }
 
+      // Extract Level 1 integer parent units from TOC (e.g. "1. Population Growth 1" or "2. Travel Behaviors .... 37")
+      // Check both single-line and wrapped lines (e.g. "7.Branding Ethiopia and National" + "Identity 175")
+      let candidateParentLine = line;
+      let wrappedLinesConsumed = 0;
+      if (
+        /^\s*([0-9]{1,3})\s*\.\s*[A-Za-z]/.test(line) &&
+        !/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line) &&
+        l + 1 < page.lines.length
+      ) {
+        const nextRaw = page.lines[l + 1].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+        if (
+          /\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(nextRaw) &&
+          !/^\s*[0-9]+(?:\.[0-9]+)?\b/.test(nextRaw) &&
+          !isExerciseOrReviewLine(nextRaw)
+        ) {
+          candidateParentLine = `${line} ${nextRaw}`;
+          wrappedLinesConsumed = 1;
+        }
+      }
+
+      const intParentMatch = candidateParentLine.match(
+        /^\s*([0-9]{1,3})\s*\.\s*(.+?)(?:[.\s_]{2,}|\s{2,}|\s+)([0-9٠-٩०-९\d]{1,4})\s*$/
+      );
+      if (intParentMatch && !/^\s*[0-9]+\.[0-9]/.test(candidateParentLine)) {
+        const rawNum = intParentMatch[1].trim();
+        const numVal = parseInt(rawNum, 10);
+        let title = intParentMatch[2]?.trim() || '';
+        const rawPageStr = intParentMatch[3]?.trim();
+        const printedPage = parseMultilingualNumber(rawPageStr);
+
+        if (
+          numVal > 0 &&
+          numVal <= 100 &&
+          printedPage !== null &&
+          printedPage > 0 &&
+          title.length >= 2 &&
+          !isExerciseOrReviewLine(title) &&
+          !/^\.\d+/.test(title)
+        ) {
+          title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+          entries.push({
+            prefix: 'Unit',
+            numberValue: numVal,
+            numberRaw: rawNum,
+            title: `Unit ${rawNum} – ${title}`,
+            printedPage,
+            matchedLine: candidateParentLine,
+            sourcePageNumber: page.pageNumber,
+            level: 1,
+          });
+          l += wrappedLinesConsumed;
+          continue;
+        }
+      }
+
       if (isSectionOrSubheadingLine(line)) continue;
 
       // Check Chinese TOC pattern first
@@ -758,7 +821,15 @@ export function detectDocumentUnits(
   // 1. Identify all Table of Contents pages
   const tocPages = findTocPageNumbers(pages);
 
-  // 2. Scan physical pages for genuine headings, SKIPPING all TOC pages
+  // 2. Extract TOC entries FIRST so physical heading scans can corroborate parent units & titles
+  const tocEntries = extractTocEntries(pages, tocPages);
+  const parentTocEntries = tocEntries.filter((t) => t.level === 1);
+  const parentTocMap = new Map<number, TocEntry>();
+  for (const pt of parentTocEntries) {
+    parentTocMap.set(pt.numberValue, pt);
+  }
+
+  // 3. Scan physical pages for genuine headings, SKIPPING all TOC pages
   const rawHeadings: RawHeadingMatch[] = [];
   const seenUnits = new Map<string, number>(); // key -> earliest physical page
 
@@ -779,6 +850,117 @@ export function detectDocumentUnits(
       if (!match) {
         match = parseSectionSubheading(line, l, page.lines.length);
       }
+
+      // Check two-line or integer parent unit heading on physical page
+      // e.g. "1. Population Growth" \n "Unit", "6.Migration" \n "Unit", "8. The Healing Power of" \n "Unit" \n "Plants"
+      if (!match) {
+        const intHeadMatch = line
+          .normalize('NFKC')
+          .replace(/[\u2010-\u2015]/g, '-')
+          .trim()
+          .match(/^\s*([0-9]{1,3})\s*\.\s*(.*)$/);
+
+        if (intHeadMatch && !/^\s*[0-9]+\.[0-9]/.test(line)) {
+          const rawNum = intHeadMatch[1].trim();
+          const numVal = parseInt(rawNum, 10);
+          const inlineTitle = intHeadMatch[2]?.trim() || '';
+
+          // Check surrounding lines: previous 2 lines and next 3 lines for Unit / Chapter keywords
+          const prevLines = page.lines
+            .slice(Math.max(0, l - 2), l)
+            .map((s) => s.normalize('NFKC').trim())
+            .filter(Boolean);
+          const nextLines = page.lines
+            .slice(l + 1, l + 4)
+            .map((s) => s.normalize('NFKC').trim())
+            .filter(Boolean);
+          const surrounding = [...prevLines, ...nextLines];
+
+          // Standalone Unit keyword: e.g. "Unit" on its own line (or split "U" and "nit")
+          const hasStandaloneUnitKeyword = surrounding.some((nl) =>
+            /^\s*(?:UNIT|CHAPTER|MODULE|ምዕራፍ|ክፍል|BOQONNAA|الوحدة)\s*[:.\-–—\s]*$/i.test(nl) ||
+            /^\s*U\s*$/i.test(nl) ||
+            /^\s*nit\s*$/i.test(nl)
+          );
+
+          // Top of page constraint: genuine chapter/unit headings start in the header area (top 5 lines)
+          const isTopOfPage = l <= 5;
+
+          const tocParent = parentTocMap.get(numVal);
+          const isEligibleParentHeading =
+            numVal > 0 &&
+            numVal <= 100 &&
+            isTopOfPage &&
+            hasStandaloneUnitKeyword &&
+            (tocParent || (inlineTitle.length >= 2 && !isMathematicalOrContentLine(inlineTitle) && !isExerciseOrReviewLine(inlineTitle)));
+
+          if (isEligibleParentHeading) {
+            let cleanTitle = '';
+            if (tocParent) {
+              cleanTitle = tocParent.title;
+            } else if (inlineTitle && inlineTitle.length >= 2) {
+              cleanTitle = `Unit ${rawNum} – ${inlineTitle}`;
+            } else if (nextLines.length > 0) {
+              const nextTitleLine = nextLines.find(
+                (nl) =>
+                  !/^(?:UNIT|CHAPTER|MODULE|ምዕራፍ|ክፍል|BOQONNAA|الوحدة)(?:\b|$)/i.test(nl) &&
+                  !/^U\s*$/i.test(nl) &&
+                  !/^nit\s*$/i.test(nl) &&
+                  !isExerciseOrReviewLine(nl) &&
+                  !isSectionOrSubheadingLine(nl) &&
+                  nl.length >= 2 &&
+                  nl.length <= 80
+              );
+              cleanTitle = nextTitleLine ? `Unit ${rawNum} – ${nextTitleLine}` : `Unit ${rawNum}`;
+            } else {
+              cleanTitle = `Unit ${rawNum}`;
+            }
+
+            match = {
+              pageNumber: page.pageNumber,
+              prefix: 'Unit',
+              numberValue: numVal,
+              numberRaw: rawNum,
+              title: cleanTitle,
+              confidence: 'High',
+              matchedLine: line,
+              lineIndex: l,
+              source: 'heading',
+              level: 1,
+            };
+          }
+        }
+      }
+
+      if (match) {
+        // Reject bare Part exercise dividers (e.g. "Part I:" or "Part II:" preceding an activity)
+        const isBarePart =
+          match.prefix.toUpperCase() === 'PART' &&
+          (!match.title ||
+            match.title.toLowerCase() === `part ${match.numberRaw.toLowerCase()}` ||
+            match.title.toLowerCase() === `part ${match.numberRaw.toLowerCase()}:`);
+
+        if (isBarePart) {
+          const nextLines = page.lines
+            .slice(l + 1, l + 4)
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          const hasNextActivityOrExercise = nextLines.some(
+            (nl) =>
+              isExerciseOrReviewLine(nl) ||
+              /^(?:instructions?|directions?|activity|questions?|answers?|matching|fill)\b/i.test(
+                stripPublisherIcons(nl)
+              )
+          );
+
+          const tocHasPart = tocEntries.some((t) => t.prefix.toUpperCase() === 'PART');
+          if (hasNextActivityOrExercise || !tocHasPart) {
+            continue; // Safely skip this false-positive exercise part!
+          }
+        }
+      }
+
       if (!match) continue;
 
       // Check if heading has no title on line l (e.g. "UNIT ONE") and line l + 1 has the unit title
@@ -821,9 +1003,6 @@ export function detectDocumentUnits(
       seenUnits.set(key, page.pageNumber);
     }
   }
-
-  // 3. Extract TOC entries
-  const tocEntries = extractTocEntries(pages, tocPages);
 
   // Build Level 1 (Chapters/Units) and Level 2 (Sections/Topics) structures
   const level1Result = buildPartsForLevel(
@@ -901,11 +1080,52 @@ export function detectDocumentUnits(
   const finalLevel1 = adjustResultForFailures(level1Result);
   const finalLevel2 = adjustResultForFailures(level2Result);
 
-  // Active default hierarchy: Level 1 if any Level 1 candidates exist, otherwise Level 2
-  const activeResult =
-    finalLevel1.parts.length > 0 && !(finalLevel1.parts.length === 1 && finalLevel1.parts[0].source === 'manual' && finalLevel2.parts.length > 1)
-      ? finalLevel1
-      : (finalLevel2.parts.length > 0 ? finalLevel2 : finalLevel1);
+  const hasGenuineL1 = finalLevel1.parts.length > 0;
+  const hasGenuineL2 = finalLevel2.parts.length > 0;
+
+  let activeResult: any;
+  if (hasGenuineL1) {
+    activeResult = finalLevel1;
+  } else if (hasGenuineL2) {
+    activeResult = finalLevel2;
+  } else {
+    // Zero candidates across both hierarchy levels: Provide single manual fallback
+    const baseName = originalFilename.replace(/\.pdf$/i, '');
+    const isLikelyScanned = pages.length > 0 && pages.every((p) => !p.hasSubstantialText);
+    const reason = isLikelyScanned
+      ? 'This document appears to be scanned or image-only without an embedded text layer. Unit titles could not be extracted automatically. Please use Manual Split to specify your unit page ranges.'
+      : 'No clear Unit, Chapter, or Section headings detected. Entire document provided as a single part. You can review or manually define unit page ranges.';
+
+    activeResult = {
+      parts: [
+        {
+          id: `part-${Date.now()}-1`,
+          title: baseName || 'Full Document',
+          startPage: 1,
+          endPage: totalPages,
+          filename: `${baseName || 'Document'}.pdf`,
+          confidence: 'Low' as ConfidenceLevel,
+          confidenceScore: 35,
+          confidenceFactors: {
+            headingProminence: 10,
+            tocMatch: 0,
+            sequentialAlignment: 15,
+            reasonableLength: 10,
+            explanation: 'No headings detected; entire document provided as single part.',
+          },
+          level: 1,
+          source: 'manual' as const,
+        },
+      ],
+      hasFrontMatter: false,
+      isUncertain: true,
+      uncertaintyReason: reason,
+      assignedPagesCount: totalPages,
+      unassignedPagesCount: 0,
+      overallConfidence: 'Low' as ConfidenceLevel,
+      overallConfidenceScore: 35,
+    };
+  }
 
   return {
     ...activeResult,
@@ -1238,6 +1458,47 @@ export function buildPartsForLevel(
     }
   }
 
+  // Fallback hierarchical grouping: if targetLevel === 1 and no explicit Level 1 units exist,
+  // group decimal Level 2 sections (e.g. 1.1, 1.2, 2.1) under parent units
+  if (targetLevel === 1 && candidateMap.size === 0) {
+    const decimalEntries = [
+      ...rawHeadings.filter((h) => h.level === 2 && /^\d+\.\d+/.test(h.numberRaw)),
+      ...tocEntries.filter((t) => t.level === 2 && /^\d+\.\d+/.test(t.numberRaw)),
+    ];
+    if (decimalEntries.length >= 2) {
+      const parentGroups = new Map<number, { minPage: number }>();
+      for (const de of decimalEntries) {
+        const parentNum = parseInt(de.numberRaw.split('.')[0], 10);
+        if (parentNum > 0) {
+          const physPage =
+            'pageNumber' in de && de.pageNumber > 0
+              ? de.pageNumber
+              : isOffsetReliable && consensusOffset !== null && 'printedPage' in de
+              ? (de as TocEntry).printedPage + consensusOffset
+              : 'printedPage' in de
+              ? (de as TocEntry).printedPage
+              : 0;
+          if (physPage >= 1 && physPage <= totalPages) {
+            if (!parentGroups.has(parentNum) || physPage < parentGroups.get(parentNum)!.minPage) {
+              parentGroups.set(parentNum, { minPage: physPage });
+            }
+          }
+        }
+      }
+      for (const [parentNum, grp] of parentGroups.entries()) {
+        const key = `unit_${parentNum}`;
+        candidateMap.set(key, {
+          prefix: 'Unit',
+          numberValue: parentNum,
+          title: `Unit ${parentNum}`,
+          physicalPage: grp.minPage,
+          confidence: 'Medium',
+          source: 'heading',
+        });
+      }
+    }
+  }
+
   const sortedCandidates = Array.from(candidateMap.values()).sort(
     (a, b) => a.physicalPage - b.physicalPage || a.numberValue - b.numberValue
   );
@@ -1255,51 +1516,18 @@ export function buildPartsForLevel(
   }
 
   if (deduplicated.length === 0) {
-    if (targetLevel === 2) {
-      return {
-        parts: [],
-        hasFrontMatter: false,
-        isUncertain: false,
-        assignedPagesCount: 0,
-        unassignedPagesCount: totalPages,
-        overallConfidence: 'Low',
-        overallConfidenceScore: 0,
-      };
-    }
-
-    const baseName = originalFilename.replace(/\.pdf$/i, '');
-    const isLikelyScanned = pages.length > 0 && pages.every((p) => !p.hasSubstantialText);
-    const reason = isLikelyScanned
-      ? 'This document appears to be scanned or image-only without an embedded text layer. Unit titles could not be extracted automatically. Please use Manual Split to specify your unit page ranges.'
-      : 'No clear Unit or Chapter headings detected. Entire document provided as a single part. You can review or manually define unit page ranges.';
     return {
-      parts: [
-        {
-          id: `part-${Date.now()}-1`,
-          title: baseName || 'Full Document',
-          startPage: 1,
-          endPage: totalPages,
-          filename: `${baseName || 'Document'}.pdf`,
-          confidence: 'Low',
-          confidenceScore: 35,
-          confidenceFactors: {
-            headingProminence: 10,
-            tocMatch: 0,
-            sequentialAlignment: 15,
-            reasonableLength: 10,
-            explanation: 'No unit headings detected; entire document provided as single part.',
-          },
-          level: 1,
-          source: 'manual',
-        },
-      ],
+      parts: [],
       hasFrontMatter: false,
       isUncertain: true,
-      uncertaintyReason: reason,
-      assignedPagesCount: totalPages,
-      unassignedPagesCount: 0,
+      uncertaintyReason:
+        targetLevel === 1
+          ? 'No clear parent Unit or Chapter headings detected.'
+          : 'No clear Section or Topic subheadings detected.',
+      assignedPagesCount: 0,
+      unassignedPagesCount: totalPages,
       overallConfidence: 'Low',
-      overallConfidenceScore: 35,
+      overallConfidenceScore: 0,
     };
   }
 

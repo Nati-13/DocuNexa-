@@ -58,6 +58,7 @@ export const TEST_SUITES = [
   'test/unit-cutter-confidence-and-hierarchy.test.ts',
   'test/unit-cutter-hardening.test.ts',
   'test/large-pdf-analysis.test.ts',
+  'test/grade10-hierarchy-correction.test.ts',
 ];
 
 // OS passthrough variables needed for Node.js and tsx to run
