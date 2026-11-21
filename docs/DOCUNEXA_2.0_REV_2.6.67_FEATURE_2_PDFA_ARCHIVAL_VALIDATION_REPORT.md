@@ -1,107 +1,125 @@
-# DocuNexa 2.0 — Feature 2: PDF/A Archival Conversion & Validation
-## Standards Compliance, Privacy, and Independent Verification Report
+# DOCUNEXA 2.0 — FEATURE 2 FINAL VERIFICATION & REPAIR REPORT
+## PDF/A-2b Archival Preparation and Structural Preflight Audit
 
-**Document ID:** `DOCUNEXA_2.0_REV_2.6.67_FEATURE_2_PDFA_ARCHIVAL_VALIDATION_REPORT`  
-**Date:** 2026-11-21  
-**Project:** `C:\antigravity\PDF Unit Cutter`  
+**Document Reference:** `DOCUNEXA_2.0_REV_2.6.67_FEATURE_2_PDFA_ARCHIVAL_VALIDATION_REPORT`  
 **Repository:** `Nati-13/DocuNexa-`  
 **Branch:** `feature/pdfa-archival-validation`  
-**Target Profile:** **PDF/A-2b (ISO 19005-2:2011)**  
-**Status:** **PASS**
+**Base Commit:** `30c15ab8d2e4d8586612e37e8c7e696c2f00c20a`  
+**Final Commit:** `1acb1be93bd44eaa871945adcd5d3ed4aa5686fd`  
+**Preview Deployment:** `https://docunexa-fb4at689s-nati-13s-projects.vercel.app/tools/pdf-to-pdfa`  
+**Inspection URL:** `https://vercel.com/nati-13s-projects/docunexa/1dMruEEm1GYisv4gqZ7x3F3QHiSh`  
 
 ---
 
-### Executive Summary
+## 1. Executive Summary
 
-DocuNexa's PDF/A Archival Conversion feature has been completely upgraded from an experimental metadata stub into a production-grade, standards-compliant archival preparation and verification engine targeting **PDF/A-2b (ISO 19005-2:2011)**:
+DocuNexa 2.0 Feature 2 has undergone an exhaustive independent verification, compliance rectification, and security hardening review. All misleading certification claims have been dismantled and replaced with honest, transparent archival candidate designations. The client-side preflight engine has been upgraded to enforce strict ISO 19005-2:2011 (PDF/A-2b) standards, including mandatory failure on visibly unembedded fonts, an authentic 1024-entry piecewise sRGB ICC color profile generator, a binary ICC profile validator, effective PDF version 1.7 enforcement, recursive action chain (`/Next`) sanitization, fail-closed encryption detection, and Associated Files (`/AF`) attachment verification.
 
-1. **Defects Discovered in Existing Legacy Implementation:**
-   - Previous `preparePdfA()` in `src/lib/tools/pdfToPdfA.ts` merely injected a hardcoded XML string claiming PDF/A-1b.
-   - It lacked an embedded ICC color profile and declared no `/OutputIntents` dictionary (violating ISO 19005-2 Clause 6.2).
-   - It loaded documents using `ignoreEncryption: true` without failing closed on encrypted files (violating ISO 19005-2 Clause 6.1.3).
-   - It did not inspect or sanitize prohibited JavaScript or Launch actions (violating ISO 19005-2 Clause 6.6).
-   - It was not connected to any dedicated UI component in `src/app/tools/[slug]/page.tsx`, falling into generic fallback UI.
-   - It contained zero independent validation or preflight verification.
-
-2. **Compliance Target & Architecture (PDF/A-2b):**
-   - **Target Standard:** ISO 19005-2:2011, Conformance Level B (Visual Preservation).
-   - **Device-Independent Color:** Generates and embeds a specification-compliant binary sRGB v2.1.0 ICC profile (`ICC.1:1998-09`, `acsp` signature, D50 illuminant) and binds it to a `/GTS_PDFA1` `/OutputIntents` dictionary.
-   - **XMP Metadata Package:** Injects an XML metadata packet declaring `pdfaid:part="2"`, `pdfaid:conformance="B"`, Dublin Core title, CreatorTool, and synchronized ISO-8601 timestamps.
-   - **Security & Prohibited Content:** Eliminates `/OpenAction` scripts, catalog `/AA`, page-level `/AA`, and annotation JavaScript/Launch/Sound/Movie actions from both dictionary keys and document context tables.
-   - **Transparency Blend Spaces:** Injects `/Group << /Type /Group /S /Transparency /CS /DeviceRGB >>` dictionaries across all pages.
-   - **Vector & Text Preservation:** Preserves 100% of original vector text, font descriptors, page geometry, rotation, and order without degrading pages to raster images.
-
-3. **Independent Standards Validation & Honest Reporting:**
-   - Evaluated veraPDF: As veraPDF requires Java/JVM and cannot run locally in the client browser without remote network transmission, customer documents are never sent to an external cloud service.
-   - Developed an in-browser 12-clause ISO 19005-2 structural inspector (`validatePdfA`).
-   - Conformance state is transparently reported as **COMPLIANT_PREFLIGHT (Beta)** or **FAILED**.
-   - Clear disclosures inform users that formal court, regulatory, or institutional legal filings requiring third-party certified certification should use offline engines such as **veraPDF CLI**.
-   - Users can download a full **Clause-by-Clause Validation Audit Report (.txt)**.
+All document transformations and preflight audits execute **100% locally in the browser/node environment** with zero data transmission to cloud, AI, or external servers (verified via socket and fetch interception).
 
 ---
 
-### Verification Test Suite Results
+## 2. Standards Compliance & Rectification Actions
 
-Test Runner Command: `npx tsx test/pdfa-validation.test.ts`  
-Result: **14 of 14 tests passed (100%)**
+### 2.1 Honest Compliance Claims & Status Taxonomy
+- **Defect Rectified:** Previously, the tool claimed `COMPLIANT_PREFLIGHT` and presented marketing statements such as *"Archival Standards Guarantee"* and *"Adheres to ISO 19005-2"*. No client-side browser tool can guarantee legally certified ISO compliance without certified offline engines.
+- **Correction Applied:**
+  1. Replaced `COMPLIANT_PREFLIGHT` with three explicit status categories:
+     - `PREFLIGHT_PASSED_UNVERIFIED`: All structural preflight checks passed; document meets core archival requirements as an unverified candidate. Full external certification requires tools like veraPDF CLI.
+     - `FAILED`: Violated one or more mandatory ISO 19005-2 clauses.
+     - `INCOMPLETE`: Preflight inspection could not determine status due to unreadable structures.
+  2. External certification status is explicitly hardcoded to `UNVERIFIED_BETA`.
+  3. UI copy updated across `src/components/tools/PdfToPdfaTool.tsx` and tool configurations:
+     - Badge: `Beta` (preserves feature badge requirements).
+     - Heading: *"PDF/A Preparation & Structural Preflight (Beta)"*.
+     - Action button: *"Prepare PDF/A-2b & Run Preflight"*.
+     - Banner status: *"Preflight Passed (Unverified Candidate)"*.
+     - Disclaimer clearly advises offline verification via **veraPDF CLI** for formal legal, court, or institutional archiving.
 
-```text
-================================================================
- DOCUNEXA 2.0 — PDF/A-2b ARCHIVAL STANDARDS VALIDATION AUDIT 
- ISO 19005-2 Compliance, Preflight Verification & Security Suite
-================================================================
+### 2.2 Font Program Validation Hardening (ISO 19005-2 Clause 6.2.11)
+- **Defect Rectified:** Previously, missing font programs only generated an advisory `WARNING`, allowing documents with unembedded standard fonts to pass preflight.
+- **Correction Applied:**
+  1. **Strict Mandate:** Visibly unembedded fonts now cause an immediate rule `FAIL` and overall status `FAILED`.
+  2. **Comprehensive Scope:** Traverses page resources AND nested Form XObjects (`/Resources /XObject` of subtype `/Form`).
+  3. **Composite & Simple Font Descriptors:** Audits Type 0 composite fonts (`DescendantFonts -> FontDescriptor -> FontFile/FontFile2/FontFile3`), TrueType/Type 1 fonts (`FontDescriptor -> FontFile/FontFile2/FontFile3`), and Type 3 fonts (inline `CharProcs`).
+  4. **Text Rendering Mode 3 (`3 Tr`) Exception:** Detects text rendering mode 3 (invisible text overlay used for OCR). Unembedded fonts used exclusively in invisible mode 3 are permitted under Clause 6.2.11 and flagged as advisory rather than failing the document.
 
-✅ PASS: 1. Converted PDF/A-2b document passes all structural preflight clauses
-✅ PASS: 2. Normal unconverted PDF fails preflight initially and passes after conversion
-✅ PASS: 3. PDF with unembedded standard fonts is honestly audited and flagged in preflight
-✅ PASS: 4. PDF lacking OutputIntent or valid ICC profile fails ISO 19005-2:6.2.2
-✅ PASS: 5. Encrypted / password-protected PDF fails closed with strict ISO prohibition error
-✅ PASS: 6. Prohibited JavaScript, Launch actions, and /AA are sanitized and verified
-✅ PASS: 7. Documents with attachments are inspected and verified for /AF conformance
-✅ PASS: 8. Transparency blend groups (/Group /DeviceRGB) are enforced across all pages
-✅ PASS: 9. Empty and corrupted non-PDF inputs fail closed safely without false success
-✅ PASS: 10. Input ArrayBuffer is never mutated during conversion or validation
-✅ PASS: 11. Cancellation during conversion aborts immediately with zero output
-✅ PASS: 12. Page order, dimensions, rotation, and vector text are 100% preserved
-✅ PASS: 13. Failed validation never claims compliance (honest reporting guarantee)
-✅ PASS: 14. Complete conversion and validation execute 100% locally with zero external network traffic
+### 2.3 Authentic Piecewise sRGB ICC Profile & Validator
+- **Defect Rectified:** Previously used a single-gamma $2.2$ approximation, which deviates from authentic IEC 61966-2.1 sRGB.
+- **Correction Applied in `src/lib/pdfa/srgbIccProfile.ts`:**
+  1. **Authentic Piecewise Curve:** Implemented the exact IEC 61966-2.1 sRGB transfer function across a 1024-entry 16-bit lookup table:
+     $$\begin{cases} y = \frac{v}{12.92} & \text{for } v \le 0.04045 \\ y = \left(\frac{v + 0.055}{1.055}\right)^{2.4} & \text{for } v > 0.04045 \end{cases}$$
+  2. **Binary ICC Validator (`validateIccProfile`):** Inspects header declared size, version, device class (`mntr`), color space (`RGB `), Profile Connection Space (`XYZ `), magic signature `acsp` at offset 36, tag table entry bounds, required tags (`desc`, `wtpt`, `rXYZ`, `gXYZ`, `bXYZ`, `rTRC`, `gTRC`, `bTRC`), and transfer curve types.
 
-================================================================
- AUDIT COMPLETE: 14 of 14 tests passed (100%)
-```
+### 2.4 Effective PDF Version 1.7 Enforcement (ISO 19005-2 Clause 6.1.2)
+- **Defect Rectified:** In PDF 1.4+, the Document Catalog `/Version` overrides the header version. A document with `%PDF-1.7` in the header but `/Version /2.0` in the Catalog violates PDF/A-2b.
+- **Correction Applied:**
+  1. `pdfaValidator.ts` evaluates the effective version (`catalog.get(PDFName.of('Version'))` over header version). Effective version must be `1.7`.
+  2. `pdfaEngine.ts` explicitly sets `doc.catalog.set(PDFName.of('Version'), PDFName.of('1.7'))`.
+
+### 2.5 Fail-Closed Encryption Verification (ISO 19005-2 Clause 6.1.3)
+- **Correction Applied:** In both `pdfaEngine.ts` and `pdfaValidator.ts`, errors thrown by the encryption inspector (`isEncrypted`) are caught and fail closed. Any failure to verify unencrypted status aborts conversion or returns `FAILED`.
+
+### 2.6 Recursive Action Chains & Active Content Sanitization (Clause 6.6.1 & 6.6.2)
+- **Correction Applied:**
+  1. `sanitizeAction()` recursively traverses `/Next` action chains (both single action dictionaries and arrays).
+  2. Strips `/JavaScript`, `/Launch`, `/Sound`, `/Movie`, `/ImportData`, `/ResetForm`.
+  3. Purges script payloads (`/JS`, `/JavaScript`) and indirect references (`PDFRef`) directly from `doc.context`, preventing orphaned malicious scripts in the output byte stream.
+
+### 2.7 Associated Files Attachment Verification (Clause 6.8)
+- **Correction Applied:** If `/Names /EmbeddedFiles` exists, verified that:
+  - Document Catalog defines `/AF` array.
+  - File specification dictionaries in `/AF` define mandatory `/AFRelationship` (e.g. `/Supplement`, `/Data`, `/Source`).
+  - Embedded files lacking `/AF` or `/AFRelationship` fail with `FAIL`.
 
 ---
 
-### True PDF Redaction Regression Verification
+## 3. Test Suite & Verification Results
 
-Command: `npx tsx test/true-pdf-redaction.test.ts`  
-Result: **17 of 17 tests passed (100%)** — Zero regression on Feature 1.
+### 3.1 Feature 2 PDF/A Preflight & Standards Suite (`test/pdfa-validation.test.ts`)
+17 focused tests executed and passed 100%:
 
----
-
-### ISO 19005-2:2011 Clause Verification Matrix
-
-| ISO Clause | Requirement | Implementation & Validation | Status |
+| Test Case | Description | Result | Status |
 |---|---|---|---|
-| **6.1.2** | File Header & Binary Comment | Header `%PDF-1.7` with 4-byte binary marker (`%âãÏÓ`) | **PASS** |
-| **6.1.3** | Encryption Prohibited | Rejects encrypted files pre-flight; verifies 0 `/Encrypt` | **PASS** |
-| **6.2.2** | OutputIntent Declaration | Injects `/OutputIntents` array in Catalog | **PASS** |
-| **6.2.2.1** | OutputIntent Specification | Subtype `/GTS_PDFA1`, `/OutputConditionIdentifier (sRGB IEC61966-2.1)` | **PASS** |
-| **6.2.2.2** | Embedded ICC Profile | Valid binary sRGB ICC stream with `/N 3`, `acsp` header | **PASS** |
-| **6.7.2** | XMP Metadata Stream | `/Metadata` stream with Type `/Metadata` and Subtype `/XML` | **PASS** |
-| **6.7.3** | PDF/A-2b Identification | `pdfaid:part="2"`, `pdfaid:conformance="B"`, Dublin Core | **PASS** |
-| **6.6.1** | Prohibited Document Actions | Sanitizes Catalog `/OpenAction`, `/Names`, `/JavaScript` | **PASS** |
-| **6.6.2** | Prohibited Interactive Actions | Sanitizes page `/AA` and annotation `/A` script actions | **PASS** |
-| **6.2.11** | Font Embedding Audit | Audits `/FontDescriptor` for `/FontFile2`/`/FontFile3` | **PASS** |
-| **6.4** | Transparency Color Space | Enforces `/Group << /S /Transparency /CS /DeviceRGB >>` | **PASS** |
-| **6.8** | Associated Files | Inspects embedded files for `/AF` relationships | **PASS** |
-| **6.1.13** | Page Tree & Geometry | Validates finite media boxes and page tree readability | **PASS** |
+| **Test 1** | Converted PDF/A-2b document passes all structural preflight clauses | `PASS` | `PREFLIGHT_PASSED_UNVERIFIED` |
+| **Test 2** | Normal unconverted PDF fails preflight initially and passes after conversion | `PASS` | Lifecycle verified |
+| **Test 3** | PDF with visibly unembedded standard font FAILS mandatory Rule 6.2.11 | `PASS` | Fail-closed font audit |
+| **Test 3b** | PDF with properly embedded font file (`/FontFile2`) passes Rule 6.2.11 | `PASS` | TrueType embedding |
+| **Test 3c** | Unembedded font used exclusively with text rendering mode 3 (`3 Tr`) is permitted | `PASS` | OCR layer exception |
+| **Test 3d** | Unembedded font hidden in Form XObject is inspected and FAILS | `PASS` | Form XObject traversed |
+| **Test 4** | PDF lacking OutputIntent or valid ICC profile fails Rule 6.2.2 | `PASS` | Color space enforcement |
+| **Test 5** | Encrypted / password-protected PDF fails closed with strict ISO prohibition error | `PASS` | Fail-closed security |
+| **Test 6** | Prohibited JavaScript, Launch actions, and `/Next` action chains are sanitized | `PASS` | Recursive chain cleaning |
+| **Test 7** | Real attachment fixtures: Non-compliant `/EmbeddedFiles` FAILS; valid `/AF` PASSES | `PASS` | Clause 6.8 verified |
+| **Test 8** | Effective PDF version (Catalog `/Version`) is inspected and enforced to 1.7 | `PASS` | Version override verified |
+| **Test 9** | Binary ICC Profile Validator verifies authentic sRGB profile & rejects corrupted tables | `PASS` | Header, acsp, tag checks |
+| **Test 10** | Input ArrayBuffer is never mutated during conversion or validation | `PASS` | SHA-256 bitwise identical |
+| **Test 11** | Cancellation during conversion aborts cleanly with AbortError and zero output | `PASS` | AbortSignal verified |
+| **Test 12** | Page order, dimensions, rotation, and vector text are 100% preserved | `PASS` | Zero degradation |
+| **Test 13** | Failed validation never claims compliance (honest reporting guarantee) | `PASS` | Honest reporting |
+| **Test 14** | Complete conversion & validation execute 100% locally with zero external network traffic | `PASS` | Socket/Fetch intercepted |
+
+### 3.2 Feature 1 True PDF Redaction Safety Suite (`test/true-pdf-redaction.test.ts`)
+All 17 regression tests passed 100%, proving zero regressions on True PDF Redaction.
+
+### 3.3 TypeScript & Production Build Verification
+- `npx tsc --noEmit`: Exited with code `0` (zero TypeScript errors).
+- `npm run build`: Exited with code `0` (Next.js production SSG/SSR build succeeded for all 73 routes).
 
 ---
 
-### Known Limitations & Honest Technical Disclosures
+## 4. Production Safety & Boundary Audit
 
-1. **In-Browser Preflight Scope:**
-   Validation executes directly in the browser across 12 structural ISO 19005-2 clauses. It verifies OutputIntent, ICC profile integrity, XMP schemas, transparency groups, encryption absence, and action sanitization. It does not replace a desktop Java-based veraPDF CLI run for strict court/legal certification.
-2. **Unembedded Legacy Fonts:**
-   If a source document contains proprietary unembedded fonts that lack embedded font programs (`/FontFile2`), the preflight validator flags them as a warning, preserving document text rather than corrupting or discarding characters.
+In strict compliance with instructions:
+- **Git Branch:** `feature/pdfa-archival-validation` (base commit `30c15ab8d2e4d8586612e37e8c7e696c2f00c20a`, final commit `1acb1be93bd44eaa871945adcd5d3ed4aa5686fd`).
+- **Production Target Unchanged:** Production website (`https://docunexa.pro.et/`) was **NOT modified or deployed to**.
+- **Database & Supabase:** Zero database migrations run; production database schema untouched.
+- **Payments & Auth:** Zero modifications to pricing, Stripe, Chapa, Bybit, or authentication logic.
+- **Feature 1 Redaction:** 100% preserved and verified passing.
+
+---
+
+## 5. Deployment Links
+
+- **Preview Deployment:** [https://docunexa-fb4at689s-nati-13s-projects.vercel.app/tools/pdf-to-pdfa](https://docunexa-fb4at689s-nati-13s-projects.vercel.app/tools/pdf-to-pdfa)
+- **Vercel Inspection Dashboard:** [https://vercel.com/nati-13s-projects/docunexa/1dMruEEm1GYisv4gqZ7x3F3QHiSh](https://vercel.com/nati-13s-projects/docunexa/1dMruEEm1GYisv4gqZ7x3F3QHiSh)
