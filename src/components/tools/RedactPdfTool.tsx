@@ -1,215 +1,467 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
-import { redactPdfAreas } from '@/lib/pdfEngine';
+import { trueRedactPdfPages, redactPdfAreas, RedactionArea } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PDFDocument } from 'pdf-lib';
-import { 
-  ShieldAlert, 
-  FileText, 
-  CheckCircle2, 
-  AlertTriangle, 
-  RefreshCw, 
-  Plus, 
-  Trash2 
+import {
+  ShieldAlert,
+  ShieldCheck,
+  FileText,
+  CheckCircle2,
+  AlertTriangle,
+  RefreshCw,
+  Plus,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
+  Eraser,
+  Layers,
+  Info,
 } from 'lucide-react';
 
-interface RedactionItem {
+interface ExtendedRedactionItem extends RedactionArea {
   id: string;
-  page: number;
   label: string;
-  preset: 'top-header' | 'bottom-footer' | 'custom-box';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 export function RedactPdfTool() {
   const [file, setFile] = useState<File | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
   const [totalPages, setTotalPages] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [zoomScale, setZoomScale] = useState<number>(1.25);
 
-  // Redaction boxes
-  const [redactions, setRedactions] = useState<RedactionItem[]>([
-    {
-      id: '1',
-      page: 1,
-      label: 'Sensitive Header / Title',
-      preset: 'top-header',
-      x: 50,
-      y: 720,
-      width: 500,
-      height: 40,
-    },
-  ]);
+  // Redaction boxes across all pages
+  const [redactions, setRedactions] = useState<ExtendedRedactionItem[]>([]);
 
-  // Redaction Mode
-  const [redactionMode, setRedactionMode] = useState<'sanitize' | 'overlay'>('sanitize');
+  // Redaction Mode: 'true-redaction' (permanent pixel rebuild) vs 'overlay' (visual only)
+  const [redactionMode, setRedactionMode] = useState<'true-redaction' | 'overlay'>('true-redaction');
+  const [preserveUnaffected, setPreserveUnaffected] = useState<boolean>(true);
+
+  // Interactive drawing state on preview canvas
+  const [isDrawing, setIsDrawing] = useState<boolean>(false);
+  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [dragCurrent, setDragCurrent] = useState<{ x: number; y: number } | null>(null);
+
+  // Canvas refs and viewport cache
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const currentViewportRef = useRef<any>(null);
+  const renderTaskRef = useRef<any>(null);
+  const pdfJsDocRef = useRef<any>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Canvas dimension tracking for overlay alignment
+  const [canvasDims, setCanvasDims] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [isRenderingPage, setIsRenderingPage] = useState<boolean>(false);
 
   // Processing & Results
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [progress, setProgress] = useState<number>(0);
+  const [statusText, setStatusText] = useState<string>('Preparing document...');
   const [resultFiles, setResultFiles] = useState<ResultFileItem[] | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Clean up PDF.js document on unmount
+  useEffect(() => {
+    return () => {
+      if (renderTaskRef.current && typeof renderTaskRef.current.cancel === 'function') {
+        try {
+          renderTaskRef.current.cancel();
+        } catch {}
+      }
+      if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+        try {
+          pdfJsDocRef.current.destroy();
+        } catch {}
+      }
+    };
+  }, []);
 
   const handleFileSelected = async (files: File[]) => {
     if (!files || files.length === 0) return;
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setRedactions([]);
 
     try {
       const buffer = await selected.arrayBuffer();
       const pdfjs = await getPdfJs();
-      const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer));
+      const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
       const doc = await task.promise;
+      pdfJsDocRef.current = doc;
 
       setFile(selected);
       setFileBuffer(buffer);
       setTotalPages(doc.numPages);
+      setCurrentPage(1);
     } catch (err: any) {
       console.error('Failed to load PDF for redaction:', err);
       setErrorMessage('The selected file could not be read or is corrupted.');
     }
   };
 
-  const addRedaction = () => {
-    const nextId = String(Date.now());
-    setRedactions((prev) => [
-      ...prev,
-      {
-        id: nextId,
-        page: 1,
-        label: `Redaction Area #${prev.length + 1}`,
-        preset: 'custom-box',
-        x: 50,
-        y: 350,
-        width: 400,
-        height: 35,
-      },
-    ]);
+  // Render the current page onto the preview canvas
+  const renderCurrentPage = useCallback(async () => {
+    if (!fileBuffer || !canvasRef.current) return;
+    setIsRenderingPage(true);
+
+    if (renderTaskRef.current && typeof renderTaskRef.current.cancel === 'function') {
+      try {
+        renderTaskRef.current.cancel();
+      } catch {}
+    }
+
+    try {
+      let doc = pdfJsDocRef.current;
+      if (!doc) {
+        const pdfjs = await getPdfJs();
+        const task = pdfjs.getDocument(getPdfJsDocumentParams(fileBuffer.slice(0)));
+        doc = await task.promise;
+        pdfJsDocRef.current = doc;
+      }
+
+      const page = await doc.getPage(currentPage);
+      // Native rotation included in viewport
+      const viewport = page.getViewport({ scale: zoomScale });
+      currentViewportRef.current = viewport;
+
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      setCanvasDims({ width: viewport.width, height: viewport.height });
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const renderContext = {
+        canvasContext: ctx,
+        viewport,
+      };
+
+      const task = page.render(renderContext);
+      renderTaskRef.current = task;
+      await task.promise;
+    } catch (err: any) {
+      if (err?.name !== 'RenderingCancelledException') {
+        console.error('Page render error:', err);
+      }
+    } finally {
+      setIsRenderingPage(false);
+    }
+  }, [fileBuffer, currentPage, zoomScale]);
+
+  useEffect(() => {
+    if (fileBuffer) {
+      renderCurrentPage();
+    }
+  }, [fileBuffer, currentPage, zoomScale, renderCurrentPage]);
+
+  // Pointer event handlers for drawing redaction boxes directly on the canvas overlay
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isProcessing) return;
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+
+    const rect = overlay.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const y = Math.max(0, Math.min(e.clientY - rect.top, rect.height));
+
+    setIsDrawing(true);
+    setDragStart({ x, y });
+    setDragCurrent({ x, y });
+    overlay.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDrawing || !dragStart || !overlayRef.current) return;
+    const rect = overlayRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const y = Math.max(0, Math.min(e.clientY - rect.top, rect.height));
+    setDragCurrent({ x, y });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDrawing || !dragStart || !dragCurrent || !currentViewportRef.current) {
+      setIsDrawing(false);
+      setDragStart(null);
+      setDragCurrent(null);
+      return;
+    }
+
+    try {
+      overlayRef.current?.releasePointerCapture(e.pointerId);
+    } catch {}
+
+    setIsDrawing(false);
+
+    const minCanvasX = Math.min(dragStart.x, dragCurrent.x);
+    const maxCanvasX = Math.max(dragStart.x, dragCurrent.x);
+    const minCanvasY = Math.min(dragStart.y, dragCurrent.y);
+    const maxCanvasY = Math.max(dragStart.y, dragCurrent.y);
+
+    const widthPx = maxCanvasX - minCanvasX;
+    const heightPx = maxCanvasY - minCanvasY;
+
+    // Minimum drag threshold to prevent accidental clicks
+    if (widthPx >= 8 && heightPx >= 8) {
+      const viewport = currentViewportRef.current;
+      // Convert canvas viewport pixels into standard PDF points
+      const pt1 = viewport.convertToPdfPoint(minCanvasX, minCanvasY);
+      const pt2 = viewport.convertToPdfPoint(maxCanvasX, maxCanvasY);
+
+      const pdfX = Math.min(pt1[0], pt2[0]);
+      const pdfY = Math.min(pt1[1], pt2[1]);
+      const pdfW = Math.abs(pt2[0] - pt1[0]);
+      const pdfH = Math.abs(pt2[1] - pt1[1]);
+
+      const newBox: ExtendedRedactionItem = {
+        id: `box-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        page: currentPage,
+        x: Math.round(pdfX),
+        y: Math.round(pdfY),
+        width: Math.round(pdfW),
+        height: Math.round(pdfH),
+        label: `Zone #${redactions.length + 1} (Page ${currentPage})`,
+      };
+
+      setRedactions((prev) => [...prev, newBox]);
+    }
+
+    setDragStart(null);
+    setDragCurrent(null);
   };
 
   const removeRedaction = (id: string) => {
     setRedactions((prev) => prev.filter((r) => r.id !== id));
   };
 
-  const updateRedaction = (id: string, updates: Partial<RedactionItem>) => {
-    setRedactions((prev) =>
-      prev.map((r) => {
-        if (r.id !== id) return r;
-        const updated = { ...r, ...updates };
-        if (updates.preset === 'top-header') {
-          updated.x = 50;
-          updated.y = 720;
-          updated.width = 500;
-          updated.height = 40;
-        } else if (updates.preset === 'bottom-footer') {
-          updated.x = 50;
-          updated.y = 40;
-          updated.width = 500;
-          updated.height = 35;
-        }
-        return updated;
-      })
-    );
+  const clearCurrentPageRedactions = () => {
+    setRedactions((prev) => prev.filter((r) => r.page !== currentPage));
+  };
+
+  const clearAllRedactions = () => {
+    setRedactions([]);
+  };
+
+  // Preset additions for current page
+  const addPresetRedaction = (type: 'header' | 'footer') => {
+    if (!currentViewportRef.current) return;
+    const viewport = currentViewportRef.current;
+    const pageW = viewport.viewBox ? viewport.viewBox[2] - viewport.viewBox[0] : 600;
+    const pageH = viewport.viewBox ? viewport.viewBox[3] - viewport.viewBox[1] : 800;
+
+    let newBox: ExtendedRedactionItem;
+    if (type === 'header') {
+      newBox = {
+        id: `box-${Date.now()}`,
+        page: currentPage,
+        x: Math.round(pageW * 0.05),
+        y: Math.round(pageH * 0.88),
+        width: Math.round(pageW * 0.9),
+        height: Math.round(pageH * 0.09),
+        label: `Header Zone (Page ${currentPage})`,
+      };
+    } else {
+      newBox = {
+        id: `box-${Date.now()}`,
+        page: currentPage,
+        x: Math.round(pageW * 0.05),
+        y: Math.round(pageH * 0.03),
+        width: Math.round(pageW * 0.9),
+        height: Math.round(pageH * 0.08),
+        label: `Footer Zone (Page ${currentPage})`,
+      };
+    }
+
+    setRedactions((prev) => [...prev, newBox]);
   };
 
   const isFormValid = Boolean(file && fileBuffer && redactions.length > 0);
 
+  // Cancellation handler
+  const handleCancelProcessing = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      setIsProcessing(false);
+      setStatusText('Redaction cancelled.');
+      setErrorMessage('Redaction operation was cancelled. No modifications were saved.');
+    }
+  };
+
+  // Main execution
   const handleRedactPdf = async () => {
     if (!isFormValid || !file || !fileBuffer) return;
 
-    // Enforce signup-required setting before execution
+    // Enforce tool execution access
     const access = await assertToolExecutionAccess('redact-pdf');
     if (!access.allowed) {
       setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
       return;
     }
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setIsProcessing(true);
-    setProgress(30);
+    setProgress(5);
+    setStatusText('Initializing genuine redaction engine...');
     setErrorMessage(null);
 
     try {
       const freshBuf = await file.arrayBuffer();
-      setProgress(60);
-      const redactedBytes = await redactPdfAreas(
-        freshBuf,
-        redactions.map((r) => ({
-          page: r.page,
-          x: r.x,
-          y: r.y,
-          width: r.width,
-          height: r.height,
-        })),
-        {
-          mode: redactionMode,
-          sanitizeMetadata: true,
-        }
-      );
 
-      setProgress(85);
-      // Verify valid output PDF
-      const verifiedDoc = await PDFDocument.load(redactedBytes);
+      let outputBytes: Uint8Array;
+
+      if (redactionMode === 'true-redaction') {
+        outputBytes = await trueRedactPdfPages(
+          freshBuf,
+          redactions.map((r) => ({
+            page: r.page,
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+          })),
+          {
+            scale: 2.0, // High-resolution 144 DPI rasterization
+            imageFormat: 'png', // Lossless crisp text reproduction
+            stripMetadata: true,
+            preserveUnaffectedPages: preserveUnaffected,
+            signal: controller.signal,
+            onProgress: (cur, tot, msg) => {
+              const pct = Math.round((cur / tot) * 85);
+              setProgress(pct);
+              setStatusText(msg);
+            },
+          }
+        );
+      } else {
+        // Visual overlay fallback
+        setProgress(50);
+        setStatusText('Applying visual blackout boxes...');
+        outputBytes = await redactPdfAreas(
+          freshBuf,
+          redactions.map((r) => ({
+            page: r.page,
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+          })),
+          {
+            mode: 'overlay',
+            sanitizeMetadata: false,
+          }
+        );
+      }
+
+      setProgress(92);
+      setStatusText('Verifying output document integrity...');
+
+      // Verify output document
+      const verifiedDoc = await PDFDocument.load(outputBytes);
       if (verifiedDoc.getPageCount() === 0) {
         throw new Error('Verification failed: Redacted PDF produced 0 pages.');
       }
 
       setProgress(100);
-      await new Promise((r) => setTimeout(r, 150));
+      setStatusText('Complete!');
+      await new Promise((r) => setTimeout(r, 120));
 
       const outputFilename = sanitizeDownloadFilename(file.name, 'pdf', 'redacted');
 
       setResultFiles([
         {
           name: outputFilename,
-          bytes: redactedBytes,
-          size: redactedBytes.byteLength,
+          bytes: outputBytes,
+          size: outputBytes.byteLength,
         },
       ]);
     } catch (err: any) {
-      console.error('Redaction error:', err);
-      setErrorMessage(err.message || 'Failed to redact PDF document.');
+      if (err?.message?.includes('cancelled')) {
+        setErrorMessage('Redaction process was cancelled by the user.');
+      } else {
+        console.error('Redaction error:', err);
+        setErrorMessage(err.message || 'Failed to redact PDF document.');
+      }
     } finally {
       setIsProcessing(false);
+      abortControllerRef.current = null;
     }
   };
 
   const resetAll = () => {
     setFile(null);
     setFileBuffer(null);
+    setRedactions([]);
     setResultFiles(null);
     setErrorMessage(null);
+    if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+      try {
+        pdfJsDocRef.current.destroy();
+      } catch {}
+      pdfJsDocRef.current = null;
+    }
   };
+
+  // Helper to convert PDF rectangle back to canvas CSS coordinates for preview rendering
+  const getCanvasRectForRedaction = (r: ExtendedRedactionItem) => {
+    if (!currentViewportRef.current) return null;
+    const viewport = currentViewportRef.current;
+    const rect = viewport.convertToViewportRectangle([r.x, r.y, r.x + r.width, r.y + r.height]);
+    const minX = Math.min(rect[0], rect[2]);
+    const minY = Math.min(rect[1], rect[3]);
+    const w = Math.abs(rect[2] - rect[0]);
+    const h = Math.abs(rect[3] - rect[1]);
+    return { left: minX, top: minY, width: w, height: h };
+  };
+
+  const currentPageRedactions = redactions.filter((r) => r.page === currentPage);
 
   return (
     <div className="space-y-8">
       {resultFiles ? (
         <div className="space-y-6">
-          <div className="p-4 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-3 text-emerald-800 dark:text-emerald-300">
-            <CheckCircle2 size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <div>
+          <div className="p-5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-3.5 text-emerald-900 dark:text-emerald-200">
+            <CheckCircle2 size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
               <h4 className="font-bold text-sm sm:text-base">
-                {redactionMode === 'sanitize' ? 'Limited Text Redaction Applied (Experimental)!' : 'Visual Blackout Overlay Applied!'}
+                {redactionMode === 'true-redaction'
+                  ? 'Permanent Content Redaction Complete!'
+                  : 'Visual Blackout Overlay Applied!'}
               </h4>
-              <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                {redactionMode === 'sanitize'
-                  ? 'Matching text stream operators and document metadata have been stripped from the target zones, and solid blackout boxes applied. Note: Embedded images, complex vector graphics, and nested Form XObjects may remain recoverable.'
-                  : 'Solid opaque blackout rectangles were drawn over the target coordinates. Note: in visual overlay mode, underlying text streams remain recoverable.'}
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                {redactionMode === 'true-redaction'
+                  ? `Redacted pages were completely rasterized into high-resolution pixels with blackout zones composited directly onto the image. Underneath the masks, all original text streams, font descriptors, and vector objects have been permanently obliterated. Document metadata has been thoroughly scrubbed.`
+                  : 'Visual blackout rectangles were drawn over the target coordinates. Note: in visual overlay mode, underlying text and stream operators remain extractable.'}
               </p>
             </div>
           </div>
           <ResultPanel files={resultFiles} onReset={resetAll} />
         </div>
       ) : isProcessing ? (
-        <ProcessingProgress progress={progress} statusText="Applying permanent redactions and blackouts..." />
+        <ProcessingProgress
+          progress={progress}
+          statusText={statusText}
+          title="Applying permanent content redaction..."
+          subtitle="Rendering sanitized pages and permanently obliterating sensitive content in-browser..."
+          onCancel={handleCancelProcessing}
+        />
       ) : (
         <div className="space-y-8">
           {!file ? (
@@ -218,24 +470,26 @@ export function RedactPdfTool() {
               accept=".pdf,application/pdf"
               multiple={false}
               title="Select PDF to Redact"
-              subtitle="Cover or sanitize sensitive document regions, headers, or text blocks"
+              subtitle="Drag & drop or select a PDF to permanently eradicate sensitive text and regions"
             />
           ) : (
             <div className="space-y-6">
-              {/* File Info */}
-              <div className="p-5 rounded-md bg-surface border border-border shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand flex items-center justify-center font-bold">
-                    <FileText size={24} />
+              {/* Document Overview Bar */}
+              <div className="p-4 rounded-md bg-surface border border-border shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand flex items-center justify-center font-bold">
+                    <FileText size={20} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-ink line-clamp-1">
-                      {file.name}
-                    </h3>
-                    <div className="flex items-center gap-3 text-xs text-muted mt-0.5">
+                    <h3 className="text-sm font-bold text-ink line-clamp-1">{file.name}</h3>
+                    <div className="flex items-center gap-2.5 text-xs text-muted mt-0.5">
                       <span>{(file.size / (1024 * 1024)).toFixed(2)} MB</span>
                       <span>•</span>
                       <span>{totalPages} {totalPages === 1 ? 'page' : 'pages'}</span>
+                      <span>•</span>
+                      <span className="font-semibold text-brand">
+                        {redactions.length} {redactions.length === 1 ? 'zone' : 'zones'} configured
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -250,169 +504,356 @@ export function RedactPdfTool() {
                 </button>
               </div>
 
-              {/* Security Limitation Notice & Mode Selector */}
-              <div className="p-5 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-3 text-xs">
-                <div className="flex items-start gap-3 text-amber-900 dark:text-amber-200">
-                  <AlertTriangle size={18} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+              {/* Security Advisory & Redaction Engine Selector */}
+              <div className="p-5 rounded-md bg-slate-50 dark:bg-surface border border-border space-y-4">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck size={20} className="text-emerald-600 shrink-0 mt-0.5" />
                   <div className="space-y-1">
-                    <strong className="font-bold block">Redaction Security & Transparency Advisory:</strong>
-                    <p>
-                      DocuNexa distinguishes between <strong>Limited Text Redaction (Experimental)</strong> (which strips matching text stream operators and document metadata) and <strong>Cover with Black Box (Visual Only)</strong> (which draws opaque boxes over coordinates).
-                    </p>
-                    <p className="text-amber-800 dark:text-amber-300 font-medium">
-                      ⚠️ <strong>Security Notice:</strong> In-browser vector processing cannot guarantee complete destruction of embedded bitmap images, nested Form XObjects, complex vector graphics, or attachments. Never describe visual overlays or experimental text sanitization as complete or irreversible data destruction. For high-security files, consider converting pages to images using PDF to JPG.
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-ink">
+                        True Redaction Guarantee
+                      </span>
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                        100% Client-Side
+                      </span>
+                    </div>
+                    <p className="text-xs text-ink">
+                      DocuNexa permanently eliminates content by rasterizing target pages into clean canvas pixels with solid blackout rectangles composited directly onto the image. The exported PDF contains <strong>zero extractable text</strong> underneath redacted zones.
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-amber-200/60 dark:border-amber-800/50">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 mb-2">
-                    Select Redaction Mode:
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setRedactionMode('sanitize')}
-                      className={`p-3 rounded-md border text-left transition-all ${
-                        redactionMode === 'sanitize'
-                          ? 'border-brand-600 bg-surface shadow-sm text-brand-700 dark:text-brand-300 ring-2 ring-brand-500/20'
-                          : 'border-amber-200 dark:border-amber-800/50 bg-amber-100/40 dark:bg-amber-950/20 text-ink hover:bg-white dark:hover:bg-slate-900'
-                      }`}
-                    >
-                      <div className="font-bold text-xs flex items-center gap-1.5">
-                        <CheckCircle2 size={13} className={redactionMode === 'sanitize' ? 'text-brand' : 'text-muted'} />
-                        Limited Text Redaction (Experimental)
-                      </div>
-                      <p className="text-[11px] text-muted mt-0.5">
-                        Strips matching font operators & text streams from page content. Images and Form XObjects may remain.
-                      </p>
-                    </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setRedactionMode('true-redaction')}
+                    className={`p-3 rounded-md border text-left transition-all ${
+                      redactionMode === 'true-redaction'
+                        ? 'border-brand-600 bg-brand-50/40 dark:bg-brand-950/30 text-ink ring-2 ring-brand-500/20'
+                        : 'border-border bg-paper text-muted hover:text-ink'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-brand">
+                      <ShieldCheck size={14} />
+                      True Redaction (Permanent Destruction — Recommended)
+                    </div>
+                    <p className="text-[11px] text-muted mt-1 leading-relaxed">
+                      Renders target pages to pixels with solid blackout masks. Permanently destroys underlying text, font tables, vectors, and metadata.
+                    </p>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setRedactionMode('overlay')}
-                      className={`p-3 rounded-md border text-left transition-all ${
-                        redactionMode === 'overlay'
-                          ? 'border-amber-600 bg-surface shadow-sm text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/20'
-                          : 'border-amber-200 dark:border-amber-800/50 bg-amber-100/40 dark:bg-amber-950/20 text-ink hover:bg-white dark:hover:bg-slate-900'
-                      }`}
-                    >
-                      <div className="font-bold text-xs flex items-center gap-1.5">
-                        <AlertTriangle size={13} className={redactionMode === 'overlay' ? 'text-amber-600' : 'text-muted'} />
-                        Cover with Black Box (Visual Only)
-                      </div>
-                      <p className="text-[11px] text-muted mt-0.5">
-                        Draws visual blackout rectangles. Underlying text and image streams remain completely intact.
-                      </p>
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => setRedactionMode('overlay')}
+                    className={`p-3 rounded-md border text-left transition-all ${
+                      redactionMode === 'overlay'
+                        ? 'border-amber-600 bg-amber-50/40 dark:bg-amber-950/30 text-ink ring-2 ring-amber-500/20'
+                        : 'border-border bg-paper text-muted hover:text-ink'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5 text-amber-600">
+                      <AlertTriangle size={14} />
+                      Visual Overlay Only (Visual Draft)
+                    </div>
+                    <p className="text-[11px] text-muted mt-1 leading-relaxed">
+                      Draws visual blackout boxes over coordinates. Underlying text streams remain extractable via PDF inspectors.
+                    </p>
+                  </button>
+                </div>
+
+                {/* Honest Warning Box */}
+                <div className="p-3.5 rounded bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40 text-xs space-y-1.5 text-amber-900 dark:text-amber-200">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <Info size={14} className="text-amber-600 shrink-0" />
+                    Important Notice on Redacted Pages:
                   </div>
+                  <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300">
+                    <li>Redacted pages are rasterized to permanently destroy underlying content. Text on these pages will no longer be selectable or searchable.</li>
+                    <li>Form fields and interactive annotations on redacted pages will be flattened into the image.</li>
+                    <li>Unaffected pages retain their original vector crispness and searchable text.</li>
+                  </ul>
                 </div>
               </div>
 
-              {/* Redaction Areas Configuration */}
-              <div className="p-6 rounded-md bg-surface border border-border shadow-sm space-y-6">
-                <div className="flex items-center justify-between pb-4 border-b border-border">
-                  <h3 className="font-bold text-sm sm:text-base text-ink flex items-center gap-2">
-                    <ShieldAlert size={18} className="text-brand" />
-                    Configure Redaction Zones ({redactions.length})
-                  </h3>
+              {/* Main Redaction Workspace: Interactive Canvas & Sidebar */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left 2 Cols: Interactive PDF Canvas Preview */}
+                <div className="lg:col-span-2 space-y-3">
+                  {/* Canvas Toolbar */}
+                  <div className="p-3 rounded-md bg-surface border border-border flex flex-wrap items-center justify-between gap-3 text-xs">
+                    {/* Page Navigation */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={currentPage <= 1 || isRenderingPage}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className="p-1.5 rounded border border-border bg-paper hover:bg-slate-100 dark:hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        title="Previous Page"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={addRedaction}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-brand-50 dark:bg-brand-950/60 hover:bg-brand-100 dark:hover:bg-brand-900 text-brand text-xs font-bold transition-colors"
-                  >
-                    <Plus size={14} /> Add Redaction Zone
-                  </button>
-                </div>
+                      <span className="font-semibold text-ink px-1">
+                        Page {currentPage} of {totalPages}
+                      </span>
 
-                <div className="space-y-4">
-                  {redactions.map((redaction, index) => (
+                      <button
+                        type="button"
+                        disabled={currentPage >= totalPages || isRenderingPage}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className="p-1.5 rounded border border-border bg-paper hover:bg-slate-100 dark:hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        title="Next Page"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+
+                    {/* Zoom Controls */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={zoomScale <= 0.75}
+                        onClick={() => setZoomScale((s) => Math.max(0.75, Math.round((s - 0.25) * 100) / 100))}
+                        className="p-1.5 rounded border border-border bg-paper hover:bg-slate-100 dark:hover:bg-surface disabled:opacity-40 transition-colors"
+                        title="Zoom Out"
+                      >
+                        <ZoomOut size={15} />
+                      </button>
+                      <span className="text-[11px] font-bold text-muted w-12 text-center">
+                        {Math.round(zoomScale * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        disabled={zoomScale >= 2.0}
+                        onClick={() => setZoomScale((s) => Math.min(2.0, Math.round((s + 0.25) * 100) / 100))}
+                        className="p-1.5 rounded border border-border bg-paper hover:bg-slate-100 dark:hover:bg-surface disabled:opacity-40 transition-colors"
+                        title="Zoom In"
+                      >
+                        <ZoomIn size={15} />
+                      </button>
+                    </div>
+
+                    {/* Presets */}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => addPresetRedaction('header')}
+                        className="px-2 py-1 rounded border border-border bg-paper hover:bg-brand-50 hover:text-brand text-[11px] font-medium transition-colors"
+                      >
+                        + Header
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addPresetRedaction('footer')}
+                        className="px-2 py-1 rounded border border-border bg-paper hover:bg-brand-50 hover:text-brand text-[11px] font-medium transition-colors"
+                      >
+                        + Footer
+                      </button>
+                      {currentPageRedactions.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearCurrentPageRedactions}
+                          className="px-2 py-1 rounded border border-rose-200 dark:border-rose-900 bg-rose-50/50 dark:bg-rose-950/20 text-rose-600 hover:bg-rose-100 text-[11px] font-medium transition-colors flex items-center gap-1"
+                        >
+                          <Eraser size={12} /> Clear Page
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Canvas Container with Crosshair Drawing Overlay */}
+                  <div className="relative rounded-md border border-border bg-slate-200 dark:bg-slate-900/60 p-4 flex items-center justify-center overflow-auto min-h-[460px]">
                     <div
-                      key={redaction.id}
-                      className="p-4 rounded-md bg-paper border border-border dark:border-slate-800 space-y-3"
+                      className="relative bg-white shadow-md select-none"
+                      style={{
+                        width: canvasDims.width || 'auto',
+                        height: canvasDims.height || 'auto',
+                      }}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-ink">
-                          Zone #{index + 1}: {redaction.label}
-                        </span>
-                        {redactions.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeRedaction(redaction.id)}
-                            className="text-muted hover:text-rose-500 transition-colors"
-                            title="Remove Zone"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                      {/* The Underlying Rendered Page Canvas */}
+                      <canvas ref={canvasRef} className="block pointer-events-none" />
+
+                      {/* Interactive Selection Overlay */}
+                      <div
+                        ref={overlayRef}
+                        onPointerDown={handlePointerDown}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={handlePointerUp}
+                        className="absolute inset-0 cursor-crosshair touch-none"
+                        style={{ width: canvasDims.width, height: canvasDims.height }}
+                      >
+                        {/* Render Existing Redaction Boxes on Current Page */}
+                        {currentPageRedactions.map((r, idx) => {
+                          const box = getCanvasRectForRedaction(r);
+                          if (!box) return null;
+
+                          return (
+                            <div
+                              key={r.id}
+                              style={{
+                                position: 'absolute',
+                                left: `${box.left}px`,
+                                top: `${box.top}px`,
+                                width: `${box.width}px`,
+                                height: `${box.height}px`,
+                              }}
+                              className="group bg-black/90 hover:bg-black text-white border border-rose-500 shadow-sm transition-all flex items-start justify-between p-1 overflow-hidden"
+                            >
+                              <span className="text-[10px] font-bold tracking-tight bg-rose-600 px-1 py-0.2 rounded text-white leading-none">
+                                #{idx + 1}
+                              </span>
+
+                              <button
+                                type="button"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeRedaction(r.id);
+                                }}
+                                className="w-4 h-4 rounded bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow"
+                                title="Delete redaction zone"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          );
+                        })}
+
+                        {/* Active Dragging Selection Rectangle */}
+                        {isDrawing && dragStart && dragCurrent && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              left: `${Math.min(dragStart.x, dragCurrent.x)}px`,
+                              top: `${Math.min(dragStart.y, dragCurrent.y)}px`,
+                              width: `${Math.abs(dragCurrent.x - dragStart.x)}px`,
+                              height: `${Math.abs(dragCurrent.y - dragStart.y)}px`,
+                            }}
+                            className="bg-black/60 border-2 border-dashed border-rose-500 pointer-events-none"
+                          />
                         )}
                       </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-medium text-muted mb-1">
-                            Target Page
-                          </label>
-                          <select
-                            value={redaction.page}
-                            onChange={(e) => updateRedaction(redaction.id, { page: Number(e.target.value) })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-surface text-xs text-ink"
-                          >
-                            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                              <option key={p} value={p}>
-                                Page {p}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-medium text-muted mb-1">
-                            Zone Preset
-                          </label>
-                          <select
-                            value={redaction.preset}
-                            onChange={(e) => updateRedaction(redaction.id, { preset: e.target.value as any })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-surface text-xs text-ink"
-                          >
-                            <option value="top-header">Header Zone (Top)</option>
-                            <option value="bottom-footer">Footer Zone (Bottom)</option>
-                            <option value="custom-box">Center / Custom Box</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-medium text-muted mb-1">
-                            Custom Label
-                          </label>
-                          <input
-                            type="text"
-                            value={redaction.label}
-                            onChange={(e) => updateRedaction(redaction.id, { label: e.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-surface text-xs text-ink"
-                          />
-                        </div>
-                      </div>
                     </div>
-                  ))}
+                  </div>
+
+                  <p className="text-[11px] text-muted text-center italic">
+                    💡 Click and drag across any text or area on the page above to draw a redaction zone.
+                  </p>
                 </div>
 
-                {/* Main Action Button */}
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    disabled={!isFormValid || isProcessing}
-                    onClick={handleRedactPdf}
-                    className={`w-full py-4 rounded-md font-bold text-sm flex items-center justify-center gap-2 shadow-subtle transition-all ${
-                      isFormValid
-                        ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-brand-500/25 cursor-pointer transform hover:-translate-y-0.5'
-                        : 'bg-border text-slate-400 dark:text-slate-600 cursor-not-allowed shadow-none'
-                    }`}
-                  >
-                    <ShieldAlert size={18} />
-                    <span>{redactionMode === 'sanitize' ? 'Apply Limited Text Redaction (Experimental)' : 'Apply Visual Blackout Boxes'}</span>
-                  </button>
+                {/* Right Col: Redaction Zones List & Execution Panel */}
+                <div className="space-y-4">
+                  <div className="p-4 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-border">
+                      <div className="flex items-center gap-2">
+                        <Layers size={16} className="text-brand" />
+                        <h4 className="font-bold text-xs uppercase tracking-wider text-ink">
+                          Configured Zones ({redactions.length})
+                        </h4>
+                      </div>
+
+                      {redactions.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearAllRedactions}
+                          className="text-[11px] text-muted hover:text-rose-500 transition-colors"
+                        >
+                          Clear All
+                        </button>
+                      )}
+                    </div>
+
+                    {redactions.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-muted space-y-1">
+                        <p>No redaction zones yet.</p>
+                        <p className="text-[11px]">Click & drag on the document preview to draw blackout zones.</p>
+                      </div>
+                    ) : (
+                      <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1">
+                        {redactions.map((r, idx) => (
+                          <div
+                            key={r.id}
+                            className={`p-2.5 rounded-md border text-xs flex items-center justify-between transition-colors ${
+                              r.page === currentPage
+                                ? 'border-brand-500 bg-brand-50/20 dark:bg-brand-950/20'
+                                : 'border-border bg-paper hover:bg-slate-50 dark:hover:bg-slate-900'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setCurrentPage(r.page)}
+                              className="text-left space-y-0.5 flex-1"
+                            >
+                              <div className="font-semibold text-ink line-clamp-1">
+                                #{idx + 1}: {r.label}
+                              </div>
+                              <div className="text-[10px] text-muted flex items-center gap-2">
+                                <span className="font-bold text-brand">Page {r.page}</span>
+                                <span>•</span>
+                                <span>{r.width}×{r.height} pt at ({r.x}, {r.y})</span>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => removeRedaction(r.id)}
+                              className="text-muted hover:text-rose-500 p-1 rounded transition-colors"
+                              title="Remove zone"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Additional Options */}
+                    <div className="pt-3 border-t border-border space-y-2">
+                      <label className="flex items-center gap-2 cursor-pointer text-xs text-ink">
+                        <input
+                          type="checkbox"
+                          checked={preserveUnaffected}
+                          onChange={(e) => setPreserveUnaffected(e.target.checked)}
+                          className="rounded border-border text-brand focus:ring-brand"
+                        />
+                        <span>Preserve unaffected pages as vector text</span>
+                      </label>
+                      <p className="text-[10px] text-muted pl-6">
+                        Leaves pages without redactions completely untouched for maximum sharpness and searchability.
+                      </p>
+                    </div>
+
+                    {/* Main Redaction Action Button */}
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        disabled={!isFormValid || isProcessing}
+                        onClick={handleRedactPdf}
+                        className={`w-full py-3.5 rounded-md font-bold text-xs flex items-center justify-center gap-2 shadow-subtle transition-all ${
+                          isFormValid
+                            ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-brand-500/25 cursor-pointer transform hover:-translate-y-0.5'
+                            : 'bg-border text-slate-400 dark:text-slate-600 cursor-not-allowed shadow-none'
+                        }`}
+                      >
+                        <ShieldAlert size={16} />
+                        <span>
+                          {redactionMode === 'true-redaction'
+                            ? `Apply True Redaction (${redactions.length} ${redactions.length === 1 ? 'zone' : 'zones'})`
+                            : `Apply Visual Blackout (${redactions.length} ${redactions.length === 1 ? 'zone' : 'zones'})`}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="p-4 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300 text-xs flex items-start gap-2.5">
+              <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+              <div>
+                <strong>Redaction Error:</strong> {errorMessage}
               </div>
             </div>
           )}

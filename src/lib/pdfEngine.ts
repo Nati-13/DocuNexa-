@@ -5,6 +5,10 @@ import { getPdfJs, getPdfJsDocumentParams } from './pdfReader';
 import { encryptPDF, EncryptPDFOptions } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF, isEncrypted } from '@pdfsmaller/pdf-decrypt';
 import { sanitizeBaseName, sanitizeDownloadFilename } from './downloadContract';
+import { trueRedactPdfPages, TrueRedactOptions } from './redactionEngine';
+
+export { trueRedactPdfPages };
+export type { TrueRedactOptions };
 
 /**
  * Ensures safe non-detached ArrayBuffer slice, strips leading preamble / BOM bytes if present,
@@ -652,7 +656,12 @@ export interface RedactionArea {
 }
 
 export interface RedactPdfOptions {
-  mode?: 'sanitize' | 'overlay';
+  mode?: 'true-redaction' | 'sanitize' | 'overlay';
+  scale?: number;
+  imageFormat?: 'png' | 'jpeg';
+  preserveUnaffectedPages?: boolean;
+  onProgress?: (current: number, total: number, message: string) => void;
+  signal?: AbortSignal;
   sanitizeMetadata?: boolean;
 }
 
@@ -719,6 +728,9 @@ export async function redactPdfAreas(
   options?: RedactPdfOptions
 ): Promise<Uint8Array> {
   const mode = options?.mode ?? 'sanitize';
+  if (mode === 'true-redaction') {
+    return await trueRedactPdfPages(buffer, redactions, options);
+  }
   const sanitizeMeta = options?.sanitizeMetadata ?? (mode === 'sanitize');
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const pages = srcDoc.getPages();
