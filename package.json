@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "admin:bootstrap": "node scripts/run-staging.mjs exec tsx scripts/bootstrap-admin.ts",
     "test:env-isolation": "tsx test/environment-isolation.test.ts",
+    "test:grade10-info": "tsx test/grade10-information-acceptance.test.ts",
     "test": "node scripts/run-tests.mjs",
     "test:multilingual": "tsx test/multilingual-pdf-cutter.test.ts",
     "test:admin-coupons": "tsx test/admin-coupon-deletion.test.ts",
