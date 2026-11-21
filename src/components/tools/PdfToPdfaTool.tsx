@@ -187,7 +187,7 @@ export function PdfToPdfaTool() {
   const downloadValidationAuditReport = (report: PdfAValidationReport, originalName: string) => {
     const timestamp = new Date().toISOString();
     let text = `========================================================================\n`;
-    text += ` DOCUNEXA 2.0 — INDEPENDENT PDF/A-2b STANDARDS VALIDATION AUDIT REPORT\n`;
+    text += ` DOCUNEXA 2.0 — PDF/A-2b PREFLIGHT VALIDATION AUDIT REPORT (BETA)\n`;
     text += `========================================================================\n\n`;
     text += `Document Name:               ${originalName}\n`;
     text += `Target Profile:              ${report.targetProfile}\n`;
@@ -249,12 +249,12 @@ export function PdfToPdfaTool() {
           {/* Validation Header Banner */}
           <div
             className={`p-5 rounded-md border flex items-start gap-3.5 ${
-              validationReport.overallStatus === 'COMPLIANT_PREFLIGHT'
+              validationReport.overallStatus === 'PREFLIGHT_PASSED_UNVERIFIED'
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
                 : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300'
             }`}
           >
-            {validationReport.overallStatus === 'COMPLIANT_PREFLIGHT' ? (
+            {validationReport.overallStatus === 'PREFLIGHT_PASSED_UNVERIFIED' ? (
               <CheckCircle2 size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             ) : (
               <ShieldAlert size={24} className="text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
@@ -262,19 +262,23 @@ export function PdfToPdfaTool() {
             <div className="space-y-1.5 flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-bold text-sm sm:text-base">
-                  {validationReport.overallStatus === 'COMPLIANT_PREFLIGHT'
-                    ? 'PDF/A-2b Conversion & Preflight Verification Complete!'
+                  {validationReport.overallStatus === 'PREFLIGHT_PASSED_UNVERIFIED'
+                    ? 'PDF/A-2b Preparation & Preflight Verification Complete'
+                    : validationReport.overallStatus === 'INCOMPLETE'
+                    ? 'PDF/A-2b Preflight Inspection Incomplete'
                     : 'PDF/A-2b Preflight Inspection Identified Compliance Issues'}
                 </h4>
                 <span
                   className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
-                    validationReport.overallStatus === 'COMPLIANT_PREFLIGHT'
+                    validationReport.overallStatus === 'PREFLIGHT_PASSED_UNVERIFIED'
                       ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-100'
                       : 'bg-rose-200 dark:bg-rose-900 text-rose-900 dark:text-rose-100'
                   }`}
                 >
-                  {validationReport.overallStatus === 'COMPLIANT_PREFLIGHT'
-                    ? 'Preflight Compliant'
+                  {validationReport.overallStatus === 'PREFLIGHT_PASSED_UNVERIFIED'
+                    ? 'Preflight Passed (Unverified Candidate)'
+                    : validationReport.overallStatus === 'INCOMPLETE'
+                    ? 'Incomplete'
                     : 'Non-Compliant'}
                 </span>
               </div>
@@ -303,10 +307,10 @@ export function PdfToPdfaTool() {
           <div className="p-4 rounded-md bg-slate-50 dark:bg-surface border border-border text-xs space-y-2">
             <div className="flex items-center gap-2 font-bold text-ink">
               <Info size={16} className="text-brand shrink-0" />
-              <span>Independent In-Browser Standards Verification (Beta):</span>
+              <span>In-Browser Structural Preflight Verification (Beta):</span>
             </div>
             <p className="text-[11px] text-muted leading-relaxed">
-              DocuNexa verified this exported document directly against 12 core structural clauses of ISO 19005-2:2011 (PDF/A-2b) client-side. Zero bytes left your device. For formal court, regulatory, or institutional legal filings requiring certified verification, third-party offline validation using <strong>veraPDF CLI</strong> is recommended.
+              DocuNexa inspected this exported document directly against 12 core structural clauses of ISO 19005-2:2011 (PDF/A-2b) client-side. Zero bytes left your device. For formal legal, court, or institutional regulatory filings requiring certified compliance, offline validation using <strong>veraPDF CLI</strong> is recommended.
             </p>
             <div className="pt-1">
               <button
@@ -470,12 +474,12 @@ export function PdfToPdfaTool() {
                   <div className="p-3 rounded-md border border-border bg-paper text-ink space-y-1">
                     <div className="font-bold text-xs text-muted flex items-center gap-1.5">
                       <Info size={14} />
-                      Archival Standards Guarantee:
+                      Archival Preparation Features (Beta):
                     </div>
                     <ul className="text-[11px] text-muted list-disc list-inside space-y-0.5">
                       <li>Preserves text searchability and vector fidelity.</li>
                       <li>Zero external uploads: 100% private in-browser.</li>
-                      <li>Independent preflight rule validator included.</li>
+                      <li>In-browser preflight structural inspector included.</li>
                     </ul>
                   </div>
                 </div>
@@ -543,7 +547,7 @@ export function PdfToPdfaTool() {
                   className="w-full py-3.5 rounded-md font-bold text-xs flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white shadow-subtle shadow-brand-500/25 cursor-pointer transform hover:-translate-y-0.5 transition-all"
                 >
                   <ShieldCheck size={16} />
-                  <span>Convert to PDF/A-2b &amp; Validate Standards</span>
+                  <span>Prepare PDF/A-2b &amp; Run Preflight</span>
                 </button>
               </div>
             </div>

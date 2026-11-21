@@ -61,25 +61,119 @@ function escapeXml(unsafe: string): string {
 }
 
 /**
- * PDF/A-2b ARCHIVAL PREPARATION & CONVERSION ENGINE
+ * Recursively sanitizes prohibited executable actions, including /Next action chains.
+ */
+function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Set<any>()): boolean {
+  if (!actionRefOrDict) return false;
+  const action = doc.context.lookup(actionRefOrDict);
+  if (!(action instanceof PDFDict)) return false;
+  if (visited.has(action)) return false;
+  visited.add(action);
+
+  let modified = false;
+  const s = action.get(PDFName.of('S'))?.toString();
+  if (
+    s === '/JavaScript' ||
+    s === '/Launch' ||
+    s === '/Sound' ||
+    s === '/Movie' ||
+    s === '/ImportData' ||
+    s === '/ResetForm'
+  ) {
+    action.delete(PDFName.of('S'));
+    action.delete(PDFName.of('JS'));
+    action.delete(PDFName.of('JavaScript'));
+    action.delete(PDFName.of('F'));
+    action.delete(PDFName.of('Win'));
+    action.delete(PDFName.of('Unix'));
+    action.delete(PDFName.of('Mac'));
+    modified = true;
+  }
+
+  if (action.has(PDFName.of('Next'))) {
+    const nextRef = action.get(PDFName.of('Next'));
+    const nextObj = doc.context.lookup(nextRef);
+    if (nextObj instanceof PDFArray) {
+      for (let i = nextObj.size() - 1; i >= 0; i--) {
+        const itemRef = nextObj.get(i);
+        const item = doc.context.lookup(itemRef);
+        if (item instanceof PDFDict) {
+          const itemS = item.get(PDFName.of('S'))?.toString();
+          if (
+            itemS === '/JavaScript' ||
+            itemS === '/Launch' ||
+            itemS === '/Sound' ||
+            itemS === '/Movie' ||
+            itemS === '/ImportData'
+          ) {
+            nextObj.remove(i);
+            item.delete(PDFName.of('S'));
+            item.delete(PDFName.of('JS'));
+            item.delete(PDFName.of('JavaScript'));
+            if (itemRef instanceof PDFRef) {
+              doc.context.delete(itemRef);
+            }
+            modified = true;
+          } else {
+            sanitizeAction(item, doc, visited);
+          }
+        }
+      }
+      if (nextObj.size() === 0) {
+        action.delete(PDFName.of('Next'));
+        if (nextRef instanceof PDFRef) {
+          doc.context.delete(nextRef);
+        }
+        modified = true;
+      }
+    } else if (nextObj instanceof PDFDict) {
+      const nextS = nextObj.get(PDFName.of('S'))?.toString();
+      if (
+        nextS === '/JavaScript' ||
+        nextS === '/Launch' ||
+        nextS === '/Sound' ||
+        nextS === '/Movie' ||
+        nextS === '/ImportData'
+      ) {
+        action.delete(PDFName.of('Next'));
+        nextObj.delete(PDFName.of('S'));
+        nextObj.delete(PDFName.of('JS'));
+        nextObj.delete(PDFName.of('JavaScript'));
+        if (nextRef instanceof PDFRef) {
+          doc.context.delete(nextRef);
+        }
+        modified = true;
+      } else {
+        sanitizeAction(nextObj, doc, visited);
+      }
+    }
+  }
+
+  return modified;
+}
+
+/**
+ * PDF/A-2b ARCHIVAL PREPARATION & PREFLIGHT ENGINE (BETA)
  *
- * Implements browser-local conversion to the ISO 19005-2:2011 (PDF/A-2b) archival profile:
+ * Implements browser-local conversion to prepare candidate PDF/A-2b archival documents:
  * 1. Strict Fail-Closed Input Validation:
  *    - Validates buffer integrity.
  *    - Rejects encrypted or password-protected documents.
- * 2. Device-Independent Color Space Definition:
- *    - Generates and embeds a specification-compliant sRGB v2 binary ICC profile stream.
+ * 2. Effective Version Conformance:
+ *    - Sets Catalog /Version to 1.7 matching ISO 19005-2.
+ * 3. Device-Independent Color Space Definition:
+ *    - Generates and embeds an authentic piecewise sRGB ICC profile stream.
  *    - Injects a GTS_PDFA1 /OutputIntent dictionary linked to the ICC profile.
- * 3. Archival XMP Metadata Packaging:
+ * 4. Archival XMP Metadata Packaging:
  *    - Constructs an XML packet declaring pdfaid:part 2, pdfaid:conformance B.
  *    - Synchronizes Dublin Core title, Producer, and ISO-8601 timestamps.
- * 4. Active Content Sanitization:
- *    - Strips prohibited executable JavaScript, Launch, Sound, and Movie actions.
+ * 5. Active Content Sanitization:
+ *    - Strips prohibited executable JavaScript, Launch, Sound, and Movie actions and /Next chains.
  *    - Removes prohibited /AA (Additional Actions) dictionaries from catalog and pages.
- * 5. Structural Conformance:
+ * 6. Structural Conformance:
  *    - Defines DeviceRGB transparency blend color space groups across all pages.
  *    - Preserves 100% vector text, page geometry, page order, and fonts.
- * 6. Post-Conversion Independent Validation:
+ * 7. Post-Conversion Independent Preflight Validation:
  *    - Automatically re-evaluates exported PDF with validatePdfA() before releasing output.
  *    - Zero data transmission to cloud or AI services.
  */
@@ -143,17 +237,26 @@ export async function convertToPdfA(
   const stripProhibited = options?.stripProhibitedContent !== false;
   const embedOutputIntent = options?.embedOutputIntent !== false;
 
-  // 1. Sanitize prohibited active content if requested
+  // 1. Set Effective PDF Version to 1.7 (ISO 19005-2 Clause 6.1.2)
+  doc.catalog.set(PDFName.of('Version'), PDFName.of('1.7'));
+
+  // 2. Sanitize prohibited active content if requested
   if (stripProhibited) {
     const catalog = doc.catalog;
 
-    // A. Strip /OpenAction if it contains executable scripts
+    // A. Strip /OpenAction if it contains executable scripts or chains
     const openActionRef = catalog.get(PDFName.of('OpenAction'));
     if (openActionRef) {
       const openAction = doc.context.lookup(openActionRef);
       if (openAction instanceof PDFDict) {
         const s = openAction.get(PDFName.of('S'))?.toString();
-        if (s === '/JavaScript' || s === '/Launch') {
+        if (
+          s === '/JavaScript' ||
+          s === '/Launch' ||
+          s === '/Sound' ||
+          s === '/Movie' ||
+          s === '/ImportData'
+        ) {
           catalog.delete(PDFName.of('OpenAction'));
           openAction.delete(PDFName.of('JS'));
           openAction.delete(PDFName.of('JavaScript'));
@@ -161,6 +264,8 @@ export async function convertToPdfA(
           if (openActionRef instanceof PDFRef) {
             doc.context.delete(openActionRef);
           }
+        } else {
+          sanitizeAction(openAction, doc);
         }
       }
     }
@@ -221,7 +326,8 @@ export async function convertToPdfA(
                     sType === '/JavaScript' ||
                     sType === '/Launch' ||
                     sType === '/Sound' ||
-                    sType === '/Movie'
+                    sType === '/Movie' ||
+                    sType === '/ImportData'
                   ) {
                     annot.delete(PDFName.of('A'));
                     action.delete(PDFName.of('JS'));
@@ -230,6 +336,8 @@ export async function convertToPdfA(
                     if (aRef instanceof PDFRef) {
                       doc.context.delete(aRef);
                     }
+                  } else {
+                    sanitizeAction(action, doc);
                   }
                 }
               }
@@ -248,7 +356,7 @@ export async function convertToPdfA(
     throw err;
   }
 
-  // 2. Embed standard sRGB IEC61966-2.1 ICC Profile Stream & OutputIntent Dictionary
+  // 3. Embed standard sRGB IEC61966-2.1 ICC Profile Stream & OutputIntent Dictionary
   if (embedOutputIntent) {
     const iccBytes = getSRGBIccProfileBytes();
     const iccStream = doc.context.stream(iccBytes, {
@@ -279,7 +387,7 @@ export async function convertToPdfA(
     throw err;
   }
 
-  // 3. Inject ISO 19005-2 PDF/A-2b XMP Metadata Packet
+  // 4. Inject ISO 19005-2 PDF/A-2b XMP Metadata Packet
   const nowIso = new Date().toISOString();
   const escapedTitle = escapeXml(baseName);
   const xmpMetadata = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
@@ -317,10 +425,11 @@ export async function convertToPdfA(
   doc.catalog.set(PDFName.of('Metadata'), metadataStreamRef);
 
   // Set Info dictionary to match
+  doc.setTitle(baseName);
   doc.setProducer('DocuNexa PDF/A Archival Engine (ISO 19005-2:2011)');
   doc.setCreator('DocuNexa');
 
-  // 4. Ensure Transparency Blend Groups on all pages
+  // 5. Ensure Transparency Blend Groups on all pages
   const pages = doc.getPages();
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
@@ -334,10 +443,10 @@ export async function convertToPdfA(
     }
   }
 
-  // 5. Save output document
+  // 6. Save output document
   const outputBytes = await doc.save({ useObjectStreams: false });
 
-  options?.onProgress?.(4, 4, 'Running independent preflight validation on exported document...');
+  options?.onProgress?.(4, 4, 'Running independent preflight validation on candidate document...');
 
   if (signal?.aborted) {
     const err = new Error('PDF/A conversion was cancelled by the user.');
@@ -345,9 +454,9 @@ export async function convertToPdfA(
     throw err;
   }
 
-  // 6. Independent validation of the actual exported PDF bytes
+  // 7. Independent validation of the actual exported PDF bytes
   const validationReport = await validatePdfA(outputBytes, 'PDF/A-2b');
-  const preflightPassed = validationReport.overallStatus === 'COMPLIANT_PREFLIGHT';
+  const preflightPassed = validationReport.overallStatus === 'PREFLIGHT_PASSED_UNVERIFIED';
 
   const outputFilename = `${baseName} (PDF-A-2b Archival).pdf`;
 
@@ -357,7 +466,7 @@ export async function convertToPdfA(
     validationReport,
     preflightPassed,
     summary: preflightPassed
-      ? 'PDF/A-2b archival conversion succeeded and verified by independent preflight inspector.'
-      : `PDF/A-2b conversion completed with ${validationReport.rulesFailed} validation issues.`,
+      ? 'PDF/A-2b preparation succeeded; all structural preflight checks passed (external certification unverified).'
+      : `PDF/A-2b preparation completed with ${validationReport.rulesFailed} preflight issue(s).`,
   };
 }

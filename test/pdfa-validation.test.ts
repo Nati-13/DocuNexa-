@@ -1,9 +1,12 @@
 import assert from 'node:assert';
 import crypto from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import { PDFDocument, rgb, degrees, StandardFonts, PDFName, PDFDict, PDFString } from 'pdf-lib';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
 import { convertToPdfA } from '../src/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport } from '../src/lib/pdfa/pdfaValidator';
+import { getSRGBIccProfileBytes, validateIccProfile } from '../src/lib/pdfa/srgbIccProfile';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt';
 
 async function extractPageText(pdfBytes: Uint8Array, pageNumber: number): Promise<string> {
@@ -19,10 +22,39 @@ async function extractPageText(pdfBytes: Uint8Array, pageNumber: number): Promis
   return text;
 }
 
+function attachMockEmbeddedFont(doc: PDFDocument, page: any, fontName = 'DocuNexaArchiveFont') {
+  const fontStream = doc.context.stream(new Uint8Array([0, 1, 0, 0, 0, 4]), { Length: 6 });
+  const fontStreamRef = doc.context.register(fontStream);
+  const descriptor = doc.context.obj({
+    Type: 'FontDescriptor',
+    FontName: PDFName.of(fontName),
+    FontFile2: fontStreamRef,
+  });
+  const descRef = doc.context.register(descriptor);
+  const fontDict = doc.context.obj({
+    Type: 'Font',
+    Subtype: 'TrueType',
+    BaseFont: PDFName.of(fontName),
+    FontDescriptor: descRef,
+  });
+  const fontRef = doc.context.register(fontDict);
+  page.node.set(
+    PDFName.of('Resources'),
+    doc.context.obj({
+      Font: doc.context.obj({ F1: fontRef }),
+    })
+  );
+  const contentStream = doc.context.stream(
+    new TextEncoder().encode(`BT /F1 12 Tf 50 700 Td (Verified Archival Content) Tj ET`)
+  );
+  page.node.set(PDFName.of('Contents'), doc.context.register(contentStream));
+  return fontRef;
+}
+
 async function runPdfAValidationSuite() {
   console.log('================================================================');
-  console.log(' DOCUNEXA 2.0 — PDF/A-2b ARCHIVAL STANDARDS VALIDATION AUDIT ');
-  console.log(' ISO 19005-2 Compliance, Preflight Verification & Security Suite');
+  console.log(' DOCUNEXA 2.0 — PDF/A-2b ARCHIVAL PREPARATION & PREFLIGHT AUDIT');
+  console.log(' ISO 19005-2 Preflight Verification, Font & Security Test Suite ');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -44,29 +76,35 @@ async function runPdfAValidationSuite() {
   }
 
   // --------------------------------------------------------------------------
-  // TEST 1: Valid PDF/A-2b Document Passes Validator (100% Preflight Compliant)
+  // TEST 1: Valid PDF/A-2b Document Passes Preflight
   // --------------------------------------------------------------------------
   await test('1. Converted PDF/A-2b document passes all structural preflight clauses', async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([595, 842]);
-    page.drawText('Archival Preservation Document — Grade 10 Certified', { x: 50, y: 750, size: 14 });
+    attachMockEmbeddedFont(doc, page, 'ArchivalPreservationFont');
     const origBytes = await doc.save();
 
     const result = await convertToPdfA(origBytes, { baseName: 'Archival_Test_01' });
     assert.strictEqual(result.preflightPassed, true, 'Preflight must pass on standard document');
 
     const report = await validatePdfA(result.bytes, 'PDF/A-2b');
-    assert.strictEqual(report.overallStatus, 'COMPLIANT_PREFLIGHT');
+    assert.strictEqual(report.overallStatus, 'PREFLIGHT_PASSED_UNVERIFIED');
     assert.strictEqual(report.rulesFailed, 0, 'Must have 0 failed mandatory rules');
-    assert.ok(report.rulesPassed >= 9, 'Must pass core structural rules');
+    assert.ok(report.rulesPassed >= 10, 'Must pass core structural rules');
+    assert.strictEqual(report.externalCertificationStatus, 'UNVERIFIED_BETA');
 
     // Verify OutputIntent details
     const oiRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.2');
     assert.strictEqual(oiRule?.status, 'PASS');
 
-    // Verify ICC Profile rule
+    // Verify ICC Profile rule with authentic piecewise curve
     const iccRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.2.2');
     assert.strictEqual(iccRule?.status, 'PASS');
+    assert.ok(iccRule?.message.includes('piecewise curve: true'));
+
+    // Verify Effective Version rule (1.7)
+    const verRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.1.2-Version');
+    assert.strictEqual(verRule?.status, 'PASS');
 
     // Verify XMP Identification rule
     const xmpRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.7.3');
@@ -74,11 +112,12 @@ async function runPdfAValidationSuite() {
   });
 
   // --------------------------------------------------------------------------
-  // TEST 2: Normal PDF Conversion Lifecycle (From Unconverted to Compliant)
+  // TEST 2: Normal PDF Conversion Lifecycle
   // --------------------------------------------------------------------------
   await test('2. Normal unconverted PDF fails preflight initially and passes after conversion', async () => {
     const doc = await PDFDocument.create();
-    doc.addPage([500, 500]).drawText('Unconverted standard PDF', { x: 50, y: 250, size: 12 });
+    const page = doc.addPage([500, 500]);
+    attachMockEmbeddedFont(doc, page, 'StandardContractFont');
     const rawUnconverted = await doc.save();
 
     // 1. Initial document must fail ISO 19005-2 preflight (lacks OutputIntent and XMP)
@@ -92,14 +131,14 @@ async function runPdfAValidationSuite() {
 
     // 3. Post-conversion document must pass preflight
     const postReport = await validatePdfA(conversion.bytes, 'PDF/A-2b');
-    assert.strictEqual(postReport.overallStatus, 'COMPLIANT_PREFLIGHT');
+    assert.strictEqual(postReport.overallStatus, 'PREFLIGHT_PASSED_UNVERIFIED');
     assert.strictEqual(postReport.rulesFailed, 0);
   });
 
   // --------------------------------------------------------------------------
-  // TEST 3: PDF with Unembedded Fonts Audit Detection
+  // TEST 3: PDF with Unembedded Visible Fonts Fails Mandatorily
   // --------------------------------------------------------------------------
-  await test('3. PDF with unembedded standard fonts is honestly audited and flagged in preflight', async () => {
+  await test('3. PDF with visibly unembedded standard font FAILS mandatory ISO 19005-2:6.2.11 rule', async () => {
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const p = doc.addPage([400, 400]);
@@ -109,9 +148,101 @@ async function runPdfAValidationSuite() {
     const report = await validatePdfA(rawBytes, 'PDF/A-2b');
     const fontRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.11');
     assert.ok(fontRule, 'Font embedding rule must exist in report');
-    // Standard font without /FontFile2 should be flagged with WARNING
-    assert.strictEqual(fontRule.status, 'WARNING');
-    assert.ok(fontRule.message.toLowerCase().includes('unembedded font'));
+    // Visibly unembedded font MUST FAIL under ISO 19005-2 Clause 6.2.11
+    assert.strictEqual(fontRule.status, 'FAIL', 'Visibly unembedded font must fail rule');
+    assert.strictEqual(report.overallStatus, 'FAILED', 'Document with unembedded visible font must fail overall');
+    assert.ok(fontRule.message.toLowerCase().includes('visibly unembedded font'));
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 3b: Embedded Fonts Pass Font Rule
+  // --------------------------------------------------------------------------
+  await test('3b. PDF with properly embedded font file (/FontFile2) passes ISO 19005-2:6.2.11', async () => {
+    const doc = await PDFDocument.create();
+    const p = doc.addPage([400, 400]);
+
+    // Create a mock embedded TrueType font descriptor with /FontFile2
+    const fontStream = doc.context.stream(new Uint8Array([0, 1, 0, 0, 0, 4]), { Length: 6 });
+    const fontStreamRef = doc.context.register(fontStream);
+    const descriptor = doc.context.obj({
+      Type: 'FontDescriptor',
+      FontName: PDFName.of('MockEmbeddedFont'),
+      FontFile2: fontStreamRef,
+    });
+    const descRef = doc.context.register(descriptor);
+    const fontDict = doc.context.obj({
+      Type: 'Font',
+      Subtype: 'TrueType',
+      BaseFont: PDFName.of('MockEmbeddedFont'),
+      FontDescriptor: descRef,
+    });
+    const fontRef = doc.context.register(fontDict);
+
+    p.node.set(PDFName.of('Resources'), doc.context.obj({
+      Font: doc.context.obj({ F1: fontRef }),
+    }));
+
+    const rawBytes = await doc.save();
+    const report = await validatePdfA(rawBytes, 'PDF/A-2b');
+    const fontRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.11');
+    assert.strictEqual(fontRule?.status, 'PASS', 'Properly embedded font must pass');
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 3c: Text Rendering Mode 3 Exception Permitted for Unembedded Fonts
+  // --------------------------------------------------------------------------
+  await test('3c. Unembedded font used exclusively with text rendering mode 3 (3 Tr) is permitted', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const p = doc.addPage([400, 400]);
+
+    // Write content stream setting 3 Tr (invisible text mode for OCR overlays)
+    const contentStream = doc.context.stream(
+      new TextEncoder().encode('BT /F1 12 Tf 3 Tr 50 200 Td (Invisible OCR overlay) Tj ET')
+    );
+    const contentRef = doc.context.register(contentStream);
+    p.node.set(PDFName.of('Contents'), contentRef);
+    p.node.set(PDFName.of('Resources'), doc.context.obj({
+      Font: doc.context.obj({ F1: font.ref }),
+    }));
+
+    const rawBytes = await doc.save();
+    const report = await validatePdfA(rawBytes, 'PDF/A-2b');
+    const fontRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.11');
+    // Mode 3 invisible text is permitted under ISO 19005-2 Clause 6.2.11; does not FAIL
+    assert.notStrictEqual(fontRule?.status, 'FAIL', 'Mode 3 invisible text must not fail');
+    assert.ok(fontRule?.message.includes('mode 3'));
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 3d: Form XObject with Unembedded Font Detected and Fails
+  // --------------------------------------------------------------------------
+  await test('3d. Unembedded font hidden in Form XObject is inspected and FAILS', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.TimesRoman);
+    const p = doc.addPage([400, 400]);
+
+    // Form XObject with unembedded font
+    const formStream = doc.context.stream(
+      new TextEncoder().encode('/F1 12 Tf 50 50 Td (Form XObject visible text) Tj'),
+      {
+        Type: PDFName.of('XObject'),
+        Subtype: PDFName.of('Form'),
+        BBox: [0, 0, 200, 100],
+        Resources: doc.context.obj({
+          Font: doc.context.obj({ F1: font.ref }),
+        }),
+      }
+    );
+    const formRef = doc.context.register(formStream);
+    p.node.set(PDFName.of('Resources'), doc.context.obj({
+      XObject: doc.context.obj({ Form1: formRef }),
+    }));
+
+    const rawBytes = await doc.save();
+    const report = await validatePdfA(rawBytes, 'PDF/A-2b');
+    const fontRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.11');
+    assert.strictEqual(fontRule?.status, 'FAIL', 'Form XObject unembedded font must fail');
   });
 
   // --------------------------------------------------------------------------
@@ -157,20 +288,28 @@ async function runPdfAValidationSuite() {
   });
 
   // --------------------------------------------------------------------------
-  // TEST 6: PDFs with Prohibited JavaScript & Actions are Sanitized
+  // TEST 6: PDFs with Prohibited Actions & /Next Action Chains are Sanitized
   // --------------------------------------------------------------------------
-  await test('6. Prohibited JavaScript, Launch actions, and /AA are sanitized and verified', async () => {
+  await test('6. Prohibited JavaScript, Launch actions, and /Next action chains are sanitized', async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([500, 500]);
-    page.drawText('Document with executable script', { x: 50, y: 300, size: 12 });
+    attachMockEmbeddedFont(doc, page, 'SanitizationTestFont');
 
-    // Inject prohibited /OpenAction with JavaScript
-    const jsAction = doc.context.obj({
+    // Inject prohibited /OpenAction with a /Next chained JavaScript action
+    const chainedJsAction = doc.context.obj({
       Type: 'Action',
       S: 'JavaScript',
-      JS: PDFString.of('app.alert("malicious script execution");'),
+      JS: PDFString.of('app.alert("chained malicious script");'),
     });
-    doc.catalog.set(PDFName.of('OpenAction'), doc.context.register(jsAction));
+    const chainedRef = doc.context.register(chainedJsAction);
+
+    const openAction = doc.context.obj({
+      Type: 'Action',
+      S: 'GoTo',
+      D: PDFString.of('destination'),
+      Next: chainedRef,
+    });
+    doc.catalog.set(PDFName.of('OpenAction'), doc.context.register(openAction));
 
     // Inject prohibited page /AA
     const pageAA = doc.context.obj({
@@ -180,7 +319,7 @@ async function runPdfAValidationSuite() {
 
     const dirtyBytes = await doc.save();
 
-    // 1. Initial document must fail action rules
+    // 1. Initial document must fail action rules (detected chained script)
     const dirtyReport = await validatePdfA(dirtyBytes, 'PDF/A-2b');
     const docActionRuleBefore = dirtyReport.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.6.1');
     assert.strictEqual(docActionRuleBefore?.status, 'FAIL');
@@ -202,65 +341,109 @@ async function runPdfAValidationSuite() {
   });
 
   // --------------------------------------------------------------------------
-  // TEST 7: Embedded Files and Attachment Handling
+  // TEST 7: Embedded Files and Attachment Handling (/AF Relationship)
   // --------------------------------------------------------------------------
-  await test('7. Documents with attachments are inspected and verified for /AF conformance', async () => {
-    const doc = await PDFDocument.create();
-    doc.addPage([400, 400]).drawText('Document with attachment inspection', { x: 50, y: 200, size: 12 });
-    const cleanBytes = await doc.save();
+  await test('7. Real attachment fixtures: Non-compliant /EmbeddedFiles FAILS; valid /AF PASSES', async () => {
+    // A. Create document with /EmbeddedFiles but missing mandatory /AF array -> must FAIL
+    const doc1 = await PDFDocument.create();
+    doc1.addPage([400, 400]).drawText('Document with orphan attachment', { x: 50, y: 200, size: 12 });
+    const fileStream1 = doc1.context.stream(new TextEncoder().encode('sample,csv,data'));
+    const filespec1 = doc1.context.obj({
+      Type: 'Filespec',
+      F: PDFString.of('data.csv'),
+      EF: doc1.context.obj({ F: doc1.context.register(fileStream1) }),
+    });
+    const efNames1 = doc1.context.obj({
+      Names: [PDFString.of('data.csv'), doc1.context.register(filespec1)],
+    });
+    doc1.catalog.set(PDFName.of('Names'), doc1.context.obj({
+      EmbeddedFiles: doc1.context.register(efNames1),
+    }));
 
-    const report = await validatePdfA(cleanBytes, 'PDF/A-2b');
-    const fileRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.8');
-    assert.strictEqual(fileRule?.status, 'PASS');
+    const bytes1 = await doc1.save();
+    const report1 = await validatePdfA(bytes1, 'PDF/A-2b');
+    const fileRule1 = report1.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.8');
+    assert.strictEqual(fileRule1?.status, 'FAIL', 'EmbeddedFiles without /AF must fail');
+
+    // B. Create document with proper /AF array and /AFRelationship -> must PASS
+    const doc2 = await PDFDocument.create();
+    doc2.addPage([400, 400]).drawText('Document with compliant attachment', { x: 50, y: 200, size: 12 });
+    const fileStream2 = doc2.context.stream(new TextEncoder().encode('sample,csv,data'));
+    const filespec2 = doc2.context.obj({
+      Type: 'Filespec',
+      F: PDFString.of('data.csv'),
+      UF: PDFString.of('data.csv'),
+      AFRelationship: PDFName.of('Supplement'),
+      EF: doc2.context.obj({ F: doc2.context.register(fileStream2) }),
+    });
+    const filespec2Ref = doc2.context.register(filespec2);
+    const efNames2 = doc2.context.obj({
+      Names: [PDFString.of('data.csv'), filespec2Ref],
+    });
+    doc2.catalog.set(PDFName.of('Names'), doc2.context.obj({
+      EmbeddedFiles: doc2.context.register(efNames2),
+    }));
+    doc2.catalog.set(PDFName.of('AF'), doc2.context.obj([filespec2Ref]));
+
+    const bytes2 = await doc2.save();
+    const report2 = await validatePdfA(bytes2, 'PDF/A-2b');
+    const fileRule2 = report2.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.8');
+    assert.strictEqual(fileRule2?.status, 'PASS', 'Compliant attachment with /AF must pass');
   });
 
   // --------------------------------------------------------------------------
-  // TEST 8: Transparency and Complex Elements Group Definition
+  // TEST 8: Effective PDF Version Conformance (Catalog /Version overrides header)
   // --------------------------------------------------------------------------
-  await test('8. Transparency blend groups (/Group /DeviceRGB) are enforced across all pages', async () => {
+  await test('8. Effective PDF version (Catalog /Version) is inspected and enforced to 1.7', async () => {
+    // Create doc with header 1.7 but Catalog /Version 2.0 -> Must FAIL
     const doc = await PDFDocument.create();
-    // Add page with semi-transparent graphics
-    const p1 = doc.addPage([500, 500]);
-    p1.drawRectangle({
-      x: 50,
-      y: 200,
-      width: 200,
-      height: 100,
-      color: rgb(0.2, 0.4, 0.8),
-      opacity: 0.5,
-    });
-    const p2 = doc.addPage([500, 500]);
-    p2.drawText('Second page', { x: 50, y: 200, size: 12 });
-
+    doc.addPage([400, 400]).drawText('Version mismatch test', { x: 50, y: 200, size: 12 });
+    doc.catalog.set(PDFName.of('Version'), PDFName.of('2.0'));
     const rawBytes = await doc.save();
 
+    const report = await validatePdfA(rawBytes, 'PDF/A-2b');
+    const verRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.1.2-Version');
+    assert.strictEqual(verRule?.status, 'FAIL', 'Catalog /Version 2.0 must fail PDF/A-2b');
+
+    // Converted document sets Catalog /Version to 1.7
     const converted = await convertToPdfA(rawBytes);
-    const postReport = await validatePdfA(converted.bytes, 'PDF/A-2b');
-    const transRule = postReport.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.4');
-    assert.strictEqual(transRule?.status, 'PASS');
-    assert.ok(transRule?.message.includes('transparency blend dictionary'));
+    const convertedReport = await validatePdfA(converted.bytes, 'PDF/A-2b');
+    const convertedVerRule = convertedReport.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.1.2-Version');
+    assert.strictEqual(convertedVerRule?.status, 'PASS', 'Converted document must have effective version 1.7');
   });
 
   // --------------------------------------------------------------------------
-  // TEST 9: Malformed and Corrupted Inputs Fail Closed Safely
+  // TEST 9: Binary ICC Profile Validator Verification
   // --------------------------------------------------------------------------
-  await test('9. Empty and corrupted non-PDF inputs fail closed safely without false success', async () => {
-    // 0-byte buffer
-    await assert.rejects(
-      async () => {
-        await convertToPdfA(new ArrayBuffer(0));
-      },
-      /empty or detached/i
-    );
+  await test('9. Binary ICC Profile Validator verifies authentic sRGB profile and rejects corrupted tables', async () => {
+    const validProfile = getSRGBIccProfileBytes();
+    const validRes = validateIccProfile(validProfile);
+    assert.strictEqual(validRes.valid, true, 'Authentic sRGB profile must validate');
+    assert.strictEqual(validRes.channels, 3);
+    assert.strictEqual(validRes.colorSpace, 'RGB');
+    assert.strictEqual(validRes.pcs, 'XYZ');
+    assert.strictEqual(validRes.isPiecewiseCurve, true, 'Must have 1024-entry piecewise transfer curve');
 
-    // Corrupted bytes
-    const junk = new TextEncoder().encode('THIS_IS_DEFINITELY_NOT_A_PDF_DOCUMENT_12345');
-    await assert.rejects(
-      async () => {
-        await convertToPdfA(junk.buffer as ArrayBuffer);
-      },
-      /Failed to parse PDF document/i
-    );
+    // Truncated bytes (< 128 bytes)
+    const truncatedRes = validateIccProfile(validProfile.slice(0, 50));
+    assert.strictEqual(truncatedRes.valid, false);
+    assert.ok(truncatedRes.error?.includes('truncated'));
+
+    // Corrupted magic signature (not 'acsp')
+    const badMagicProfile = new Uint8Array(validProfile);
+    badMagicProfile[36] = 0x58; // 'X'
+    badMagicProfile[37] = 0x58; // 'X'
+    const badMagicRes = validateIccProfile(badMagicProfile);
+    assert.strictEqual(badMagicRes.valid, false);
+    assert.ok(badMagicRes.error?.includes('acsp'));
+
+    // Invalid tag table offset (out of bounds)
+    const badTagProfile = new Uint8Array(validProfile);
+    const view = new DataView(badTagProfile.buffer, badTagProfile.byteOffset, badTagProfile.byteLength);
+    view.setUint32(132 + 4, 999999, false); // corrupt first tag offset
+    const badTagRes = validateIccProfile(badTagProfile);
+    assert.strictEqual(badTagRes.valid, false);
+    assert.ok(badTagRes.error?.includes('boundary') || badTagRes.error?.includes('beyond'));
   });
 
   // --------------------------------------------------------------------------
@@ -280,9 +463,9 @@ async function runPdfAValidationSuite() {
   });
 
   // --------------------------------------------------------------------------
-  // TEST 11: Active Cancellation via AbortSignal
+  // TEST 11: Active Cancellation via AbortSignal at Async Progress Boundary
   // --------------------------------------------------------------------------
-  await test('11. Cancellation during conversion aborts immediately with zero output', async () => {
+  await test('11. Cancellation during conversion aborts cleanly with AbortError and zero output', async () => {
     const doc = await PDFDocument.create();
     for (let i = 0; i < 3; i++) {
       doc.addPage([400, 400]).drawText(`Page ${i + 1}`, { x: 50, y: 200, size: 12 });
@@ -355,11 +538,10 @@ async function runPdfAValidationSuite() {
   // TEST 13: Failed Validation Never Produces False Compliance Claim
   // --------------------------------------------------------------------------
   await test('13. Failed validation never claims compliance (honest reporting guarantee)', async () => {
-    // Construct document claiming PDF/A-2b in XMP metadata but missing OutputIntent & having encryption
+    // Construct document claiming PDF/A-2b in XMP metadata but missing OutputIntent
     const doc = await PDFDocument.create();
     doc.addPage([400, 400]).drawText('False Metadata Test', { x: 50, y: 200, size: 12 });
 
-    // Inject misleading XMP packet without actual OutputIntent
     const fakeXmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -386,20 +568,51 @@ async function runPdfAValidationSuite() {
   });
 
   // --------------------------------------------------------------------------
-  // TEST 14: Privacy Verification (100% Local, Zero External Network Calls)
+  // TEST 14: Privacy Verification (Real Network Interception Proving 0 Calls)
   // --------------------------------------------------------------------------
   await test('14. Complete conversion and validation execute 100% locally with zero external network traffic', async () => {
     const doc = await PDFDocument.create();
-    doc.addPage([300, 300]).drawText('Private Offline Record', { x: 50, y: 150, size: 12 });
+    const page = doc.addPage([300, 300]);
+    attachMockEmbeddedFont(doc, page, 'PrivateOfflineFont');
     const bytes = await doc.save();
 
-    // Execute conversion and validation
-    const result = await convertToPdfA(bytes, { baseName: 'Confidential_Audit' });
-    const report = await validatePdfA(result.bytes, 'PDF/A-2b');
+    let networkAttempts = 0;
+    const origHttpRequest = http.request;
+    const origHttpsRequest = https.request;
+    const origFetch = globalThis.fetch;
 
-    assert.ok(result.bytes.length > 0);
-    assert.ok(report.ruleResults.length >= 10);
-    assert.strictEqual(report.externalCertificationStatus, 'UNVERIFIED_BETA');
+    http.request = function (...args: any[]) {
+      networkAttempts++;
+      throw new Error('Network request blocked by privacy audit');
+    } as any;
+    https.request = function (...args: any[]) {
+      networkAttempts++;
+      throw new Error('Network request blocked by privacy audit');
+    } as any;
+    if (typeof origFetch === 'function') {
+      globalThis.fetch = function (...args: any[]) {
+        networkAttempts++;
+        return Promise.reject(new Error('Fetch call blocked by privacy audit'));
+      } as any;
+    }
+
+    try {
+      // Execute conversion and validation
+      const result = await convertToPdfA(bytes, { baseName: 'Confidential_Audit' });
+      const report = await validatePdfA(result.bytes, 'PDF/A-2b');
+
+      assert.strictEqual(networkAttempts, 0, 'Zero network calls must be executed');
+      assert.ok(result.bytes.length > 0);
+      assert.ok(report.ruleResults.length >= 10);
+      assert.strictEqual(report.externalCertificationStatus, 'UNVERIFIED_BETA');
+      assert.strictEqual(report.overallStatus, 'PREFLIGHT_PASSED_UNVERIFIED');
+    } finally {
+      http.request = origHttpRequest;
+      https.request = origHttpsRequest;
+      if (typeof origFetch === 'function') {
+        globalThis.fetch = origFetch;
+      }
+    }
   });
 
   console.log(`\n================================================================`);

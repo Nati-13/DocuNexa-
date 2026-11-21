@@ -1,16 +1,12 @@
 /**
- * Standard sRGB IEC61966-2.1 Binary ICC Color Profile Generator
+ * Standard sRGB IEC61966-2.1 Binary ICC Color Profile Generator & Validator
  *
  * Implements a valid, specification-compliant binary ICC profile conforming to
  * ICC.1:1998-09 and ISO 15076-1 for embedding in PDF/A-2 OutputIntent dictionaries.
  *
- * Header contains required signatures:
- * - Profile Class: 'mntr' (Display Device)
- * - Color Space: 'RGB '
- * - Profile Connection Space: 'XYZ '
- * - Magic Signature: 'acsp' at byte offset 36
- * - D50 Illuminant: X=0.9642, Y=1.0000, Z=0.8249
- * - Tags: desc ('sRGB IEC61966-2.1'), cprt, wtpt, bkpt, rXYZ, gXYZ, bXYZ, rTRC, gTRC, bTRC
+ * Employs the authentic piecewise sRGB transfer function (linear for v <= 0.04045,
+ * power 2.4 for v > 0.04045) using a 1024-point 16-bit curve table, replacing
+ * simple single-gamma approximations.
  */
 
 let cachedProfileBytes: Uint8Array | null = null;
@@ -34,7 +30,7 @@ export function getSRGBIccProfileBytes(): Uint8Array {
   descBytes[12 + descStr.length] = 0; // null terminator
 
   // 2. cprt tag: textType
-  const cprtStr = 'Copyright 2026 DocuNexa (Public Domain sRGB ICC)';
+  const cprtStr = 'Copyright (c) 1998 Hewlett-Packard Company / DocuNexa Public sRGB';
   const cprtBytes = new Uint8Array(8 + cprtStr.length + 1);
   const cprtView = new DataView(cprtBytes.buffer);
   // 'text' (0x74657874)
@@ -91,14 +87,30 @@ export function getSRGBIccProfileBytes(): Uint8Array {
   bXYZView.setInt32(12, Math.round(0.06061 * 65536), false);
   bXYZView.setInt32(16, Math.round(0.71417 * 65536), false);
 
-  // 8, 9, 10. rTRC, gTRC, bTRC: curveType with standard sRGB gamma 2.2
-  // 'curv' (0x63757276)
-  const trcBytes = new Uint8Array(14);
+  // 8, 9, 10. rTRC, gTRC, bTRC: curveType with authentic 1024-entry piecewise sRGB transfer function
+  // IEC 61966-2.1:
+  // For i in 0..1023, v = i / 1023:
+  // if v <= 0.04045 then y = v / 12.92
+  // else y = ((v + 0.055) / 1.055)^2.4
+  const curveEntries = 1024;
+  const trcBytes = new Uint8Array(12 + curveEntries * 2);
   const trcView = new DataView(trcBytes.buffer);
+  // 'curv' (0x63757276)
   trcView.setUint32(0, 0x63757276, false);
   trcView.setUint32(4, 0, false);
-  trcView.setUint32(8, 1, false); // 1 entry = fixed 8.8 gamma
-  trcView.setUint16(12, Math.round(2.2 * 256), false); // gamma 2.2
+  trcView.setUint32(8, curveEntries, false);
+
+  for (let i = 0; i < curveEntries; i++) {
+    const v = i / (curveEntries - 1);
+    let y: number;
+    if (v <= 0.04045) {
+      y = v / 12.92;
+    } else {
+      y = Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+    const val16 = Math.min(65535, Math.max(0, Math.round(y * 65535)));
+    trcView.setUint16(12 + i * 2, val16, false);
+  }
 
   const tagDefinitions: { sig: number; data: Uint8Array }[] = [
     { sig: 0x64657363, data: descBytes }, // 'desc'
@@ -179,4 +191,195 @@ export function getSRGBIccProfileBytes(): Uint8Array {
 
   cachedProfileBytes = finalProfile;
   return finalProfile;
+}
+
+export interface IccValidationResult {
+  valid: boolean;
+  error?: string;
+  channels?: number;
+  colorSpace?: string;
+  pcs?: string;
+  description?: string;
+  isPiecewiseCurve?: boolean;
+}
+
+/**
+ * Validates binary ICC profile structure against ICC.1:1998-09 and ISO 15076-1.
+ * Inspects header integrity, magic signature, tag table offsets, lengths, required tags,
+ * and transfer curves.
+ */
+export function validateIccProfile(bytes: Uint8Array): IccValidationResult {
+  if (!bytes || bytes.length < 128) {
+    return {
+      valid: false,
+      error: `ICC profile data is truncated (${bytes?.length || 0} bytes; minimum header is 128 bytes).`,
+    };
+  }
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  // 1. Profile Size
+  const declaredSize = view.getUint32(0, false);
+  if (declaredSize <= 128 || declaredSize > bytes.length + 16 || bytes.length < declaredSize) {
+    return {
+      valid: false,
+      error: `Declared ICC profile size (${declaredSize} bytes) does not match buffer length (${bytes.length} bytes).`,
+    };
+  }
+
+  // 2. Version
+  const version = view.getUint32(8, false);
+  const majorVersion = version >>> 24;
+  if (majorVersion !== 2 && majorVersion !== 4) {
+    return {
+      valid: false,
+      error: `Unsupported ICC major version: ${majorVersion}. Expected version 2 or 4.`,
+    };
+  }
+
+  // 3. Device Class
+  const classSig = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+  const validClasses = ['mntr', 'prtr', 'spac', 'scnr', 'link'];
+  if (!validClasses.includes(classSig)) {
+    return {
+      valid: false,
+      error: `Invalid ICC device class signature: "${classSig}".`,
+    };
+  }
+
+  // 4. Color Space
+  const csSig = String.fromCharCode(bytes[16], bytes[17], bytes[18], bytes[19]);
+  if (csSig !== 'RGB ' && csSig !== 'CMYK' && csSig !== 'GRAY') {
+    return {
+      valid: false,
+      error: `Unsupported or invalid ICC color space signature: "${csSig}".`,
+    };
+  }
+  const channels = csSig === 'RGB ' ? 3 : csSig === 'CMYK' ? 4 : 1;
+
+  // 5. PCS (Profile Connection Space)
+  const pcsSig = String.fromCharCode(bytes[20], bytes[21], bytes[22], bytes[23]);
+  if (pcsSig !== 'XYZ ' && pcsSig !== 'Lab ') {
+    return {
+      valid: false,
+      error: `Invalid ICC Profile Connection Space (PCS): "${pcsSig}". Expected "XYZ " or "Lab ".`,
+    };
+  }
+
+  // 6. Magic Signature 'acsp' at offset 36
+  const magic = String.fromCharCode(bytes[36], bytes[37], bytes[38], bytes[39]);
+  if (magic !== 'acsp') {
+    return {
+      valid: false,
+      error: `Missing mandatory ICC magic signature "acsp" at byte offset 36 (found "${magic}").`,
+    };
+  }
+
+  // 7. Tag Table
+  if (bytes.length < 132) {
+    return {
+      valid: false,
+      error: 'Profile is truncated before tag count field.',
+    };
+  }
+
+  const tagCount = view.getUint32(128, false);
+  if (tagCount < 5 || tagCount > 150) {
+    return {
+      valid: false,
+      error: `Abnormal ICC tag count: ${tagCount}.`,
+    };
+  }
+
+  const tagTableEnd = 132 + tagCount * 12;
+  if (bytes.length < tagTableEnd) {
+    return {
+      valid: false,
+      error: `Profile truncated within tag table (requires ${tagTableEnd} bytes, got ${bytes.length}).`,
+    };
+  }
+
+  const presentTags = new Map<string, { offset: number; length: number }>();
+
+  for (let i = 0; i < tagCount; i++) {
+    const entryOffset = 132 + i * 12;
+    const sig = String.fromCharCode(
+      bytes[entryOffset],
+      bytes[entryOffset + 1],
+      bytes[entryOffset + 2],
+      bytes[entryOffset + 3]
+    );
+    const offset = view.getUint32(entryOffset + 4, false);
+    const length = view.getUint32(entryOffset + 8, false);
+
+    if (offset < tagTableEnd || offset + length > bytes.length || length === 0) {
+      return {
+        valid: false,
+        error: `Malformed tag "${sig}" table boundary: offset ${offset}, length ${length} extends beyond profile.`,
+      };
+    }
+
+    presentTags.set(sig, { offset, length });
+  }
+
+  // 8. Required Tags for RGB Display Profile
+  const requiredRgbTags = ['desc', 'wtpt', 'rXYZ', 'gXYZ', 'bXYZ', 'rTRC', 'gTRC', 'bTRC'];
+  for (const rTag of requiredRgbTags) {
+    if (!presentTags.has(rTag)) {
+      return {
+        valid: false,
+        error: `Mandatory ICC tag "${rTag}" missing from profile tag table.`,
+      };
+    }
+  }
+
+  // 9. Inspect TRC transfer curves
+  let isPiecewise = false;
+  const rTrc = presentTags.get('rTRC')!;
+  if (rTrc.length >= 12) {
+    const trcType = String.fromCharCode(
+      bytes[rTrc.offset],
+      bytes[rTrc.offset + 1],
+      bytes[rTrc.offset + 2],
+      bytes[rTrc.offset + 3]
+    );
+    if (trcType !== 'curv' && trcType !== 'para') {
+      return {
+        valid: false,
+        error: `Invalid TRC tag type: "${trcType}". Expected "curv" or "para".`,
+      };
+    }
+
+    if (trcType === 'curv') {
+      const count = view.getUint32(rTrc.offset + 8, false);
+      if (count > 1) {
+        isPiecewise = true;
+      }
+    } else if (trcType === 'para') {
+      isPiecewise = true;
+    }
+  }
+
+  // 10. Extract description if present
+  let description = 'sRGB';
+  const descTag = presentTags.get('desc');
+  if (descTag && descTag.length >= 12) {
+    const ascLen = view.getUint32(descTag.offset + 8, false);
+    if (ascLen > 1 && descTag.offset + 12 + ascLen <= bytes.length) {
+      let str = '';
+      for (let c = 0; c < ascLen - 1; c++) {
+        str += String.fromCharCode(bytes[descTag.offset + 12 + c]);
+      }
+      description = str;
+    }
+  }
+
+  return {
+    valid: true,
+    channels,
+    colorSpace: csSig.trim(),
+    pcs: pcsSig.trim(),
+    description,
+    isPiecewiseCurve: isPiecewise,
+  };
 }

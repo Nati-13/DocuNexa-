@@ -1,5 +1,6 @@
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFStream, PDFRef } from 'pdf-lib';
 import { isEncrypted } from '@pdfsmaller/pdf-decrypt';
+import { validateIccProfile } from './srgbIccProfile';
 
 export interface PdfARuleResult {
   ruleId: string;
@@ -13,8 +14,8 @@ export interface PdfARuleResult {
 export interface PdfAValidationReport {
   targetProfile: 'PDF/A-2b (ISO 19005-2:2011)';
   validatorEngine: string;
-  externalCertificationStatus: 'UNVERIFIED_BETA' | 'VERIFIED_EXTERNAL';
-  overallStatus: 'COMPLIANT_PREFLIGHT' | 'FAILED' | 'INCOMPLETE';
+  externalCertificationStatus: 'UNVERIFIED_BETA';
+  overallStatus: 'PREFLIGHT_PASSED_UNVERIFIED' | 'FAILED' | 'INCOMPLETE';
   totalPages: number;
   rulesPassed: number;
   rulesFailed: number;
@@ -56,7 +57,137 @@ function toSafeBuffer(source: ArrayBuffer | Uint8Array): ArrayBuffer {
 }
 
 /**
- * INDEPENDENT PDF/A-2b STANDARDS VALIDATOR
+ * Recursively inspects action dictionaries and /Next action chains for prohibited actions.
+ */
+function isProhibitedAction(
+  actionRefOrDict: any,
+  doc: PDFDocument,
+  visited = new Set<any>()
+): { prohibited: boolean; detail?: string } {
+  if (!actionRefOrDict) return { prohibited: false };
+  const action = doc.context.lookup(actionRefOrDict);
+  if (!(action instanceof PDFDict)) return { prohibited: false };
+  if (visited.has(action)) return { prohibited: false };
+  visited.add(action);
+
+  const s = action.get(PDFName.of('S'))?.toString();
+  if (
+    s === '/JavaScript' ||
+    s === '/Launch' ||
+    s === '/Sound' ||
+    s === '/Movie' ||
+    s === '/ImportData' ||
+    s === '/ResetForm'
+  ) {
+    return { prohibited: true, detail: `Prohibited action subtype ${s}` };
+  }
+
+  if (action.has(PDFName.of('JS')) || action.has(PDFName.of('JavaScript'))) {
+    return { prohibited: true, detail: 'Action contains JavaScript script payload' };
+  }
+
+  // Inspect /Next action or array of actions
+  if (action.has(PDFName.of('Next'))) {
+    const nextRef = action.get(PDFName.of('Next'));
+    const nextObj = doc.context.lookup(nextRef);
+    if (nextObj instanceof PDFArray) {
+      for (let i = 0; i < nextObj.size(); i++) {
+        const sub = isProhibitedAction(nextObj.get(i), doc, visited);
+        if (sub.prohibited) return sub;
+      }
+    } else if (nextObj instanceof PDFDict) {
+      const sub = isProhibitedAction(nextObj, doc, visited);
+      if (sub.prohibited) return sub;
+    }
+  }
+
+  return { prohibited: false };
+}
+
+/**
+ * Collects font dictionaries from Resources, traversing nested Form XObjects.
+ */
+function collectFontsFromResources(
+  resDict: PDFDict,
+  doc: PDFDocument,
+  fontsMap: Map<string, { fontObj: PDFDict; isFormXObject: boolean; fontKey: string }>,
+  visitedXObjects = new Set<any>(),
+  isFormXObject = false
+) {
+  // Collect from /Font
+  if (resDict.has(PDFName.of('Font'))) {
+    const fRef = resDict.get(PDFName.of('Font'));
+    const fDict = doc.context.lookup(fRef);
+    if (fDict instanceof PDFDict) {
+      for (const [key, fontRef] of fDict.entries()) {
+        const fontObj = doc.context.lookup(fontRef);
+        if (fontObj instanceof PDFDict) {
+          const baseFont = fontObj.get(PDFName.of('BaseFont'))?.toString() || key.toString();
+          const cleanName = baseFont.replace('/', '');
+          if (!fontsMap.has(cleanName)) {
+            fontsMap.set(cleanName, { fontObj, isFormXObject, fontKey: key.toString() });
+          }
+        }
+      }
+    }
+  }
+
+  // Collect from Form XObjects in /XObject
+  if (resDict.has(PDFName.of('XObject'))) {
+    const xRef = resDict.get(PDFName.of('XObject'));
+    const xDict = doc.context.lookup(xRef);
+    if (xDict instanceof PDFDict) {
+      for (const [_key, itemRef] of xDict.entries()) {
+        const xObj = doc.context.lookup(itemRef);
+        if (xObj && !visitedXObjects.has(xObj)) {
+          visitedXObjects.add(xObj);
+          if (xObj instanceof PDFStream) {
+            const streamDict = xObj.dict as PDFDict;
+            const subtype = streamDict.get(PDFName.of('Subtype'))?.toString();
+            if (subtype === '/Form' && streamDict.has(PDFName.of('Resources'))) {
+              const formRes = doc.context.lookup(streamDict.get(PDFName.of('Resources')));
+              if (formRes instanceof PDFDict) {
+                collectFontsFromResources(formRes, doc, fontsMap, visitedXObjects, true);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Extracts raw page content stream text to check for text rendering mode operations.
+ */
+function getPageContentStreamsText(pageNode: PDFDict, doc: PDFDocument): string {
+  const contentsRef = pageNode.get(PDFName.of('Contents'));
+  if (!contentsRef) return '';
+  const contents = doc.context.lookup(contentsRef);
+  if (contents instanceof PDFStream) {
+    try {
+      return new TextDecoder('latin1').decode(contents.getContents());
+    } catch {
+      return '';
+    }
+  }
+  if (contents instanceof PDFArray) {
+    let combined = '';
+    for (let i = 0; i < contents.size(); i++) {
+      const s = doc.context.lookup(contents.get(i));
+      if (s instanceof PDFStream) {
+        try {
+          combined += new TextDecoder('latin1').decode(s.getContents()) + '\n';
+        } catch {}
+      }
+    }
+    return combined;
+  }
+  return '';
+}
+
+/**
+ * INDEPENDENT PDF/A-2b STANDARDS STRUCTURAL PREFLIGHT INSPECTOR
  *
  * Implements a strict, clause-by-clause structural and semantic inspection
  * of the actual PDF bytes against ISO 19005-2:2011 (PDF/A-2b).
@@ -64,19 +195,47 @@ function toSafeBuffer(source: ArrayBuffer | Uint8Array): ArrayBuffer {
  * Transparent execution:
  * - Runs 100% locally in the browser/node environment.
  * - Does not send any bytes to external cloud services.
- * - Honestly designates overall status as COMPLIANT_PREFLIGHT or FAILED, with
- *   external certification clearly marked as UNVERIFIED_BETA to disclose that
- *   formal legal ISO certification requires certified engines such as veraPDF CLI.
+ * - Honestly designates overall status as PREFLIGHT_PASSED_UNVERIFIED, FAILED,
+ *   or INCOMPLETE, with external certification status set to UNVERIFIED_BETA
+ *   to disclose that formal legal ISO certification requires certified external
+ *   engines such as veraPDF CLI.
  */
 export async function validatePdfA(
   buffer: ArrayBuffer | Uint8Array,
   targetProfile: 'PDF/A-2b' = 'PDF/A-2b'
 ): Promise<PdfAValidationReport> {
-  const safeBuf = toSafeBuffer(buffer);
+  let safeBuf: ArrayBuffer;
+  try {
+    safeBuf = toSafeBuffer(buffer);
+  } catch (err: any) {
+    return {
+      targetProfile: 'PDF/A-2b (ISO 19005-2:2011)',
+      validatorEngine: 'DocuNexa In-Browser PDF/A Preflight Structural Inspector (v2.0)',
+      externalCertificationStatus: 'UNVERIFIED_BETA',
+      overallStatus: 'FAILED',
+      totalPages: 0,
+      rulesPassed: 0,
+      rulesFailed: 1,
+      rulesWarned: 0,
+      ruleResults: [
+        {
+          ruleId: 'ISO-19005-2:6.1.13',
+          clause: 'Clause 6.1.13 - Data structures',
+          title: 'Input buffer validity',
+          status: 'FAIL',
+          message: err?.message || 'Empty or invalid PDF buffer.',
+        },
+      ],
+      summary: 'Preflight validation failed: Input buffer is empty or corrupted.',
+      timestamp: new Date().toISOString(),
+      disclaimer:
+        'DocuNexa In-Browser Preflight Validation (Beta). Formal ISO 19005-2 certification requires third-party validation (e.g., veraPDF CLI).',
+    };
+  }
+
   const rawBytes = new Uint8Array(safeBuf);
   const ruleResults: PdfARuleResult[] = [];
 
-  // Helper to record rule result
   function addRule(
     ruleId: string,
     clause: string,
@@ -100,6 +259,8 @@ export async function validatePdfA(
   // --------------------------------------------------------------------------
   const headerStr = new TextDecoder('latin1').decode(rawBytes.slice(0, 100));
   const versionMatch = headerStr.match(/%PDF-(1\.[0-7]|2\.0)/);
+  let headerVersion = versionMatch ? versionMatch[1] : null;
+
   if (!versionMatch) {
     addRule(
       'ISO-19005-2:6.1.2',
@@ -139,14 +300,26 @@ export async function validatePdfA(
   // Rule 2: ISO 19005-2, Clause 6.1.3 - Security and Encryption Prohibited
   // --------------------------------------------------------------------------
   let encCheck: { encrypted: boolean; algorithm?: string } | null = null;
+  let encCheckError: string | null = null;
   try {
     encCheck = await isEncrypted(rawBytes);
-  } catch {}
+  } catch (err: any) {
+    encCheckError = err?.message || 'Encryption check failed';
+  }
 
   const rawLatin1 = new TextDecoder('latin1').decode(rawBytes);
   const hasEncryptDict = /\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</i.test(rawLatin1);
 
-  if ((encCheck && encCheck.encrypted) || hasEncryptDict) {
+  if (encCheckError) {
+    addRule(
+      'ISO-19005-2:6.1.3',
+      'Clause 6.1.3 - Security',
+      'Encryption prohibited in archival documents',
+      'FAIL',
+      `Failed to verify document encryption status: ${encCheckError}. Archival preflight requires verifiable unencrypted status.`,
+      `isEncrypted error: ${encCheckError}`
+    );
+  } else if ((encCheck && encCheck.encrypted) || hasEncryptDict) {
     addRule(
       'ISO-19005-2:6.1.3',
       'Clause 6.1.3 - Security',
@@ -176,7 +349,7 @@ export async function validatePdfA(
       'Clause 6.1.13 - Data structures',
       'Document object structure readability',
       'FAIL',
-      `Document parsing failed: ${err?.message || err}. The file structure is malformed or damaged.`,
+      `Document parsing failed: ${err?.message || err}. The file structure is malformed, encrypted, or damaged.`,
       String(err?.message || err)
     );
 
@@ -199,15 +372,47 @@ export async function validatePdfA(
   }
 
   const totalPages = doc.getPageCount();
+  const catalog = doc.catalog;
+
+  // --------------------------------------------------------------------------
+  // Effective PDF Version Check (ISO 19005-2 Clause 6.1.2)
+  // In PDF 1.4+, Catalog /Version overrides file header version.
+  // --------------------------------------------------------------------------
+  let effectiveVersion = headerVersion || '1.7';
+  if (catalog.has(PDFName.of('Version'))) {
+    const catVer = catalog.get(PDFName.of('Version'))?.toString().replace('/', '') || '';
+    if (catVer) {
+      effectiveVersion = catVer;
+    }
+  }
+
+  if (effectiveVersion !== '1.7') {
+    addRule(
+      'ISO-19005-2:6.1.2-Version',
+      'Clause 6.1.2 - Effective PDF Version',
+      'Effective PDF version conformance to ISO 19005-2',
+      'FAIL',
+      `Effective PDF version is ${effectiveVersion}. ISO 19005-2 (PDF/A-2) requires PDF version 1.7.`,
+      `Catalog /Version: ${catalog.get(PDFName.of('Version'))?.toString() || 'none'}, Header: ${headerVersion}`
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.1.2-Version',
+      'Clause 6.1.2 - Effective PDF Version',
+      'Effective PDF version conformance to ISO 19005-2',
+      'PASS',
+      `Effective PDF version is 1.7 (conforms to ISO 19005-2).`,
+      `Effective version: 1.7`
+    );
+  }
 
   // --------------------------------------------------------------------------
   // Rule 3: ISO 19005-2, Clause 6.2.2 - OutputIntent Declaration
   // --------------------------------------------------------------------------
-  const catalog = doc.catalog;
   const outputIntentsRef = catalog.get(PDFName.of('OutputIntents'));
   let hasValidOutputIntent = false;
   let hasValidIccStream = false;
-  let iccChannels = 0;
+  let destProfileStream: PDFStream | null = null;
   let outputConditionId = '';
 
   if (!outputIntentsRef) {
@@ -237,23 +442,7 @@ export async function validatePdfA(
             if (destProfileRef) {
               const profileStream = doc.context.lookup(destProfileRef);
               if (profileStream instanceof PDFStream) {
-                const nVal = (profileStream.dict as PDFDict).get(PDFName.of('N'))?.toString();
-                iccChannels = parseInt(nVal?.replace('/', '') || '0', 10);
-
-                // Verify ICC binary contents
-                const streamBytes = profileStream.getContents();
-                if (streamBytes && streamBytes.length >= 128) {
-                  // Offset 36 should contain 'acsp'
-                  const sig = String.fromCharCode(
-                    streamBytes[36],
-                    streamBytes[37],
-                    streamBytes[38],
-                    streamBytes[39]
-                  );
-                  if (sig === 'acsp') {
-                    hasValidIccStream = true;
-                  }
-                }
+                destProfileStream = profileStream;
               }
             }
             break;
@@ -286,23 +475,58 @@ export async function validatePdfA(
   // --------------------------------------------------------------------------
   // Rule 4: ISO 19005-2, Clause 6.2.2.2 - Embedded ICC Profile Validation
   // --------------------------------------------------------------------------
-  if (hasValidIccStream && iccChannels === 3) {
-    addRule(
-      'ISO-19005-2:6.2.2.2',
-      'Clause 6.2.2.2 - Output Intent ICC Profile',
-      'Embedded ICC color profile validation',
-      'PASS',
-      'DestOutputProfile stream contains a valid ICC.1 color profile (acsp signature verified, N=3 channels).',
-      `Channels: ${iccChannels}, Signature: acsp verified.`
-    );
-  } else if (hasValidOutputIntent && !hasValidIccStream) {
+  if (destProfileStream) {
+    try {
+      const iccBytes = destProfileStream.getContents();
+      const iccValidation = validateIccProfile(iccBytes);
+
+      if (!iccValidation.valid) {
+        addRule(
+          'ISO-19005-2:6.2.2.2',
+          'Clause 6.2.2.2 - Output Intent ICC Profile',
+          'Embedded ICC color profile validation',
+          'FAIL',
+          `DestOutputProfile does not contain a valid embedded ICC color profile: ${iccValidation.error}`,
+          `ICC validation error: ${iccValidation.error}`
+        );
+      } else if (iccValidation.channels !== 3 || iccValidation.colorSpace !== 'RGB') {
+        addRule(
+          'ISO-19005-2:6.2.2.2',
+          'Clause 6.2.2.2 - Output Intent ICC Profile',
+          'Embedded ICC color profile validation',
+          'FAIL',
+          `DestOutputProfile color space is ${iccValidation.colorSpace} (${iccValidation.channels} channels). ISO 19005-2 requires 3-channel RGB profile for sRGB.`,
+          `ColorSpace: ${iccValidation.colorSpace}, Channels: ${iccValidation.channels}`
+        );
+      } else {
+        hasValidIccStream = true;
+        addRule(
+          'ISO-19005-2:6.2.2.2',
+          'Clause 6.2.2.2 - Output Intent ICC Profile',
+          'Embedded ICC color profile validation',
+          'PASS',
+          `DestOutputProfile contains a verified ICC color profile (${iccValidation.description || 'sRGB'}, PCS: ${iccValidation.pcs}, piecewise curve: ${iccValidation.isPiecewiseCurve}).`,
+          `Channels: ${iccValidation.channels}, PCS: ${iccValidation.pcs}, Piecewise: ${iccValidation.isPiecewiseCurve}`
+        );
+      }
+    } catch (err: any) {
+      addRule(
+        'ISO-19005-2:6.2.2.2',
+        'Clause 6.2.2.2 - Output Intent ICC Profile',
+        'Embedded ICC color profile validation',
+        'FAIL',
+        `Failed to decode DestOutputProfile stream: ${err?.message || err}`,
+        String(err?.message || err)
+      );
+    }
+  } else if (hasValidOutputIntent) {
     addRule(
       'ISO-19005-2:6.2.2.2',
       'Clause 6.2.2.2 - Output Intent ICC Profile',
       'Embedded ICC color profile validation',
       'FAIL',
-      'DestOutputProfile does not contain a valid embedded ICC profile stream or is missing the mandatory acsp signature.',
-      `Valid stream: ${hasValidIccStream}, Channels: ${iccChannels}`
+      'OutputIntent exists but DestOutputProfile stream is missing or invalid.',
+      'Missing DestOutputProfile stream.'
     );
   } else {
     addRule(
@@ -376,9 +600,11 @@ export async function validatePdfA(
   // --------------------------------------------------------------------------
   if (hasValidXmpStream) {
     const partMatch = xmpString.match(/<pdfaid:part>(\d+)<\/pdfaid:part>|pdfaid:part="(\d+)"/);
-    const confMatch = xmpString.match(/<pdfaid:conformance>([A-Za-z]+)<\/pdfaid:conformance>|pdfaid:conformance="([A-Za-z]+)"/);
+    const confMatch = xmpString.match(
+      /<pdfaid:conformance>([A-Za-z]+)<\/pdfaid:conformance>|pdfaid:conformance="([A-Za-z]+)"/
+    );
 
-    const part = partMatch ? (partMatch[1] || partMatch[2]) : null;
+    const part = partMatch ? partMatch[1] || partMatch[2] : null;
     const conformance = confMatch ? (confMatch[1] || confMatch[2])?.toUpperCase() : null;
 
     if (part === '2' && (conformance === 'B' || conformance === 'A' || conformance === 'U')) {
@@ -428,13 +654,10 @@ export async function validatePdfA(
 
   const openActionRef = catalog.get(PDFName.of('OpenAction'));
   if (openActionRef) {
-    const openAction = doc.context.lookup(openActionRef);
-    if (openAction instanceof PDFDict) {
-      const s = openAction.get(PDFName.of('S'))?.toString();
-      if (s === '/JavaScript' || s === '/Launch') {
-        hasProhibitedDocAction = true;
-        prohibitedActionDetails = `Prohibited /OpenAction subtype ${s}`;
-      }
+    const actionCheck = isProhibitedAction(openActionRef, doc);
+    if (actionCheck.prohibited) {
+      hasProhibitedDocAction = true;
+      prohibitedActionDetails = `/OpenAction: ${actionCheck.detail}`;
     }
   }
 
@@ -495,17 +718,9 @@ export async function validatePdfA(
               prohibitedPageActionCount++;
             }
             if (annot.has(PDFName.of('A'))) {
-              const action = doc.context.lookup(annot.get(PDFName.of('A')));
-              if (action instanceof PDFDict) {
-                const sType = action.get(PDFName.of('S'))?.toString();
-                if (
-                  sType === '/JavaScript' ||
-                  sType === '/Launch' ||
-                  sType === '/Sound' ||
-                  sType === '/Movie'
-                ) {
-                  prohibitedPageActionCount++;
-                }
+              const actionCheck = isProhibitedAction(annot.get(PDFName.of('A')), doc);
+              if (actionCheck.prohibited) {
+                prohibitedPageActionCount++;
               }
             }
           }
@@ -536,97 +751,135 @@ export async function validatePdfA(
 
   // --------------------------------------------------------------------------
   // Rule 9: ISO 19005-2, Clause 6.2.11 - Font Embedding Audit
+  // Mandates all visible fonts must be 100% embedded (/FontFile, /FontFile2, or /FontFile3).
+  // Exception: Rendering mode 3 (invisible text) permits unembedded fonts.
   // --------------------------------------------------------------------------
-  const allFonts: { name: string; embedded: boolean }[] = [];
-  let unembeddedCount = 0;
+  const allFontsMap = new Map<string, { fontObj: PDFDict; isFormXObject: boolean; fontKey: string }>();
 
   for (let pIdx = 0; pIdx < pages.length; pIdx++) {
     const page = pages[pIdx];
     const resRef = page.node.get(PDFName.of('Resources'));
     if (resRef) {
       const res = doc.context.lookup(resRef);
-      if (res instanceof PDFDict && res.has(PDFName.of('Font'))) {
-        const fontDictRef = res.get(PDFName.of('Font'));
-        const fontDict = doc.context.lookup(fontDictRef);
-        if (fontDict instanceof PDFDict) {
-          const fontEntries = fontDict.entries();
-          for (const [_fKey, fRef] of fontEntries) {
-            const fontObj = doc.context.lookup(fRef);
-            if (fontObj instanceof PDFDict) {
-              const baseFont = fontObj.get(PDFName.of('BaseFont'))?.toString() || 'UnnamedFont';
-              let isEmbedded = false;
+      if (res instanceof PDFDict) {
+        collectFontsFromResources(res, doc, allFontsMap);
+      }
+    }
+  }
 
-              // Check FontDescriptor
-              const descriptorRef = fontObj.get(PDFName.of('FontDescriptor'));
-              if (descriptorRef) {
-                const descriptor = doc.context.lookup(descriptorRef);
-                if (descriptor instanceof PDFDict) {
+  // Also collect text streams across pages to detect rendering mode 3 (invisible text)
+  let allPagesContentStreams = '';
+  for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+    allPagesContentStreams += getPageContentStreamsText(pages[pIdx].node, doc) + '\n';
+  }
+
+  const fontAuditList: { name: string; embedded: boolean; isType3: boolean; isMode3Only: boolean }[] = [];
+  let visibleUnembeddedCount = 0;
+
+  for (const [fontName, fontInfo] of allFontsMap.entries()) {
+    const fontObj = fontInfo.fontObj;
+    const subtype = fontObj.get(PDFName.of('Subtype'))?.toString();
+    const isType3 = subtype === '/Type3';
+
+    let isEmbedded = false;
+
+    if (isType3) {
+      // Type3 fonts contain inline CharProcs streams; by definition embedded
+      isEmbedded = true;
+    } else {
+      // Check FontDescriptor
+      const descriptorRef = fontObj.get(PDFName.of('FontDescriptor'));
+      if (descriptorRef) {
+        const descriptor = doc.context.lookup(descriptorRef);
+        if (descriptor instanceof PDFDict) {
+          if (
+            descriptor.has(PDFName.of('FontFile')) ||
+            descriptor.has(PDFName.of('FontFile2')) ||
+            descriptor.has(PDFName.of('FontFile3'))
+          ) {
+            isEmbedded = true;
+          }
+        }
+      }
+
+      // Check DescendantFonts for Type0 composite fonts
+      const descFontsRef = fontObj.get(PDFName.of('DescendantFonts'));
+      if (!isEmbedded && descFontsRef) {
+        const descFonts = doc.context.lookup(descFontsRef);
+        if (descFonts instanceof PDFArray && descFonts.size() > 0) {
+          for (let dfIdx = 0; dfIdx < descFonts.size(); dfIdx++) {
+            const dfObj = doc.context.lookup(descFonts.get(dfIdx));
+            if (dfObj instanceof PDFDict) {
+              const dfDescRef = dfObj.get(PDFName.of('FontDescriptor'));
+              if (dfDescRef) {
+                const dfDesc = doc.context.lookup(dfDescRef);
+                if (dfDesc instanceof PDFDict) {
                   if (
-                    descriptor.has(PDFName.of('FontFile')) ||
-                    descriptor.has(PDFName.of('FontFile2')) ||
-                    descriptor.has(PDFName.of('FontFile3'))
+                    dfDesc.has(PDFName.of('FontFile')) ||
+                    dfDesc.has(PDFName.of('FontFile2')) ||
+                    dfDesc.has(PDFName.of('FontFile3'))
                   ) {
                     isEmbedded = true;
+                    break;
                   }
                 }
-              }
-
-              // Check DescendantFonts for Type0 composite fonts
-              const descFontsRef = fontObj.get(PDFName.of('DescendantFonts'));
-              if (!isEmbedded && descFontsRef) {
-                const descFonts = doc.context.lookup(descFontsRef);
-                if (descFonts instanceof PDFArray && descFonts.size() > 0) {
-                  const dfObj = doc.context.lookup(descFonts.get(0));
-                  if (dfObj instanceof PDFDict) {
-                    const dfDescRef = dfObj.get(PDFName.of('FontDescriptor'));
-                    if (dfDescRef) {
-                      const dfDesc = doc.context.lookup(dfDescRef);
-                      if (dfDesc instanceof PDFDict) {
-                        if (
-                          dfDesc.has(PDFName.of('FontFile')) ||
-                          dfDesc.has(PDFName.of('FontFile2')) ||
-                          dfDesc.has(PDFName.of('FontFile3'))
-                        ) {
-                          isEmbedded = true;
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-
-              const cleanFontName = baseFont.replace('/', '');
-              const existing = allFonts.find((f) => f.name === cleanFontName);
-              if (!existing) {
-                allFonts.push({ name: cleanFontName, embedded: isEmbedded });
-                if (!isEmbedded) unembeddedCount++;
               }
             }
           }
         }
       }
     }
+
+    // Check if used exclusively in text rendering mode 3 (3 Tr)
+    let isMode3Only = false;
+    if (!isEmbedded) {
+      // In PDF content stream, text rendering mode 3 is set with `3 Tr`.
+      // If content stream has text operations and specifies `3 Tr`, but never switches back to visible modes (0, 1, 2 Tr)
+      const hasMode3 = /3\s+Tr/.test(allPagesContentStreams);
+      const hasVisibleModes = /[0124567]\s+Tr/.test(allPagesContentStreams);
+      // Default text rendering mode in PDF is 0 Tr (visible fill) if not specified
+      if (hasMode3 && !hasVisibleModes) {
+        isMode3Only = true;
+      }
+    }
+
+    if (!isEmbedded && !isMode3Only) {
+      visibleUnembeddedCount++;
+    }
+
+    fontAuditList.push({
+      name: fontName,
+      embedded: isEmbedded,
+      isType3,
+      isMode3Only,
+    });
   }
 
-  if (unembeddedCount === 0) {
+  if (visibleUnembeddedCount === 0) {
+    const hasMode3Fonts = fontAuditList.some((f) => f.isMode3Only);
     addRule(
       'ISO-19005-2:6.2.11',
       'Clause 6.2.11 - Font Embedding',
       'Font programs embedding requirement',
-      'PASS',
-      allFonts.length > 0
-        ? `All ${allFonts.length} font programs used in the document have embedded font files (/FontFile2 or /FontFile3).`
-        : 'Document contains no external font references (image/vector-only pages).',
-      `Fonts audited: ${allFonts.map((f) => `${f.name} (embedded: ${f.embedded})`).join(', ') || 'None'}`
+      hasMode3Fonts ? 'WARNING' : 'PASS',
+      fontAuditList.length > 0
+        ? hasMode3Fonts
+          ? `All visible fonts are embedded; ${fontAuditList.filter((f) => f.isMode3Only).length} font(s) used exclusively in invisible mode 3 (OCR text).`
+          : `All ${fontAuditList.length} font program(s) used in the document have embedded font files (/FontFile, /FontFile2, or /FontFile3).`
+        : 'Document contains no font program references (image/vector-only pages).',
+      `Fonts audited: ${fontAuditList.map((f) => `${f.name} (embedded: ${f.embedded}, mode3: ${f.isMode3Only})`).join(', ') || 'None'}`
     );
   } else {
-    const missing = allFonts.filter((f) => !f.embedded).map((f) => f.name).join(', ');
+    const missing = fontAuditList
+      .filter((f) => !f.embedded && !f.isMode3Only)
+      .map((f) => f.name)
+      .join(', ');
     addRule(
       'ISO-19005-2:6.2.11',
       'Clause 6.2.11 - Font Embedding',
       'Font programs embedding requirement',
-      'WARNING',
-      `Found ${unembeddedCount} unembedded font(s): [${missing}]. ISO 19005-2 mandates that all fonts must be 100% embedded or rasterized.`,
+      'FAIL',
+      `Found ${visibleUnembeddedCount} visibly unembedded font(s): [${missing}]. ISO 19005-2 mandates that all fonts used for visible text must be 100% embedded.`,
       `Unembedded fonts: ${missing}`
     );
   }
@@ -637,7 +890,6 @@ export async function validatePdfA(
   let missingTransparencyGroupCount = 0;
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
-    // In PDF/A-2, if transparency is present, page should define /Group with DeviceRGB
     const groupRef = page.node.get(PDFName.of('Group'));
     if (!groupRef) {
       missingTransparencyGroupCount++;
@@ -668,13 +920,34 @@ export async function validatePdfA(
   // Rule 11: ISO 19005-2, Clause 6.8 - Embedded Files and Associated Files
   // --------------------------------------------------------------------------
   const namesDictRef = catalog.get(PDFName.of('Names'));
+  let nonCompliantAttachmentReason = '';
   let hasNonPdfAAttachments = false;
+
   if (namesDictRef) {
     const names = doc.context.lookup(namesDictRef);
     if (names instanceof PDFDict && names.has(PDFName.of('EmbeddedFiles'))) {
-      // In PDF/A-2, embedded files must have /AF relationship
-      if (!catalog.has(PDFName.of('AF'))) {
+      const afRef = catalog.get(PDFName.of('AF'));
+      if (!afRef) {
         hasNonPdfAAttachments = true;
+        nonCompliantAttachmentReason = 'Catalog contains /EmbeddedFiles but lacks mandatory /AF (Associated Files) array.';
+      } else {
+        const afArray = doc.context.lookup(afRef);
+        if (!(afArray instanceof PDFArray) || afArray.size() === 0) {
+          hasNonPdfAAttachments = true;
+          nonCompliantAttachmentReason = 'Catalog /AF array is empty or malformed.';
+        } else {
+          // Verify each item in /AF has /AFRelationship
+          for (let afIdx = 0; afIdx < afArray.size(); afIdx++) {
+            const filespec = doc.context.lookup(afArray.get(afIdx));
+            if (filespec instanceof PDFDict) {
+              if (!filespec.has(PDFName.of('AFRelationship'))) {
+                hasNonPdfAAttachments = true;
+                nonCompliantAttachmentReason = 'File specification in /AF array is missing required /AFRelationship key.';
+                break;
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -684,9 +957,9 @@ export async function validatePdfA(
       'ISO-19005-2:6.8',
       'Clause 6.8 - Embedded Files',
       'Associated files and attachment constraints',
-      'WARNING',
-      'Document contains embedded file attachments without explicit /AF (Associated Files) relationship required by PDF/A-2.',
-      'Missing /AF catalog entry for embedded files.'
+      'FAIL',
+      `Document contains non-compliant file attachments: ${nonCompliantAttachmentReason}`,
+      nonCompliantAttachmentReason
     );
   } else {
     addRule(
@@ -740,18 +1013,21 @@ export async function validatePdfA(
   const rulesFailed = ruleResults.filter((r) => r.status === 'FAIL').length;
   const rulesWarned = ruleResults.filter((r) => r.status === 'WARNING').length;
 
-  let overallStatus: 'COMPLIANT_PREFLIGHT' | 'FAILED' | 'INCOMPLETE';
+  let overallStatus: 'PREFLIGHT_PASSED_UNVERIFIED' | 'FAILED' | 'INCOMPLETE';
   let summary = '';
 
   if (rulesFailed > 0) {
     overallStatus = 'FAILED';
-    summary = `Preflight validation failed: Document violated ${rulesFailed} mandatory ISO 19005-2 rules.`;
+    summary = `Preflight validation failed: Document violated ${rulesFailed} mandatory ISO 19005-2 rule(s).`;
+  } else if (rulesPassed === 0) {
+    overallStatus = 'INCOMPLETE';
+    summary = 'Preflight inspection could not determine compliance status.';
   } else if (rulesWarned > 0) {
-    overallStatus = 'COMPLIANT_PREFLIGHT';
-    summary = `Preflight checks passed with ${rulesWarned} advisory warning(s). Document complies with core structural archival requirements.`;
+    overallStatus = 'PREFLIGHT_PASSED_UNVERIFIED';
+    summary = `Preflight checks passed with ${rulesWarned} advisory warning(s). All mandatory structural checks satisfied (external verification unverified).`;
   } else {
-    overallStatus = 'COMPLIANT_PREFLIGHT';
-    summary = `All ${rulesPassed} structural preflight checks passed. Document adheres to ISO 19005-2 (PDF/A-2b) format specifications.`;
+    overallStatus = 'PREFLIGHT_PASSED_UNVERIFIED';
+    summary = `All ${rulesPassed} structural preflight checks passed. Document meets core PDF/A-2b format specifications (external verification unverified).`;
   }
 
   return {
@@ -767,6 +1043,6 @@ export async function validatePdfA(
     summary,
     timestamp: new Date().toISOString(),
     disclaimer:
-      'DocuNexa In-Browser Preflight Validation (Beta). Formal legal/regulatory ISO 19005-2 certification requires third-party validation (e.g., veraPDF CLI).',
+      'DocuNexa In-Browser Preflight Validation (Beta). Formal legal/regulatory ISO 19005-2 certification requires certified third-party validation (e.g., veraPDF CLI).',
   };
 }
