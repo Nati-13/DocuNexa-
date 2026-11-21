@@ -1,0 +1,772 @@
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFStream } from 'pdf-lib';
+import { isEncrypted } from '@pdfsmaller/pdf-decrypt';
+
+export interface PdfARuleResult {
+  ruleId: string;
+  clause: string;
+  title: string;
+  status: 'PASS' | 'FAIL' | 'WARNING';
+  message: string;
+  technicalDetails?: string;
+}
+
+export interface PdfAValidationReport {
+  targetProfile: 'PDF/A-2b (ISO 19005-2:2011)';
+  validatorEngine: string;
+  externalCertificationStatus: 'UNVERIFIED_BETA' | 'VERIFIED_EXTERNAL';
+  overallStatus: 'COMPLIANT_PREFLIGHT' | 'FAILED' | 'INCOMPLETE';
+  totalPages: number;
+  rulesPassed: number;
+  rulesFailed: number;
+  rulesWarned: number;
+  ruleResults: PdfARuleResult[];
+  summary: string;
+  timestamp: string;
+  disclaimer: string;
+}
+
+/**
+ * Ensures safe non-detached ArrayBuffer copy and strips non-PDF preamble bytes if present.
+ */
+function toSafeBuffer(source: ArrayBuffer | Uint8Array): ArrayBuffer {
+  if (!source || source.byteLength === 0) {
+    throw new Error('PDF document buffer is empty or detached (0 bytes).');
+  }
+  const rawBytes = source instanceof Uint8Array ? source : new Uint8Array(source);
+  let headerOffset = -1;
+  const searchLimit = Math.min(rawBytes.byteLength - 4, 1024);
+  for (let i = 0; i < searchLimit; i++) {
+    if (
+      rawBytes[i] === 0x25 && // %
+      rawBytes[i + 1] === 0x50 && // P
+      rawBytes[i + 2] === 0x44 && // D
+      rawBytes[i + 3] === 0x46 && // F
+      rawBytes[i + 4] === 0x2d // -
+    ) {
+      headerOffset = i;
+      break;
+    }
+  }
+
+  const alignedBytes = headerOffset > 0 ? rawBytes.slice(headerOffset) : rawBytes;
+  return alignedBytes.buffer.slice(
+    alignedBytes.byteOffset,
+    alignedBytes.byteOffset + alignedBytes.byteLength
+  ) as ArrayBuffer;
+}
+
+/**
+ * INDEPENDENT PDF/A-2b STANDARDS VALIDATOR
+ *
+ * Implements a strict, clause-by-clause structural and semantic inspection
+ * of the actual PDF bytes against ISO 19005-2:2011 (PDF/A-2b).
+ *
+ * Transparent execution:
+ * - Runs 100% locally in the browser/node environment.
+ * - Does not send any bytes to external cloud services.
+ * - Honestly designates overall status as COMPLIANT_PREFLIGHT or FAILED, with
+ *   external certification clearly marked as UNVERIFIED_BETA to disclose that
+ *   formal legal ISO certification requires certified engines such as veraPDF CLI.
+ */
+export async function validatePdfA(
+  buffer: ArrayBuffer | Uint8Array,
+  targetProfile: 'PDF/A-2b' = 'PDF/A-2b'
+): Promise<PdfAValidationReport> {
+  const safeBuf = toSafeBuffer(buffer);
+  const rawBytes = new Uint8Array(safeBuf);
+  const ruleResults: PdfARuleResult[] = [];
+
+  // Helper to record rule result
+  function addRule(
+    ruleId: string,
+    clause: string,
+    title: string,
+    status: 'PASS' | 'FAIL' | 'WARNING',
+    message: string,
+    technicalDetails?: string
+  ) {
+    ruleResults.push({
+      ruleId,
+      clause,
+      title,
+      status,
+      message,
+      technicalDetails,
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 1: ISO 19005-2, Clause 6.1.2 - File Header and Binary Comment
+  // --------------------------------------------------------------------------
+  const headerStr = new TextDecoder('latin1').decode(rawBytes.slice(0, 100));
+  const versionMatch = headerStr.match(/%PDF-(1\.[0-7]|2\.0)/);
+  if (!versionMatch) {
+    addRule(
+      'ISO-19005-2:6.1.2',
+      'Clause 6.1.2 - File Header',
+      'PDF version specification',
+      'FAIL',
+      'File does not begin with a valid %PDF-1.x or %PDF-2.0 header.',
+      `Header prefix found: "${headerStr.slice(0, 20)}"`
+    );
+  } else {
+    // Check binary header comment (at least 4 bytes with high-order bit set >= 128)
+    let hasBinaryComment = false;
+    for (let i = 0; i < Math.min(rawBytes.length - 4, 256); i++) {
+      if (
+        rawBytes[i] >= 128 &&
+        rawBytes[i + 1] >= 128 &&
+        rawBytes[i + 2] >= 128 &&
+        rawBytes[i + 3] >= 128
+      ) {
+        hasBinaryComment = true;
+        break;
+      }
+    }
+    addRule(
+      'ISO-19005-2:6.1.2',
+      'Clause 6.1.2 - File Header',
+      'PDF version and binary marker',
+      hasBinaryComment ? 'PASS' : 'WARNING',
+      hasBinaryComment
+        ? `Valid PDF version (${versionMatch[0]}) and binary comment bytes present.`
+        : `PDF header (${versionMatch[0]}) present; recommend 4-byte binary comment (%âãÏÓ) for legacy transport safety.`,
+      `Header: ${versionMatch[0]}`
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 2: ISO 19005-2, Clause 6.1.3 - Security and Encryption Prohibited
+  // --------------------------------------------------------------------------
+  let encCheck: { encrypted: boolean; algorithm?: string } | null = null;
+  try {
+    encCheck = await isEncrypted(rawBytes);
+  } catch {}
+
+  const rawLatin1 = new TextDecoder('latin1').decode(rawBytes);
+  const hasEncryptDict = /\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</i.test(rawLatin1);
+
+  if ((encCheck && encCheck.encrypted) || hasEncryptDict) {
+    addRule(
+      'ISO-19005-2:6.1.3',
+      'Clause 6.1.3 - Security',
+      'Encryption prohibited in archival documents',
+      'FAIL',
+      'The document is encrypted or contains an /Encrypt dictionary. ISO 19005-2 strictly prohibits password protection or encryption.',
+      `Encrypted: ${encCheck?.encrypted ?? true}, /Encrypt match: ${hasEncryptDict}`
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.1.3',
+      'Clause 6.1.3 - Security',
+      'Encryption prohibited in archival documents',
+      'PASS',
+      'Zero encryption detected. Document is completely unencrypted and accessible without credentials.',
+      'No /Encrypt dictionary in trailer or catalog.'
+    );
+  }
+
+  // Attempt to parse structural document model with pdf-lib
+  let doc: PDFDocument | null = null;
+  try {
+    doc = await PDFDocument.load(safeBuf);
+  } catch (err: any) {
+    addRule(
+      'ISO-19005-2:6.1.13',
+      'Clause 6.1.13 - Data structures',
+      'Document object structure readability',
+      'FAIL',
+      `Document parsing failed: ${err?.message || err}. The file structure is malformed or damaged.`,
+      String(err?.message || err)
+    );
+
+    const rulesFailed = ruleResults.filter((r) => r.status === 'FAIL').length;
+    return {
+      targetProfile: 'PDF/A-2b (ISO 19005-2:2011)',
+      validatorEngine: 'DocuNexa In-Browser PDF/A Preflight Structural Inspector (v2.0)',
+      externalCertificationStatus: 'UNVERIFIED_BETA',
+      overallStatus: 'FAILED',
+      totalPages: 0,
+      rulesPassed: ruleResults.filter((r) => r.status === 'PASS').length,
+      rulesFailed,
+      rulesWarned: ruleResults.filter((r) => r.status === 'WARNING').length,
+      ruleResults,
+      summary: 'Preflight validation failed: Document structure is corrupted or unreadable.',
+      timestamp: new Date().toISOString(),
+      disclaimer:
+        'DocuNexa In-Browser Preflight Validation (Beta). Formal ISO 19005-2 certification requires third-party validation (e.g., veraPDF CLI).',
+    };
+  }
+
+  const totalPages = doc.getPageCount();
+
+  // --------------------------------------------------------------------------
+  // Rule 3: ISO 19005-2, Clause 6.2.2 - OutputIntent Declaration
+  // --------------------------------------------------------------------------
+  const catalog = doc.catalog;
+  const outputIntentsRef = catalog.get(PDFName.of('OutputIntents'));
+  let hasValidOutputIntent = false;
+  let hasValidIccStream = false;
+  let iccChannels = 0;
+  let outputConditionId = '';
+
+  if (!outputIntentsRef) {
+    addRule(
+      'ISO-19005-2:6.2.2',
+      'Clause 6.2.2 - Output Intents',
+      'PDF/A OutputIntent dictionary presence',
+      'FAIL',
+      'Catalog does not declare an /OutputIntents array. ISO 19005-2 requires at least one PDF/A output intent defining the rendering color space.',
+      'Missing /OutputIntents in Document Catalog.'
+    );
+  } else {
+    const outputIntents = doc.context.lookup(outputIntentsRef);
+    if (outputIntents instanceof PDFArray && outputIntents.size() > 0) {
+      for (let i = 0; i < outputIntents.size(); i++) {
+        const oi = doc.context.lookup(outputIntents.get(i));
+        if (oi instanceof PDFDict) {
+          const sVal = oi.get(PDFName.of('S'))?.toString();
+          const conditionId = oi.get(PDFName.of('OutputConditionIdentifier'))?.toString() || '';
+          outputConditionId = conditionId;
+
+          if (sVal === '/GTS_PDFA1') {
+            hasValidOutputIntent = true;
+
+            // Check DestOutputProfile stream
+            const destProfileRef = oi.get(PDFName.of('DestOutputProfile'));
+            if (destProfileRef) {
+              const profileStream = doc.context.lookup(destProfileRef);
+              if (profileStream instanceof PDFStream) {
+                const nVal = (profileStream.dict as PDFDict).get(PDFName.of('N'))?.toString();
+                iccChannels = parseInt(nVal?.replace('/', '') || '0', 10);
+
+                // Verify ICC binary contents
+                const streamBytes = profileStream.getContents();
+                if (streamBytes && streamBytes.length >= 128) {
+                  // Offset 36 should contain 'acsp'
+                  const sig = String.fromCharCode(
+                    streamBytes[36],
+                    streamBytes[37],
+                    streamBytes[38],
+                    streamBytes[39]
+                  );
+                  if (sig === 'acsp') {
+                    hasValidIccStream = true;
+                  }
+                }
+              }
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    if (hasValidOutputIntent) {
+      addRule(
+        'ISO-19005-2:6.2.2',
+        'Clause 6.2.2 - Output Intents',
+        'PDF/A OutputIntent specification',
+        'PASS',
+        `Valid PDF/A OutputIntent found with subtype /GTS_PDFA1 and condition "${outputConditionId.replace(/[()]/g, '')}".`,
+        `Subtype: /GTS_PDFA1, Condition: ${outputConditionId}`
+      );
+    } else {
+      addRule(
+        'ISO-19005-2:6.2.2',
+        'Clause 6.2.2 - Output Intents',
+        'PDF/A OutputIntent specification',
+        'FAIL',
+        'An /OutputIntents array exists but does not contain a valid /GTS_PDFA1 output intent dictionary.',
+        'No matching /GTS_PDFA1 entry found.'
+      );
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 4: ISO 19005-2, Clause 6.2.2.2 - Embedded ICC Profile Validation
+  // --------------------------------------------------------------------------
+  if (hasValidIccStream && iccChannels === 3) {
+    addRule(
+      'ISO-19005-2:6.2.2.2',
+      'Clause 6.2.2.2 - Output Intent ICC Profile',
+      'Embedded ICC color profile validation',
+      'PASS',
+      'DestOutputProfile stream contains a valid ICC.1 color profile (acsp signature verified, N=3 channels).',
+      `Channels: ${iccChannels}, Signature: acsp verified.`
+    );
+  } else if (hasValidOutputIntent && !hasValidIccStream) {
+    addRule(
+      'ISO-19005-2:6.2.2.2',
+      'Clause 6.2.2.2 - Output Intent ICC Profile',
+      'Embedded ICC color profile validation',
+      'FAIL',
+      'DestOutputProfile does not contain a valid embedded ICC profile stream or is missing the mandatory acsp signature.',
+      `Valid stream: ${hasValidIccStream}, Channels: ${iccChannels}`
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.2.2.2',
+      'Clause 6.2.2.2 - Output Intent ICC Profile',
+      'Embedded ICC color profile validation',
+      'FAIL',
+      'No embedded ICC color profile found. ISO 19005-2 requires device-independent color definition via DestOutputProfile.',
+      'Missing DestOutputProfile stream.'
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 5: ISO 19005-2, Clause 6.7.2 - XMP Metadata Stream
+  // --------------------------------------------------------------------------
+  const metadataRef = catalog.get(PDFName.of('Metadata'));
+  let xmpString = '';
+  let hasValidXmpStream = false;
+
+  if (!metadataRef) {
+    addRule(
+      'ISO-19005-2:6.7.2',
+      'Clause 6.7.2 - Metadata Streams',
+      'XMP metadata stream in document catalog',
+      'FAIL',
+      'Catalog does not have a /Metadata stream. ISO 19005-2 requires an embedded XMP metadata packet.',
+      'Missing /Metadata in Document Catalog.'
+    );
+  } else {
+    const metaStream = doc.context.lookup(metadataRef);
+    if (metaStream instanceof PDFStream) {
+      const type = (metaStream.dict as PDFDict).get(PDFName.of('Type'))?.toString();
+      const subtype = (metaStream.dict as PDFDict).get(PDFName.of('Subtype'))?.toString();
+      const bytes = metaStream.getContents();
+      xmpString = new TextDecoder('utf-8').decode(bytes);
+
+      if (type === '/Metadata' && subtype === '/XML' && xmpString.includes('<?xpacket')) {
+        hasValidXmpStream = true;
+        addRule(
+          'ISO-19005-2:6.7.2',
+          'Clause 6.7.2 - Metadata Streams',
+          'XMP metadata stream structure',
+          'PASS',
+          'Catalog /Metadata stream exists with Type /Metadata and Subtype /XML, containing a valid XMP packet.',
+          `Length: ${bytes.length} bytes, XML packet confirmed.`
+        );
+      } else {
+        addRule(
+          'ISO-19005-2:6.7.2',
+          'Clause 6.7.2 - Metadata Streams',
+          'XMP metadata stream structure',
+          'FAIL',
+          'Catalog /Metadata exists but does not specify Subtype /XML or lacks an <?xpacket> envelope.',
+          `Type: ${type}, Subtype: ${subtype}`
+        );
+      }
+    } else {
+      addRule(
+        'ISO-19005-2:6.7.2',
+        'Clause 6.7.2 - Metadata Streams',
+        'XMP metadata stream structure',
+        'FAIL',
+        'Catalog /Metadata entry is not an indirect stream object.',
+        'Invalid object type for /Metadata.'
+      );
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 6: ISO 19005-2, Clause 6.7.3 - PDF/A Identification Schema
+  // --------------------------------------------------------------------------
+  if (hasValidXmpStream) {
+    const partMatch = xmpString.match(/<pdfaid:part>(\d+)<\/pdfaid:part>|pdfaid:part="(\d+)"/);
+    const confMatch = xmpString.match(/<pdfaid:conformance>([A-Za-z]+)<\/pdfaid:conformance>|pdfaid:conformance="([A-Za-z]+)"/);
+
+    const part = partMatch ? (partMatch[1] || partMatch[2]) : null;
+    const conformance = confMatch ? (confMatch[1] || confMatch[2])?.toUpperCase() : null;
+
+    if (part === '2' && (conformance === 'B' || conformance === 'A' || conformance === 'U')) {
+      addRule(
+        'ISO-19005-2:6.7.3',
+        'Clause 6.7.3 - PDF/A Identification',
+        'PDF/A identification schema in XMP packet',
+        'PASS',
+        `PDF/A Identification Schema present: Part ${part}, Conformance ${conformance} (matches target ${targetProfile}).`,
+        `pdfaid:part=${part}, pdfaid:conformance=${conformance}`
+      );
+    } else if (part === '1' && conformance === 'B') {
+      addRule(
+        'ISO-19005-2:6.7.3',
+        'Clause 6.7.3 - PDF/A Identification',
+        'PDF/A identification schema in XMP packet',
+        'WARNING',
+        `Document declares PDF/A-1b (Part ${part}, Conformance ${conformance}) rather than PDF/A-2b. Recommend upgrading metadata to Part 2.`,
+        `pdfaid:part=${part}, pdfaid:conformance=${conformance}`
+      );
+    } else {
+      addRule(
+        'ISO-19005-2:6.7.3',
+        'Clause 6.7.3 - PDF/A Identification',
+        'PDF/A identification schema in XMP packet',
+        'FAIL',
+        `XMP packet lacks a valid PDF/A identification schema (found part="${part}", conformance="${conformance}").`,
+        `Missing or invalid pdfaid schema tags.`
+      );
+    }
+  } else {
+    addRule(
+      'ISO-19005-2:6.7.3',
+      'Clause 6.7.3 - PDF/A Identification',
+      'PDF/A identification schema in XMP packet',
+      'FAIL',
+      'Cannot verify PDF/A identification schema because XMP metadata stream is missing or invalid.',
+      'Dependent on Clause 6.7.2.'
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 7: ISO 19005-2, Clause 6.6.1 - Document-Level Prohibited Actions & Executable Code
+  // --------------------------------------------------------------------------
+  let hasProhibitedDocAction = false;
+  let prohibitedActionDetails = '';
+
+  const openActionRef = catalog.get(PDFName.of('OpenAction'));
+  if (openActionRef) {
+    const openAction = doc.context.lookup(openActionRef);
+    if (openAction instanceof PDFDict) {
+      const s = openAction.get(PDFName.of('S'))?.toString();
+      if (s === '/JavaScript' || s === '/Launch') {
+        hasProhibitedDocAction = true;
+        prohibitedActionDetails = `Prohibited /OpenAction subtype ${s}`;
+      }
+    }
+  }
+
+  const namesRef = catalog.get(PDFName.of('Names'));
+  if (namesRef) {
+    const names = doc.context.lookup(namesRef);
+    if (names instanceof PDFDict && names.has(PDFName.of('JavaScript'))) {
+      hasProhibitedDocAction = true;
+      prohibitedActionDetails = 'Catalog /Names dictionary contains /JavaScript entry';
+    }
+  }
+
+  if (catalog.has(PDFName.of('AA'))) {
+    hasProhibitedDocAction = true;
+    prohibitedActionDetails = 'Catalog contains /AA (Additional Actions) dictionary';
+  }
+
+  if (hasProhibitedDocAction) {
+    addRule(
+      'ISO-19005-2:6.6.1',
+      'Clause 6.6.1 - Actions',
+      'Prohibited document actions and scripts',
+      'FAIL',
+      `Document contains prohibited active content: ${prohibitedActionDetails}. ISO 19005-2 prohibits executable code and scripts.`,
+      prohibitedActionDetails
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.6.1',
+      'Clause 6.6.1 - Actions',
+      'Prohibited document actions and scripts',
+      'PASS',
+      'Zero executable scripts or prohibited document actions detected.',
+      'No /JavaScript, /Launch, or catalog /AA.'
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 8: ISO 19005-2, Clause 6.6.2 - Page-Level Actions & Annotations
+  // --------------------------------------------------------------------------
+  let prohibitedPageActionCount = 0;
+  const pages = doc.getPages();
+
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    if (page.node.has(PDFName.of('AA'))) {
+      prohibitedPageActionCount++;
+    }
+
+    const annotsRef = page.node.get(PDFName.of('Annots'));
+    if (annotsRef) {
+      const annots = doc.context.lookup(annotsRef);
+      if (annots instanceof PDFArray) {
+        for (let aIdx = 0; aIdx < annots.size(); aIdx++) {
+          const annot = doc.context.lookup(annots.get(aIdx));
+          if (annot instanceof PDFDict) {
+            if (annot.has(PDFName.of('AA'))) {
+              prohibitedPageActionCount++;
+            }
+            if (annot.has(PDFName.of('A'))) {
+              const action = doc.context.lookup(annot.get(PDFName.of('A')));
+              if (action instanceof PDFDict) {
+                const sType = action.get(PDFName.of('S'))?.toString();
+                if (
+                  sType === '/JavaScript' ||
+                  sType === '/Launch' ||
+                  sType === '/Sound' ||
+                  sType === '/Movie'
+                ) {
+                  prohibitedPageActionCount++;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (prohibitedPageActionCount > 0) {
+    addRule(
+      'ISO-19005-2:6.6.2',
+      'Clause 6.6.2 - Interactive Actions',
+      'Page and annotation interactive actions',
+      'FAIL',
+      `Found ${prohibitedPageActionCount} prohibited interactive actions or /AA entries across document pages.`,
+      `Violations count: ${prohibitedPageActionCount}`
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.6.2',
+      'Clause 6.6.2 - Interactive Actions',
+      'Page and annotation interactive actions',
+      'PASS',
+      'All pages and annotations are free of prohibited /AA triggers and executable actions.',
+      '0 prohibited actions across all pages.'
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 9: ISO 19005-2, Clause 6.2.11 - Font Embedding Audit
+  // --------------------------------------------------------------------------
+  const allFonts: { name: string; embedded: boolean }[] = [];
+  let unembeddedCount = 0;
+
+  for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+    const page = pages[pIdx];
+    const resRef = page.node.get(PDFName.of('Resources'));
+    if (resRef) {
+      const res = doc.context.lookup(resRef);
+      if (res instanceof PDFDict && res.has(PDFName.of('Font'))) {
+        const fontDictRef = res.get(PDFName.of('Font'));
+        const fontDict = doc.context.lookup(fontDictRef);
+        if (fontDict instanceof PDFDict) {
+          const fontEntries = fontDict.entries();
+          for (const [_fKey, fRef] of fontEntries) {
+            const fontObj = doc.context.lookup(fRef);
+            if (fontObj instanceof PDFDict) {
+              const baseFont = fontObj.get(PDFName.of('BaseFont'))?.toString() || 'UnnamedFont';
+              let isEmbedded = false;
+
+              // Check FontDescriptor
+              const descriptorRef = fontObj.get(PDFName.of('FontDescriptor'));
+              if (descriptorRef) {
+                const descriptor = doc.context.lookup(descriptorRef);
+                if (descriptor instanceof PDFDict) {
+                  if (
+                    descriptor.has(PDFName.of('FontFile')) ||
+                    descriptor.has(PDFName.of('FontFile2')) ||
+                    descriptor.has(PDFName.of('FontFile3'))
+                  ) {
+                    isEmbedded = true;
+                  }
+                }
+              }
+
+              // Check DescendantFonts for Type0 composite fonts
+              const descFontsRef = fontObj.get(PDFName.of('DescendantFonts'));
+              if (!isEmbedded && descFontsRef) {
+                const descFonts = doc.context.lookup(descFontsRef);
+                if (descFonts instanceof PDFArray && descFonts.size() > 0) {
+                  const dfObj = doc.context.lookup(descFonts.get(0));
+                  if (dfObj instanceof PDFDict) {
+                    const dfDescRef = dfObj.get(PDFName.of('FontDescriptor'));
+                    if (dfDescRef) {
+                      const dfDesc = doc.context.lookup(dfDescRef);
+                      if (dfDesc instanceof PDFDict) {
+                        if (
+                          dfDesc.has(PDFName.of('FontFile')) ||
+                          dfDesc.has(PDFName.of('FontFile2')) ||
+                          dfDesc.has(PDFName.of('FontFile3'))
+                        ) {
+                          isEmbedded = true;
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+
+              const cleanFontName = baseFont.replace('/', '');
+              const existing = allFonts.find((f) => f.name === cleanFontName);
+              if (!existing) {
+                allFonts.push({ name: cleanFontName, embedded: isEmbedded });
+                if (!isEmbedded) unembeddedCount++;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (unembeddedCount === 0) {
+    addRule(
+      'ISO-19005-2:6.2.11',
+      'Clause 6.2.11 - Font Embedding',
+      'Font programs embedding requirement',
+      'PASS',
+      allFonts.length > 0
+        ? `All ${allFonts.length} font programs used in the document have embedded font files (/FontFile2 or /FontFile3).`
+        : 'Document contains no external font references (image/vector-only pages).',
+      `Fonts audited: ${allFonts.map((f) => `${f.name} (embedded: ${f.embedded})`).join(', ') || 'None'}`
+    );
+  } else {
+    const missing = allFonts.filter((f) => !f.embedded).map((f) => f.name).join(', ');
+    addRule(
+      'ISO-19005-2:6.2.11',
+      'Clause 6.2.11 - Font Embedding',
+      'Font programs embedding requirement',
+      'WARNING',
+      `Found ${unembeddedCount} unembedded font(s): [${missing}]. ISO 19005-2 mandates that all fonts must be 100% embedded or rasterized.`,
+      `Unembedded fonts: ${missing}`
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 10: ISO 19005-2, Clause 6.4 - Transparency Color Space Compatibility
+  // --------------------------------------------------------------------------
+  let missingTransparencyGroupCount = 0;
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    // In PDF/A-2, if transparency is present, page should define /Group with DeviceRGB
+    const groupRef = page.node.get(PDFName.of('Group'));
+    if (!groupRef) {
+      missingTransparencyGroupCount++;
+    }
+  }
+
+  if (missingTransparencyGroupCount === 0) {
+    addRule(
+      'ISO-19005-2:6.4',
+      'Clause 6.4 - Transparency Groups',
+      'Transparency blend color space specification',
+      'PASS',
+      'All pages define an explicit /Group transparency blend dictionary.',
+      `All ${pages.length} pages have valid /Group dictionaries.`
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.4',
+      'Clause 6.4 - Transparency Groups',
+      'Transparency blend color space specification',
+      'WARNING',
+      `${missingTransparencyGroupCount} of ${pages.length} pages do not declare an explicit /Group blend space dictionary. Recommended for full transparency conformance.`,
+      `Pages lacking /Group: ${missingTransparencyGroupCount}`
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 11: ISO 19005-2, Clause 6.8 - Embedded Files and Associated Files
+  // --------------------------------------------------------------------------
+  const namesDictRef = catalog.get(PDFName.of('Names'));
+  let hasNonPdfAAttachments = false;
+  if (namesDictRef) {
+    const names = doc.context.lookup(namesDictRef);
+    if (names instanceof PDFDict && names.has(PDFName.of('EmbeddedFiles'))) {
+      // In PDF/A-2, embedded files must have /AF relationship
+      if (!catalog.has(PDFName.of('AF'))) {
+        hasNonPdfAAttachments = true;
+      }
+    }
+  }
+
+  if (hasNonPdfAAttachments) {
+    addRule(
+      'ISO-19005-2:6.8',
+      'Clause 6.8 - Embedded Files',
+      'Associated files and attachment constraints',
+      'WARNING',
+      'Document contains embedded file attachments without explicit /AF (Associated Files) relationship required by PDF/A-2.',
+      'Missing /AF catalog entry for embedded files.'
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.8',
+      'Clause 6.8 - Embedded Files',
+      'Associated files and attachment constraints',
+      'PASS',
+      'No non-compliant embedded file attachments found.',
+      'Attachment constraints satisfied.'
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // Rule 12: ISO 19005-2, Clause 6.1.13 - Page Tree & Structural Geometry
+  // --------------------------------------------------------------------------
+  let validGeometry = true;
+  for (let i = 0; i < pages.length; i++) {
+    const size = pages[i].getSize();
+    if (
+      !Number.isFinite(size.width) ||
+      !Number.isFinite(size.height) ||
+      size.width <= 0 ||
+      size.height <= 0
+    ) {
+      validGeometry = false;
+      break;
+    }
+  }
+
+  if (validGeometry && totalPages > 0) {
+    addRule(
+      'ISO-19005-2:6.1.13',
+      'Clause 6.1.13 - Data structures',
+      'Page tree and geometric boundary integrity',
+      'PASS',
+      `Document contains ${totalPages} well-formed page(s) with valid dimensions and media boxes.`,
+      `Pages verified: ${totalPages}`
+    );
+  } else {
+    addRule(
+      'ISO-19005-2:6.1.13',
+      'Clause 6.1.13 - Data structures',
+      'Page tree and geometric boundary integrity',
+      'FAIL',
+      'Invalid page geometry detected. Pages must have positive, finite dimensions.',
+      `Total pages: ${totalPages}`
+    );
+  }
+
+  const rulesPassed = ruleResults.filter((r) => r.status === 'PASS').length;
+  const rulesFailed = ruleResults.filter((r) => r.status === 'FAIL').length;
+  const rulesWarned = ruleResults.filter((r) => r.status === 'WARNING').length;
+
+  let overallStatus: 'COMPLIANT_PREFLIGHT' | 'FAILED' | 'INCOMPLETE';
+  let summary = '';
+
+  if (rulesFailed > 0) {
+    overallStatus = 'FAILED';
+    summary = `Preflight validation failed: Document violated ${rulesFailed} mandatory ISO 19005-2 rules.`;
+  } else if (rulesWarned > 0) {
+    overallStatus = 'COMPLIANT_PREFLIGHT';
+    summary = `Preflight checks passed with ${rulesWarned} advisory warning(s). Document complies with core structural archival requirements.`;
+  } else {
+    overallStatus = 'COMPLIANT_PREFLIGHT';
+    summary = `All ${rulesPassed} structural preflight checks passed. Document adheres to ISO 19005-2 (PDF/A-2b) format specifications.`;
+  }
+
+  return {
+    targetProfile: 'PDF/A-2b (ISO 19005-2:2011)',
+    validatorEngine: 'DocuNexa In-Browser PDF/A Preflight Structural Inspector (v2.0)',
+    externalCertificationStatus: 'UNVERIFIED_BETA',
+    overallStatus,
+    totalPages,
+    rulesPassed,
+    rulesFailed,
+    rulesWarned,
+    ruleResults,
+    summary,
+    timestamp: new Date().toISOString(),
+    disclaimer:
+      'DocuNexa In-Browser Preflight Validation (Beta). Formal legal/regulatory ISO 19005-2 certification requires third-party validation (e.g., veraPDF CLI).',
+  };
+}

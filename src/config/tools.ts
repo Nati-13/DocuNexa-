@@ -302,16 +302,16 @@ export const ALL_TOOLS: ToolItem[] = [
   },
   {
     id: 'pdf-to-pdfa',
-    name: 'Archive-ready PDF (Experimental)',
+    name: 'PDF to PDF/A',
     slug: 'pdf-to-pdfa',
     category: 'convert-from',
-    description: 'Prepare PDF metadata for archival preservation workflows (Experimental).',
+    description: 'Convert PDFs to ISO 19005-2 (PDF/A-2b) archival standard with embedded sRGB ICC profile and preflight validation.',
     iconName: 'ShieldCheck',
-    badge: 'Experimental',
+    badge: 'Beta',
     status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
-    keywords: ['pdf/a', 'archive', 'iso', 'compliance', 'preservation'],
+    keywords: ['pdf/a', 'pdf to pdfa', 'archive', 'iso 19005-2', 'preservation', 'compliance'],
   },
 
   // ---------------- EDIT PDF ----------------

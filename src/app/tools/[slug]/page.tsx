@@ -67,6 +67,7 @@ import { RotatePdfTool } from '@/components/tools/RotatePdfTool';
 import { PageNumbersTool } from '@/components/tools/PageNumbersTool';
 import { PdfFormsTool } from '@/components/tools/PdfFormsTool';
 import { EditPdfTool } from '@/components/tools/EditPdfTool';
+import { PdfToPdfaTool } from '@/components/tools/PdfToPdfaTool';
 
 // Modular Services
 import { convertPdfToExcel, ExcelConversionResult } from '@/lib/tools/pdfToExcel';
@@ -273,6 +274,18 @@ export default function UniversalToolPage() {
         <div className="max-w-4xl mx-auto space-y-6">
           <AdSlot placement="banner" className="mb-2" />
           <EditPdfTool />
+          <AdSlot placement="banner" className="mt-6" />
+        </div>
+      </ToolLayout>
+    );
+  }
+
+  if (tool.id === 'pdf-to-pdfa') {
+    return (
+      <ToolLayout tool={tool}>
+        <div className="max-w-4xl mx-auto space-y-6">
+          <AdSlot placement="banner" className="mb-2" />
+          <PdfToPdfaTool />
           <AdSlot placement="banner" className="mt-6" />
         </div>
       </ToolLayout>
