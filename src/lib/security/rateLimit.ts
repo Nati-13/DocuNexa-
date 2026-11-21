@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { isIP } from 'net';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 
 interface InMemoryBucket {
@@ -41,60 +42,75 @@ export function hashClientIdentifier(ip: string, actionOrUserAgent: string, mayb
 }
 
 /**
- * Validates whether a string is a well-formed IPv4 or IPv6 address.
+ * Validates whether a string is a strictly well-formed IPv4 or IPv6 address.
+ * Uses Node.js standard library isIP to ensure RFC compliance and reject
+ * malformed strings, arbitrary colons, out-of-range octets, brackets, ports, and masks.
  */
-function isValidIp(ip: string): boolean {
-  if (!ip || ip.length > 45) return false;
-  // IPv4 validation: 4 octets 0-255
-  const ipv4Match = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    return ipv4Match.slice(1).every((oct) => {
-      const num = parseInt(oct, 10);
-      return num >= 0 && num <= 255 && oct === num.toString();
-    });
-  }
-  // IPv6 validation: hex groups separated by colons
-  if (ip.includes(':') && /^[0-9a-fA-F:]+$/.test(ip)) {
-    return true;
-  }
-  return false;
+export function isValidIp(ip: string | null | undefined): boolean {
+  if (!ip || typeof ip !== 'string' || ip.length > 45) return false;
+  const trimmed = ip.trim();
+  // Reject port suffixes, brackets, or CIDR notation
+  if (trimmed.includes('/') || trimmed.includes('[') || trimmed.includes(']')) return false;
+  return isIP(trimmed) !== 0;
 }
 
 /**
- * Extracts client IP safely using trusted reverse-proxy headers set by hosting platforms.
- * Prioritizes Vercel's documented `x-real-ip` header as the primary trusted client IP source.
- * Does not trust arbitrary client-controlled forwarding headers (x-forwarded-for, x-vercel-ip).
- * If a trusted client IP cannot be established in production, fails safely by mapping to a
- * shared restricted identity ('0.0.0.0') to prevent rate-limit evasion.
+ * Returns true only if Cloudflare trusted-proxy mode has been explicitly configured.
+ * Disabled by default. Only enabled when DOCUNEXA_TRUSTED_PROXY === 'cloudflare'
+ * or DOCUNEXA_TRUST_CLOUDFLARE_PROXY === 'true'.
+ */
+export function isCloudflareProxyTrusted(): boolean {
+  return (
+    process.env.DOCUNEXA_TRUSTED_PROXY === 'cloudflare' ||
+    process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY === 'true'
+  );
+}
+
+/**
+ * Extracts client IP safely using trusted reverse-proxy headers.
+ * The application is deployed on Vercel: Vercel's documented `x-real-ip` is the primary trusted client IP.
+ *
+ * Security rules:
+ * 1. Cloudflare's `cf-connecting-ip` is ONLY trusted when explicitly enabled via configuration
+ *    (DOCUNEXA_TRUSTED_PROXY='cloudflare' or DOCUNEXA_TRUST_CLOUDFLARE_PROXY='true').
+ *    It is NEVER trusted unconditionally by default.
+ * 2. `x-forwarded-for` and `x-vercel-ip` are client-spoofable and are NEVER trusted in production.
+ * 3. In production, if `x-real-ip` is missing or invalid (and Cloudflare proxy mode is not enabled),
+ *    the client is mapped to a shared restricted identity ('0.0.0.0') to prevent rate-limit evasion.
+ * 4. In non-production environments (development/offline test), fallback to x-forwarded-for or '127.0.0.1' is permitted.
  */
 export function getClientIp(req: Request): string {
-  // 1. Primary trusted header: Vercel's documented x-real-ip
-  const realIp = req.headers.get('x-real-ip')?.trim();
-  if (realIp && isValidIp(realIp)) {
-    return realIp;
-  }
-
-  // 2. Secondary platform header: Cloudflare connecting IP
-  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
-  if (cfIp && isValidIp(cfIp)) {
-    return cfIp;
-  }
-
-  // 3. Fallback for development and test environments only
-  const isProd = process.env.NODE_ENV === 'production' && process.env.DOCUNEXA_TEST_ENV !== 'true';
-  if (!isProd) {
-    const forwardedFor = req.headers.get('x-forwarded-for');
-    if (forwardedFor) {
-      const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
-      if (parts.length > 0 && isValidIp(parts[0])) {
-        return parts[0];
-      }
+  // 1. If trusted proxy mode is explicitly configured for Cloudflare, verify and accept cf-connecting-ip
+  if (isCloudflareProxyTrusted()) {
+    const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+    if (isValidIp(cfIp)) {
+      return cfIp!;
     }
-    return '127.0.0.1';
   }
 
-  // 4. In production without trusted platform headers: fail safely by assigning to a single shared bucket
-  return '0.0.0.0';
+  // 2. Primary trusted platform header: Vercel documented x-real-ip
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (isValidIp(realIp)) {
+    return realIp!;
+  }
+
+  // 3. In production, never trust client-forged headers (x-forwarded-for, x-vercel-ip, cf-connecting-ip).
+  // Fail safely to a shared restricted identity ('0.0.0.0') so all unverified callers share a single rate-limit quota.
+  const isProd = process.env.NODE_ENV === 'production' && process.env.DOCUNEXA_TEST_ENV !== 'true';
+  if (isProd) {
+    return '0.0.0.0';
+  }
+
+  // 4. Non-production (local development / offline test) fallback only
+  const forwardedFor = req.headers.get('x-forwarded-for');
+  if (forwardedFor) {
+    const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0 && isValidIp(parts[0])) {
+      return parts[0];
+    }
+  }
+
+  return '127.0.0.1';
 }
 
 export interface RateLimitOptions {

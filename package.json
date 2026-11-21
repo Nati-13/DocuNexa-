@@ -40,7 +40,8 @@
     "test:conversions": "tsx test/test-conversions.test.ts",
     "test:sample": "tsx test/generate-sample-pdf.ts",
     "test:unit-workflow": "tsx test/unit-cutter-workflow.test.ts",
-    "test:aptos": "tsx test/aptos-payments.test.ts"
+    "test:aptos": "tsx test/aptos-payments.test.ts",
+    "test:staging:rate-limit": "tsx scripts/verify-staging-rate-limit-concurrency.ts"
   },
   "dependencies": {
     "@pdfsmaller/pdf-decrypt": "^1.0.1",

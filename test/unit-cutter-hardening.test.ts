@@ -38,6 +38,8 @@ import { readBoundedBody, readBoundedJson, guardApiRequest } from '../src/lib/se
 import {
   hashClientIdentifier,
   getClientIp,
+  isValidIp,
+  isCloudflareProxyTrusted,
   isRateLimited,
   resetInMemoryRateLimits,
 } from '../src/lib/security/rateLimit';
@@ -520,10 +522,11 @@ async function runHardeningTests() {
     assert.strictEqual(r4.remaining, 0);
   });
 
-  await test('Trusted platform header x-real-ip cannot be overridden by forged x-vercel-ip or x-forwarded-for', () => {
+  await test('Trusted platform header x-real-ip cannot be overridden by forged headers (cf-connecting-ip, x-vercel-ip, x-forwarded-for)', () => {
     const req = new Request('http://localhost:3000/api/test', {
       headers: {
         'x-real-ip': '203.0.113.11',           // Documented Vercel platform client IP
+        'cf-connecting-ip': '198.51.100.99',   // Forged client header
         'x-vercel-ip': '203.0.113.10',         // Forged client header
         'x-forwarded-for': '1.2.3.4, 5.6.7.8', // Forged client header
       },
@@ -533,20 +536,57 @@ async function runHardeningTests() {
     assert.strictEqual(ip, '203.0.113.11');
   });
 
-  await test('Cloudflare cf-connecting-ip is trusted over client-forged x-forwarded-for and x-vercel-ip', () => {
-    const req = new Request('http://localhost:3000/api/test', {
-      headers: {
-        'cf-connecting-ip': '203.0.113.20',
-        'x-forwarded-for': '1.2.3.4',
-        'x-vercel-ip': '5.6.7.8',
-      },
-    });
+  await test('Forged cf-connecting-ip is ignored by default in production and falls back to restricted identity 0.0.0.0', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevTest = process.env.DOCUNEXA_TEST_ENV;
+    const prevCf = process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY;
+    try {
+      (process.env as any).NODE_ENV = 'production';
+      delete process.env.DOCUNEXA_TEST_ENV;
+      delete process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY;
 
-    const ip = getClientIp(req);
-    assert.strictEqual(ip, '203.0.113.20');
+      const req = new Request('http://localhost:3000/api/test', {
+        headers: {
+          'cf-connecting-ip': '203.0.113.20',   // Forged unverified Cloudflare header
+          'x-forwarded-for': '1.2.3.4',
+          'x-vercel-ip': '5.6.7.8',
+        },
+      });
+
+      const ip = getClientIp(req);
+      assert.strictEqual(ip, '0.0.0.0'); // Must NOT trust cf-connecting-ip by default in production
+    } finally {
+      (process.env as any).NODE_ENV = prevEnv;
+      process.env.DOCUNEXA_TEST_ENV = prevTest;
+      if (prevCf !== undefined) process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY = prevCf;
+    }
   });
 
-  await test('In production mode, missing trusted headers fails safely to restricted identity 0.0.0.0', () => {
+  await test('Cloudflare cf-connecting-ip is trusted ONLY when DOCUNEXA_TRUST_CLOUDFLARE_PROXY is explicitly enabled', () => {
+    const prevCf = process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY;
+    try {
+      process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY = 'true';
+      assert.strictEqual(isCloudflareProxyTrusted(), true);
+
+      const req = new Request('http://localhost:3000/api/test', {
+        headers: {
+          'cf-connecting-ip': '203.0.113.20',
+          'x-forwarded-for': '1.2.3.4',
+        },
+      });
+
+      const ip = getClientIp(req);
+      assert.strictEqual(ip, '203.0.113.20');
+    } finally {
+      if (prevCf !== undefined) {
+        process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY = prevCf;
+      } else {
+        delete process.env.DOCUNEXA_TRUST_CLOUDFLARE_PROXY;
+      }
+    }
+  });
+
+  await test('Forged x-forwarded-for and x-vercel-ip are rejected in production as fallbacks', () => {
     const prevEnv = process.env.NODE_ENV;
     const prevTest = process.env.DOCUNEXA_TEST_ENV;
     try {
@@ -566,6 +606,94 @@ async function runHardeningTests() {
       (process.env as any).NODE_ENV = prevEnv;
       process.env.DOCUNEXA_TEST_ENV = prevTest;
     }
+  });
+
+  await test('Missing x-real-ip in production fails safely to restricted identity 0.0.0.0', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevTest = process.env.DOCUNEXA_TEST_ENV;
+    try {
+      (process.env as any).NODE_ENV = 'production';
+      delete process.env.DOCUNEXA_TEST_ENV;
+
+      const emptyReq = new Request('http://localhost:3000/api/test', {
+        headers: {},
+      });
+
+      const ip = getClientIp(emptyReq);
+      assert.strictEqual(ip, '0.0.0.0');
+    } finally {
+      (process.env as any).NODE_ENV = prevEnv;
+      process.env.DOCUNEXA_TEST_ENV = prevTest;
+    }
+  });
+
+  await test('Malformed x-real-ip in production is rejected and fails safely to restricted identity 0.0.0.0', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevTest = process.env.DOCUNEXA_TEST_ENV;
+    try {
+      (process.env as any).NODE_ENV = 'production';
+      delete process.env.DOCUNEXA_TEST_ENV;
+
+      const malformedCases = [
+        ':::',
+        '12345::',
+        '999.999.999.999',
+        '192.168.1.1:8080',
+        '[2001:db8::1]',
+        'random-non-ip-string',
+        '1.2.3.4.5',
+        'fe80:::1',
+      ];
+
+      for (const badIp of malformedCases) {
+        const req = new Request('http://localhost:3000/api/test', {
+          headers: { 'x-real-ip': badIp },
+        });
+        const ip = getClientIp(req);
+        assert.strictEqual(ip, '0.0.0.0', `Expected malformed IP "${badIp}" to map to 0.0.0.0`);
+      }
+    } finally {
+      (process.env as any).NODE_ENV = prevEnv;
+      process.env.DOCUNEXA_TEST_ENV = prevTest;
+    }
+  });
+
+  await test('Valid IPv6 address in x-real-ip is correctly recognized and preserved', () => {
+    const req1 = new Request('http://localhost:3000/api/test', {
+      headers: { 'x-real-ip': '2001:db8::1' },
+    });
+    assert.strictEqual(getClientIp(req1), '2001:db8::1');
+
+    const req2 = new Request('http://localhost:3000/api/test', {
+      headers: { 'x-real-ip': 'fe80::1ff:fe23:4567:890a' },
+    });
+    assert.strictEqual(getClientIp(req2), 'fe80::1ff:fe23:4567:890a');
+  });
+
+  await test('isValidIp strictly validates IPv4 and IPv6 according to RFC standards', () => {
+    // Valid IPv4
+    assert.strictEqual(isValidIp('127.0.0.1'), true);
+    assert.strictEqual(isValidIp('192.168.1.254'), true);
+    assert.strictEqual(isValidIp('203.0.113.195'), true);
+
+    // Valid IPv6
+    assert.strictEqual(isValidIp('::1'), true);
+    assert.strictEqual(isValidIp('2001:db8::1'), true);
+    assert.strictEqual(isValidIp('2001:0db8:85a3:0000:0000:8a2e:0370:7334'), true);
+
+    // Malformed / invalid
+    assert.strictEqual(isValidIp(':::'), false);
+    assert.strictEqual(isValidIp('12345::'), false);
+    assert.strictEqual(isValidIp('1:2:3:4:5:6:7:8:9'), false);
+    assert.strictEqual(isValidIp('256.0.0.1'), false);
+    assert.strictEqual(isValidIp('1.2.3.4.5'), false);
+    assert.strictEqual(isValidIp('1.1.1.1:80'), false);
+    assert.strictEqual(isValidIp('[::1]'), false);
+    assert.strictEqual(isValidIp('192.168.1.1/24'), false);
+    assert.strictEqual(isValidIp(''), false);
+    assert.strictEqual(isValidIp('   '), false);
+    assert.strictEqual(isValidIp(null as any), false);
+    assert.strictEqual(isValidIp(undefined as any), false);
   });
 
   await test('Concurrent first-use requests for an unseen key do not reset counters (atomic check)', async () => {
