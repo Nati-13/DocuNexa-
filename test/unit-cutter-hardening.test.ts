@@ -45,6 +45,11 @@ import {
 } from '../src/lib/security/rateLimit';
 import { extractPdfRange } from '../src/lib/cutter';
 import { DetectedPart } from '../src/types';
+import {
+  validateStagingSupabaseUrl,
+  STAGING_HOSTNAME,
+  PRODUCTION_PROJECT_REF,
+} from '../scripts/verify-staging-rate-limit-concurrency';
 
 let passed = 0;
 let total = 0;
@@ -1138,6 +1143,117 @@ async function runHardeningTests() {
     const pages = verifyOriginal.getPages();
     for (let p = 1; p <= 30; p++) {
       assert.strictEqual(pages[p - 1].getWidth(), 400 + p);
+    }
+  });
+
+  // ==========================================================================
+  // SECTION 7: STAGING SCRIPT SAFETY & STRICT URL VALIDATION
+  // ==========================================================================
+  console.log('\n--- 7. STAGING SCRIPT SAFETY & STRICT URL VALIDATION ---');
+
+  await test('Accepted staging URLs pass strict validation', () => {
+    const validUrls = [
+      'https://geohojaknkovgecxgroa.supabase.co',
+      'https://geohojaknkovgecxgroa.supabase.co/',
+      'https://geohojaknkovgecxgroa.supabase.co:443',
+    ];
+    for (const u of validUrls) {
+      const res = validateStagingSupabaseUrl(u);
+      assert.strictEqual(res.valid, true, `Expected URL to be valid: ${u}`);
+      assert.strictEqual(res.url?.hostname, STAGING_HOSTNAME);
+      assert.strictEqual(res.url?.protocol, 'https:');
+    }
+  });
+
+  await test('Production Supabase URLs are strictly rejected and prohibited', () => {
+    const prodUrls = [
+      'https://sztdcptdaxsqbazfbvhh.supabase.co',
+      'https://sztdcptdaxsqbazfbvhh.supabase.co/',
+      'https://sztdcptdaxsqbazfbvhh.supabase.co:443',
+    ];
+    for (const u of prodUrls) {
+      const res = validateStagingSupabaseUrl(u);
+      assert.strictEqual(res.valid, false, `Expected production URL to be rejected: ${u}`);
+      assert.ok(res.error?.includes(PRODUCTION_PROJECT_REF) || res.error?.includes('PRODUCTION'));
+    }
+  });
+
+  await test('Lookalike hostnames and domain suffix attacks are rejected', () => {
+    const lookalikes = [
+      'https://geohojaknkovgecxgroa.supabase.co.attacker.com',
+      'https://geohojaknkovgecxgroa.supabase.com',
+      'https://fake-geohojaknkovgecxgroa.supabase.co',
+      'https://attacker.com/geohojaknkovgecxgroa.supabase.co',
+      'https://geohojaknkovgecxgroa.attacker.com',
+      'https://supabase.co',
+    ];
+    for (const u of lookalikes) {
+      const res = validateStagingSupabaseUrl(u);
+      assert.strictEqual(res.valid, false, `Expected lookalike URL to be rejected: ${u}`);
+    }
+  });
+
+  await test('Malicious URLs with embedded credentials, custom ports, queries, and fragments are rejected without credential leakage', () => {
+    const maliciousCases = [
+      {
+        url: 'https://admin:superSecretPassword123@geohojaknkovgecxgroa.supabase.co',
+        leakCheck: 'superSecretPassword123',
+      },
+      {
+        url: 'https://geohojaknkovgecxgroa.supabase.co@attacker.com',
+        leakCheck: 'attacker.com',
+      },
+      {
+        url: 'http://geohojaknkovgecxgroa.supabase.co', // Unencrypted HTTP
+        leakCheck: null,
+      },
+      {
+        url: 'ftp://geohojaknkovgecxgroa.supabase.co', // Insecure protocol
+        leakCheck: null,
+      },
+      {
+        url: 'https://geohojaknkovgecxgroa.supabase.co:8443', // Custom port
+        leakCheck: null,
+      },
+      {
+        url: 'https://geohojaknkovgecxgroa.supabase.co:5432', // Custom port
+        leakCheck: null,
+      },
+      {
+        url: 'https://geohojaknkovgecxgroa.supabase.co/?token=secretToken456', // Query string
+        leakCheck: 'secretToken456',
+      },
+      {
+        url: 'https://geohojaknkovgecxgroa.supabase.co/#fragmentBypass', // Fragment
+        leakCheck: null,
+      },
+      {
+        url: 'https://geohojaknkovgecxgroa.supabase.co/extra/path', // Non-root path
+        leakCheck: null,
+      },
+      {
+        url: 'invalid-url-string',
+        leakCheck: null,
+      },
+      {
+        url: '',
+        leakCheck: null,
+      },
+    ];
+
+    for (const item of maliciousCases) {
+      const res = validateStagingSupabaseUrl(item.url);
+      assert.strictEqual(res.valid, false, `Expected URL to be rejected: ${item.url}`);
+      assert.ok(res.error, 'Error message must be provided');
+
+      // Never leak sensitive tokens, passwords, or embedded credentials in error message
+      if (item.leakCheck) {
+        assert.strictEqual(
+          res.error.includes(item.leakCheck),
+          false,
+          `Error leaked sensitive content "${item.leakCheck}": ${res.error}`
+        );
+      }
     }
   });
 
