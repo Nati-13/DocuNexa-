@@ -41,9 +41,6 @@ export function RedactPdfTool() {
 
   // Redaction boxes across all pages
   const [redactions, setRedactions] = useState<ExtendedRedactionItem[]>([]);
-
-  // Redaction Mode: 'true-redaction' (permanent pixel rebuild) vs 'overlay' (visual only)
-  const [redactionMode, setRedactionMode] = useState<'true-redaction' | 'overlay'>('true-redaction');
   const [preserveUnaffected, setPreserveUnaffected] = useState<boolean>(true);
 
   // Interactive drawing state on preview canvas
@@ -230,14 +227,23 @@ export function RedactPdfTool() {
     // Minimum drag threshold to prevent accidental clicks
     if (widthPx >= 8 && heightPx >= 8) {
       const viewport = currentViewportRef.current;
+      const pageW = viewport.viewBox ? viewport.viewBox[2] - viewport.viewBox[0] : 600;
+      const pageH = viewport.viewBox ? viewport.viewBox[3] - viewport.viewBox[1] : 800;
+
       // Convert canvas viewport pixels into standard PDF points
       const pt1 = viewport.convertToPdfPoint(minCanvasX, minCanvasY);
       const pt2 = viewport.convertToPdfPoint(maxCanvasX, maxCanvasY);
 
-      const pdfX = Math.min(pt1[0], pt2[0]);
-      const pdfY = Math.min(pt1[1], pt2[1]);
-      const pdfW = Math.abs(pt2[0] - pt1[0]);
-      const pdfH = Math.abs(pt2[1] - pt1[1]);
+      let pdfX = Math.min(pt1[0], pt2[0]);
+      let pdfY = Math.min(pt1[1], pt2[1]);
+      let pdfW = Math.abs(pt2[0] - pt1[0]);
+      let pdfH = Math.abs(pt2[1] - pt1[1]);
+
+      // Strictly clamp within page dimensions to prevent invalid coordinates
+      pdfX = Math.max(0, Math.min(pdfX, pageW - 1));
+      pdfY = Math.max(0, Math.min(pdfY, pageH - 1));
+      pdfW = Math.max(1, Math.min(pdfW, pageW - pdfX));
+      pdfH = Math.max(1, Math.min(pdfH, pageH - pdfY));
 
       const newBox: ExtendedRedactionItem = {
         id: `box-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -335,50 +341,28 @@ export function RedactPdfTool() {
     try {
       const freshBuf = await file.arrayBuffer();
 
-      let outputBytes: Uint8Array;
-
-      if (redactionMode === 'true-redaction') {
-        outputBytes = await trueRedactPdfPages(
-          freshBuf,
-          redactions.map((r) => ({
-            page: r.page,
-            x: r.x,
-            y: r.y,
-            width: r.width,
-            height: r.height,
-          })),
-          {
-            scale: 2.0, // High-resolution 144 DPI rasterization
-            imageFormat: 'png', // Lossless crisp text reproduction
-            stripMetadata: true,
-            preserveUnaffectedPages: preserveUnaffected,
-            signal: controller.signal,
-            onProgress: (cur, tot, msg) => {
-              const pct = Math.round((cur / tot) * 85);
-              setProgress(pct);
-              setStatusText(msg);
-            },
-          }
-        );
-      } else {
-        // Visual overlay fallback
-        setProgress(50);
-        setStatusText('Applying visual blackout boxes...');
-        outputBytes = await redactPdfAreas(
-          freshBuf,
-          redactions.map((r) => ({
-            page: r.page,
-            x: r.x,
-            y: r.y,
-            width: r.width,
-            height: r.height,
-          })),
-          {
-            mode: 'overlay',
-            sanitizeMetadata: false,
-          }
-        );
-      }
+      const outputBytes = await trueRedactPdfPages(
+        freshBuf,
+        redactions.map((r) => ({
+          page: r.page,
+          x: r.x,
+          y: r.y,
+          width: r.width,
+          height: r.height,
+        })),
+        {
+          scale: 2.0, // High-resolution 144 DPI rasterization
+          imageFormat: 'png', // Lossless crisp text reproduction
+          stripMetadata: true,
+          preserveUnaffectedPages: preserveUnaffected,
+          signal: controller.signal,
+          onProgress: (cur, tot, msg) => {
+            const pct = Math.round((cur / tot) * 85);
+            setProgress(pct);
+            setStatusText(msg);
+          },
+        }
+      );
 
       setProgress(92);
       setStatusText('Verifying output document integrity...');
@@ -451,14 +435,10 @@ export function RedactPdfTool() {
             <CheckCircle2 size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h4 className="font-bold text-sm sm:text-base">
-                {redactionMode === 'true-redaction'
-                  ? 'Permanent Content Redaction Complete!'
-                  : 'Visual Blackout Overlay Applied!'}
+                Permanent Content Redaction Complete!
               </h4>
               <p className="text-xs text-emerald-800 dark:text-emerald-300">
-                {redactionMode === 'true-redaction'
-                  ? `Redacted pages were completely rasterized into high-resolution pixels with blackout zones composited directly onto the image. Underneath the masks, all original text streams, font descriptors, and vector objects have been permanently obliterated. Document metadata has been thoroughly scrubbed.`
-                  : 'Visual blackout rectangles were drawn over the target coordinates. Note: in visual overlay mode, underlying text and stream operators remain extractable.'}
+                Redacted pages were completely rasterized into high-resolution pixels with blackout zones composited directly onto the image. Underneath the masks, all original text streams, font descriptors, and vector objects have been permanently obliterated. Document metadata has been thoroughly scrubbed.
               </p>
             </div>
           </div>
@@ -514,7 +494,7 @@ export function RedactPdfTool() {
                 </button>
               </div>
 
-              {/* Security Advisory & Redaction Engine Selector */}
+              {/* Security Advisory & Integrity Guarantee */}
               <div className="p-5 rounded-md bg-slate-50 dark:bg-surface border border-border space-y-4">
                 <div className="flex items-start gap-3">
                   <ShieldCheck size={20} className="text-emerald-600 shrink-0 mt-0.5" />
@@ -533,54 +513,22 @@ export function RedactPdfTool() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
-                  <button
-                    type="button"
-                    onClick={() => setRedactionMode('true-redaction')}
-                    className={`p-3 rounded-md border text-left transition-all ${
-                      redactionMode === 'true-redaction'
-                        ? 'border-brand-600 bg-brand-50/40 dark:bg-brand-950/30 text-ink ring-2 ring-brand-500/20'
-                        : 'border-border bg-paper text-muted hover:text-ink'
-                    }`}
-                  >
-                    <div className="font-bold text-xs flex items-center gap-1.5 text-brand">
-                      <ShieldCheck size={14} />
-                      True Redaction (Permanent Destruction — Recommended)
-                    </div>
-                    <p className="text-[11px] text-muted mt-1 leading-relaxed">
-                      Renders target pages to pixels with solid blackout masks. Permanently destroys underlying text, font tables, vectors, and metadata.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRedactionMode('overlay')}
-                    className={`p-3 rounded-md border text-left transition-all ${
-                      redactionMode === 'overlay'
-                        ? 'border-amber-600 bg-amber-50/40 dark:bg-amber-950/30 text-ink ring-2 ring-amber-500/20'
-                        : 'border-border bg-paper text-muted hover:text-ink'
-                    }`}
-                  >
-                    <div className="font-bold text-xs flex items-center gap-1.5 text-amber-600">
-                      <AlertTriangle size={14} />
-                      Visual Overlay Only (Visual Draft)
-                    </div>
-                    <p className="text-[11px] text-muted mt-1 leading-relaxed">
-                      Draws visual blackout boxes over coordinates. Underlying text streams remain extractable via PDF inspectors.
-                    </p>
-                  </button>
-                </div>
-
-                {/* Honest Warning Box */}
+                {/* Honest Disclosure Box */}
                 <div className="p-3.5 rounded bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40 text-xs space-y-1.5 text-amber-900 dark:text-amber-200">
                   <div className="flex items-center gap-1.5 font-bold">
                     <Info size={14} className="text-amber-600 shrink-0" />
-                    Important Notice on Redacted Pages:
+                    Important Security &amp; Formatting Notice:
                   </div>
                   <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300">
-                    <li>Redacted pages are rasterized to permanently destroy underlying content. Text on these pages will no longer be selectable or searchable.</li>
-                    <li>Form fields and interactive annotations on redacted pages will be flattened into the image.</li>
-                    <li>Unaffected pages retain their original vector crispness and searchable text.</li>
+                    <li>
+                      <strong>Permanent Destruction:</strong> Redacted pages are rasterized into high-resolution pixels with blackout zones permanently composited. Text on redacted pages will no longer be selectable or searchable.
+                    </li>
+                    <li>
+                      <strong>Form Fields &amp; Annotations:</strong> Interactive form fields and annotations on redacted pages are permanently flattened to guarantee data cannot be recovered.
+                    </li>
+                    <li>
+                      <strong>Vector Quality Preserved:</strong> Pages without any redaction zones retain 100% of their original crisp vector sharpness and searchable text.
+                    </li>
                   </ul>
                 </div>
               </div>
@@ -847,9 +795,7 @@ export function RedactPdfTool() {
                       >
                         <ShieldAlert size={16} />
                         <span>
-                          {redactionMode === 'true-redaction'
-                            ? `Apply True Redaction (${redactions.length} ${redactions.length === 1 ? 'zone' : 'zones'})`
-                            : `Apply Visual Blackout (${redactions.length} ${redactions.length === 1 ? 'zone' : 'zones'})`}
+                          Apply Permanent Redaction ({redactions.length} {redactions.length === 1 ? 'zone' : 'zones'})
                         </span>
                       </button>
                     </div>

@@ -5,9 +5,15 @@ import { getPdfJs, getPdfJsDocumentParams } from './pdfReader';
 import { encryptPDF, EncryptPDFOptions } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF, isEncrypted } from '@pdfsmaller/pdf-decrypt';
 import { sanitizeBaseName, sanitizeDownloadFilename } from './downloadContract';
-import { trueRedactPdfPages, TrueRedactOptions } from './redactionEngine';
+import {
+  trueRedactPdfPages,
+  TrueRedactOptions,
+  createPlatformCanvas,
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_PIXELS,
+} from './redactionEngine';
 
-export { trueRedactPdfPages };
+export { trueRedactPdfPages, createPlatformCanvas, MAX_CANVAS_DIMENSION, MAX_CANVAS_PIXELS };
 export type { TrueRedactOptions };
 
 /**
@@ -727,7 +733,7 @@ export async function redactPdfAreas(
   redactions: RedactionArea[],
   options?: RedactPdfOptions
 ): Promise<Uint8Array> {
-  const mode = options?.mode ?? 'sanitize';
+  const mode = options?.mode ?? 'true-redaction';
   if (mode === 'true-redaction') {
     return await trueRedactPdfPages(buffer, redactions, options);
   }

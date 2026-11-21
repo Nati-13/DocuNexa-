@@ -47,6 +47,10 @@ export interface TrueRedactOptions {
    * Optional AbortSignal to cancel long-running redaction tasks safely.
    */
   signal?: AbortSignal;
+  /**
+   * Internal hook for injecting encryption detector during security tests.
+   */
+  _encryptionChecker?: (bytes: Uint8Array) => Promise<{ encrypted: boolean; algorithm?: string }>;
 }
 
 export interface PlatformCanvas {
@@ -57,12 +61,33 @@ export interface PlatformCanvas {
 }
 
 /**
+ * Maximum safe canvas dimension and pixel limits to prevent denial-of-service
+ * and out-of-memory crashes on oversized or malicious documents.
+ * 16K pixels per dimension covers all standard paper sizes up to architectural A0 at 300+ DPI.
+ */
+export const MAX_CANVAS_DIMENSION = 16384; // 16,384 pixels
+export const MAX_CANVAS_PIXELS = 67_108_864; // 64 Megapixels (~256MB uncompressed RGBA)
+
+/**
  * Creates an execution-appropriate 2D canvas context across both Browser (HTML5 Canvas)
- * and Node.js (@napi-rs/canvas) environments.
+ * and Node.js (@napi-rs/canvas) environments, with safety limits against excessive allocations.
  */
 export async function createPlatformCanvas(width: number, height: number): Promise<PlatformCanvas> {
   const safeWidth = Math.max(1, Math.round(width));
   const safeHeight = Math.max(1, Math.round(height));
+
+  if (safeWidth > MAX_CANVAS_DIMENSION || safeHeight > MAX_CANVAS_DIMENSION) {
+    throw new Error(
+      `Requested canvas dimension (${safeWidth}x${safeHeight}) exceeds safe limit of ${MAX_CANVAS_DIMENSION}px.`
+    );
+  }
+
+  const totalPixels = safeWidth * safeHeight;
+  if (totalPixels > MAX_CANVAS_PIXELS) {
+    throw new Error(
+      `Requested canvas allocation (${totalPixels.toLocaleString()} pixels) exceeds safe limit of ${MAX_CANVAS_PIXELS.toLocaleString()} pixels.`
+    );
+  }
 
   // 1. Browser runtime (HTML5 Canvas)
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -170,19 +195,26 @@ function toSafeBuffer(source: ArrayBuffer | Uint8Array): ArrayBuffer {
  * TRUE PDF REDACTION ENGINE
  *
  * Implements genuine, permanent, browser-local content eradication:
- * 1. For every page selected for redaction:
+ * 1. Strict All-or-Nothing Pre-flight Validation:
+ *    - Rejects operation if even one zone is invalid (null, NaN, non-positive, out of page bounds, or non-intersecting).
+ *    - Fails closed on encrypted or password-protected PDFs.
+ * 2. For every page selected for redaction:
  *    - Renders the entire page to a clean canvas via PDF.js.
  *    - Composites the selected redaction zones as 100% opaque blackout rectangles directly onto the canvas pixels.
  *    - Integrates 1px safety bleed and integer pixel boundaries to eliminate subpixel antialiasing fringes.
  *    - Exports the sanitized canvas as a high-resolution raster image (PNG or JPEG).
  *    - Underneath the blackout, text streams, font descriptors, vector paths, and embedded images are permanently destroyed.
- * 2. Unaffected pages (no redactions) can be copied verbatim as vector pages, preserving crispness and searchability.
- * 3. Builds a completely new PDFDocument container from scratch:
+ * 3. Unaffected pages (no redactions) can be copied verbatim as vector pages, preserving crispness and searchability.
+ * 4. Builds a completely new PDFDocument container from scratch:
  *    - Zero inherited XMP metadata streams.
  *    - Zero active JavaScript / Actions (/AA).
  *    - Zero document-level embedded files or form dictionaries.
  *    - Sanitized document info dictionary.
- * 4. 100% browser-local execution: 0 uploads, 0 AI calls, 0 network requests. Fail-closed on error.
+ * 5. Resource and Cancellation Lifecycle:
+ *    - Active PDF.js render tasks are cancelled cleanly upon signal abort.
+ *    - Canvas and PDF.js page resources are disposed in finally blocks on success, failure, and cancellation.
+ *    - No partial output is returned.
+ * 6. 100% browser-local execution: 0 uploads, 0 AI calls, 0 network requests. Fail-closed on error.
  */
 export async function trueRedactPdfPages(
   buffer: ArrayBuffer | Uint8Array,
@@ -198,57 +230,138 @@ export async function trueRedactPdfPages(
 
   const safeBuf = toSafeBuffer(buffer);
 
-  // Pre-flight check: Verify encryption status and fail closed if password-protected
+  // Pre-flight check: Verify encryption status and fail closed
+  const checkEnc = options?._encryptionChecker || isEncrypted;
+  let encResult: { encrypted: boolean; algorithm?: string } | null = null;
   try {
-    const encCheck = await isEncrypted(new Uint8Array(safeBuf));
-    if (encCheck && encCheck.encrypted) {
+    encResult = await checkEnc(new Uint8Array(safeBuf));
+  } catch (err: any) {
+    throw new Error(
+      `Failed to verify PDF encryption status: ${err?.message || 'unknown error'}. The document cannot be safely processed.`
+    );
+  }
+
+  if (encResult && encResult.encrypted) {
+    throw new Error(
+      'This PDF document is encrypted or password-protected. Please unlock it using the Unlock PDF tool before redacting.'
+    );
+  }
+
+  // Load document without ignoreEncryption: true to ensure parser-level fail-closed behavior
+  let srcDoc: PDFDocument;
+  try {
+    srcDoc = await PDFDocument.load(safeBuf);
+  } catch (loadErr: any) {
+    const msg = String(loadErr?.message || '').toLowerCase();
+    if (msg.includes('encrypt') || msg.includes('password')) {
       throw new Error(
         'This PDF document is encrypted or password-protected. Please unlock it using the Unlock PDF tool before redacting.'
       );
     }
-  } catch (err: any) {
-    if (err?.message?.includes('encrypted') || err?.message?.includes('password')) {
-      throw err;
-    }
+    throw new Error(`Failed to parse PDF document: ${loadErr?.message || 'Corrupted or invalid PDF format.'}`);
   }
 
-  const srcDoc = await PDFDocument.load(safeBuf, { ignoreEncryption: true });
   const totalPages = srcDoc.getPageCount();
-
   if (totalPages === 0) {
     throw new Error('Source PDF contains no valid pages.');
   }
 
-  // Pre-flight check: Verify redactions array
+  // Pre-flight check: Verify redactions array presence
   if (!Array.isArray(redactions) || redactions.length === 0) {
     throw new Error('No redaction zones were specified. Please select at least one area to redact.');
   }
 
-  // Filter and validate individual redaction zones
-  const validRedactions = redactions.filter((r) => {
-    return (
-      Number.isInteger(r.page) &&
-      r.page >= 1 &&
-      r.page <= totalPages &&
-      Number.isFinite(r.x) &&
-      Number.isFinite(r.y) &&
-      Number.isFinite(r.width) &&
-      Number.isFinite(r.height) &&
-      r.width > 0 &&
-      r.height > 0
-    );
-  });
+  // Strict all-or-nothing validation of every redaction zone
+  const EPSILON = 0.05; // 0.05 pt tolerance for floating point boundary comparisons
 
-  if (validRedactions.length === 0) {
-    throw new Error(
-      'All specified redaction zones have invalid coordinates or target pages outside the document range.'
-    );
+  for (let i = 0; i < redactions.length; i++) {
+    const r = redactions[i];
+    if (r == null || typeof r !== 'object') {
+      throw new Error(`Invalid redaction zone at index ${i}: zone definition is null, undefined, or not an object.`);
+    }
+
+    if (typeof r.page !== 'number' || !Number.isInteger(r.page) || !Number.isFinite(r.page)) {
+      throw new Error(`Invalid redaction zone at index ${i}: page index must be a valid integer.`);
+    }
+
+    if (r.page < 1 || r.page > totalPages) {
+      throw new Error(
+        `Invalid redaction zone at index ${i}: page ${r.page} is outside the document range (1-${totalPages}).`
+      );
+    }
+
+    if (
+      typeof r.x !== 'number' ||
+      typeof r.y !== 'number' ||
+      typeof r.width !== 'number' ||
+      typeof r.height !== 'number' ||
+      !Number.isFinite(r.x) ||
+      !Number.isFinite(r.y) ||
+      !Number.isFinite(r.width) ||
+      !Number.isFinite(r.height)
+    ) {
+      throw new Error(
+        `Invalid redaction zone at index ${i}: coordinates must be finite numbers (received x=${r.x}, y=${r.y}, width=${r.width}, height=${r.height}).`
+      );
+    }
+
+    if (r.width <= 0 || r.height <= 0) {
+      throw new Error(
+        `Invalid redaction zone at index ${i}: dimensions must be strictly positive (received width=${r.width}, height=${r.height}).`
+      );
+    }
+
+    if (Math.abs(r.x) > 100000 || Math.abs(r.y) > 100000 || r.width > 100000 || r.height > 100000) {
+      throw new Error(
+        `Invalid redaction zone at index ${i}: coordinates exceed maximum allowable limit (100,000 pt).`
+      );
+    }
+
+    const targetPage = srcDoc.getPage(r.page - 1);
+    const pWidth = targetPage.getWidth();
+    const pHeight = targetPage.getHeight();
+
+    // Intersection test: rectangle must intersect the target page
+    const intersects =
+      r.x < pWidth - EPSILON &&
+      r.x + r.width > EPSILON &&
+      r.y < pHeight - EPSILON &&
+      r.y + r.height > EPSILON;
+
+    if (!intersects) {
+      throw new Error(
+        `Invalid redaction zone at index ${i}: rectangle [x=${r.x}, y=${r.y}, w=${r.width}, h=${r.height}] does not intersect page ${r.page} bounds (${pWidth}x${pHeight} pt).`
+      );
+    }
+
+    // Target page bounds containment test: rectangle must be contained within page
+    if (
+      r.x < -EPSILON ||
+      r.y < -EPSILON ||
+      r.x + r.width > pWidth + EPSILON ||
+      r.y + r.height > pHeight + EPSILON
+    ) {
+      throw new Error(
+        `Invalid redaction zone at index ${i}: rectangle [x=${r.x}, y=${r.y}, w=${r.width}, h=${r.height}] extends beyond page ${r.page} bounds [width=${pWidth}, height=${pHeight}]. Redaction areas must be strictly contained within the page.`
+      );
+    }
   }
 
   // Load PDF.js document for high-fidelity raster rendering
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(toSafeBuffer(buffer)));
-  const pdfjsDoc = await loadingTask.promise;
+  let pdfjsDoc: any = null;
+
+  try {
+    pdfjsDoc = await loadingTask.promise;
+  } catch (err: any) {
+    if (loadingTask && typeof loadingTask.destroy === 'function') {
+      try {
+        await loadingTask.destroy();
+      } catch {}
+    }
+    throw new Error(`Failed to initialize PDF rendering engine: ${err?.message || err}`);
+  }
 
   // Create a brand-new PDF document container
   const newDoc = await PDFDocument.create();
@@ -278,90 +391,146 @@ export async function trueRedactPdfPages(
 
       options?.onProgress?.(pageNum, totalPages, `Processing page ${pageNum} of ${totalPages}...`);
 
-      const pageRedactions = validRedactions.filter((r) => r.page === pageNum);
+      const pageRedactions = redactions.filter((r) => r.page === pageNum);
       const isRedactedPage = pageRedactions.length > 0 || !preserveUnaffected;
 
       if (isRedactedPage) {
         // --- CASE 1: RASTERIZE, PERMANENTLY COMPOSITE MASK, AND EMBED AS CLEAN IMAGE ---
-        const pdfPage = await pdfjsDoc.getPage(pageNum);
-        const srcPage = srcDoc.getPage(pageNum - 1);
+        let pdfPage: any = null;
+        let platformCanvas: PlatformCanvas | null = null;
+        let activeRenderTask: any = null;
+        let abortHandler: (() => void) | null = null;
 
-        const origWidth = srcPage.getWidth();
-        const origHeight = srcPage.getHeight();
-        const origRotation = srcPage.getRotation().angle;
+        try {
+          pdfPage = await pdfjsDoc.getPage(pageNum);
+          const srcPage = srcDoc.getPage(pageNum - 1);
 
-        // Render unrotated viewport so coordinates map 1:1 with unrotated PDF point space
-        const viewport = pdfPage.getViewport({ scale, rotation: 0 });
+          const origWidth = srcPage.getWidth();
+          const origHeight = srcPage.getHeight();
+          const origRotation = srcPage.getRotation().angle;
 
-        const platformCanvas = await createPlatformCanvas(viewport.width, viewport.height);
-        const ctx = platformCanvas.ctx;
+          // Render unrotated viewport so coordinates map 1:1 with unrotated PDF point space
+          const viewport = pdfPage.getViewport({ scale, rotation: 0 });
 
-        // Fill background with opaque white
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, platformCanvas.canvas.width, platformCanvas.canvas.height);
+          // Safe canvas allocation with dimensions check
+          platformCanvas = await createPlatformCanvas(viewport.width, viewport.height);
+          const ctx = platformCanvas.ctx;
 
-        // Render PDF page into canvas pixels
-        await pdfPage.render({
-          canvasContext: ctx,
-          viewport,
-        }).promise;
+          // Fill background with opaque white
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, platformCanvas.canvas.width, platformCanvas.canvas.height);
 
-        if (signal?.aborted) {
-          platformCanvas.dispose();
-          const err = new Error('Redaction process was cancelled by the user.');
-          err.name = 'AbortError';
-          throw err;
-        }
+          if (signal?.aborted) {
+            const err = new Error('Redaction process was cancelled by the user.');
+            err.name = 'AbortError';
+            throw err;
+          }
 
-        // Composite solid blackout rectangles directly onto pixel buffer
-        ctx.fillStyle = '#000000';
-        for (const r of pageRedactions) {
-          // Convert PDF points (bottom-left origin) to canvas pixel bounding box (top-left origin)
-          const rect = viewport.convertToViewportRectangle([
-            r.x,
-            r.y,
-            r.x + r.width,
-            r.y + r.height,
-          ]);
+          // Render PDF page into canvas pixels with active cancellation support
+          activeRenderTask = pdfPage.render({
+            canvasContext: ctx,
+            viewport,
+          });
 
-          // Expand boundaries outwards to integer pixel bounds plus 1px safety bleed
-          // to eliminate any subpixel antialiasing leakage, italic font overhangs, or serif fringes
-          const bleed = 1;
-          const minX = Math.max(0, Math.floor(Math.min(rect[0], rect[2])) - bleed);
-          const minY = Math.max(0, Math.floor(Math.min(rect[1], rect[3])) - bleed);
-          const maxX = Math.min(platformCanvas.canvas.width, Math.ceil(Math.max(rect[0], rect[2])) + bleed);
-          const maxY = Math.min(platformCanvas.canvas.height, Math.ceil(Math.max(rect[1], rect[3])) + bleed);
-          const w = Math.max(1, maxX - minX);
-          const h = Math.max(1, maxY - minY);
+          if (signal) {
+            abortHandler = () => {
+              try {
+                activeRenderTask.cancel();
+              } catch {}
+            };
+            signal.addEventListener('abort', abortHandler, { once: true });
+          }
 
-          ctx.fillRect(minX, minY, w, h);
-        }
+          try {
+            await activeRenderTask.promise;
+          } catch (renderErr: any) {
+            if (signal?.aborted || renderErr?.name === 'RenderingCancelledException') {
+              const err = new Error('Redaction process was cancelled by the user.');
+              err.name = 'AbortError';
+              throw err;
+            }
+            throw renderErr;
+          } finally {
+            if (signal && abortHandler) {
+              signal.removeEventListener('abort', abortHandler);
+            }
+          }
 
-        // Export sanitized canvas pixels to image bytes
-        const imgBytes = await platformCanvas.toImageBytes(imageFormat, jpegQuality);
-        platformCanvas.dispose();
+          if (signal?.aborted) {
+            const err = new Error('Redaction process was cancelled by the user.');
+            err.name = 'AbortError';
+            throw err;
+          }
 
-        // Embed the sanitized raster image into the new PDF
-        const embeddedImg = imageFormat === 'jpeg'
-          ? await newDoc.embedJpg(imgBytes)
-          : await newDoc.embedPng(imgBytes);
+          // Composite solid blackout rectangles directly onto pixel buffer
+          ctx.fillStyle = '#000000';
+          for (const r of pageRedactions) {
+            // Convert PDF points (bottom-left origin) to canvas pixel bounding box (top-left origin)
+            const rect = viewport.convertToViewportRectangle([
+              r.x,
+              r.y,
+              r.x + r.width,
+              r.y + r.height,
+            ]);
 
-        // Add page matching original dimensions exactly
-        const newPage = newDoc.addPage([origWidth, origHeight]);
-        newPage.drawImage(embeddedImg, {
-          x: 0,
-          y: 0,
-          width: origWidth,
-          height: origHeight,
-        });
+            // Expand boundaries outwards to integer pixel bounds plus 1px safety bleed
+            // to eliminate any subpixel antialiasing leakage, italic font overhangs, or serif fringes
+            const bleed = 1;
+            const minX = Math.max(0, Math.floor(Math.min(rect[0], rect[2])) - bleed);
+            const minY = Math.max(0, Math.floor(Math.min(rect[1], rect[3])) - bleed);
+            const maxX = Math.min(platformCanvas.canvas.width, Math.ceil(Math.max(rect[0], rect[2])) + bleed);
+            const maxY = Math.min(platformCanvas.canvas.height, Math.ceil(Math.max(rect[1], rect[3])) + bleed);
+            const w = Math.max(1, maxX - minX);
+            const h = Math.max(1, maxY - minY);
 
-        // Restore original page rotation if present
-        if (origRotation) {
-          newPage.setRotation(degrees(origRotation));
-        }
+            ctx.fillRect(minX, minY, w, h);
+          }
 
-        if (typeof pdfPage.cleanup === 'function') {
-          pdfPage.cleanup();
+          if (signal?.aborted) {
+            const err = new Error('Redaction process was cancelled by the user.');
+            err.name = 'AbortError';
+            throw err;
+          }
+
+          // Export sanitized canvas pixels to image bytes
+          const imgBytes = await platformCanvas.toImageBytes(imageFormat, jpegQuality);
+
+          if (signal?.aborted) {
+            const err = new Error('Redaction process was cancelled by the user.');
+            err.name = 'AbortError';
+            throw err;
+          }
+
+          // Embed the sanitized raster image into the new PDF
+          const embeddedImg = imageFormat === 'jpeg'
+            ? await newDoc.embedJpg(imgBytes)
+            : await newDoc.embedPng(imgBytes);
+
+          // Add page matching original dimensions exactly
+          const newPage = newDoc.addPage([origWidth, origHeight]);
+          newPage.drawImage(embeddedImg, {
+            x: 0,
+            y: 0,
+            width: origWidth,
+            height: origHeight,
+          });
+
+          // Restore original page rotation if present
+          if (origRotation) {
+            newPage.setRotation(degrees(origRotation));
+          }
+        } finally {
+          // Dispose platform canvas and cleanup pdfPage unconditionally
+          if (platformCanvas) {
+            try {
+              platformCanvas.dispose();
+            } catch {}
+          }
+          if (pdfPage && typeof pdfPage.cleanup === 'function') {
+            try {
+              pdfPage.cleanup();
+            } catch {}
+          }
         }
       } else {
         // --- CASE 2: PRESERVE UNAFFECTED PAGE AS VECTOR PAGE ---
@@ -414,9 +583,13 @@ export async function trueRedactPdfPages(
     const finalBytes = await newDoc.save({ useObjectStreams: false });
     return finalBytes;
   } finally {
-    if (typeof pdfjsDoc.destroy === 'function') {
+    if (pdfjsDoc && typeof pdfjsDoc.destroy === 'function') {
       try {
         await pdfjsDoc.destroy();
+      } catch {}
+    } else if (loadingTask && typeof loadingTask.destroy === 'function') {
+      try {
+        await loadingTask.destroy();
       } catch {}
     }
   }
