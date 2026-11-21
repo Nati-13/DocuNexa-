@@ -49,7 +49,7 @@ export interface InstructionParseResult {
 function normalizeNumber(token: string): number | null {
   // Strip common suffixes such as Tigrinya conjunction 'ን' (e.g. '1ን' -> '1')
   const clean = token.trim().toLowerCase().replace(/ን$/, '');
-  
+
   // Digits
   if (/^\d+$/.test(clean)) {
     return parseInt(clean, 10);
@@ -182,7 +182,7 @@ export function parseInstructionLocally(
   // --------------------------------------------------------------------------
   const unitRangeRegex =
     /(?:extract|cut|keep|get|select|አውጣ|baasi|ኣውጽእ)?\s*(?:units?|chapters?|modules?|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\s*([0-9ivxlcdm፩-፳a-zA-Z]+)\s*(?:through|to|thru|until|–|-|እስከ|hanga|ክሳብ)\s*([0-9ivxlcdm፩-፳a-zA-Z]+)(?:\s*(?:extract|cut|keep|get|select|አውጣ|baasi|ኣውጽእ))?/i;
-  
+
   const unitRangeMatch = text.match(unitRangeRegex);
   if (unitRangeMatch) {
     const startUnit = normalizeNumber(unitRangeMatch[1]);

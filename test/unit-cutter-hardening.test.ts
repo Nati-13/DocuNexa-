@@ -26,6 +26,7 @@
 
 import assert from 'assert';
 import { NextRequest } from 'next/server';
+import { PDFDocument } from 'pdf-lib';
 import {
   validateModelParseResult,
   applyInstructionToParts,
@@ -40,6 +41,7 @@ import {
   isRateLimited,
   resetInMemoryRateLimits,
 } from '../src/lib/security/rateLimit';
+import { extractPdfRange } from '../src/lib/cutter';
 import { DetectedPart } from '../src/types';
 
 let passed = 0;
@@ -407,6 +409,7 @@ async function runHardeningTests() {
     const res = await readBoundedBody(req, 16 * 1024, 'req-test-3');
     assert.ok(res.errorResponse !== null);
     assert.strictEqual(res.errorResponse?.status, 413);
+    assert.strictEqual(cancelled, true); // Assert request stream was actually cancelled
   });
 
   await test('4. Malformed JSON body is rejected with HTTP 400 INVALID_JSON', async () => {
@@ -446,6 +449,34 @@ async function runHardeningTests() {
     assert.strictEqual(res.errorResponse, null);
     assert.ok(res.data !== null);
     assert.strictEqual(res.data.instruction.length, padding.length);
+  });
+
+  await test('6. Misleading small Content-Length is caught by stream reader and cancelled with HTTP 413', async () => {
+    let cancelled = false;
+    const stream = new ReadableStream({
+      start(controller) {
+        // Enqueue 20 KB chunk without closing so cancel callback is triggered
+        controller.enqueue(new TextEncoder().encode('Z'.repeat(20480)));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const req = new Request('http://localhost:3000/api/test', {
+      method: 'POST',
+      headers: {
+        'content-length': '50', // Misleading Content-Length
+        'content-type': 'application/json',
+      },
+      body: stream,
+      duplex: 'half',
+    } as any);
+
+    const res = await readBoundedBody(req, 16 * 1024, 'req-test-6');
+    assert.ok(res.errorResponse !== null);
+    assert.strictEqual(res.errorResponse?.status, 413);
+    assert.strictEqual(cancelled, true); // Strict stream cancellation
   });
 
   // ==========================================================================
@@ -489,17 +520,71 @@ async function runHardeningTests() {
     assert.strictEqual(r4.remaining, 0);
   });
 
-  await test('Trusted platform headers (x-vercel-ip, x-real-ip) take precedence over client-forged x-forwarded-for', () => {
+  await test('Trusted platform header x-real-ip cannot be overridden by forged x-vercel-ip or x-forwarded-for', () => {
     const req = new Request('http://localhost:3000/api/test', {
       headers: {
-        'x-vercel-ip': '203.0.113.10',
-        'x-real-ip': '203.0.113.11',
-        'x-forwarded-for': '1.2.3.4, 5.6.7.8', // Spoofed client header
+        'x-real-ip': '203.0.113.11',           // Documented Vercel platform client IP
+        'x-vercel-ip': '203.0.113.10',         // Forged client header
+        'x-forwarded-for': '1.2.3.4, 5.6.7.8', // Forged client header
       },
     });
 
     const ip = getClientIp(req);
-    assert.strictEqual(ip, '203.0.113.10');
+    assert.strictEqual(ip, '203.0.113.11');
+  });
+
+  await test('Cloudflare cf-connecting-ip is trusted over client-forged x-forwarded-for and x-vercel-ip', () => {
+    const req = new Request('http://localhost:3000/api/test', {
+      headers: {
+        'cf-connecting-ip': '203.0.113.20',
+        'x-forwarded-for': '1.2.3.4',
+        'x-vercel-ip': '5.6.7.8',
+      },
+    });
+
+    const ip = getClientIp(req);
+    assert.strictEqual(ip, '203.0.113.20');
+  });
+
+  await test('In production mode, missing trusted headers fails safely to restricted identity 0.0.0.0', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevTest = process.env.DOCUNEXA_TEST_ENV;
+    try {
+      (process.env as any).NODE_ENV = 'production';
+      delete process.env.DOCUNEXA_TEST_ENV;
+
+      const untrustedReq = new Request('http://localhost:3000/api/test', {
+        headers: {
+          'x-forwarded-for': '198.51.100.5',
+          'x-vercel-ip': '198.51.100.6',
+        },
+      });
+
+      const ip = getClientIp(untrustedReq);
+      assert.strictEqual(ip, '0.0.0.0');
+    } finally {
+      (process.env as any).NODE_ENV = prevEnv;
+      process.env.DOCUNEXA_TEST_ENV = prevTest;
+    }
+  });
+
+  await test('Concurrent first-use requests for an unseen key do not reset counters (atomic check)', async () => {
+    resetInMemoryRateLimits();
+    const testKey = `concurrency_local_${Date.now()}`;
+    const maxReqs = 5;
+    const windowSecs = 60;
+    const totalRequests = 20;
+
+    const promises = Array.from({ length: totalRequests }, () =>
+      isRateLimited(testKey, maxReqs, windowSecs)
+    );
+    const results = await Promise.all(promises);
+
+    const allowed = results.filter((r) => !r.limited).length;
+    const blocked = results.filter((r) => r.limited).length;
+
+    assert.strictEqual(allowed, maxReqs);
+    assert.strictEqual(blocked, totalRequests - maxReqs);
   });
 
   await test('guardApiRequest returns HTTP 503 when failClosedOnUnavailable is requested and shared limiter fails', async () => {
@@ -825,6 +910,106 @@ async function runHardeningTests() {
         false,
         `Proposal ${i} created an unauthorized whole-document extraction!`
       );
+    }
+  });
+
+  // ==========================================================================
+  // SECTION 6: ACTUAL PRODUCTION PDF EXTRACTION & INTEGRITY VERIFICATION
+  // ==========================================================================
+  console.log('\n--- 6. ACTUAL PRODUCTION PDF EXTRACTION & INTEGRITY VERIFICATION ---');
+
+  // Generate an in-memory 30-page test PDF with identifiable page dimensions and rotation
+  const localTestDoc = await PDFDocument.create();
+  for (let p = 1; p <= 30; p++) {
+    // Unique identifiable width per page (e.g. 400 + p)
+    localTestDoc.addPage([400 + p, 600]);
+  }
+  const sourcePdfBytes = await localTestDoc.save();
+  assert.ok(sourcePdfBytes.byteLength > 0);
+
+  // Verify the source PDF has exactly 30 pages
+  const loadedSourceDoc = await PDFDocument.load(sourcePdfBytes);
+  assert.strictEqual(loadedSourceDoc.getPageCount(), 30);
+
+  await test('Extracting pages 10–25 from a 30-page PDF produces an actual 16-page PDF', async () => {
+    const extractedBytes = await extractPdfRange(sourcePdfBytes, 10, 25);
+    assert.ok(extractedBytes.byteLength > 0);
+
+    // Reopen and inspect with existing PDF library
+    const extractedDoc = await PDFDocument.load(extractedBytes);
+    const actualPages = extractedDoc.getPageCount();
+
+    // 25 - 10 + 1 = 16 pages
+    assert.strictEqual(actualPages, 16);
+  });
+
+  await test('Output page ordering is correct and preserves individual page identities', async () => {
+    const extractedBytes = await extractPdfRange(sourcePdfBytes, 10, 25);
+    const extractedDoc = await PDFDocument.load(extractedBytes);
+
+    assert.strictEqual(extractedDoc.getPageCount(), 16);
+    const pages = extractedDoc.getPages();
+    assert.strictEqual(pages.length, 16);
+
+    // Verify each page matches the exact page from the source PDF (pages 10 through 25)
+    for (let i = 0; i < 16; i++) {
+      const originalPageNumber = 10 + i;
+      const expectedWidth = 400 + originalPageNumber;
+      assert.strictEqual(pages[i].getWidth(), expectedWidth);
+      assert.strictEqual(pages[i].getHeight(), 600);
+    }
+  });
+
+  await test('Invalid or out-of-bounds page ranges do not produce an output PDF', async () => {
+    // 1. startPage < 1
+    await assert.rejects(
+      async () => await extractPdfRange(sourcePdfBytes, 0, 10),
+      /startPage must be at least 1/
+    );
+
+    // 2. inverted range: startPage > endPage
+    await assert.rejects(
+      async () => await extractPdfRange(sourcePdfBytes, 25, 10),
+      /endPage cannot be less than startPage/
+    );
+
+    // 3. endPage exceeds document total pages
+    await assert.rejects(
+      async () => await extractPdfRange(sourcePdfBytes, 10, 50),
+      /exceeds document total of 30 pages/
+    );
+  });
+
+  await test('Missing requested units do not trigger an extraction', async () => {
+    const missingProposal: InstructionParseResult = {
+      success: true,
+      confidence: 90,
+      source: 'local_deterministic',
+      mode: 'units',
+      targets: [{ type: 'unit', unitNumber: 99 }],
+      explanation: 'Extract Unit 99',
+    };
+
+    const applied = applyInstructionToParts(missingProposal, sampleParts, 30, 'TestDoc');
+    assert.strictEqual(applied.success, false);
+    assert.ok(applied.error?.includes('99'));
+
+    // When applied.success is false, extraction is never executed; original parts preserved
+    assert.strictEqual(applied.parts.length, sampleParts.length);
+  });
+
+  await test('Original document pages remain unchanged after extractions', async () => {
+    // Perform multiple extractions on the same source bytes
+    await extractPdfRange(sourcePdfBytes, 1, 5);
+    await extractPdfRange(sourcePdfBytes, 10, 20);
+    await extractPdfRange(sourcePdfBytes, 25, 30);
+
+    // Reopen original and verify it still has exactly 30 pages with identical properties
+    const verifyOriginal = await PDFDocument.load(sourcePdfBytes);
+    assert.strictEqual(verifyOriginal.getPageCount(), 30);
+    const pages = verifyOriginal.getPages();
+    for (let p = 1; p <= 30; p++) {
+      assert.strictEqual(pages[p - 1].getWidth(), 400 + p);
     }
   });
 

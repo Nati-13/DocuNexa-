@@ -41,30 +41,60 @@ export function hashClientIdentifier(ip: string, actionOrUserAgent: string, mayb
 }
 
 /**
+ * Validates whether a string is a well-formed IPv4 or IPv6 address.
+ */
+function isValidIp(ip: string): boolean {
+  if (!ip || ip.length > 45) return false;
+  // IPv4 validation: 4 octets 0-255
+  const ipv4Match = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    return ipv4Match.slice(1).every((oct) => {
+      const num = parseInt(oct, 10);
+      return num >= 0 && num <= 255 && oct === num.toString();
+    });
+  }
+  // IPv6 validation: hex groups separated by colons
+  if (ip.includes(':') && /^[0-9a-fA-F:]+$/.test(ip)) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Extracts client IP safely using trusted reverse-proxy headers set by hosting platforms.
- * Prioritizes platform-set headers (x-vercel-ip, x-real-ip) over client-manipulable forwarded headers.
+ * Prioritizes Vercel's documented `x-real-ip` header as the primary trusted client IP source.
+ * Does not trust arbitrary client-controlled forwarding headers (x-forwarded-for, x-vercel-ip).
+ * If a trusted client IP cannot be established in production, fails safely by mapping to a
+ * shared restricted identity ('0.0.0.0') to prevent rate-limit evasion.
  */
 export function getClientIp(req: Request): string {
-  // 1. Edge platform-verified headers (cannot be forged by external clients through Vercel Edge)
-  const vercelIp = req.headers.get('x-vercel-ip')?.trim();
-  if (vercelIp) return vercelIp;
-
+  // 1. Primary trusted header: Vercel's documented x-real-ip
   const realIp = req.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
-
-  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp;
-
-  // 2. Fallback to x-forwarded-for (first hop)
-  const forwardedFor = req.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
-    if (parts.length > 0) {
-      return parts[0];
-    }
+  if (realIp && isValidIp(realIp)) {
+    return realIp;
   }
 
-  return '127.0.0.1';
+  // 2. Secondary platform header: Cloudflare connecting IP
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp && isValidIp(cfIp)) {
+    return cfIp;
+  }
+
+  // 3. Fallback for development and test environments only
+  const isProd = process.env.NODE_ENV === 'production' && process.env.DOCUNEXA_TEST_ENV !== 'true';
+  if (!isProd) {
+    const forwardedFor = req.headers.get('x-forwarded-for');
+    if (forwardedFor) {
+      const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 0 && isValidIp(parts[0])) {
+        return parts[0];
+      }
+    }
+    return '127.0.0.1';
+  }
+
+  // 4. In production without trusted platform headers: fail safely by assigning to a single shared bucket
+  return '0.0.0.0';
 }
 
 export interface RateLimitOptions {
