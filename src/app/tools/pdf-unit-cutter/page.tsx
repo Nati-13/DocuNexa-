@@ -75,12 +75,13 @@ export default function PdfUnitCutterPage() {
   const [analysisProgress, setAnalysisProgress] = useState<{
     current: number;
     total: number;
-    stage?: 'extracting' | 'detecting' | 'structuring';
+    stage?: 'extracting' | 'detecting';
   }>({
     current: 0,
     total: 0,
     stage: 'extracting',
   });
+  const [isCancellingAnalysis, setIsCancellingAnalysis] = useState<boolean>(false);
   const isAnalysisCancelledRef = useRef<boolean>(false);
   const [splitMode, setSplitMode] = useState<'auto' | 'manual'>('auto');
   const [parts, setParts] = useState<DetectedPart[]>([]);
@@ -253,13 +254,14 @@ export default function PdfUnitCutterPage() {
 
   // User cancellation handler for document analysis
   const handleCancelAnalysis = () => {
+    if (isCancellingAnalysis || !isAnalyzing) return;
     isAnalysisCancelledRef.current = true;
-    setIsAnalyzing(false);
+    setIsCancellingAnalysis(true);
   };
 
   // Analyze PDF Page-by-Page
   const handleAnalyze = async () => {
-    if (!fileInfo) return;
+    if (!fileInfo || isAnalyzing || isCancellingAnalysis) return;
     const activeBuf = await getActiveBuffer();
     if (!activeBuf) {
       alert('Could not access PDF document data. Please re-select the file.');
@@ -267,11 +269,20 @@ export default function PdfUnitCutterPage() {
     }
 
     isAnalysisCancelledRef.current = false;
+    setIsCancellingAnalysis(false);
     setIsAnalyzing(true);
     setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'extracting' });
 
     try {
-      const { pages, isScanned, avgCharsPerPage, outlines } = await extractPdfTextPages(
+      const {
+        pages,
+        isScanned,
+        avgCharsPerPage,
+        outlines,
+        failedPages,
+        extractionErrors,
+        isExtractionIncomplete,
+      } = await extractPdfTextPages(
         activeBuf,
         (current, total) => {
           if (!isAnalysisCancelledRef.current) {
@@ -283,11 +294,6 @@ export default function PdfUnitCutterPage() {
 
       if (isAnalysisCancelledRef.current) return;
 
-      // Stage 2: Table of Contents & Heading Scanning
-      setAnalysisProgress({ current: fileInfo.totalPages, total: fileInfo.totalPages, stage: 'detecting' });
-      await new Promise((r) => setTimeout(r, 10));
-
-      if (isAnalysisCancelledRef.current) return;
       documentOutlinesRef.current = outlines || null;
 
       setFileInfo((prev) =>
@@ -312,13 +318,23 @@ export default function PdfUnitCutterPage() {
         setDetectedLanguage(null);
       }
 
-      // Stage 3: Structuring & Hierarchy Calibration
-      setAnalysisProgress({ current: fileInfo.totalPages, total: fileInfo.totalPages, stage: 'structuring' });
-      await new Promise((r) => setTimeout(r, 10));
+      // Stage 2: Table of Contents & Physical Heading Scanning with genuine progress
+      setAnalysisProgress({ current: 0, total: pages.length, stage: 'detecting' });
+
+      const result = detectDocumentUnits(
+        pages,
+        fileInfo.totalPages,
+        fileInfo.name,
+        outlines,
+        failedPages,
+        (current, total) => {
+          if (!isAnalysisCancelledRef.current) {
+            setAnalysisProgress({ current, total, stage: 'detecting' });
+          }
+        }
+      );
 
       if (isAnalysisCancelledRef.current) return;
-
-      const result = detectDocumentUnits(pages, fileInfo.totalPages, fileInfo.name, outlines);
 
       const l1 = result.level1Parts && result.level1Parts.length > 0 ? result.level1Parts : result.parts;
       const l2 = result.level2Parts || [];
@@ -336,6 +352,8 @@ export default function PdfUnitCutterPage() {
         isUncertain: result.isUncertain,
         uncertaintyReason: result.uncertaintyReason,
         overallConfidence: result.overallConfidence,
+        failedPages: result.failedPages,
+        isExtractionIncomplete: result.isExtractionIncomplete,
       });
       setIsBoundariesConfirmed(false);
       setSplitMode('auto');
@@ -349,6 +367,8 @@ export default function PdfUnitCutterPage() {
       alert(`Analysis encountered an error: ${err.message || 'Unable to parse PDF text.'}`);
     } finally {
       setIsAnalyzing(false);
+      setIsCancellingAnalysis(false);
+      isAnalysisCancelledRef.current = false;
     }
   };
 
@@ -1002,17 +1022,17 @@ export default function PdfUnitCutterPage() {
                   <>
                     <button
                       onClick={handleAnalyze}
-                      disabled={isAnalyzing}
+                      disabled={isAnalyzing || isCancellingAnalysis}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg text-xs md:text-sm font-semibold disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Sparkles size={16} />
                       <span>
-                        {isAnalyzing
+                        {isCancellingAnalysis
+                          ? 'Cancelling...'
+                          : isAnalyzing
                           ? analysisProgress.stage === 'detecting'
-                            ? 'Scanning headings...'
-                            : analysisProgress.stage === 'structuring'
-                            ? 'Calibrating units...'
-                            : `Analyzing (${analysisProgress.current}/${analysisProgress.total})...`
+                            ? `Scanning headings (${analysisProgress.current}/${analysisProgress.total})...`
+                            : `Extracting (${analysisProgress.current}/${analysisProgress.total})...`
                           : 'Analyze & Detect Units'}
                       </span>
                     </button>
@@ -1131,27 +1151,28 @@ export default function PdfUnitCutterPage() {
                   <span className="text-brand flex items-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin text-brand shrink-0" />
                     <span>
-                      {analysisProgress.stage === 'extracting'
+                      {isCancellingAnalysis
+                        ? 'Cancelling analysis and releasing document resources...'
+                        : analysisProgress.stage === 'extracting'
                         ? 'Extracting document text page-by-page...'
-                        : analysisProgress.stage === 'detecting'
-                        ? 'Scanning page headings & Table of Contents...'
-                        : 'Calibrating boundaries & unit hierarchy...'}
+                        : 'Scanning page headings & Table of Contents...'}
                     </span>
                   </span>
                   <div className="flex items-center gap-3">
                     <span className="text-muted text-xs sm:text-sm">
-                      {analysisProgress.stage === 'extracting'
-                        ? `Page ${analysisProgress.current} of ${analysisProgress.total}`
-                        : 'Processing document'}
+                      {isCancellingAnalysis
+                        ? 'Stopping...'
+                        : `Page ${analysisProgress.current} of ${analysisProgress.total}`}
                     </span>
                     <button
                       type="button"
                       onClick={handleCancelAnalysis}
-                      className="px-2.5 py-1 text-xs font-medium rounded border border-border bg-paper hover:bg-surface text-danger transition-colors flex items-center gap-1 cursor-pointer"
+                      disabled={isCancellingAnalysis}
+                      className="px-2.5 py-1 text-xs font-medium rounded border border-border bg-paper hover:bg-surface text-danger transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       title="Cancel document analysis"
                     >
                       <XCircle className="w-3.5 h-3.5" />
-                      <span>Cancel</span>
+                      <span>{isCancellingAnalysis ? 'Cancelling...' : 'Cancel'}</span>
                     </button>
                   </div>
                 </div>
@@ -1161,12 +1182,40 @@ export default function PdfUnitCutterPage() {
                     style={{
                       width:
                         analysisProgress.stage === 'extracting'
-                          ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 85}%`
-                          : analysisProgress.stage === 'detecting'
-                          ? '92%'
-                          : '100%',
+                          ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 75}%`
+                          : `${75 + (analysisProgress.current / Math.max(1, analysisProgress.total)) * 25}%`,
                     }}
                   />
+                </div>
+              </div>
+            )}
+
+            {/* Incomplete Extraction Warning Banner */}
+            {hasAnalyzed && !isAnalyzing && detectionSummary.isUncertain && detectionSummary.uncertaintyReason?.includes('extraction failed') && (
+              <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/30 text-xs space-y-2.5">
+                <div className="flex items-start gap-2.5 text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                  <div>
+                    <span className="font-semibold text-ink block">Incomplete Document Extraction Detected</span>
+                    <p className="mt-0.5 text-muted">
+                      {detectionSummary.uncertaintyReason}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 pt-1 pl-6">
+                  <button
+                    onClick={handleAnalyze}
+                    disabled={isAnalyzing || isCancellingAnalysis}
+                    className="px-3 py-1.5 rounded bg-brand text-brand-fg font-medium hover:bg-brand/90 transition-colors cursor-pointer"
+                  >
+                    Retry Analysis
+                  </button>
+                  <button
+                    onClick={handleManualMode}
+                    className="px-3 py-1.5 rounded border border-border bg-surface hover:bg-paper text-ink font-medium transition-colors cursor-pointer"
+                  >
+                    Switch to Manual Split
+                  </button>
                 </div>
               </div>
             )}

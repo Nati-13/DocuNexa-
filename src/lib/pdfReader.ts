@@ -357,6 +357,29 @@ export function reconstructPageLines(rawItems: any[]): { lines: string[]; rawTex
 }
 
 /**
+ * Wraps a promise with an explicit timeout, guaranteeing the timer handle is always cleared
+ * and rejecting with a descriptive error if the timeout fires before settlement.
+ */
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  errorMessage: string
+): Promise<T> {
+  let timer: NodeJS.Timeout | null = null;
+  try {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(errorMessage)), ms);
+    });
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+}
+
+/**
  * Loads a PDF document and extracts text page by page, checking for scanned status
  */
 export async function extractPdfTextPages(
@@ -369,6 +392,9 @@ export async function extractPdfTextPages(
   isScanned: boolean;
   avgCharsPerPage: number;
   outlines?: DocumentSection[] | null;
+  failedPages: number[];
+  extractionErrors: Array<{ pageNumber: number; error: string }>;
+  isExtractionIncomplete: boolean;
 }> {
   const pdfjs = await getPdfJs();
 
@@ -377,6 +403,8 @@ export async function extractPdfTextPages(
 
   let pdfDoc: any = null;
   const pages: PageTextData[] = [];
+  const failedPages: number[] = [];
+  const extractionErrors: Array<{ pageNumber: number; error: string }> = [];
   let totalChars = 0;
   let pagesWithNoText = 0;
   let totalPages = 0;
@@ -404,34 +432,45 @@ export async function extractPdfTextPages(
       let page: any = null;
       let lines: string[] = [];
       let charCount = 0;
+      let pageFailed = false;
+      let pageErrorMsg = '';
 
       try {
         // Page load with watchdog timeout to isolate corrupted or hanging pages
-        page = await Promise.race([
+        page = await withTimeout(
           pdfDoc.getPage(pageNum),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error(`Timeout loading page ${pageNum}`)), 15000)
-          ),
-        ]);
+          15000,
+          `Timeout loading page ${pageNum} after 15000ms`
+        );
 
         try {
-          const textContent = await Promise.race([
+          const textContent = await withTimeout(
             page.getTextContent(),
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Timeout extracting text for page ${pageNum}`)), 15000)
-            ),
-          ]);
+            15000,
+            `Timeout extracting text for page ${pageNum} after 15000ms`
+          );
           const reconstructed = reconstructPageLines(textContent.items as any[]);
           lines = reconstructed.lines;
-        } catch (pageTextErr) {
-          // Resilient single-page text recovery: if textContent throws or times out on a complex page,
-          // treat page as having no extractable text rather than failing whole document
+        } catch (pageTextErr: any) {
+          const msg = pageTextErr?.message || String(pageTextErr);
+          if (msg.includes('Timeout')) {
+            // Worker is hung or unresponsive. Safely abort document extraction to prevent cascade
+            throw new Error(`PDF text extraction terminated on page ${pageNum}: ${msg}`);
+          }
           console.warn(`[pdfReader] Failed to extract text on page ${pageNum}:`, pageTextErr);
+          pageFailed = true;
+          pageErrorMsg = msg;
           lines = [];
         }
-      } catch (pageLoadErr) {
-        // Resilient single-page load recovery: if getPage fails, record empty page and continue
+      } catch (pageLoadErr: any) {
+        const msg = pageLoadErr?.message || String(pageLoadErr);
+        if (msg.includes('Timeout')) {
+          // Worker is hung or unresponsive. Safely abort document extraction to prevent cascade
+          throw new Error(`PDF page loading terminated on page ${pageNum}: ${msg}`);
+        }
         console.warn(`[pdfReader] Failed to load page ${pageNum}:`, pageLoadErr);
+        pageFailed = true;
+        pageErrorMsg = msg;
         lines = [];
       } finally {
         // Immediate memory cleanup: release glyph and font cache for this page
@@ -443,12 +482,18 @@ export async function extractPdfTextPages(
         }
       }
 
+      if (pageFailed) {
+        failedPages.push(pageNum);
+        extractionErrors.push({ pageNumber: pageNum, error: pageErrorMsg });
+      }
+
       for (const line of lines) {
         charCount += line.replace(/\s/g, '').length;
       }
       totalChars += charCount;
 
-      if (charCount < 10) {
+      // Track genuinely empty/scanned pages only if the page did NOT fail extraction
+      if (!pageFailed && charCount < 10) {
         pagesWithNoText++;
       }
 
@@ -457,6 +502,8 @@ export async function extractPdfTextPages(
         pageNumber: pageNum,
         lines,
         hasSubstantialText: charCount >= 25,
+        isFailed: pageFailed,
+        extractionError: pageFailed ? pageErrorMsg : undefined,
         get rawText() {
           return this.lines.join('\n');
         },
@@ -498,11 +545,13 @@ export async function extractPdfTextPages(
     }
   }
 
-  const avgCharsPerPage = totalPages > 0 ? Math.round(totalChars / totalPages) : 0;
-  // If > 70% of pages have practically no text or average is < 20 chars, mark as scanned
+  const successfullyReadPages = pages.filter((p) => !p.isFailed);
+  const avgCharsPerPage =
+    successfullyReadPages.length > 0 ? Math.round(totalChars / successfullyReadPages.length) : 0;
   const isScanned =
-    totalPages > 0 &&
-    (pagesWithNoText / totalPages > 0.7 || (totalPages > 3 && avgCharsPerPage < 25));
+    successfullyReadPages.length > 0 &&
+    pagesWithNoText / successfullyReadPages.length > 0.85 &&
+    avgCharsPerPage < 50;
 
   return {
     pages,
@@ -510,6 +559,9 @@ export async function extractPdfTextPages(
     isScanned,
     avgCharsPerPage,
     outlines,
+    failedPages,
+    extractionErrors,
+    isExtractionIncomplete: failedPages.length > 0,
   };
 }
 

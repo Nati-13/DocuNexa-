@@ -738,6 +738,8 @@ export interface UnitDetectionResult {
   unassignedPagesCount: number;
   overallConfidence: ConfidenceLevel;
   overallConfidenceScore?: number; // 0 - 100 average heuristic detection score
+  failedPages?: number[];
+  isExtractionIncomplete?: boolean;
 }
 
 /**
@@ -749,7 +751,9 @@ export function detectDocumentUnits(
   pages: PageTextData[],
   totalPages: number,
   originalFilename = 'Document',
-  outlineSections?: DocumentSection[] | null
+  outlineSections?: DocumentSection[] | null,
+  failedPages?: number[],
+  onProgress?: (current: number, total: number) => void
 ): UnitDetectionResult {
   // 1. Identify all Table of Contents pages
   const tocPages = findTocPageNumbers(pages);
@@ -758,7 +762,11 @@ export function detectDocumentUnits(
   const rawHeadings: RawHeadingMatch[] = [];
   const seenUnits = new Map<string, number>(); // key -> earliest physical page
 
-  for (const page of pages) {
+  for (let idx = 0; idx < pages.length; idx++) {
+    const page = pages[idx];
+    if (onProgress && (idx % 20 === 0 || idx === pages.length - 1)) {
+      onProgress(idx + 1, pages.length);
+    }
     // CRITICAL: Never interpret Table of Contents entries as physical page headings!
     if (tocPages.has(page.pageNumber)) {
       continue;
@@ -840,16 +848,71 @@ export function detectDocumentUnits(
     pages
   );
 
+  // Incomplete extraction safety: track failed or missing pages
+  const extractedFailedPages: number[] = Array.from(
+    new Set([
+      ...(failedPages || []),
+      ...pages.filter((p) => p.isFailed).map((p) => p.pageNumber),
+    ])
+  ).sort((a, b) => a - b);
+
+  const isExtractionIncomplete = extractedFailedPages.length > 0;
+
+  const adjustResultForFailures = (res: any) => {
+    if (!isExtractionIncomplete) return res;
+
+    const adjustedParts = res.parts.map((part: DetectedPart) => {
+      const partFailedPages = extractedFailedPages.filter(
+        (fp) => fp >= part.startPage && fp <= part.endPage
+      );
+      if (partFailedPages.length > 0) {
+        return {
+          ...part,
+          confidence: 'Low' as ConfidenceLevel,
+          confidenceScore: Math.min(part.confidenceScore ?? 50, 35),
+          confidenceFactors: {
+            ...part.confidenceFactors,
+            explanation: `Text extraction failed on page(s) ${partFailedPages.join(', ')} covered by this unit.`,
+          },
+        };
+      }
+      return part;
+    });
+
+    const totalScore = adjustedParts.reduce((sum: number, p: DetectedPart) => sum + (p.confidenceScore ?? 35), 0);
+    const overallConfidenceScore =
+      adjustedParts.length > 0 ? Math.min(40, Math.round(totalScore / adjustedParts.length)) : 0;
+
+    const failCount = extractedFailedPages.length;
+    const failSummary = `(${extractedFailedPages.slice(0, 5).join(', ')}${extractedFailedPages.length > 5 ? '...' : ''})`;
+
+    return {
+      ...res,
+      parts: adjustedParts,
+      isUncertain: true,
+      uncertaintyReason: `Text extraction failed on ${failCount} page(s) ${failSummary}. Unit boundaries cannot be guaranteed. Review boundaries before cutting or switch to Manual Split.`,
+      overallConfidence: 'Low' as ConfidenceLevel,
+      overallConfidenceScore,
+      failedPages: extractedFailedPages,
+      isExtractionIncomplete: true,
+    };
+  };
+
+  const finalLevel1 = adjustResultForFailures(level1Result);
+  const finalLevel2 = adjustResultForFailures(level2Result);
+
   // Active default hierarchy: Level 1 if any Level 1 candidates exist, otherwise Level 2
   const activeResult =
-    level1Result.parts.length > 0 && !(level1Result.parts.length === 1 && level1Result.parts[0].source === 'manual' && level2Result.parts.length > 1)
-      ? level1Result
-      : (level2Result.parts.length > 0 ? level2Result : level1Result);
+    finalLevel1.parts.length > 0 && !(finalLevel1.parts.length === 1 && finalLevel1.parts[0].source === 'manual' && finalLevel2.parts.length > 1)
+      ? finalLevel1
+      : (finalLevel2.parts.length > 0 ? finalLevel2 : finalLevel1);
 
   return {
     ...activeResult,
-    level1Parts: level1Result.parts,
-    level2Parts: level2Result.parts,
+    level1Parts: finalLevel1.parts,
+    level2Parts: finalLevel2.parts,
+    failedPages: extractedFailedPages,
+    isExtractionIncomplete,
   };
 }
 

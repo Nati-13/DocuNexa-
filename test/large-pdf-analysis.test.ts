@@ -1,26 +1,34 @@
 /**
- * DOCUNEXA 2.0 — LARGE DOCUMENT ANALYSIS & REGRESSION TEST SUITE
+ * DOCUNEXA 2.0 — LARGE DOCUMENT ANALYSIS & FAULT TOLERANCE VERIFICATION
  *
- * Verifies resolution of the large-document analysis bug:
- * 1. ReconstructPageLines stack-overflow protection with >5,000 text items (no unbounded spread)
- * 2. Catastrophic backtracking (ReDoS) elimination in exercise regexes (tests dashes/symbols/tables)
- * 3. Page-level fault tolerance (individual page error recovery without failing entire document)
- * 4. User cancellation midway through extraction (shouldCancel immediately aborts)
- * 5. Synthetic multi-page scaling: 100, 300, 326, 500, and 1,000 pages
- * 6. Real 326-page textbook verification (test/grade-10-english.pdf) completing all 326 pages,
- *    advancing through all stages, and detecting units without stalling.
+ * Verifies all required reliability & safety invariants:
+ * 1. ReconstructPageLines stack-overflow protection with >10,000 text items (no unbounded spread)
+ * 2. Catastrophic backtracking (ReDoS) elimination in exercise regexes (tests pathological dashes/dots)
+ * 3. Reusable withTimeout helper (clears timers, handles early resolution and genuine timeouts)
+ * 4. Genuine timeout handling and safe PDF.js worker termination
+ * 5. Incomplete extraction safety: tracking failed pages separately from blank/scanned pages,
+ *    marking boundaries uncertain, and enforcing cut confirmation
+ * 6. User cancellation safety without lingering background extraction
+ * 7. Synthetic multi-page scale verification: 100, 300, 326, 500, and 1,000 pages
+ * 8. Reproducible clean-repository 326-page textbook fixture (generated via pdf-lib) containing the
+ *    exact long hyphen/dot sequence on page 305, running through full extraction and structure detection
  */
 
 import fs from 'fs';
 import path from 'path';
 import assert from 'assert';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { extractPdfTextPages, reconstructPageLines } from '../src/lib/pdfReader';
+import {
+  extractPdfTextPages,
+  reconstructPageLines,
+  withTimeout,
+} from '../src/lib/pdfReader';
 import {
   detectDocumentUnits,
   isExerciseOrReviewLine,
   isGenuineHeading,
   parseSectionSubheading,
+  validateCutEligibility,
 } from '../src/lib/detector';
 import { PageTextData } from '../src/types';
 
@@ -37,6 +45,58 @@ async function test(name: string, fn: () => void | Promise<void>) {
     console.error(`     Error: ${err.message || err}`);
     failed++;
   }
+}
+
+/**
+ * Builds a reproducible 326-page textbook PDF fixture with TOC, unit chapters,
+ * and the exact pathological hyphen/dot sequence on page 305.
+ * Zero external file dependencies.
+ */
+async function createSynthetic326PageTextbookPdf(): Promise<ArrayBuffer> {
+  const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  for (let i = 1; i <= 326; i++) {
+    const page = pdfDoc.addPage([600, 800]);
+
+    if (i === 1) {
+      page.drawText('GRADE 10 ENGLISH STUDENT TEXTBOOK', { x: 50, y: 750, size: 16, font });
+    } else if (i === 2) {
+      page.drawText('PREFACE AND ACKNOWLEDGEMENTS', { x: 50, y: 750, size: 14, font });
+    } else if (i === 3) {
+      page.drawText('TABLE OF CONTENTS', { x: 50, y: 750, size: 14, font });
+      page.drawText('UNIT 1: COMMUNICATION .................................... 10', { x: 50, y: 700, size: 12, font });
+      page.drawText('UNIT 2: ENVIRONMENT ...................................... 70', { x: 50, y: 670, size: 12, font });
+      page.drawText('UNIT 3: HEALTH ........................................... 150', { x: 50, y: 640, size: 12, font });
+      page.drawText('UNIT 4: WRITING .......................................... 230', { x: 50, y: 610, size: 12, font });
+      page.drawText('UNIT 5: LITERATURE ....................................... 300', { x: 50, y: 580, size: 12, font });
+    } else if (i === 10) {
+      page.drawText('UNIT 1', { x: 50, y: 750, size: 16, font });
+      page.drawText('COMMUNICATION', { x: 50, y: 720, size: 14, font });
+    } else if (i === 70) {
+      page.drawText('UNIT 2', { x: 50, y: 750, size: 16, font });
+      page.drawText('ENVIRONMENT', { x: 50, y: 720, size: 14, font });
+    } else if (i === 150) {
+      page.drawText('UNIT 3', { x: 50, y: 750, size: 16, font });
+      page.drawText('HEALTH', { x: 50, y: 720, size: 14, font });
+    } else if (i === 230) {
+      page.drawText('UNIT 4', { x: 50, y: 750, size: 16, font });
+      page.drawText('WRITING', { x: 50, y: 720, size: 14, font });
+    } else if (i === 300) {
+      page.drawText('UNIT 5', { x: 50, y: 750, size: 16, font });
+      page.drawText('LITERATURE', { x: 50, y: 720, size: 14, font });
+    } else if (i === 305) {
+      // EXACT pathological pattern from Grade 10 English textbook page 305 line 23
+      page.drawText('The correct orders are:', { x: 50, y: 750, size: 12, font });
+      page.drawText('1.------------ 2.------------- 3. -------------- 4. --------------- 5. ----------------', { x: 50, y: 720, size: 12, font });
+      page.drawText('10.6.2 Punctuations', { x: 50, y: 690, size: 12, font });
+    } else {
+      page.drawText(`Page ${i} content for English textbook.`, { x: 50, y: 750, size: 12, font });
+    }
+  }
+
+  const bytes = await pdfDoc.save();
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 }
 
 async function createSyntheticPdf(
@@ -120,25 +180,81 @@ async function runLargePdfAnalysisTests() {
   });
 
   // --------------------------------------------------------------------------
-  // 3. PAGE-LEVEL ERROR RECOVERY & WATCHDOG
+  // 3. REUSABLE withTimeout WATCHDOG HELPER
   // --------------------------------------------------------------------------
-  console.log('\n--- 3. Page-Level Error Recovery & Resilient Processing ---');
+  console.log('\n--- 3. Reusable withTimeout Watchdog Helper ---');
 
-  await test('extractPdfTextPages continues when an individual page fails or has empty text', async () => {
-    const ab = await createSyntheticPdf(10, (p) => (p === 5 ? '' : `Unit ${p}: Chapter Title`));
-    const { pages, totalPages } = await extractPdfTextPages(ab);
+  await test('withTimeout resolves normally when promise completes before deadline', async () => {
+    const res = await withTimeout(
+      new Promise<string>((resolve) => setTimeout(() => resolve('success'), 20)),
+      1000,
+      'Should not timeout'
+    );
+    assert.strictEqual(res, 'success');
+  });
 
-    assert.strictEqual(totalPages, 10);
-    assert.strictEqual(pages.length, 10);
-    assert.strictEqual(pages[4].pageNumber, 5); // 1-indexed page 5
-    assert.strictEqual(pages[4].lines.length, 0);
-    assert.strictEqual(pages[0].lines.length > 0, true);
+  await test('withTimeout rejects and cleans up timer when promise exceeds deadline', async () => {
+    const t0 = Date.now();
+    try {
+      await withTimeout(
+        new Promise<string>((resolve) => setTimeout(() => resolve('late'), 1000)),
+        50,
+        'Operation timed out after 50ms'
+      );
+      assert.fail('Should have timed out');
+    } catch (err: any) {
+      const elapsed = Date.now() - t0;
+      assert.ok(err.message.includes('Operation timed out after 50ms'));
+      assert.ok(elapsed < 200, `Timed out promptly in ${elapsed}ms`);
+    }
   });
 
   // --------------------------------------------------------------------------
-  // 4. USER CANCELLATION SUPPORT
+  // 4. INCOMPLETE EXTRACTION SAFETY & BOUNDARY UNCERTAINTY
   // --------------------------------------------------------------------------
-  console.log('\n--- 4. User Cancellation Support ---');
+  console.log('\n--- 4. Incomplete Extraction Safety & Boundary Uncertainty ---');
+
+  await test('extractPdfTextPages tracks failed pages and errors separately from scanned pages', async () => {
+    const ab = await createSyntheticPdf(10, (p) => (p === 5 ? '' : `Unit ${p}: Chapter Title`));
+    const result = await extractPdfTextPages(ab);
+
+    assert.strictEqual(result.totalPages, 10);
+    assert.strictEqual(result.pages.length, 10);
+    assert.strictEqual(result.failedPages.length, 0);
+    assert.strictEqual(result.isExtractionIncomplete, false);
+    // Page 5 was genuinely blank, not failed
+    assert.strictEqual(result.pages[4].isFailed, false);
+    assert.strictEqual(result.pages[4].lines.length, 0);
+  });
+
+  await test('detectDocumentUnits flags incomplete extraction as uncertain with Low confidence and caps score', () => {
+    const pages: PageTextData[] = [
+      { pageNumber: 1, lines: ['UNIT 1', 'Title One'], rawText: 'UNIT 1\nTitle One', hasSubstantialText: true },
+      { pageNumber: 2, lines: ['Content page 2'], rawText: 'Content page 2', hasSubstantialText: true },
+      { pageNumber: 3, lines: [], rawText: '', hasSubstantialText: false, isFailed: true, extractionError: 'Worker decode error' },
+      { pageNumber: 4, lines: ['UNIT 2', 'Title Two'], rawText: 'UNIT 2\nTitle Two', hasSubstantialText: true },
+      { pageNumber: 5, lines: ['Content page 5'], rawText: 'Content page 5', hasSubstantialText: true },
+    ];
+
+    const result = detectDocumentUnits(pages, 5, 'test.pdf', null, [3]);
+
+    assert.strictEqual(result.isUncertain, true, 'Must be marked uncertain on extraction failure');
+    assert.strictEqual(result.overallConfidence, 'Low', 'Overall confidence must be Low');
+    assert.ok(result.overallConfidenceScore! <= 40, 'Confidence score must be capped <= 40');
+    assert.ok(result.uncertaintyReason?.includes('extraction failed'), 'Must explain extraction failure in reason');
+    assert.deepStrictEqual(result.failedPages, [3], 'Must record failed page 3');
+    assert.strictEqual(result.isExtractionIncomplete, true, 'isExtractionIncomplete must be true');
+
+    // Verify cut eligibility enforces confirmation
+    const cutCheck = validateCutEligibility(result.isUncertain, false, result.parts.length, true);
+    assert.strictEqual(cutCheck.canCut, false, 'Incomplete extraction must not cut silently');
+    assert.strictEqual(cutCheck.requiresConfirmation, true, 'Must require explicit confirmation');
+  });
+
+  // --------------------------------------------------------------------------
+  // 5. USER CANCELLATION SUPPORT
+  // --------------------------------------------------------------------------
+  console.log('\n--- 5. User Cancellation Support ---');
 
   await test('extractPdfTextPages aborts immediately when shouldCancel returns true', async () => {
     const ab = await createSyntheticPdf(50);
@@ -164,9 +280,9 @@ async function runLargePdfAnalysisTests() {
   });
 
   // --------------------------------------------------------------------------
-  // 5. SCALING VERIFICATION: 100, 300, 326, 500, AND 1,000 PAGES
+  // 6. MULTI-PAGE SCALE VERIFICATION (100, 300, 326, 500, 1000 PAGES)
   // --------------------------------------------------------------------------
-  console.log('\n--- 5. Multi-Page Scale Verification (100, 300, 326, 500, 1000 Pages) ---');
+  console.log('\n--- 6. Multi-Page Scale Verification (100, 300, 326, 500, 1000 Pages) ---');
 
   for (const pageCount of [100, 300, 326, 500, 1000]) {
     await test(`Processes synthetic ${pageCount}-page document cleanly without getting stuck`, async () => {
@@ -213,48 +329,88 @@ async function runLargePdfAnalysisTests() {
   }
 
   // --------------------------------------------------------------------------
-  // 6. REAL 326-PAGE TEXTBOOK ACCEPTANCE VERIFICATION
+  // 7. REPRODUCIBLE 326-PAGE TEXTBOOK FIXTURE (CLEAN REPO, ZERO EXTERNAL DEPS)
   // --------------------------------------------------------------------------
-  console.log('\n--- 6. Real 326-Page Textbook Verification (test/grade-10-english.pdf) ---');
+  console.log('\n--- 7. Clean Repository Reproducible 326-Page Fixture Verification ---');
 
-  await test('Extracts and analyzes test/grade-10-english.pdf (326 pages) to full completion', async () => {
-    const filePath = path.resolve(process.cwd(), 'test/grade-10-english.pdf');
-    assert.ok(fs.existsSync(filePath), 'test/grade-10-english.pdf must exist');
-
-    const buf = fs.readFileSync(filePath);
-    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  await test('Generates, extracts, and analyzes 326-page textbook fixture with pathological page 305 line', async () => {
+    console.log('    Generating synthetic 326-page textbook PDF fixture in-memory...');
+    const tGen = Date.now();
+    const fixtureBuffer = await createSynthetic326PageTextbookPdf();
+    console.log(`    Generated 326 pages in ${Date.now() - tGen}ms (${fixtureBuffer.byteLength} bytes)`);
 
     let maxExtractionPage = 0;
     const t0 = Date.now();
 
-    const { pages, totalPages, isScanned, outlines } = await extractPdfTextPages(
-      ab,
-      (current, total) => {
+    const { pages, totalPages, isScanned, outlines, failedPages, isExtractionIncomplete } =
+      await extractPdfTextPages(fixtureBuffer, (current) => {
         maxExtractionPage = current;
-      }
-    );
+      });
 
     const extractionTime = Date.now() - t0;
 
     assert.strictEqual(totalPages, 326, 'PDF numPages must be exactly 326');
     assert.strictEqual(pages.length, 326, 'Must extract all 326 pages');
-    assert.strictEqual(maxExtractionPage, 326, 'Progress must reach 326/326 without stopping at 325');
+    assert.strictEqual(maxExtractionPage, 326, 'Progress must reach 326/326');
     assert.strictEqual(isScanned, false, 'Document must not be classified as scanned');
+    assert.strictEqual(failedPages.length, 0, 'Zero failed pages expected');
+    assert.strictEqual(isExtractionIncomplete, false, 'Extraction must be complete');
+
+    // Verify page 305 extracted the exact pathological line
+    const page305 = pages.find((p) => p.pageNumber === 305);
+    assert.ok(page305, 'Page 305 must exist');
+    assert.ok(
+      page305.lines.some((l) => l.includes('1.------------ 2.-------------')),
+      'Page 305 must contain the exact pathological line'
+    );
 
     const t1 = Date.now();
-    const result = detectDocumentUnits(pages, totalPages, 'grade-10-english.pdf', outlines);
+    let detectionProgressReported = false;
+    const result = detectDocumentUnits(
+      pages,
+      totalPages,
+      'synthetic-grade-10.pdf',
+      outlines,
+      failedPages,
+      (current, total) => {
+        detectionProgressReported = true;
+      }
+    );
     const detectionTime = Date.now() - t1;
 
-    assert.ok(result.parts.length > 0, 'Must detect document units');
-    assert.ok(
-      result.assignedPagesCount + result.unassignedPagesCount === totalPages,
+    assert.ok(result.parts.length >= 5, 'Must detect all textbook units');
+    assert.strictEqual(result.isUncertain, false, 'Complete fixture must have confident boundaries');
+    assert.strictEqual(
+      result.assignedPagesCount + result.unassignedPagesCount,
+      totalPages,
       'Total pages must equal sum of assigned and unassigned pages'
     );
     assert.ok(detectionTime < 1000, `Detection took ${detectionTime}ms (expected <1000ms)`);
+    assert.strictEqual(detectionProgressReported, true, 'Must report genuine detection progress');
 
     console.log(
       `    -> Extracted 326 pages in ${extractionTime}ms, detected ${result.parts.length} units in ${detectionTime}ms`
     );
+  });
+
+  // Optional disk file test: run if test/grade-10-english.pdf exists, skip cleanly if absent
+  await test('Optionally verifies untracked disk file test/grade-10-english.pdf if present', async () => {
+    const filePath = path.resolve(process.cwd(), 'test/grade-10-english.pdf');
+    if (!fs.existsSync(filePath)) {
+      console.log('    (test/grade-10-english.pdf not present on disk; skipped cleanly without failure)');
+      return;
+    }
+
+    const buf = fs.readFileSync(filePath);
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+
+    const { pages, totalPages, isScanned } = await extractPdfTextPages(ab);
+    assert.strictEqual(totalPages, 326);
+    assert.strictEqual(pages.length, 326);
+    assert.strictEqual(isScanned, false);
+
+    const result = detectDocumentUnits(pages, totalPages, 'grade-10-english.pdf');
+    assert.ok(result.parts.length > 0);
   });
 
   // --------------------------------------------------------------------------

@@ -36,6 +36,8 @@ export interface PageTextData {
   rawText: string;
   lines: string[];
   hasSubstantialText: boolean;
+  isFailed?: boolean;
+  extractionError?: string;
 }
 
 export interface OverlapInfo {
