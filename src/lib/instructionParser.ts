@@ -711,7 +711,7 @@ export function applyInstructionToParts(
   totalPages: number,
   originalFileName = 'Document'
 ): ApplyInstructionResult {
-  const baseName = sanitizeFilename(originalFileName.replace(/\.pdf$/i, ''));
+  const baseName = sanitizeFilename(originalFileName.replace(/\.pdf$/i, '')).replace(/\.pdf$/i, '');
 
   // Case 1: Chunks Mode
   if (parsed.mode === 'chunks' && parsed.chunkSize) {

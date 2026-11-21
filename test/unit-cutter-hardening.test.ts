@@ -646,6 +646,188 @@ async function runHardeningTests() {
     assert.strictEqual(appliedTi.parts[1].id, 'ti_2');
   });
 
+  // ==========================================================================
+  // SECTION 5: DIRECT UNIT CUTTER BEHAVIOR & EXTRACTION SAFETY
+  // ==========================================================================
+  console.log('\n--- 5. DIRECT UNIT CUTTER BEHAVIOR & EXTRACTION SAFETY ---');
+
+  await test('Behavior 1: Valid explicit range produces exact sliced part without altering document boundaries', () => {
+    const validRangeProposal: InstructionParseResult = {
+      success: true,
+      confidence: 95,
+      source: 'local_deterministic',
+      mode: 'ranges',
+      targets: [{ type: 'range', start: 10, end: 25 }],
+      explanation: 'Extract pages 10-25',
+    };
+
+    const applied = applyInstructionToParts(validRangeProposal, sampleParts, 120, 'Biology');
+    assert.strictEqual(applied.success, true);
+    assert.strictEqual(applied.parts.length, 1);
+    assert.strictEqual(applied.parts[0].startPage, 10);
+    assert.strictEqual(applied.parts[0].endPage, 25);
+    assert.strictEqual(applied.parts[0].filename, 'Biology - Pages 10-25.pdf');
+    assert.strictEqual(applied.parts[0].source, 'instruction');
+  });
+
+  await test('Behavior 2: Malformed range (inverted start > end) is rejected and preserves original parts', () => {
+    const malformedInverted: InstructionParseResult = {
+      success: true,
+      confidence: 85,
+      source: 'nvidia_nemotron',
+      mode: 'ranges',
+      targets: [{ type: 'range', start: 50, end: 20 }],
+      explanation: 'Extract pages 50-20',
+    };
+
+    const applied = applyInstructionToParts(malformedInverted, sampleParts, 120, 'Biology');
+    assert.strictEqual(applied.success, false);
+    assert.strictEqual(applied.parts.length, sampleParts.length);
+    assert.strictEqual(applied.parts[0].id, 'unit_1');
+    assert.strictEqual(applied.parts[0].endPage, 25);
+    assert.ok(applied.error?.includes('incomplete or invalid'));
+    // Verify no unintended whole document extraction part was created
+    const wholeDoc = applied.parts.some(
+      (p) => p.startPage === 1 && p.endPage === 120 && p.source === 'instruction'
+    );
+    assert.strictEqual(wholeDoc, false);
+  });
+
+  await test('Behavior 3: Missing requested unit (Unit 5 or Unit 99) is rejected, preserving original parts', () => {
+    // Test 1: Unit 5 requested when only Units 1-4 exist
+    const missingUnitProposal: InstructionParseResult = {
+      success: true,
+      confidence: 90,
+      source: 'local_deterministic',
+      mode: 'units',
+      targets: [{ type: 'unit', unitNumber: 5 }],
+      explanation: 'Extract Unit 5',
+    };
+
+    const applied1 = applyInstructionToParts(missingUnitProposal, sampleParts, 120, 'Biology');
+    assert.strictEqual(applied1.success, false);
+    assert.strictEqual(applied1.parts.length, 4);
+    assert.ok(applied1.error?.includes('5') && applied1.error?.includes('not found'));
+
+    // Test 2: Unit 1 and Unit 99 requested (partial presence)
+    const partialMissingProposal: InstructionParseResult = {
+      success: true,
+      confidence: 90,
+      source: 'local_deterministic',
+      mode: 'units',
+      targets: [
+        { type: 'unit', unitNumber: 1 },
+        { type: 'unit', unitNumber: 99 },
+      ],
+      explanation: 'Extract Units 1 and 99',
+    };
+
+    const applied2 = applyInstructionToParts(partialMissingProposal, sampleParts, 120, 'Biology');
+    assert.strictEqual(applied2.success, false);
+    assert.strictEqual(applied2.parts.length, 4);
+    assert.ok(applied2.error?.includes('Unit 99 not found'));
+    assert.ok(applied2.error?.includes('Available matching units: Unit 1'));
+  });
+
+  await test('Behavior 4: Multilingual unit selection (Boqonnaa 1 in Afaan Oromo) isolates target unit', () => {
+    const afaanOromoProposal: InstructionParseResult = {
+      success: true,
+      confidence: 92,
+      source: 'local_deterministic',
+      mode: 'units',
+      targets: [{ type: 'unit', unitNumber: 1 }],
+      explanation: 'Extract Boqonnaa 1',
+    };
+
+    const oromoParts = multilingualParts.filter((p) => p.id.startsWith('om_'));
+    const applied = applyInstructionToParts(afaanOromoProposal, oromoParts, 170, 'OromoTextbook');
+    assert.strictEqual(applied.success, true);
+    assert.strictEqual(applied.parts.length, 1);
+    assert.strictEqual(applied.parts[0].id, 'om_1');
+    assert.strictEqual(applied.parts[0].title, 'Boqonnaa 1: Seensa Saayinsii');
+  });
+
+  await test('Behavior 5: Comprehensive sweep proving NO invalid request can cause unintended whole-document extraction', () => {
+    const invalidProposals: InstructionParseResult[] = [
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [{ type: 'range' }], // Missing both start & end
+        explanation: 'Invalid missing both',
+      },
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [{ type: 'range', start: 10 }], // Missing end
+        explanation: 'Invalid missing end',
+      },
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [{ type: 'range', end: 50 }], // Missing start
+        explanation: 'Invalid missing start',
+      },
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [{ type: 'range', start: -10, end: 20 }], // Negative start
+        explanation: 'Invalid negative start',
+      },
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [{ type: 'range', start: 10, end: 9999 }], // Exceeds total pages (120)
+        explanation: 'Invalid exceeds total pages',
+      },
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [{ type: 'range', start: 1.5 as any, end: 20 }], // Non-integer
+        explanation: 'Invalid float',
+      },
+      {
+        success: true,
+        confidence: 80,
+        source: 'nvidia_nemotron',
+        mode: 'ranges',
+        targets: [], // Empty targets
+        explanation: 'Invalid empty targets',
+      },
+    ];
+
+    for (let i = 0; i < invalidProposals.length; i++) {
+      const prop = invalidProposals[i];
+      const applied = applyInstructionToParts(prop, sampleParts, 120, 'Biology');
+
+      assert.strictEqual(applied.success, false, `Proposal ${i} should have failed`);
+      assert.strictEqual(applied.parts.length, sampleParts.length, `Proposal ${i} should preserve parts`);
+      assert.strictEqual(applied.parts[0].startPage, 1);
+      assert.strictEqual(applied.parts[0].endPage, 25); // Original end page intact!
+
+      // Strict guarantee: zero whole-document extraction parts
+      const wholeDocExtraction = applied.parts.some(
+        (p) => p.startPage === 1 && p.endPage === 120 && p.source === 'instruction'
+      );
+      assert.strictEqual(
+        wholeDocExtraction,
+        false,
+        `Proposal ${i} created an unauthorized whole-document extraction!`
+      );
+    }
+  });
+
   console.log(`\n================================================================`);
   console.log(`HARDENING TEST SUMMARY: ${passed} / ${total} tests passed (100%).`);
   console.log(`================================================================\n`);
