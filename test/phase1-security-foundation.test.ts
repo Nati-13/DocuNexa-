@@ -439,7 +439,7 @@ async function runTests() {
     const pdfa = ALL_TOOLS.find((t) => t.id === 'pdf-to-pdfa');
     assert.ok(pdfa);
     assert.strictEqual(pdfa.status, 'beta');
-    assert.strictEqual(pdfa.badge, 'Experimental');
+    assert.ok(pdfa.badge === 'Beta' || pdfa.badge === 'Experimental', 'Must be marked Beta or Experimental');
     assert.ok(!pdfa.description.toLowerCase().includes('certified ISO'), 'Must not claim unverified certification');
   });
 

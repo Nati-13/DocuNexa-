@@ -19,7 +19,14 @@ export interface AuditLogParams {
     | 'user_password_recovery_initiated'
     | 'account_unlocked_by_admin'
     | 'admin_password_changed'
-    | 'tool_access_mode_updated';
+    | 'tool_access_mode_updated'
+    | 'support_ticket_submitted'
+    | 'support_ticket_updated'
+    | 'support_ticket_status_updated'
+    | 'support_ticket_priority_updated'
+    | 'support_ticket_assigned'
+    | 'support_agent_reply_sent'
+    | 'support_ticket_note_added';
   targetUserId?: string | null;
   targetPaymentId?: string | null;
   targetCouponId?: string | null;

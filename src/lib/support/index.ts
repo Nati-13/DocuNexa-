@@ -1,34 +1,94 @@
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { logAdminAction } from '@/lib/admin/audit';
 import {
   SUPPORT_CATEGORIES,
+  SUPPORT_PRIORITIES,
+  SUPPORT_STATUSES,
   SupportTicketInput,
   SupportValidationResult,
+  SupportMessageInput,
+  SupportMessageValidationResult,
   validateSupportTicketInput,
+  validateSupportMessageInput,
   isValidEmail,
 } from './constants';
+import {
+  calculateTicketSla,
+  TicketSlaResult,
+  DEFAULT_SLA_TARGET_HOURS,
+  DEFAULT_SLA_WARNING_HOURS,
+  SLA_REMINDER_DISCLAIMER,
+} from './sla';
+import type { SupportStatus, SupportPriority, SupportCategory, Database } from '@/lib/supabase/types';
 
 export {
   SUPPORT_CATEGORIES,
+  SUPPORT_PRIORITIES,
+  SUPPORT_STATUSES,
   validateSupportTicketInput,
+  validateSupportMessageInput,
   isValidEmail,
+  calculateTicketSla,
+  DEFAULT_SLA_TARGET_HOURS,
+  DEFAULT_SLA_WARNING_HOURS,
+  SLA_REMINDER_DISCLAIMER,
 };
+
 export type {
   SupportTicketInput,
   SupportValidationResult,
+  SupportMessageInput,
+  SupportMessageValidationResult,
+  TicketSlaResult,
 };
+
+export interface UnifiedTicketView {
+  id: string;
+  ticket_ref: string;
+  user_id: string | null;
+  name: string;
+  email: string | null;
+  category: SupportCategory;
+  priority: SupportPriority;
+  status: SupportStatus;
+  subject: string;
+  message: string;
+  channel: 'web' | 'widget' | 'telegram';
+  assigned_to: string | null;
+  assigned_agent_name?: string | null;
+  assigned_agent_email?: string | null;
+  assigned_at: string | null;
+  first_human_response_at: string | null;
+  admin_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  sla: TicketSlaResult;
+  conversation?: {
+    id: string;
+    messages: Array<{
+      id: string;
+      conversation_id: string;
+      sender_role: 'customer' | 'agent' | 'system' | 'ai';
+      sender_channel: 'web' | 'widget' | 'telegram';
+      message_text: string;
+      created_at: string;
+    }>;
+  };
+}
 
 /**
  * Persists a support request into Supabase.
- * Primary: public.support_tickets table.
- * Resilient Fallback: public.admin_audit_logs table if the migrations are yet to be applied.
+ * Creates canonical ticket record, conversation container, and initial customer message.
  */
 export async function persistSupportTicket(
   ticket: SupportTicketInput
-): Promise<{ success: boolean; ticketId?: string; error?: string; source?: 'tickets' | 'audit_logs' }> {
+): Promise<{ success: boolean; ticketId?: string; ticketRef?: string; error?: string; source?: 'tickets' | 'audit_logs' }> {
   const admin = createAdminSupabaseClient();
   const nowIso = new Date().toISOString();
+  const priority = ticket.priority || 'normal';
+  const channel = ticket.channel || 'web';
 
-  // Try saving into support_tickets table first
+  // Try saving into canonical support_tickets table
   try {
     const { data, error } = await admin
       .from('support_tickets')
@@ -40,26 +100,60 @@ export async function persistSupportTicket(
         subject: ticket.subject,
         message: ticket.message,
         status: 'open',
+        priority,
+        channel,
         created_at: nowIso,
         updated_at: nowIso,
       })
-      .select('id')
+      .select('id, ticket_ref')
       .single();
 
     if (!error && data?.id) {
+      const ticketId = data.id;
+      const ticketRef = data.ticket_ref || `DNX-${ticketId.slice(0, 8).toUpperCase()}`;
+
+      // Automatically create associated conversation container
+      try {
+        const { data: convData } = await admin
+          .from('support_conversations')
+          .insert({
+            ticket_id: ticketId,
+            channel,
+            session_id: ticket.userId ? null : `anon-${ticketId}`,
+            created_at: nowIso,
+            updated_at: nowIso,
+          })
+          .select('id')
+          .single();
+
+        if (convData?.id) {
+          // Insert initial customer message in chronological thread
+          await admin.from('support_chat_messages').insert({
+            conversation_id: convData.id,
+            sender_role: 'customer',
+            sender_channel: channel,
+            message_text: ticket.message,
+            created_at: nowIso,
+          });
+        }
+      } catch {
+        // Non-blocking for conversation initialization
+      }
+
       return {
         success: true,
-        ticketId: data.id,
+        ticketId,
+        ticketRef,
         source: 'tickets',
       };
     }
   } catch {
-    // Fall back to admin_audit_logs if table not yet present
+    // Fall back to admin_audit_logs if migration is missing
   }
 
   // Fallback: Persist into admin_audit_logs table
   try {
-    const fallbackId = `TICKET-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const fallbackId = `DNX-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const { error: auditError } = await admin
       .from('admin_audit_logs')
       .insert({
@@ -67,11 +161,14 @@ export async function persistSupportTicket(
         action: 'support_ticket_submitted',
         metadata: {
           id: fallbackId,
+          ticket_ref: fallbackId,
           name: ticket.name,
           email: ticket.email,
           category: ticket.category,
           subject: ticket.subject,
           message: ticket.message,
+          priority,
+          channel,
           userId: ticket.userId || null,
           status: 'open',
           submittedAt: nowIso,
@@ -83,6 +180,7 @@ export async function persistSupportTicket(
       return {
         success: true,
         ticketId: fallbackId,
+        ticketRef: fallbackId,
         source: 'audit_logs',
       };
     }
@@ -97,4 +195,268 @@ export async function persistSupportTicket(
       error: err.message || 'Database error persisting support ticket.',
     };
   }
+}
+
+/**
+ * Appends a message to a ticket's conversation thread.
+ * If sender is an agent and this is the first human response, records first_human_response_at.
+ */
+export async function appendTicketMessage(params: {
+  ticketId: string;
+  messageText: string;
+  senderRole: 'customer' | 'agent' | 'system';
+  senderChannel?: 'web' | 'widget' | 'telegram';
+  agentUserId?: string;
+  userEmail?: string;
+  customerUserId?: string | null;
+  updateStatus?: SupportStatus;
+}): Promise<{ success: boolean; messageId?: string; error?: string; statusCode?: number }> {
+  const admin = createAdminSupabaseClient();
+  const nowIso = new Date().toISOString();
+  const channel = params.senderChannel || 'web';
+
+  // 1. Fetch ticket to verify existence and check ownership if customer
+  const { data: currentTicket, error: fetchErr } = await admin
+    .from('support_tickets')
+    .select('id, user_id, first_human_response_at, status')
+    .eq('id', params.ticketId)
+    .single();
+
+  if (fetchErr || !currentTicket) {
+    return { success: false, error: 'Ticket not found.', statusCode: 404 };
+  }
+
+  // Anti-IDOR check for customer sender
+  if (params.senderRole === 'customer' && params.customerUserId) {
+    if (currentTicket.user_id !== params.customerUserId) {
+      return { success: false, error: 'Access denied. You do not own this ticket.', statusCode: 403 };
+    }
+  }
+
+  // 2. Locate or create conversation for the ticket
+  let convId: string | null = null;
+  const { data: convRows } = await admin
+    .from('support_conversations')
+    .select('id')
+    .eq('ticket_id', params.ticketId)
+    .limit(1);
+
+  if (convRows && convRows.length > 0) {
+    convId = convRows[0].id;
+  } else {
+    // Create conversation on demand
+    const { data: newConv } = await admin
+      .from('support_conversations')
+      .insert({
+        ticket_id: params.ticketId,
+        channel,
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select('id')
+      .single();
+
+    if (newConv?.id) {
+      convId = newConv.id;
+    }
+  }
+
+  if (!convId) {
+    return { success: false, error: 'Failed to access or initialize conversation thread for ticket.', statusCode: 500 };
+  }
+
+  // 3. Insert message
+  const { data: msgData, error: msgErr } = await admin
+    .from('support_chat_messages')
+    .insert({
+      conversation_id: convId,
+      sender_role: params.senderRole,
+      sender_channel: channel,
+      message_text: params.messageText,
+      created_at: nowIso,
+    })
+    .select('id')
+    .single();
+
+  if (msgErr || !msgData?.id) {
+    return { success: false, error: msgErr?.message || 'Failed to save message.', statusCode: 500 };
+  }
+
+  // 4. Update ticket lifecycle
+  const ticketUpdates: Database['public']['Tables']['support_tickets']['Update'] = { updated_at: nowIso };
+
+  // If human agent replies, record first response if not already recorded and update status
+  if (params.senderRole === 'agent') {
+    if (!currentTicket.first_human_response_at) {
+      ticketUpdates.first_human_response_at = nowIso;
+    }
+    
+    if (params.updateStatus) {
+      ticketUpdates.status = params.updateStatus;
+    } else if (currentTicket.status !== 'closed' && currentTicket.status !== 'resolved') {
+      ticketUpdates.status = 'waiting_customer';
+    }
+
+    if (params.agentUserId) {
+      await logAdminAction({
+        adminUserId: params.agentUserId,
+        action: 'support_agent_reply_sent',
+        metadata: {
+          ticketId: params.ticketId,
+          messageId: msgData.id,
+          firstHumanResponseRecorded: !currentTicket.first_human_response_at,
+          agentEmail: params.userEmail,
+        },
+      });
+    }
+  } else if (params.senderRole === 'customer') {
+    // Customer reply moves ticket back to in_progress / open if waiting
+    if (params.updateStatus) {
+      ticketUpdates.status = params.updateStatus;
+    } else if (currentTicket.status === 'waiting_customer' || currentTicket.status === 'resolved') {
+      ticketUpdates.status = 'in_progress';
+    }
+  }
+
+  await admin.from('support_tickets').update(ticketUpdates).eq('id', params.ticketId);
+
+  return { success: true, messageId: msgData.id };
+}
+
+/**
+ * Retrieves a customer's own tickets with anti-IDOR isolation.
+ */
+export async function getCustomerTickets(userId: string): Promise<UnifiedTicketView[]> {
+  if (!userId) return [];
+  const admin = createAdminSupabaseClient();
+
+  const { data: tickets, error } = await admin
+    .from('support_tickets')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error || !Array.isArray(tickets)) return [];
+
+  return tickets.map((t: any) => ({
+    id: t.id,
+    ticket_ref: t.ticket_ref || `DNX-${t.id.slice(0, 8).toUpperCase()}`,
+    user_id: t.user_id,
+    name: t.name,
+    email: t.email,
+    category: t.category,
+    priority: t.priority || 'normal',
+    status: t.status,
+    subject: t.subject,
+    message: t.message,
+    channel: t.channel || 'web',
+    assigned_to: t.assigned_to || null,
+    assigned_at: t.assigned_at || null,
+    first_human_response_at: t.first_human_response_at || null,
+    admin_notes: null, // Private to staff; never exposed to customer
+    created_at: t.created_at,
+    updated_at: t.updated_at,
+    sla: calculateTicketSla(t),
+  }));
+}
+
+/**
+ * Retrieves full ticket view with conversation messages.
+ * Verifies ownership if customerUserId is passed.
+ */
+export async function getTicketDetailWithMessages(params: {
+  ticketId: string;
+  customerUserId?: string | null;
+  isAdmin?: boolean;
+}): Promise<{ ticket: UnifiedTicketView | null; error?: string; statusCode?: number }> {
+  const admin = createAdminSupabaseClient();
+
+  // 1. Fetch ticket
+  const { data: ticket, error: ticketErr } = await admin
+    .from('support_tickets')
+    .select('*')
+    .eq('id', params.ticketId)
+    .single();
+
+  if (ticketErr || !ticket) {
+    return { ticket: null, error: 'Ticket not found.', statusCode: 404 };
+  }
+
+  // 2. Anti-IDOR Authorization check
+  if (!params.isAdmin) {
+    if (!params.customerUserId || ticket.user_id !== params.customerUserId) {
+      return { ticket: null, error: 'Access denied. You do not own this ticket.', statusCode: 403 };
+    }
+  }
+
+  // 3. Fetch conversation and messages
+  let conversation: UnifiedTicketView['conversation'] = undefined;
+  const { data: convRows } = await admin
+    .from('support_conversations')
+    .select('id')
+    .eq('ticket_id', params.ticketId)
+    .limit(1);
+
+  if (convRows && convRows.length > 0) {
+    const convId = convRows[0].id;
+    const { data: messages } = await admin
+      .from('support_chat_messages')
+      .select('id, conversation_id, sender_role, sender_channel, message_text, created_at')
+      .eq('conversation_id', convId)
+      .order('created_at', { ascending: true });
+
+    conversation = {
+      id: convId,
+      messages: (messages || []).map((m: any) => ({
+        id: m.id,
+        conversation_id: m.conversation_id,
+        sender_role: m.sender_role,
+        sender_channel: m.sender_channel,
+        message_text: m.message_text,
+        created_at: m.created_at,
+      })),
+    };
+  }
+
+  // 4. Fetch assigned agent name if present and requester is admin
+  let assignedAgentName: string | null = null;
+  let assignedAgentEmail: string | null = null;
+  if (params.isAdmin && ticket.assigned_to) {
+    const { data: agentProfile } = await admin
+      .from('profiles')
+      .select('email')
+      .eq('id', ticket.assigned_to)
+      .single();
+
+    if (agentProfile && (agentProfile as any).email) {
+      assignedAgentEmail = (agentProfile as any).email;
+      assignedAgentName = (agentProfile as any).email.split('@')[0];
+    }
+  }
+
+  const unified: UnifiedTicketView = {
+    id: ticket.id,
+    ticket_ref: ticket.ticket_ref || `DNX-${ticket.id.slice(0, 8).toUpperCase()}`,
+    user_id: ticket.user_id,
+    name: ticket.name,
+    email: ticket.email,
+    category: ticket.category,
+    priority: ticket.priority || 'normal',
+    status: ticket.status,
+    subject: ticket.subject,
+    message: ticket.message,
+    channel: ticket.channel || 'web',
+    assigned_to: ticket.assigned_to || null,
+    assigned_agent_name: assignedAgentName,
+    assigned_agent_email: assignedAgentEmail,
+    assigned_at: ticket.assigned_at || null,
+    first_human_response_at: ticket.first_human_response_at || null,
+    admin_notes: params.isAdmin ? ticket.admin_notes : null,
+    created_at: ticket.created_at,
+    updated_at: ticket.updated_at,
+    sla: calculateTicketSla(ticket),
+    conversation,
+  };
+
+  return { ticket: unified };
 }

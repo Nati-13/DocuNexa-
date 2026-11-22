@@ -128,7 +128,8 @@ export type SupportCategory =
   | 'Bug Report'
   | 'Other';
 
-export type SupportStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export type SupportStatus = 'open' | 'in_progress' | 'waiting_customer' | 'resolved' | 'closed';
+export type SupportPriority = 'normal' | 'high' | 'urgent';
 
 export type TelegramDeliveryStatus = 'pending' | 'delivered' | 'failed' | 'resolved';
 export type TelegramTicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
@@ -169,6 +170,10 @@ export type DbSupportTicket = {
   subject: string;
   message: string;
   status: SupportStatus;
+  priority?: SupportPriority;
+  assigned_to?: string | null;
+  assigned_at?: string | null;
+  first_human_response_at?: string | null;
   admin_notes: string | null;
   ticket_ref?: string | null;
   channel?: 'web' | 'widget' | 'telegram' | null;
@@ -654,6 +659,10 @@ export type Database = {
           subject: string;
           message: string;
           status?: SupportStatus;
+          priority?: SupportPriority;
+          assigned_to?: string | null;
+          assigned_at?: string | null;
+          first_human_response_at?: string | null;
           admin_notes?: string | null;
           ticket_ref?: string | null;
           channel?: 'web' | 'widget' | 'telegram' | null;
@@ -670,6 +679,10 @@ export type Database = {
           subject?: string;
           message?: string;
           status?: SupportStatus;
+          priority?: SupportPriority;
+          assigned_to?: string | null;
+          assigned_at?: string | null;
+          first_human_response_at?: string | null;
           admin_notes?: string | null;
           ticket_ref?: string | null;
           channel?: 'web' | 'widget' | 'telegram' | null;
