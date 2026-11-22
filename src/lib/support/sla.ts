@@ -52,14 +52,16 @@ export function calculateTicketSla(
   const targetHours = options?.targetHours ?? DEFAULT_SLA_TARGET_HOURS;
   const now = options?.now ?? new Date();
 
-  const createdTime = new Date(ticket.created_at).getTime();
   const currentTime = now.getTime();
+  const parsedCreated = ticket?.created_at ? new Date(ticket.created_at).getTime() : NaN;
+  const createdTime = isNaN(parsedCreated) ? currentTime : parsedCreated;
   const diffMs = Math.max(0, currentTime - createdTime);
   const elapsedHours = Math.round((diffMs / (1000 * 60 * 60)) * 10) / 10;
   const remainingHours = Math.round((targetHours - elapsedHours) * 10) / 10;
 
-  const firstResponse = ticket.first_human_response_at || null;
-  const isClosed = ticket.status === 'resolved' || ticket.status === 'closed';
+  const validFirstResponse = ticket?.first_human_response_at && !isNaN(new Date(ticket.first_human_response_at).getTime());
+  const firstResponse = validFirstResponse ? (ticket.first_human_response_at || null) : null;
+  const isClosed = ticket?.status === 'resolved' || ticket?.status === 'closed';
 
   let status: SlaStatus;
   if (firstResponse) {

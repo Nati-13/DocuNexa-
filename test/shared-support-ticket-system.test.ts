@@ -237,6 +237,20 @@ async function runTests() {
     assert.strictEqual(DEFAULT_SLA_WARNING_HOURS, 18);
   });
 
+  await test('SLA calculation handles missing or invalid timestamps without throwing or producing NaN', () => {
+    const invalidCreatedAt = calculateTicketSla({ created_at: 'invalid-date-string' });
+    assert.strictEqual(invalidCreatedAt.status, 'within_target');
+    assert.strictEqual(invalidCreatedAt.elapsedHours, 0);
+    assert.strictEqual(isNaN(invalidCreatedAt.remainingHours), false);
+
+    const invalidResponse = calculateTicketSla({
+      created_at: new Date().toISOString(),
+      first_human_response_at: 'garbage-timestamp',
+    });
+    assert.strictEqual(invalidResponse.hasResponded, false);
+    assert.strictEqual(invalidResponse.status, 'within_target');
+  });
+
   // --- 4. ANTI-IDOR CUSTOMER ISOLATION & AUTHORIZATION ---
   console.log('\n--- 4. ANTI-IDOR CUSTOMER ISOLATION & AUTHORIZATION ---');
 
