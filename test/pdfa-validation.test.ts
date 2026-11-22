@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
-import { PDFDocument, rgb, degrees, StandardFonts, PDFName, PDFDict, PDFString } from 'pdf-lib';
+import { PDFDocument, rgb, degrees, StandardFonts, PDFName, PDFDict, PDFString, PDFArray } from 'pdf-lib';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
 import { convertToPdfA } from '../src/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport } from '../src/lib/pdfa/pdfaValidator';
@@ -613,6 +613,341 @@ async function runPdfAValidationSuite() {
         globalThis.fetch = origFetch;
       }
     }
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 15: Shared Action Indirect References (Non-Destructive In-Place Sanitization)
+  // --------------------------------------------------------------------------
+  await test('15. Multiple annotations sharing an indirect action object are sanitized without dangling references', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([500, 500]);
+    attachMockEmbeddedFont(doc, page, 'SharedActionFont');
+
+    // Create a single shared executable action
+    const sharedJsAction = doc.context.obj({
+      Type: 'Action',
+      S: 'JavaScript',
+      JS: PDFString.of('app.alert("shared malicious action");'),
+    });
+    const sharedActionRef = doc.context.register(sharedJsAction);
+
+    // Annot 1 references shared action
+    const annot1 = doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [10, 10, 50, 50],
+      A: sharedActionRef,
+    });
+    const annot1Ref = doc.context.register(annot1);
+
+    // Annot 2 references the EXACT SAME shared action
+    const annot2 = doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [60, 60, 100, 100],
+      A: sharedActionRef,
+    });
+    const annot2Ref = doc.context.register(annot2);
+
+    page.node.set(PDFName.of('Annots'), doc.context.obj([annot1Ref, annot2Ref]));
+
+    const dirtyBytes = await doc.save();
+
+    // Must convert cleanly without crashing or dangling references
+    const converted = await convertToPdfA(dirtyBytes, { stripProhibitedContent: true });
+    assert.strictEqual(converted.preflightPassed, true);
+
+    const verifiedDoc = await PDFDocument.load(converted.bytes);
+    const verifiedPage = verifiedDoc.getPage(0);
+    const annotsRef = verifiedPage.node.get(PDFName.of('Annots'));
+    assert.ok(annotsRef, 'Annotations array must remain');
+    const annots = verifiedDoc.context.lookup(annotsRef) as PDFArray;
+    assert.strictEqual(annots.size(), 2, 'Both annotations must be present');
+
+    // Neither annotation should point to an executable script
+    for (let i = 0; i < annots.size(); i++) {
+      const a = verifiedDoc.context.lookup(annots.get(i)) as PDFDict;
+      const aAction = a.get(PDFName.of('A'));
+      if (aAction) {
+        const actDict = verifiedDoc.context.lookup(aAction) as PDFDict;
+        assert.notStrictEqual(actDict.get(PDFName.of('S'))?.toString(), '/JavaScript');
+      }
+    }
+
+    const rawStr = new TextDecoder('latin1').decode(converted.bytes);
+    assert.strictEqual(rawStr.includes('shared malicious action'), false);
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 16: Circular /Next Action Chains Terminate Safely
+  // --------------------------------------------------------------------------
+  await test('16. Circular /Next action chains terminate safely without infinite loops or stack overflow', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([500, 500]);
+    attachMockEmbeddedFont(doc, page, 'CircularFont');
+
+    // Action A
+    const actionA = doc.context.obj({
+      Type: 'Action',
+      S: 'GoTo',
+      D: PDFString.of('destA'),
+    });
+    const refA = doc.context.register(actionA);
+
+    // Action B
+    const actionB = doc.context.obj({
+      Type: 'Action',
+      S: 'GoTo',
+      D: PDFString.of('destB'),
+      Next: refA, // B points to A
+    });
+    const refB = doc.context.register(actionB);
+
+    // Now A points to B -> Cycle!
+    actionA.set(PDFName.of('Next'), refB);
+
+    doc.catalog.set(PDFName.of('OpenAction'), refA);
+
+    const circularBytes = await doc.save();
+
+    // Preflight validator must detect cycle and not hang
+    const reportBefore = await validatePdfA(circularBytes, 'PDF/A-2b');
+    assert.ok(reportBefore, 'Validation of circular action must complete');
+
+    // Conversion must terminate safely and strip or break cycle
+    const converted = await convertToPdfA(circularBytes);
+    assert.ok(converted.bytes.length > 0, 'Conversion must produce output');
+
+    const reportAfter = await validatePdfA(converted.bytes, 'PDF/A-2b');
+    assert.ok(reportAfter, 'Post-conversion validation must complete');
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 17: Safe Link Preservation (/S /URI and /S /GoTo)
+  // --------------------------------------------------------------------------
+  await test('17. Compliant /URI and /GoTo navigational links are strictly preserved during conversion', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([500, 500]);
+    attachMockEmbeddedFont(doc, page, 'LinkPreserveFont');
+
+    // Web URL link
+    const uriAction = doc.context.obj({
+      Type: 'Action',
+      S: 'URI',
+      URI: PDFString.of('https://docunexa.pro.et/documentation'),
+    });
+    const uriAnnot = doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [50, 50, 150, 70],
+      A: doc.context.register(uriAction),
+    });
+
+    // Internal GoTo link
+    const gotoAction = doc.context.obj({
+      Type: 'Action',
+      S: 'GoTo',
+      D: PDFString.of('Section2'),
+    });
+    const gotoAnnot = doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [50, 100, 150, 120],
+      A: doc.context.register(gotoAction),
+    });
+
+    page.node.set(
+      PDFName.of('Annots'),
+      doc.context.obj([doc.context.register(uriAnnot), doc.context.register(gotoAnnot)])
+    );
+
+    const inputBytes = await doc.save();
+
+    const converted = await convertToPdfA(inputBytes, { stripProhibitedContent: true });
+    assert.strictEqual(converted.preflightPassed, true);
+
+    // Verify links in converted output
+    const cleanDoc = await PDFDocument.load(converted.bytes);
+    const cleanPage = cleanDoc.getPage(0);
+    const annotsRef = cleanPage.node.get(PDFName.of('Annots'));
+    assert.ok(annotsRef);
+    const annots = cleanDoc.context.lookup(annotsRef) as PDFArray;
+    assert.strictEqual(annots.size(), 2);
+
+    let foundUri = false;
+    let foundGoTo = false;
+    for (let i = 0; i < annots.size(); i++) {
+      const annot = cleanDoc.context.lookup(annots.get(i)) as PDFDict;
+      const a = annot.get(PDFName.of('A'));
+      if (a) {
+        const action = cleanDoc.context.lookup(a) as PDFDict;
+        const s = action.get(PDFName.of('S'))?.toString();
+        if (s === '/URI') {
+          const uriStr = action.get(PDFName.of('URI'))?.toString();
+          assert.ok(uriStr?.includes('docunexa.pro.et'));
+          foundUri = true;
+        } else if (s === '/GoTo') {
+          foundGoTo = true;
+        }
+      }
+    }
+    assert.strictEqual(foundUri, true, 'URI action must be preserved');
+    assert.strictEqual(foundGoTo, true, 'GoTo action must be preserved');
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 18: AcroForm Field Script Sanitization
+  // --------------------------------------------------------------------------
+  await test('18. AcroForm field-level /AA format/keystroke scripts and action dictionaries are sanitized', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([500, 500]);
+    attachMockEmbeddedFont(doc, page, 'AcroFormFieldFont');
+
+    // Create a form field with malicious /AA format calculation script
+    const calcAction = doc.context.obj({
+      Type: 'Action',
+      S: 'JavaScript',
+      JS: PDFString.of('event.value = "hacked_acroform";'),
+    });
+    const fieldAA = doc.context.obj({
+      F: doc.context.register(calcAction),
+      K: doc.context.register(calcAction),
+    });
+
+    const textField = doc.context.obj({
+      FT: 'Tx',
+      T: PDFString.of('UserSalaryField'),
+      V: PDFString.of('$100,000'),
+      AA: doc.context.register(fieldAA),
+    });
+    const fieldRef = doc.context.register(textField);
+
+    const acroForm = doc.context.obj({
+      Fields: doc.context.obj([fieldRef]),
+    });
+    doc.catalog.set(PDFName.of('AcroForm'), doc.context.register(acroForm));
+
+    const dirtyBytes = await doc.save();
+
+    // 1. Must fail preflight initially
+    const reportBefore = await validatePdfA(dirtyBytes, 'PDF/A-2b');
+    const actRule = reportBefore.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.6.1');
+    assert.strictEqual(actRule?.status, 'FAIL', 'AcroForm field script must fail ISO-19005-2:6.6.1');
+
+    // 2. Convert and sanitize
+    const converted = await convertToPdfA(dirtyBytes, { stripProhibitedContent: true });
+    assert.strictEqual(converted.preflightPassed, true);
+
+    // 3. Post-conversion check: field /AA is eliminated
+    const cleanDoc = await PDFDocument.load(converted.bytes);
+    const cleanAcroFormRef = cleanDoc.catalog.get(PDFName.of('AcroForm'));
+    assert.ok(cleanAcroFormRef);
+    const cleanAcroForm = cleanDoc.context.lookup(cleanAcroFormRef) as PDFDict;
+    const cleanFields = cleanDoc.context.lookup(cleanAcroForm.get(PDFName.of('Fields'))) as PDFArray;
+    const cleanField = cleanDoc.context.lookup(cleanFields.get(0)) as PDFDict;
+    assert.strictEqual(cleanField.has(PDFName.of('AA')), false, 'Field /AA must be deleted');
+
+    const rawStr = new TextDecoder('latin1').decode(converted.bytes);
+    assert.strictEqual(rawStr.includes('hacked_acroform'), false);
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 19: Inherited Page Resources Resolution
+  // --------------------------------------------------------------------------
+  await test('19. Fonts defined on parent /Pages dictionary are resolved via inheritance and pass preflight', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([500, 500]);
+
+    // Attach font to Pages (parent) node instead of page node
+    const fontStream = doc.context.stream(new Uint8Array([0, 1, 0, 0, 0, 8]), { Length: 6 });
+    const fontStreamRef = doc.context.register(fontStream);
+    const descriptor = doc.context.obj({
+      Type: 'FontDescriptor',
+      FontName: PDFName.of('InheritedPagesFont'),
+      FontFile2: fontStreamRef,
+    });
+    const descRef = doc.context.register(descriptor);
+    const fontDict = doc.context.obj({
+      Type: 'Font',
+      Subtype: 'TrueType',
+      BaseFont: PDFName.of('InheritedPagesFont'),
+      FontDescriptor: descRef,
+    });
+    const fontRef = doc.context.register(fontDict);
+
+    // Set Resources on Pages parent dictionary
+    const pagesDict = doc.catalog.get(PDFName.of('Pages'));
+    const pagesObj = doc.context.lookup(pagesDict) as PDFDict;
+    pagesObj.set(
+      PDFName.of('Resources'),
+      doc.context.obj({
+        Font: doc.context.obj({ FInherited: fontRef }),
+      })
+    );
+
+    // Ensure page.node has NO /Resources dictionary
+    page.node.delete(PDFName.of('Resources'));
+
+    // Add content stream referencing /FInherited
+    const contentStream = doc.context.stream(
+      new TextEncoder().encode(`BT /FInherited 12 Tf 50 400 Td (Inherited font text) Tj ET`)
+    );
+    page.node.set(PDFName.of('Contents'), doc.context.register(contentStream));
+
+    const inheritedBytes = await doc.save();
+
+    // Convert to PDF/A
+    const converted = await convertToPdfA(inheritedBytes);
+    assert.strictEqual(converted.preflightPassed, true);
+
+    // Validate: Clause 6.2.11 must pass because font is resolved through page hierarchy
+    const report = await validatePdfA(converted.bytes, 'PDF/A-2b');
+    const fontRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.11');
+    assert.strictEqual(fontRule?.status, 'PASS', 'Inherited font must be validated and pass');
+  });
+
+  // --------------------------------------------------------------------------
+  // TEST 20: 0-Byte Corrupt Font Program Stream Rejection
+  // --------------------------------------------------------------------------
+  await test('20. Font descriptor referencing a 0-byte font program stream fails ISO 19005-2:6.2.11', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([500, 500]);
+
+    // Attach font with 0-byte stream (corrupt / dummy font descriptor)
+    const emptyFontStream = doc.context.stream(new Uint8Array(0), { Length: 0 });
+    const emptyStreamRef = doc.context.register(emptyFontStream);
+    const descriptor = doc.context.obj({
+      Type: 'FontDescriptor',
+      FontName: PDFName.of('ZeroByteDummyFont'),
+      FontFile2: emptyStreamRef,
+    });
+    const descRef = doc.context.register(descriptor);
+    const fontDict = doc.context.obj({
+      Type: 'Font',
+      Subtype: 'TrueType',
+      BaseFont: PDFName.of('ZeroByteDummyFont'),
+      FontDescriptor: descRef,
+    });
+    const fontRef = doc.context.register(fontDict);
+    page.node.set(
+      PDFName.of('Resources'),
+      doc.context.obj({
+        Font: doc.context.obj({ FZero: fontRef }),
+      })
+    );
+
+    const contentStream = doc.context.stream(
+      new TextEncoder().encode(`BT /FZero 12 Tf 50 400 Td (Visible text using 0-byte font) Tj ET`)
+    );
+    page.node.set(PDFName.of('Contents'), doc.context.register(contentStream));
+
+    const zeroFontBytes = await doc.save();
+
+    // Validator must detect 0-byte font stream and report FAIL
+    const report = await validatePdfA(zeroFontBytes, 'PDF/A-2b');
+    const fontRule = report.ruleResults.find((r) => r.ruleId === 'ISO-19005-2:6.2.11');
+    assert.strictEqual(fontRule?.status, 'FAIL', '0-byte font stream must fail embedding validation');
+    assert.strictEqual(report.overallStatus, 'FAILED');
   });
 
   console.log(`\n================================================================`);

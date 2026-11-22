@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFStream, PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFStream } from 'pdf-lib';
 import { isEncrypted } from '@pdfsmaller/pdf-decrypt';
 import { validateIccProfile } from './srgbIccProfile';
 
@@ -7,6 +7,7 @@ export interface PdfARuleResult {
   clause: string;
   title: string;
   status: 'PASS' | 'FAIL' | 'WARNING';
+  complianceStatus: 'VERIFIED BY IMPLEMENTED PREFLIGHT' | 'FAILED' | 'INCOMPLETE / NOT FULLY INSPECTED';
   message: string;
   technicalDetails?: string;
 }
@@ -102,6 +103,45 @@ function isProhibitedAction(
   }
 
   return { prohibited: false };
+}
+
+/**
+ * Resolves resources for a page, including inherited resources from parent /Pages nodes.
+ */
+function getPageResources(pageNode: PDFDict, doc: PDFDocument): PDFDict | null {
+  let current: PDFDict | null = pageNode;
+  const visited = new Set<PDFDict>();
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    if (current.has(PDFName.of('Resources'))) {
+      const res = doc.context.lookup(current.get(PDFName.of('Resources')));
+      if (res instanceof PDFDict) return res;
+    }
+    const parentRef: any = current.get(PDFName.of('Parent'));
+    if (!parentRef) break;
+    const parentNode: any = doc.context.lookup(parentRef);
+    current = parentNode instanceof PDFDict ? parentNode : null;
+  }
+  return null;
+}
+
+/**
+ * Checks whether a FontDescriptor contains a valid, non-empty embedded font program stream.
+ */
+function isFontDescriptorEmbedded(descriptor: PDFDict, doc: PDFDocument): boolean {
+  for (const key of ['FontFile', 'FontFile2', 'FontFile3']) {
+    if (descriptor.has(PDFName.of(key))) {
+      const fileRef = descriptor.get(PDFName.of(key));
+      const fileStream = doc.context.lookup(fileRef);
+      if (fileStream instanceof PDFStream) {
+        const bytes = fileStream.getContents();
+        if (bytes && bytes.length > 0) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -223,6 +263,7 @@ export async function validatePdfA(
           clause: 'Clause 6.1.13 - Data structures',
           title: 'Input buffer validity',
           status: 'FAIL',
+          complianceStatus: 'FAILED',
           message: err?.message || 'Empty or invalid PDF buffer.',
         },
       ],
@@ -244,11 +285,19 @@ export async function validatePdfA(
     message: string,
     technicalDetails?: string
   ) {
+    const complianceStatus: 'VERIFIED BY IMPLEMENTED PREFLIGHT' | 'FAILED' | 'INCOMPLETE / NOT FULLY INSPECTED' =
+      status === 'PASS'
+        ? 'VERIFIED BY IMPLEMENTED PREFLIGHT'
+        : status === 'FAIL'
+        ? 'FAILED'
+        : 'INCOMPLETE / NOT FULLY INSPECTED';
+
     ruleResults.push({
       ruleId,
       clause,
       title,
       status,
+      complianceStatus,
       message,
       technicalDetails,
     });
@@ -411,7 +460,6 @@ export async function validatePdfA(
   // --------------------------------------------------------------------------
   const outputIntentsRef = catalog.get(PDFName.of('OutputIntents'));
   let hasValidOutputIntent = false;
-  let hasValidIccStream = false;
   let destProfileStream: PDFStream | null = null;
   let outputConditionId = '';
 
@@ -499,14 +547,17 @@ export async function validatePdfA(
           `ColorSpace: ${iccValidation.colorSpace}, Channels: ${iccValidation.channels}`
         );
       } else {
-        hasValidIccStream = true;
+        const authNote = iccValidation.isAuthenticReference
+          ? 'authentic HP reference sRGB ICC profile (verified canonical SHA-256)'
+          : 'conforming sRGB ICC profile (piecewise curve verified)';
+
         addRule(
           'ISO-19005-2:6.2.2.2',
           'Clause 6.2.2.2 - Output Intent ICC Profile',
           'Embedded ICC color profile validation',
           'PASS',
-          `DestOutputProfile contains a verified ICC color profile (${iccValidation.description || 'sRGB'}, PCS: ${iccValidation.pcs}, piecewise curve: ${iccValidation.isPiecewiseCurve}).`,
-          `Channels: ${iccValidation.channels}, PCS: ${iccValidation.pcs}, Piecewise: ${iccValidation.isPiecewiseCurve}`
+          `DestOutputProfile contains verified ${authNote} (PCS: ${iccValidation.pcs}, channels: 3, piecewise curve: ${iccValidation.isPiecewiseCurve}).`,
+          `Provenance: ${iccValidation.isAuthenticReference ? 'Canonical HP reference' : 'Custom validated'}, SHA256: ${iccValidation.sha256}`
         );
       }
     } catch (err: any) {
@@ -675,6 +726,48 @@ export async function validatePdfA(
     prohibitedActionDetails = 'Catalog contains /AA (Additional Actions) dictionary';
   }
 
+  // Also check AcroForm fields
+  if (catalog.has(PDFName.of('AcroForm'))) {
+    const acroForm = doc.context.lookup(catalog.get(PDFName.of('AcroForm')));
+    if (acroForm instanceof PDFDict) {
+      const fieldsRef = acroForm.get(PDFName.of('Fields'));
+      if (fieldsRef) {
+        const fields = doc.context.lookup(fieldsRef);
+        if (fields instanceof PDFArray) {
+          const activeDoc = doc;
+          const visitedFields = new Set<any>();
+          function checkField(fRef: any): boolean {
+            const field = activeDoc.context.lookup(fRef);
+            if (field instanceof PDFDict && !visitedFields.has(field)) {
+              visitedFields.add(field);
+              if (field.has(PDFName.of('AA'))) return true;
+              if (field.has(PDFName.of('A'))) {
+                const aCheck = isProhibitedAction(field.get(PDFName.of('A')), activeDoc);
+                if (aCheck.prohibited) return true;
+              }
+              if (field.has(PDFName.of('Kids'))) {
+                const kids = activeDoc.context.lookup(field.get(PDFName.of('Kids')));
+                if (kids instanceof PDFArray) {
+                  for (let k = 0; k < kids.size(); k++) {
+                    if (checkField(kids.get(k))) return true;
+                  }
+                }
+              }
+            }
+            return false;
+          }
+          for (let f = 0; f < fields.size(); f++) {
+            if (checkField(fields.get(f))) {
+              hasProhibitedDocAction = true;
+              prohibitedActionDetails = 'AcroForm field contains prohibited interactive action or /AA';
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
   if (hasProhibitedDocAction) {
     addRule(
       'ISO-19005-2:6.6.1',
@@ -758,12 +851,9 @@ export async function validatePdfA(
 
   for (let pIdx = 0; pIdx < pages.length; pIdx++) {
     const page = pages[pIdx];
-    const resRef = page.node.get(PDFName.of('Resources'));
-    if (resRef) {
-      const res = doc.context.lookup(resRef);
-      if (res instanceof PDFDict) {
-        collectFontsFromResources(res, doc, allFontsMap);
-      }
+    const res = getPageResources(page.node, doc);
+    if (res) {
+      collectFontsFromResources(res, doc, allFontsMap);
     }
   }
 
@@ -792,13 +882,7 @@ export async function validatePdfA(
       if (descriptorRef) {
         const descriptor = doc.context.lookup(descriptorRef);
         if (descriptor instanceof PDFDict) {
-          if (
-            descriptor.has(PDFName.of('FontFile')) ||
-            descriptor.has(PDFName.of('FontFile2')) ||
-            descriptor.has(PDFName.of('FontFile3'))
-          ) {
-            isEmbedded = true;
-          }
+          isEmbedded = isFontDescriptorEmbedded(descriptor, doc);
         }
       }
 
@@ -814,11 +898,7 @@ export async function validatePdfA(
               if (dfDescRef) {
                 const dfDesc = doc.context.lookup(dfDescRef);
                 if (dfDesc instanceof PDFDict) {
-                  if (
-                    dfDesc.has(PDFName.of('FontFile')) ||
-                    dfDesc.has(PDFName.of('FontFile2')) ||
-                    dfDesc.has(PDFName.of('FontFile3'))
-                  ) {
+                  if (isFontDescriptorEmbedded(dfDesc, doc)) {
                     isEmbedded = true;
                     break;
                   }
@@ -833,8 +913,6 @@ export async function validatePdfA(
     // Check if used exclusively in text rendering mode 3 (3 Tr)
     let isMode3Only = false;
     if (!isEmbedded) {
-      // In PDF content stream, text rendering mode 3 is set with `3 Tr`.
-      // If content stream has text operations and specifies `3 Tr`, but never switches back to visible modes (0, 1, 2 Tr)
       const hasMode3 = /3\s+Tr/.test(allPagesContentStreams);
       const hasVisibleModes = /[0124567]\s+Tr/.test(allPagesContentStreams);
       // Default text rendering mode in PDF is 0 Tr (visible fill) if not specified
@@ -865,7 +943,7 @@ export async function validatePdfA(
       fontAuditList.length > 0
         ? hasMode3Fonts
           ? `All visible fonts are embedded; ${fontAuditList.filter((f) => f.isMode3Only).length} font(s) used exclusively in invisible mode 3 (OCR text).`
-          : `All ${fontAuditList.length} font program(s) used in the document have embedded font files (/FontFile, /FontFile2, or /FontFile3).`
+          : `All ${fontAuditList.length} font program(s) used in the document have verified embedded font files (/FontFile, /FontFile2, or /FontFile3).`
         : 'Document contains no font program references (image/vector-only pages).',
       `Fonts audited: ${fontAuditList.map((f) => `${f.name} (embedded: ${f.embedded}, mode3: ${f.isMode3Only})`).join(', ') || 'None'}`
     );

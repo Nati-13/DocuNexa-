@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFString, PDFArray, PDFDict, PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, PDFArray, PDFDict } from 'pdf-lib';
 import { isEncrypted } from '@pdfsmaller/pdf-decrypt';
 import { getSRGBIccProfileBytes } from './srgbIccProfile';
 import { validatePdfA, PdfAValidationReport } from './pdfaValidator';
@@ -61,7 +61,9 @@ function escapeXml(unsafe: string): string {
 }
 
 /**
- * Recursively sanitizes prohibited executable actions, including /Next action chains.
+ * Non-destructively sanitizes prohibited executable actions, including recursive /Next action chains.
+ * Clears prohibited action payloads in-place without deleting indirect object references from doc.context,
+ * thereby preventing dangling references when actions are shared across multiple annotations.
  */
 function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Set<any>()): boolean {
   if (!actionRefOrDict) return false;
@@ -110,9 +112,6 @@ function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Se
             item.delete(PDFName.of('S'));
             item.delete(PDFName.of('JS'));
             item.delete(PDFName.of('JavaScript'));
-            if (itemRef instanceof PDFRef) {
-              doc.context.delete(itemRef);
-            }
             modified = true;
           } else {
             sanitizeAction(item, doc, visited);
@@ -121,9 +120,6 @@ function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Se
       }
       if (nextObj.size() === 0) {
         action.delete(PDFName.of('Next'));
-        if (nextRef instanceof PDFRef) {
-          doc.context.delete(nextRef);
-        }
         modified = true;
       }
     } else if (nextObj instanceof PDFDict) {
@@ -139,9 +135,6 @@ function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Se
         nextObj.delete(PDFName.of('S'));
         nextObj.delete(PDFName.of('JS'));
         nextObj.delete(PDFName.of('JavaScript'));
-        if (nextRef instanceof PDFRef) {
-          doc.context.delete(nextRef);
-        }
         modified = true;
       } else {
         sanitizeAction(nextObj, doc, visited);
@@ -150,6 +143,82 @@ function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Se
   }
 
   return modified;
+}
+
+/**
+ * Safely sanitizes an /AA (Additional Actions) dictionary by removing
+ * executable keys from each nested action dictionary and stripping all triggers.
+ */
+function sanitizeAADict(aaRefOrDict: any, doc: PDFDocument) {
+  if (!aaRefOrDict) return;
+  const aaDict = doc.context.lookup(aaRefOrDict);
+  if (aaDict instanceof PDFDict) {
+    const entries = aaDict.entries();
+    for (const [key, val] of entries) {
+      const act = doc.context.lookup(val);
+      if (act instanceof PDFDict) {
+        act.delete(PDFName.of('JS'));
+        act.delete(PDFName.of('JavaScript'));
+        act.delete(PDFName.of('S'));
+        act.delete(PDFName.of('F'));
+        act.delete(PDFName.of('Win'));
+        act.delete(PDFName.of('Unix'));
+        act.delete(PDFName.of('Mac'));
+        act.delete(PDFName.of('Next'));
+      }
+      aaDict.delete(key);
+    }
+  }
+}
+
+/**
+ * Recursively sanitizes form fields in AcroForm /Fields hierarchy.
+ */
+function sanitizeAcroFormFields(fieldArray: PDFArray, doc: PDFDocument, visited = new Set<any>()) {
+  for (let i = 0; i < fieldArray.size(); i++) {
+    const fieldObj = doc.context.lookup(fieldArray.get(i));
+    if (fieldObj instanceof PDFDict && !visited.has(fieldObj)) {
+      visited.add(fieldObj);
+
+      // Strip /AA (additional actions)
+      if (fieldObj.has(PDFName.of('AA'))) {
+        sanitizeAADict(fieldObj.get(PDFName.of('AA')), doc);
+        fieldObj.delete(PDFName.of('AA'));
+      }
+
+      // Check /A (action)
+      if (fieldObj.has(PDFName.of('A'))) {
+        const aRef = fieldObj.get(PDFName.of('A'));
+        const action = doc.context.lookup(aRef);
+        if (action instanceof PDFDict) {
+          const s = action.get(PDFName.of('S'))?.toString();
+          if (
+            s === '/JavaScript' ||
+            s === '/Launch' ||
+            s === '/Sound' ||
+            s === '/Movie' ||
+            s === '/ImportData' ||
+            s === '/ResetForm'
+          ) {
+            fieldObj.delete(PDFName.of('A'));
+            action.delete(PDFName.of('S'));
+            action.delete(PDFName.of('JS'));
+            action.delete(PDFName.of('JavaScript'));
+          } else {
+            sanitizeAction(action, doc, visited);
+          }
+        }
+      }
+
+      // Traverse /Kids
+      if (fieldObj.has(PDFName.of('Kids'))) {
+        const kids = doc.context.lookup(fieldObj.get(PDFName.of('Kids')));
+        if (kids instanceof PDFArray) {
+          sanitizeAcroFormFields(kids, doc, visited);
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -168,8 +237,8 @@ function sanitizeAction(actionRefOrDict: any, doc: PDFDocument, visited = new Se
  *    - Constructs an XML packet declaring pdfaid:part 2, pdfaid:conformance B.
  *    - Synchronizes Dublin Core title, Producer, and ISO-8601 timestamps.
  * 5. Active Content Sanitization:
- *    - Strips prohibited executable JavaScript, Launch, Sound, and Movie actions and /Next chains.
- *    - Removes prohibited /AA (Additional Actions) dictionaries from catalog and pages.
+ *    - Non-destructively strips prohibited executable JavaScript, Launch, Sound, and Movie actions and /Next chains.
+ *    - Removes prohibited /AA dictionaries from catalog, pages, annotations, and form fields.
  * 6. Structural Conformance:
  *    - Defines DeviceRGB transparency blend color space groups across all pages.
  *    - Preserves 100% vector text, page geometry, page order, and fonts.
@@ -261,9 +330,6 @@ export async function convertToPdfA(
           openAction.delete(PDFName.of('JS'));
           openAction.delete(PDFName.of('JavaScript'));
           openAction.delete(PDFName.of('S'));
-          if (openActionRef instanceof PDFRef) {
-            doc.context.delete(openActionRef);
-          }
         } else {
           sanitizeAction(openAction, doc);
         }
@@ -272,22 +338,15 @@ export async function convertToPdfA(
 
     // B. Strip Catalog /AA and /Names /JavaScript
     if (catalog.has(PDFName.of('AA'))) {
-      const aaRef = catalog.get(PDFName.of('AA'));
+      sanitizeAADict(catalog.get(PDFName.of('AA')), doc);
       catalog.delete(PDFName.of('AA'));
-      if (aaRef instanceof PDFRef) {
-        doc.context.delete(aaRef);
-      }
     }
 
     const namesRef = catalog.get(PDFName.of('Names'));
     if (namesRef) {
       const names = doc.context.lookup(namesRef);
       if (names instanceof PDFDict && names.has(PDFName.of('JavaScript'))) {
-        const jsNameRef = names.get(PDFName.of('JavaScript'));
         names.delete(PDFName.of('JavaScript'));
-        if (jsNameRef instanceof PDFRef) {
-          doc.context.delete(jsNameRef);
-        }
       }
     }
 
@@ -296,11 +355,8 @@ export async function convertToPdfA(
     for (let pIdx = 0; pIdx < pages.length; pIdx++) {
       const page = pages[pIdx];
       if (page.node.has(PDFName.of('AA'))) {
-        const pageAARef = page.node.get(PDFName.of('AA'));
+        sanitizeAADict(page.node.get(PDFName.of('AA')), doc);
         page.node.delete(PDFName.of('AA'));
-        if (pageAARef instanceof PDFRef) {
-          doc.context.delete(pageAARef);
-        }
       }
 
       const annotsRef = page.node.get(PDFName.of('Annots'));
@@ -311,11 +367,8 @@ export async function convertToPdfA(
             const annot = doc.context.lookup(annots.get(aIdx));
             if (annot instanceof PDFDict) {
               if (annot.has(PDFName.of('AA'))) {
-                const aAARef = annot.get(PDFName.of('AA'));
+                sanitizeAADict(annot.get(PDFName.of('AA')), doc);
                 annot.delete(PDFName.of('AA'));
-                if (aAARef instanceof PDFRef) {
-                  doc.context.delete(aAARef);
-                }
               }
               if (annot.has(PDFName.of('A'))) {
                 const aRef = annot.get(PDFName.of('A'));
@@ -333,9 +386,6 @@ export async function convertToPdfA(
                     action.delete(PDFName.of('JS'));
                     action.delete(PDFName.of('JavaScript'));
                     action.delete(PDFName.of('S'));
-                    if (aRef instanceof PDFRef) {
-                      doc.context.delete(aRef);
-                    }
                   } else {
                     sanitizeAction(action, doc);
                   }
@@ -346,9 +396,23 @@ export async function convertToPdfA(
         }
       }
     }
+
+    // D. Sanitize Catalog /AcroForm fields and widget annotations
+    if (catalog.has(PDFName.of('AcroForm'))) {
+      const acroForm = doc.context.lookup(catalog.get(PDFName.of('AcroForm')));
+      if (acroForm instanceof PDFDict) {
+        const fieldsRef = acroForm.get(PDFName.of('Fields'));
+        if (fieldsRef) {
+          const fields = doc.context.lookup(fieldsRef);
+          if (fields instanceof PDFArray) {
+            sanitizeAcroFormFields(fields, doc);
+          }
+        }
+      }
+    }
   }
 
-  options?.onProgress?.(2, 4, 'Generating and embedding sRGB ICC color profile & OutputIntent...');
+  options?.onProgress?.(2, 4, 'Embedding authentic reference sRGB ICC color profile & OutputIntent...');
 
   if (signal?.aborted) {
     const err = new Error('PDF/A conversion was cancelled by the user.');
@@ -356,7 +420,7 @@ export async function convertToPdfA(
     throw err;
   }
 
-  // 3. Embed standard sRGB IEC61966-2.1 ICC Profile Stream & OutputIntent Dictionary
+  // 3. Embed authentic sRGB IEC61966-2.1 ICC Profile Stream & OutputIntent Dictionary
   if (embedOutputIntent) {
     const iccBytes = getSRGBIccProfileBytes();
     const iccStream = doc.context.stream(iccBytes, {
