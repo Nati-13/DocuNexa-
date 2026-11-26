@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
 
 export async function POST(
   req: NextRequest,
@@ -116,6 +117,7 @@ export async function POST(
       }
 
       const isIdempotentRetry = Boolean(data.already_confirmed);
+      await triggerReceiptIssuanceForConfirmedOrder(admin, order.order_id);
       const msg = isIdempotentRetry
         ? `Order ${order.order_id} was already confirmed. Entitlements and original timestamp preserved.`
         : `Order ${order.order_id} manually approved. User upgraded to ${data.plan}.`;

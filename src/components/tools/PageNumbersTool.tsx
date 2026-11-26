@@ -10,6 +10,8 @@ import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
+import { PageNumberConfig } from '@/lib/ai/toolPlanner';
 import {
   FileText,
   Sliders,
@@ -161,6 +163,19 @@ export function PageNumbersTool() {
             <span>{errorMessage}</span>
           </div>
         )}
+
+        <ToolInstructionBar
+          toolId="add-page-numbers"
+          totalPages={totalPages}
+          onApplyPageNumberConfig={(cfg: PageNumberConfig) => {
+            if (cfg.position) setPosition(cfg.position);
+            if (cfg.format) setFormat(cfg.format);
+            if (typeof cfg.startNumber === 'number') setStartNumber(cfg.startNumber);
+            if (typeof cfg.fontSize === 'number') setFontSize(cfg.fontSize);
+            if (typeof cfg.margin === 'number') setMargin(cfg.margin);
+            if (cfg.colorHex) setColorHex(cfg.colorHex);
+          }}
+        />
 
         <PdfWorkspace
           title="Add Page Numbers — Interactive Layout Stamping"

@@ -19,6 +19,10 @@ export interface ExcelConversionResult {
   recommendedTool?: string;
 }
 
+export interface PdfToExcelOptions {
+  pages?: number[]; // Specific 1-based page numbers to extract (defaults to all)
+}
+
 /**
  * Converts PDF text and coordinate data into a genuine Microsoft Excel (.xlsx) workbook.
  * Employs repeated row/column alignment heuristics across consecutive rows to detect
@@ -37,7 +41,8 @@ export interface ExcelConversionResult {
 export async function convertPdfToExcel(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  options?: PdfToExcelOptions
 ): Promise<ExcelConversionResult> {
   onProgress?.(10, 'Initializing PDF parser for layout analysis...');
 
@@ -59,8 +64,15 @@ export async function convertPdfToExcel(
   const allPreviewRows: string[][] = [];
   const warnings: string[] = [];
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    const pct = Math.round(15 + (pageNum / totalPages) * 60);
+  const pagesToProcess =
+    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
+      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
+      : Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  let processedCount = 0;
+  for (const pageNum of pagesToProcess) {
+    processedCount++;
+    const pct = Math.round(15 + (processedCount / pagesToProcess.length) * 60);
     onProgress?.(pct, `Analyzing layout and grid structure on page ${pageNum} of ${totalPages}...`);
 
     const page = await doc.getPage(pageNum);
@@ -214,7 +226,7 @@ export async function convertPdfToExcel(
       success: false,
       filename: sanitizeDownloadFilename(baseName, 'xlsx'),
       bytes: null,
-      pagesProcessed: totalPages,
+      pagesProcessed: pagesToProcess.length,
       sheetCount: 0,
       rowCount: 0,
       colCount: 0,
@@ -267,7 +279,7 @@ export async function convertPdfToExcel(
     success: true,
     filename: sanitizeDownloadFilename(baseName, 'xlsx'),
     bytes: outputBytes,
-    pagesProcessed: totalPages,
+    pagesProcessed: pagesToProcess.length,
     sheetCount: workbook.SheetNames.length, // Exactly equals number of worksheets generated with content
     rowCount: totalRowsAcrossSheets,
     colCount: maxColsAcrossSheets,

@@ -16,9 +16,25 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  Trash2,
+  FileText,
+  Download,
 } from 'lucide-react';
 import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
 import { formatPaymentAmount } from '@/lib/payments/format';
+import { DeleteAccountModal } from '@/components/account/DeleteAccountModal';
+
+interface AccountReceiptItem {
+  id: string;
+  receipt_number: string;
+  order_id: string;
+  receipt_status: 'issued' | 'refunded' | 'reversed' | 'voided';
+  currency: string;
+  amount_exact: string;
+  payment_method: string;
+  network: string | null;
+  issued_at: string;
+}
 
 interface AccountViewProps {
   user: User;
@@ -31,12 +47,37 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
 
   const [user, setUser] = useState<User>(initialUser);
   const [payments, setPayments] = useState<PaymentOrder[]>(initialPayments);
+  const [receipts, setReceipts] = useState<AccountReceiptItem[]>([]);
+  const [receiptsLoading, setReceiptsLoading] = useState(true);
+  const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [activeOrder, setActiveOrder] = useState<PaymentOrderData | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const checkoutParam = searchParams.get('checkout');
   const orderIdParam = searchParams.get('order_id');
+
+  const fetchReceipts = useCallback(async () => {
+    setReceiptsLoading(true);
+    setReceiptsError(null);
+    try {
+      const res = await fetch('/api/account/receipts', { credentials: 'same-origin' });
+      if (!res.ok) {
+        throw new Error('Unable to load payment receipts right now.');
+      }
+      const data = await res.json();
+      setReceipts(Array.isArray(data?.receipts) ? data.receipts : []);
+    } catch (err: any) {
+      setReceiptsError(err?.message || 'Unable to load payment receipts right now.');
+    } finally {
+      setReceiptsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchReceipts();
+  }, [fetchReceipts]);
 
   // Handle starting a crypto payment order (with optional coupon, method/network, and plan)
   const handleStartCheckout = useCallback(async (couponCode?: string, methodOrNetwork?: string, requestedPlan?: string) => {
@@ -148,7 +189,7 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
             refreshUser();
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [orderIdParam, refreshUser]);
 
@@ -407,6 +448,138 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
         )}
       </div>
 
+      {/* Official Payment Receipts Section */}
+      <div className="p-6 rounded-md bg-surface border border-border shadow-subtle space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-serif text-base font-bold text-ink flex items-center gap-2">
+            <FileText size={18} className="text-brand" aria-hidden="true" /> Official Payment Receipts
+          </h2>
+          {!receiptsLoading && (
+            <button
+              type="button"
+              onClick={fetchReceipts}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-ink transition-colors"
+              aria-label="Refresh payment receipts"
+            >
+              <RefreshCw size={12} aria-hidden="true" /> Refresh
+            </button>
+          )}
+        </div>
+
+        {receiptsLoading ? (
+          <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-muted py-3">
+            <Loader2 size={14} className="animate-spin text-brand" aria-hidden="true" />
+            <span>Loading official payment receipts...</span>
+          </div>
+        ) : receiptsError ? (
+          <div
+            role="alert"
+            className="p-3 rounded-md bg-rose-500/10 border border-rose-500/20 flex items-center justify-between gap-3 text-xs text-rose-700 dark:text-rose-300"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle size={14} aria-hidden="true" />
+              {receiptsError}
+            </span>
+            <button
+              type="button"
+              onClick={fetchReceipts}
+              className="px-2.5 py-1 rounded border border-rose-500/30 hover:bg-rose-500/10 font-semibold shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        ) : receipts.length === 0 ? (
+          <p className="text-xs text-muted py-3">
+            No official payment receipts issued yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border text-muted font-semibold">
+                <tr>
+                  <th className="py-2.5 px-3">Receipt Reference</th>
+                  <th className="py-2.5 px-3">Date</th>
+                  <th className="py-2.5 px-3">Amount</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border text-ink">
+                {receipts.map((r) => {
+                  const statusLabel = r.receipt_status.toUpperCase();
+                  return (
+                    <tr key={r.id} className="hover:bg-paper/50">
+                      <td className="py-3 px-3 font-mono text-[11px] font-semibold text-ink whitespace-nowrap">
+                        {r.receipt_number}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {new Date(r.issued_at).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-semibold text-ink whitespace-nowrap">
+                        {formatPaymentAmount(r.amount_exact)} {r.currency}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-bold text-[11px] ${
+                            r.receipt_status === 'issued'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-3">
+                          <a
+                            href={`/api/account/receipts/${encodeURIComponent(r.id)}/download`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                            aria-label={`Download PDF receipt ${r.receipt_number}`}
+                          >
+                            <Download size={12} aria-hidden="true" /> PDF
+                          </a>
+                          <Link
+                            href={`/verify-receipt?id=${encodeURIComponent(r.receipt_number)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink hover:underline"
+                            aria-label={`Open public verification for receipt ${r.receipt_number}`}
+                          >
+                            Verify <ExternalLink size={11} aria-hidden="true" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Danger Zone: Personal Data & Account Deletion */}
+      <div className="bg-surface border border-rose-500/20 rounded-md p-6 sm:p-8 space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-ink flex items-center gap-2">
+              <Trash2 size={18} className="text-rose-500 shrink-0" />
+              <span>Personal Data &amp; Account Deletion</span>
+            </h2>
+            <p className="text-xs text-muted max-w-xl">
+              Permanently delete your user profile, active credentials, and personal information in accordance with GDPR and CCPA. Statutory accounting records are anonymized (retention schedule: UNCONFIRMED); on-chain blockchain records remain immutable.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDeleteModal(true)}
+            className="px-4 py-2 rounded-md border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-rose-500 shrink-0"
+          >
+            Delete Account
+          </button>
+        </div>
+      </div>
+
       {/* Interactive USDT Payment Modal */}
       {activeOrder && (
         <BybitPaymentModal
@@ -416,6 +589,13 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
           onNewOrder={(code, net, plan) => handleStartCheckout(code, net, plan || activeOrder.plan)}
         />
       )}
+
+      {/* Account & Data Deletion Modal */}
+      <DeleteAccountModal
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        userEmail={user.email}
+      />
     </div>
   );
 }

@@ -830,7 +830,11 @@ async function runAllTests() {
     try {
       const res = await askDocuNexaAiSpecialist(777, 'Hello test');
       assert.strictEqual(res.ok, false);
-      assert.ok(res.text.includes('AI assistant is temporarily unavailable') || res.text.includes('timed out'));
+      assert.ok(
+        res.text.includes('AI assistant is temporarily unavailable') ||
+        res.text.includes('timed out') ||
+        res.text.includes('maintenance mode')
+      );
     } finally {
       process.env.NVIDIA_API_BASE_URL = origBase;
       if (origKey !== undefined) process.env.NVIDIA_API_KEY = origKey;

@@ -24,7 +24,7 @@ const TOC = [
 ];
 
 export default function AccessibilityPage() {
-  const lastUpdated = 'November 1, 2026';
+  const lastUpdated = 'November 25, 2026';
   const version = '2026.11';
 
   return (
@@ -149,12 +149,12 @@ export default function AccessibilityPage() {
           5. Compatibility with Browsers &amp; Assistive Technologies
         </h2>
         <p>
-          DocuNexa is optimized for modern web standards and tested across:
+          DocuNexa is designed with modern web accessibility standards in mind, including a skip-to-main-content link, single main landmark per page, keyboard-trapped modal dialogs with Escape dismissal and focus restoration, and reduced-motion support:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
-          <li><strong>Browsers:</strong> Google Chrome, Mozilla Firefox, Apple Safari, and Microsoft Edge.</li>
-          <li><strong>Screen Readers:</strong> NVDA, JAWS, and Apple VoiceOver.</li>
-          <li><strong>Zoom &amp; Magnification:</strong> Interfaces support browser zoom up to 200% without loss of content or breaking mobile responsiveness.</li>
+          <li><strong>Browsers:</strong> Modern Chromium (Google Chrome, Microsoft Edge), Mozilla Firefox, and Apple Safari.</li>
+          <li><strong>Assistive Technologies (Target Compatibility):</strong> Intended for use with NVDA, JAWS, and Apple VoiceOver; formal third-party screen-reader certification has not been completed.</li>
+          <li><strong>Zoom &amp; Motion:</strong> Interfaces support browser zoom up to 200% and honor <code>prefers-reduced-motion: reduce</code>.</li>
         </ul>
       </section>
 

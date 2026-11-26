@@ -25,6 +25,7 @@ export interface InstructionTarget {
 export interface InstructionContext {
   totalPages: number;
   detectedParts?: DetectedPart[];
+  detectedUnitCount?: number;
   hasFrontMatter?: boolean;
   frontMatterRange?: { start: number; end: number };
 }
@@ -35,12 +36,21 @@ export interface InstructionParseResult {
   source: 'local_deterministic' | 'nvidia_nemotron';
   mode: InstructionParseMode;
   targets: InstructionTarget[];
+  groups?: Array<{
+    id: string;
+    name: string;
+    pageRanges?: Array<{ start: number; end: number }>;
+    unitNumbers?: number[];
+    outputFilename?: string;
+  }>;
   skipFrontMatter?: boolean;
   frontMatterRange?: { start: number; end: number };
   chunkSize?: number;
   explanation: string;
   error?: string;
   clarificationNeeded?: string;
+  clarificationOptions?: string[];
+  warnings?: string[];
 }
 
 /**
@@ -113,6 +123,12 @@ export function parseInstructionLocally(
   }
 
   const { totalPages, detectedParts = [] } = context;
+  const maxUnits =
+    context.detectedUnitCount && Number.isInteger(context.detectedUnitCount) && context.detectedUnitCount > 0
+      ? context.detectedUnitCount
+      : detectedParts && detectedParts.length > 0
+        ? detectedParts.length
+        : null;
 
   // --------------------------------------------------------------------------
   // Check 0: Contradiction / Paradox checks
@@ -134,8 +150,179 @@ export function parseInstructionLocally(
   }
 
   // --------------------------------------------------------------------------
-  // Pattern 1: Chunking ("Split into 15-page parts", "chunks of 20 pages", "every 10 pages")
+  // Check 0.5: Removal / Deletion of pages ("Remove pages 4, 7, and 11", "Delete pages 10 to 15 from document", "Delete page 7 and page 9")
   // --------------------------------------------------------------------------
+  const removalRegex =
+    /^(?:please\s+)?(?:remove|delete|drop|exclude)\s+pages?\s+((?:[0-9,\s&–-]|and|to|page)+)(?:\s+(?:from|in)\s+(?:the\s+)?(?:document|pdf|file))?$/i;
+  const removalMatch = text.match(removalRegex);
+  if (removalMatch) {
+    const rawTargetStr = removalMatch[1].trim();
+    const targets: InstructionTarget[] = [];
+
+    // Check for range removal: e.g. "10 to 15"
+    const rangeMatch = rawTargetStr.match(/^(\d+)\s*(?:to|through|–|-)\s*(\d+)$/i);
+    if (rangeMatch) {
+      const start = parseInt(rangeMatch[1], 10);
+      const end = parseInt(rangeMatch[2], 10);
+      if (start > end) {
+        return {
+          success: false,
+          confidence: 100,
+          source: 'local_deterministic',
+          mode: 'remove_pages',
+          targets: [],
+          explanation: 'Inverted page range to remove.',
+          error: `Invalid page range: start page (${start}) cannot be greater than end page (${end}).`,
+        };
+      }
+      if (start < 1) {
+        return {
+          success: false,
+          confidence: 100,
+          source: 'local_deterministic',
+          mode: 'remove_pages',
+          targets: [],
+          explanation: 'Page number below 1.',
+          error: `Invalid page number: (${start}) must be at least 1.`,
+        };
+      }
+      if (totalPages > 0 && end > totalPages) {
+        return {
+          success: false,
+          confidence: 95,
+          source: 'local_deterministic',
+          mode: 'remove_pages',
+          targets: [],
+          explanation: 'Page number exceeds document boundaries.',
+          error: `End page (${end}) exceeds total document pages (${totalPages}).`,
+        };
+      }
+      targets.push({ type: 'range', start, end, label: `Pages ${start}–${end}` });
+    } else {
+      // Discrete list: e.g. "4, 7, and 11" or "page 7 and page 9"
+      const tokens = rawTargetStr.split(/[,&+]|\s+(?:and)\s+/i);
+      const pages: number[] = [];
+      for (const tok of tokens) {
+        const cleanTok = tok.replace(/pages?/gi, '').trim();
+        if (/^\d+$/.test(cleanTok)) {
+          const p = parseInt(cleanTok, 10);
+          if (p >= 1 && (totalPages === 0 || p <= totalPages) && !pages.includes(p)) {
+            pages.push(p);
+          }
+        }
+      }
+      if (pages.length > 0) {
+        pages.sort((a, b) => a - b);
+        for (const p of pages) {
+          targets.push({ type: 'range', start: p, end: p, label: `Page ${p}` });
+        }
+      }
+    }
+
+    if (targets.length > 0) {
+      return {
+        success: true,
+        confidence: 96,
+        source: 'local_deterministic',
+        mode: 'remove_pages',
+        targets,
+        explanation: `Remove specified pages (${targets.map((t) => t.label).join(', ')}) from document.`,
+      };
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Check 0.7: Compound: Skip preface + extract page range
+  // "Skip preface (pages 1-12) and extract pages 13-80"
+  // "Skip preface pages 1 to 6 and extract pages 7 to 50"
+  // --------------------------------------------------------------------------
+  const skipAndExtractRegex =
+    /^(?:skip|ignore|exclude)\s+(?:the\s+)?(?:preface|front\s*matter|intro)?\s*(?:\(?pages?\s*(\d+)\s*(?:to|–|-)\s*(\d+)\)?)?\s*(?:(?:and|then|\&|,)\s*(?:extract|cut|keep|get)?|(?:extract|cut|keep|get))\s*pages?\s*(\d+)\s*(?:to|through|–|-)\s*(\d+)$/i;
+  const skipExtractMatch = text.match(skipAndExtractRegex);
+  if (skipExtractMatch) {
+    const skipStart = skipExtractMatch[1] ? parseInt(skipExtractMatch[1], 10) : 1;
+    const skipEnd = skipExtractMatch[2]
+      ? parseInt(skipExtractMatch[2], 10)
+      : context.frontMatterRange
+        ? context.frontMatterRange.end
+        : 8;
+    const rangeStart = parseInt(skipExtractMatch[3], 10);
+    const rangeEnd = parseInt(skipExtractMatch[4], 10);
+
+    return {
+      success: true,
+      confidence: 96,
+      source: 'local_deterministic',
+      mode: 'ranges',
+      targets: [{ type: 'range', start: rangeStart, end: rangeEnd, label: `Pages ${rangeStart}–${rangeEnd}` }],
+      skipFrontMatter: true,
+      frontMatterRange: { start: skipStart, end: skipEnd },
+      explanation: `Exclude front matter pages ${skipStart}–${skipEnd} and extract page range ${rangeStart} through ${rangeEnd}.`,
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // Check 0.8: Compound: Unit + Page range
+  // "Extract Unit 1 and pages 150 to 180"
+  // --------------------------------------------------------------------------
+  const unitAndRangeRegex =
+    /^(?:extract|cut|keep|get)?\s*(?:unit|chapter)\s*([0-9ivxlcdm፩-፳a-zA-Z]+)\s*(?:and|\&|\+)\s*pages?\s*(\d+)\s*(?:to|through|–|-)\s*(\d+)$/i;
+  const unitRangeMixedMatch = text.match(unitAndRangeRegex);
+  if (unitRangeMixedMatch) {
+    const unitNum = normalizeNumber(unitRangeMixedMatch[1]);
+    const rStart = parseInt(unitRangeMixedMatch[2], 10);
+    const rEnd = parseInt(unitRangeMixedMatch[3], 10);
+
+    if (unitNum !== null) {
+      if (maxUnits !== null && (unitNum > maxUnits || unitNum < 1)) {
+        return {
+          success: false,
+          confidence: 95,
+          source: 'local_deterministic',
+          mode: 'custom',
+          targets: [],
+          explanation: 'Requested unit exceeds detected document structure.',
+          error: `Requested Unit (${unitNum}) exceeds detected unit count (${maxUnits}).`,
+        };
+      }
+
+      return {
+        success: true,
+        confidence: 95,
+        source: 'local_deterministic',
+        mode: 'custom',
+        targets: [
+          { type: 'unit', unitNumber: unitNum, label: `Unit ${unitNum}` },
+          { type: 'range', start: rStart, end: rEnd, label: `Pages ${rStart}–${rEnd}` },
+        ],
+        explanation: `Extract Unit ${unitNum} and pages ${rStart} through ${rEnd}.`,
+      };
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Pattern 1: Chunking ("Split into 15-page parts", "chunks of 20 pages", "every 10 pages", "Slice pages 1 through 100 in 10-page segments")
+  // --------------------------------------------------------------------------
+  const sliceChunkMatch = text.match(
+    /^(?:split|chunk|divide|cut|slice)\s+pages?\s+(\d+)\s*(?:to|through|–|-)\s*(\d+)\s+(?:in|into|by)\s+(\d+|one|two|three|four|five|ten|fifteen|twenty)[-\s]*(?:pages?|segments?|parts?)/i
+  );
+  if (sliceChunkMatch) {
+    const pStart = parseInt(sliceChunkMatch[1], 10);
+    const pEnd = parseInt(sliceChunkMatch[2], 10);
+    const size = normalizeNumber(sliceChunkMatch[3]);
+    if (size && size >= 1) {
+      return {
+        success: true,
+        confidence: 98,
+        source: 'local_deterministic',
+        mode: 'chunks',
+        chunkSize: size,
+        targets: [{ type: 'range', start: pStart, end: pEnd, label: `Pages ${pStart}–${pEnd}` }],
+        explanation: `Slice pages ${pStart} through ${pEnd} into chunks of ${size} pages each.`,
+      };
+    }
+  }
+
   const chunkMatch = text.match(
     /(?:split|chunk|divide|cut)(?:\s+this)?(?:\s+document|\s+textbook|\s+pdf)?\s+(?:in|into|by)\s+(?:parts\s+of\s+|chunks\s+of\s+|every\s+)?(\d+|one|two|three|four|five|ten|fifteen|twenty)[-\s]*(?:pages?|page-parts?|parts?)(?:\s+each|\s+parts?)?/i
   ) || text.match(/(?:chunks?\s+of|every)\s+(\d+)\s*pages?/i);
@@ -177,11 +364,11 @@ export function parseInstructionLocally(
   }
 
   // --------------------------------------------------------------------------
-  // Pattern 2: Unit / Chapter range ("Extract Chapters 2 through 5", "Units 1 to 4")
+  // Pattern 2: Unit / Chapter range ("Extract Chapters 2 through 5", "Units 1 to 4", "Extract Chapter I through Chapter IV")
   // Multilingual prefixes: unit, chapter, module, ምዕራፍ, አሃድ, boqonnaa, ክፍሊ
   // --------------------------------------------------------------------------
   const unitRangeRegex =
-    /(?:extract|cut|keep|get|select|አውጣ|baasi|ኣውጽእ)?\s*(?:units?|chapters?|modules?|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\s*([0-9ivxlcdm፩-፳a-zA-Z]+)\s*(?:through|to|thru|until|–|-|እስከ|hanga|ክሳብ)\s*([0-9ivxlcdm፩-፳a-zA-Z]+)(?:\s*(?:extract|cut|keep|get|select|አውጣ|baasi|ኣውጽእ))?/i;
+    /(?:extract|cut|keep|get|select|አውጣ|baasi|ኣውጽእ)?\s*(?:units?|chapters?|modules?|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\s*([0-9ivxlcdm፩-፳a-zA-Z]+)\s*(?:through|to|thru|until|–|-|እስከ|hanga|ክሳብ)\s*(?:(?:units?|chapters?|modules?|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\s+)?([0-9ivxlcdm፩-፳a-zA-Z]+)(?:\s*(?:extract|cut|keep|get|select|አውጣ|baasi|ኣውጽእ))?/i;
 
   const unitRangeMatch = text.match(unitRangeRegex);
   if (unitRangeMatch) {
@@ -212,6 +399,20 @@ export function parseInstructionLocally(
       };
     }
 
+    // Semantic bounds check
+    if (maxUnits !== null && (endUnit > maxUnits || startUnit < 1)) {
+      return {
+        success: false,
+        confidence: 95,
+        source: 'local_deterministic',
+        mode: 'units',
+        targets: [],
+        explanation: 'Requested unit range exceeds detected document structure.',
+        error: `End unit (${endUnit}) exceeds detected unit count (${maxUnits}).`,
+        clarificationNeeded: `Please select units between 1 and ${maxUnits}, or specify exact page ranges.`,
+      };
+    }
+
     const targets: InstructionTarget[] = [];
     for (let u = startUnit; u <= endUnit; u++) {
       targets.push({ type: 'unit', unitNumber: u, label: `Unit ${u}` });
@@ -237,15 +438,49 @@ export function parseInstructionLocally(
   if (unitListMatch) {
     const rawTokens = unitListMatch[1].split(/[,&+]|\s+(?:and|fi|እና)\s+|\s*ን\s*/i);
     const parsedUnits: number[] = [];
+    let hasUnparsedToken = false;
 
     for (const tok of rawTokens) {
-      const num = normalizeNumber(tok);
-      if (num !== null && !parsedUnits.includes(num)) {
-        parsedUnits.push(num);
+      const trimmed = tok.trim();
+      if (!trimmed) continue;
+      // Allow optional repeated unit keyword prefix inside discrete list tokens (e.g. "Unit 1 and Unit 3", "Module 2 and Module 4")
+      const cleaned = trimmed.replace(
+        /^(?:units?|chapters?|modules?|ምዕራፍ|አሃድ|boqonnaa|ክፍሊ)\s+/i,
+        ''
+      );
+      const num = normalizeNumber(cleaned);
+      if (num !== null) {
+        if (!parsedUnits.includes(num)) {
+          parsedUnits.push(num);
+        }
+      } else {
+        hasUnparsedToken = true;
       }
     }
 
+    // If an instruction has unparsed clauses (like "and pages 150 to 180"), DO NOT silently truncate!
+    if (hasUnparsedToken) {
+      return null; // Defer compound instruction to AI Gateway
+    }
+
     if (parsedUnits.length > 0) {
+      // Semantic bounds check
+      if (maxUnits !== null) {
+        const outOfBounds = parsedUnits.filter((u) => u > maxUnits || u < 1);
+        if (outOfBounds.length > 0) {
+          return {
+            success: false,
+            confidence: 95,
+            source: 'local_deterministic',
+            mode: 'units',
+            targets: [],
+            explanation: 'Requested unit exceeds detected document structure.',
+            error: `Requested unit (${outOfBounds.join(', ')}) exceeds detected unit count (${maxUnits}).`,
+            clarificationNeeded: `Please select units between 1 and ${maxUnits}, or specify exact page ranges.`,
+          };
+        }
+      }
+
       parsedUnits.sort((a, b) => a - b);
       const targets: InstructionTarget[] = parsedUnits.map((u) => ({
         type: 'unit',
@@ -267,9 +502,10 @@ export function parseInstructionLocally(
   // --------------------------------------------------------------------------
   // Pattern 4: Front-Matter / Page Skipping ("Skip pages 1-8", "Ignore preface", "Exclude pages 1 to 10")
   // --------------------------------------------------------------------------
-  const skipMatch = text.match(
-    /(?:skip|ignore|exclude|remove)\s+(?:the\s+)?(?:preface|front\s*matter|intro|pages?\s*(\d+)\s*(?:to|–|-)\s*(\d+))/i
-  ) || text.match(/(?:skip|ignore|exclude|remove)\s+(?:first\s+)?(\d+)\s*pages?/i);
+  const skipMatch =
+    text.match(
+      /^(?:skip|ignore|exclude)\s+(?:the\s+)?(?:preface|front\s*matter|intro|pages?\s*(\d+)\s*(?:to|–|-)\s*(\d+))$/i
+    ) || text.match(/^(?:skip|ignore|exclude)\s+(?:first\s+)?(\d+)\s*pages?$/i);
 
   if (skipMatch) {
     let start = 1;
@@ -538,6 +774,12 @@ export function validateModelParseResult(
         error: `Target at index ${i} with type "${targetType}" contradicts declared mode "chunks".`,
       };
     }
+    if (data.mode === 'remove_pages' && targetType !== 'range') {
+      return {
+        valid: false,
+        error: `Target at index ${i} with type "${targetType}" contradicts declared mode "remove_pages".`,
+      };
+    }
 
     // Page range validation: every range target MUST have both start and end as safe integers
     if (targetType === 'range' || t.start !== undefined || t.end !== undefined) {
@@ -647,12 +889,19 @@ export function validateModelParseResult(
       source: 'nvidia_nemotron',
       mode: data.mode,
       targets: validatedTargets,
+      groups: Array.isArray(data.groups) ? data.groups : undefined,
       skipFrontMatter: Boolean(data.skipFrontMatter),
+      frontMatterRange:
+        data.frontMatterRange && typeof data.frontMatterRange === 'object'
+          ? { start: Number(data.frontMatterRange.start) || 1, end: Number(data.frontMatterRange.end) || 1 }
+          : undefined,
       chunkSize: topChunkSize,
       explanation:
         typeof data.explanation === 'string' && data.explanation.trim()
           ? data.explanation.trim().slice(0, 500)
           : 'Natural-language instruction proposal generated.',
+      warnings: Array.isArray(data.warnings) ? data.warnings : undefined,
+      clarificationOptions: Array.isArray(data.clarificationOptions) ? data.clarificationOptions : undefined,
       error: undefined,
       clarificationNeeded: undefined,
     },
@@ -902,6 +1151,176 @@ export function applyInstructionToParts(
       parts: adjusted,
       summary: `Excluded front-matter pages 1–${cutoff}. Updated ${adjusted.length} remaining units.`,
     };
+  }
+
+  // Case 5: Removal of Pages
+  if (parsed.mode === 'remove_pages' && parsed.targets && parsed.targets.length > 0) {
+    const removedPages = new Set<number>();
+    for (const t of parsed.targets) {
+      if (t.start !== undefined && t.end !== undefined) {
+        for (let p = t.start; p <= t.end; p++) {
+          removedPages.add(p);
+        }
+      }
+    }
+
+    if (removedPages.size === 0) {
+      return {
+        success: false,
+        parts: currentParts,
+        summary: 'No valid pages to remove.',
+        error: 'No valid page targets were provided for removal.',
+      };
+    }
+
+    if (totalPages > 0 && removedPages.size >= totalPages) {
+      return {
+        success: false,
+        parts: currentParts,
+        summary: 'Cannot remove all pages.',
+        error: 'Cannot remove all pages from the document.',
+      };
+    }
+
+    // If currentParts has detected units, exclude removed pages from parts
+    if (currentParts.length > 0) {
+      const newParts: DetectedPart[] = [];
+      let partCounter = 1;
+      for (const part of currentParts) {
+        let segStart: number | null = null;
+        const segments: Array<{ start: number; end: number }> = [];
+        for (let page = part.startPage; page <= part.endPage; page++) {
+          if (!removedPages.has(page)) {
+            if (segStart === null) segStart = page;
+          } else {
+            if (segStart !== null) {
+              segments.push({ start: segStart, end: page - 1 });
+              segStart = null;
+            }
+          }
+        }
+        if (segStart !== null) {
+          segments.push({ start: segStart, end: part.endPage });
+        }
+
+        if (segments.length === 1 && segments[0].start === part.startPage && segments[0].end === part.endPage) {
+          newParts.push(part);
+        } else {
+          segments.forEach((seg, sIdx) => {
+            newParts.push({
+              id: `${part.id}_seg_${sIdx + 1}`,
+              title: segments.length === 1 ? part.title : `${part.title} (Part ${sIdx + 1})`,
+              startPage: seg.start,
+              endPage: seg.end,
+              filename: `${baseName} - Part ${partCounter++}.pdf`,
+              confidence: part.confidence,
+              confidenceScore: part.confidenceScore,
+              source: 'instruction',
+            });
+          });
+        }
+      }
+
+      if (newParts.length === 0) {
+        return {
+          success: false,
+          parts: currentParts,
+          summary: 'Page removal would empty all detected units.',
+          error: 'Removing the specified pages would delete all content in the detected units.',
+        };
+      }
+
+      return {
+        success: true,
+        parts: newParts,
+        summary: `Removed ${removedPages.size} pages from document. Preserved ${newParts.length} updated parts.`,
+      };
+    } else {
+      // Document has no pre-detected units; build retained contiguous page ranges
+      const docTotal = totalPages > 0 ? totalPages : Math.max(...Array.from(removedPages));
+      const retainedRanges: Array<{ start: number; end: number }> = [];
+      let segStart: number | null = null;
+      for (let p = 1; p <= docTotal; p++) {
+        if (!removedPages.has(p)) {
+          if (segStart === null) segStart = p;
+        } else {
+          if (segStart !== null) {
+            retainedRanges.push({ start: segStart, end: p - 1 });
+            segStart = null;
+          }
+        }
+      }
+      if (segStart !== null) {
+        retainedRanges.push({ start: segStart, end: docTotal });
+      }
+
+      const newParts: DetectedPart[] = retainedRanges.map((r, idx) => ({
+        id: `retained_${idx + 1}_${r.start}_${r.end}`,
+        title: r.start === r.end ? `Page ${r.start}` : `Pages ${r.start}–${r.end}`,
+        startPage: r.start,
+        endPage: r.end,
+        filename: `${baseName} - ${r.start === r.end ? `Page ${r.start}` : `Pages ${r.start}-${r.end}`}.pdf`,
+        confidence: 'High',
+        confidenceScore: 85,
+        source: 'instruction',
+      }));
+
+      return {
+        success: true,
+        parts: newParts,
+        summary: `Removed ${removedPages.size} pages from document. Retained ${newParts.length} ranges.`,
+      };
+    }
+  }
+
+  // Case 6: Custom / Mixed Targets (e.g. Unit 1 + Pages 150-180)
+  if (parsed.mode === 'custom' && parsed.targets && parsed.targets.length > 0) {
+    const combinedParts: DetectedPart[] = [];
+    let customPartIdx = 1;
+
+    for (const t of parsed.targets) {
+      if (t.type === 'unit' && t.unitNumber !== undefined) {
+        const foundPart = currentParts.find(
+          (p) =>
+            matchesUnitHeading(p.title, t.unitNumber!) ||
+            (p.originalHeading && matchesUnitHeading(p.originalHeading, t.unitNumber!)) ||
+            p.id === `unit_${t.unitNumber}` ||
+            p.id === `part_${t.unitNumber}`
+        );
+        if (foundPart) {
+          if (!combinedParts.some((cp) => cp.id === foundPart.id)) {
+            combinedParts.push(foundPart);
+          }
+        } else if (currentParts.length > 0) {
+          return {
+            success: false,
+            parts: currentParts,
+            summary: `Requested unit ${t.unitNumber} not found.`,
+            error: `Requested Unit ${t.unitNumber} not found in document parts.`,
+          };
+        }
+      } else if (t.type === 'range' && t.start !== undefined && t.end !== undefined) {
+        combinedParts.push({
+          id: `custom_range_${customPartIdx++}_${t.start}_${t.end}`,
+          title: t.label || `Pages ${t.start}–${t.end}`,
+          startPage: t.start,
+          endPage: t.end,
+          filename: `${baseName} - Pages ${t.start}-${t.end}.pdf`,
+          confidence: 'Medium',
+          confidenceScore: 75,
+          source: 'instruction',
+        });
+      }
+    }
+
+    if (combinedParts.length > 0) {
+      combinedParts.sort((a, b) => a.startPage - b.startPage);
+      return {
+        success: true,
+        parts: combinedParts,
+        summary: `Configured ${combinedParts.length} parts from compound instruction.`,
+      };
+    }
   }
 
   return {

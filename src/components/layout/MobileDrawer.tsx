@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { isUserAdFree } from '@/lib/planCatalog';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { TELEGRAM_BOT_HANDLE, TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
+import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -19,30 +20,7 @@ interface MobileDrawerProps {
 
 export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) => {
   const [expandedCategory, setExpandedCategory] = useState<ToolCategory | null>('organize');
-
-  // Close on Escape key press
-  React.useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Lock body scroll when mobile drawer is open
-  React.useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  const drawerRef = useAccessibleDialog<HTMLDivElement>({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -51,15 +29,24 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex lg:hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Navigation menu"
+      className="fixed inset-0 z-50 flex lg:hidden"
+    >
       {/* Backdrop */}
       <div
+        aria-hidden="true"
         className="fixed inset-0 bg-ink/40 animate-in fade-in duration-200"
         onClick={onClose}
       />
 
       {/* Drawer */}
-      <div className="relative w-full max-w-xs bg-surface h-full flex flex-col z-10 border-r border-border animate-in slide-in-from-left duration-200">
+      <div
+        ref={drawerRef}
+        className="relative w-full max-w-xs bg-surface h-full flex flex-col z-10 border-r border-border animate-in slide-in-from-left duration-200"
+      >
         {/* Header */}
         <div className="p-4 border-b border-border flex items-center justify-between">
           <DocuNexaLogo size="sm" />
@@ -128,7 +115,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
               About DocuNexa
             </Link>
             <Link
-              href="/privacy"
+              href="/privacy-policy"
               onClick={onClose}
               className="block px-3 py-2 rounded-md text-sm font-medium text-ink hover:bg-paper hover:text-brand transition-colors"
             >
@@ -142,7 +129,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
               Security Architecture
             </Link>
             <Link
-              href="/terms"
+              href="/terms-of-service"
               onClick={onClose}
               className="block px-3 py-2 rounded-md text-sm font-medium text-ink hover:bg-paper hover:text-brand transition-colors"
             >

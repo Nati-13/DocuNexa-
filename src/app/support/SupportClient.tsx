@@ -88,10 +88,10 @@ export function SupportClient() {
         <div className="p-6 sm:p-8 rounded-md bg-surface border-2 border-brand shadow-subtle flex flex-col justify-between space-y-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-400 font-bold text-xs uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 text-sky-800 dark:text-sky-300 font-bold text-xs uppercase tracking-wider">
                 <Send size={13} className="rotate-45" /> Telegram Support
               </div>
-              <span className="text-[11px] font-mono font-bold text-sky-600 dark:text-sky-400">
+              <span className="text-[11px] font-mono font-bold text-sky-800 dark:text-sky-300">
                 {TELEGRAM_BOT_HANDLE}
               </span>
             </div>
@@ -121,7 +121,7 @@ export function SupportClient() {
               href={TELEGRAM_BOT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-3.5 px-4 rounded-md bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3.5 px-4 rounded-md bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Open {TELEGRAM_BOT_HANDLE} in Telegram</span>
               <ExternalLink size={15} />
@@ -303,7 +303,7 @@ export function SupportClient() {
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-border">
             <div className="text-[11px] text-muted">
-              Or chat via Telegram: <a href={TELEGRAM_BOT_URL} target="_blank" rel="noopener noreferrer" className="text-sky-600 dark:text-sky-400 font-bold hover:underline">{TELEGRAM_BOT_HANDLE}</a>
+              Or chat via Telegram: <a href={TELEGRAM_BOT_URL} target="_blank" rel="noopener noreferrer" className="text-sky-800 dark:text-sky-300 font-bold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand rounded-sm">{TELEGRAM_BOT_HANDLE}</a>
             </div>
 
             <button

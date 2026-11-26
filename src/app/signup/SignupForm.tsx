@@ -104,6 +104,7 @@ export function SignupForm() {
 
       {error && (
         <div
+          id="signup-error"
           role="alert"
           className="p-3.5 rounded-md bg-rose-500/10 border border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300"
         >
@@ -131,6 +132,8 @@ export function SignupForm() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'signup-error' : undefined}
               placeholder="you@example.com"
               className="w-full pl-9 pr-3.5 py-2.5 rounded-md border border-border bg-paper text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-brand focus:border-brand transition-colors"
             />
@@ -155,11 +158,13 @@ export function SignupForm() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'signup-password-hint signup-error' : 'signup-password-hint'}
               placeholder="••••••••"
               className="w-full pl-9 pr-3.5 py-2.5 rounded-md border border-border bg-paper text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-brand focus:border-brand transition-colors"
             />
           </div>
-          <p className="text-[11px] text-muted mt-1">
+          <p id="signup-password-hint" className="text-[11px] text-muted mt-1">
             Minimum 8 characters with at least one letter and one number.
           </p>
         </div>
@@ -213,6 +218,7 @@ export function SignupForm() {
         <button
           type="submit"
           disabled={loading}
+          aria-busy={loading}
           className="w-full mt-2 py-3 px-4 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
         >
           {loading ? (

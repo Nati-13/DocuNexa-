@@ -12,6 +12,34 @@ import {
 import { getActiveSiteUrl } from './constants';
 import { getUserHistory, appendUserMessage } from './memory';
 import { isAiEnabled } from '@/lib/security/killSwitches';
+import { AiGateway } from '@/lib/ai/gateway';
+import {
+  AiKillSwitchError,
+  AiBudgetExceededError,
+  AiQuotaExceededError,
+  AiPricingError,
+  AiProviderUnavailableError,
+} from '@/lib/ai/types';
+
+/**
+ * Checks whether Telegram AI assistant features are active.
+ *
+ * POLICY (DocuNexa 2.0 Phase 2 / Phase 3 Option B):
+ * 1. AI is disabled by default in every environment.
+ * 2. Requires global AI affirmative enablement (DOCUNEXA_AI_ENABLED === 'true').
+ * 3. Overridden by emergency kill switches (DOCUNEXA_KILL_SWITCH_AI, DOCUNEXA_KILL_SWITCH_TELEGRAM).
+ * 4. Independent Telegram AI feature flag: strictly disabled by default (DOCUNEXA_TELEGRAM_AI_ENABLED === 'true').
+ * 5. Under Phase 3 Option B, customer support is strictly human-operated.
+ */
+export function isTelegramAiEnabled(): boolean {
+  if (!isAiEnabled()) {
+    return false;
+  }
+  if (process.env.DOCUNEXA_KILL_SWITCH_TELEGRAM === 'true') {
+    return false;
+  }
+  return process.env.DOCUNEXA_TELEGRAM_AI_ENABLED === 'true';
+}
 
 export interface AiResponseResult {
   ok: boolean;
@@ -240,12 +268,9 @@ export async function askDocuNexaAiSpecialist(
   userMessage: string
 ): Promise<AiResponseResult> {
   const siteUrl = getActiveSiteUrl();
-  const apiKey = process.env.NVIDIA_API_KEY?.trim();
-  const model = process.env.NVIDIA_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b';
-  const baseUrl = (process.env.NVIDIA_API_BASE_URL?.trim() || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
 
-  // Fallback if AI is disabled by kill switch or API key is not configured
-  if (!isAiEnabled() || !apiKey || apiKey.length < 10) {
+  // 1. Independent Telegram AI feature gating: strictly disabled by default (Phase 3 Option B)
+  if (!isTelegramAiEnabled()) {
     return {
       ok: false,
       text: `Hello! DocuNexa AI Assistant is currently in maintenance mode. 
@@ -258,117 +283,44 @@ You can browse our 34 PDF tools directly on our website or submit a support tick
         [{ text: '🛠️ Browse All Tools', url: `${siteUrl}/tools` }],
         [{ text: '🎟️ Contact Support', url: `${siteUrl}/support` }],
       ],
-      error: !isAiEnabled() ? 'AI_KILL_SWITCH_ACTIVE' : 'NVIDIA_API_KEY not configured',
+      error: 'TELEGRAM_AI_DISABLED',
     };
   }
 
-  // Retrieve prior conversation turns
+  // 2. Privacy & input validation: reject binary document content
+  if (userMessage.includes('%PDF-') || /^[A-Za-z0-9+/]{200,}={0,2}$/.test(userMessage)) {
+    return {
+      ok: false,
+      text: '⚠️ Binary documents or file content cannot be processed in Telegram chat. Please use our secure client-side tools on the website.',
+      error: 'PRIVACY_VIOLATION',
+    };
+  }
+
+  // 3. Retrieve prior conversation history
   const history = getUserHistory(userId);
-  const messages: Array<{ role: string; content: string }> = [
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     { role: 'system', content: buildSystemPrompt(siteUrl) },
-    ...history,
+    ...history.map((h) => ({ role: h.role as 'system' | 'user' | 'assistant', content: h.content })),
     { role: 'user', content: userMessage },
   ];
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s timeout
+  const requestId = `tg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   try {
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        tools: TOOL_DEFINITIONS,
-        temperature: 0.2,
-        max_tokens: 1800,
-      }),
-      signal: controller.signal,
+    // 4. Route through Unified AI Gateway: enforces fail-closed activation, quotas, spend ceilings & circuit breaking
+    const gateway = AiGateway.getInstance();
+    const chatResponse = await gateway.executeChat({
+      requestId,
+      userId: `tg_${userId}`,
+      planId: 'free',
+      messages,
+      temperature: 0.2,
+      maxTokens: 1800,
+      timeoutMs: 15000,
     });
 
-    clearTimeout(timeoutId);
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      console.error('[NVIDIA-AI] API error HTTP', res.status, errBody);
-
-      if (res.status === 429) {
-        return {
-          ok: false,
-          text: `⚠️ DocuNexa AI Assistant is receiving high request traffic right now. Please wait a moment and try again, or use /complaint to submit your issue directly to human support.`,
-          error: 'Rate limit (429)',
-        };
-      }
-
-      return {
-        ok: false,
-        text: `⚠️ I encountered a temporary service issue connecting to the AI engine. You can reach our human support team directly at ${siteUrl}/support or type /complaint to open a support ticket.`,
-        error: `HTTP ${res.status}`,
-      };
-    }
-
-    const data = await res.json();
-    const choice = data.choices?.[0];
-    if (!choice || !choice.message) {
-      return {
-        ok: false,
-        text: `⚠️ Received an empty response from the AI service. Please try rephrasing your question or type /tools to see available utilities.`,
-        error: 'Empty choice from model',
-      };
-    }
-
-    const message = choice.message;
-
-    // Check if model called a tool
-    if (message.tool_calls && message.tool_calls.length > 0) {
-      const toolCall = message.tool_calls[0];
-      const fnName = toolCall.function?.name;
-      let fnArgs: any = {};
-      try {
-        fnArgs = JSON.parse(toolCall.function?.arguments || '{}');
-      } catch {}
-
-      const toolExec = executeAllowlistedTool(fnName, fnArgs, siteUrl);
-
-      // Append assistant call to memory
-      appendUserMessage(userId, 'user', userMessage);
-
-      // If support ticket tool was triggered
-      if (toolExec.ticketData) {
-        const ticketText = `I have started a support ticket request for you regarding **${toolExec.ticketData.category}**.\n\nDescription: _${toolExec.ticketData.description}_\n\nOur support team has been notified. You can also view our support center at ${siteUrl}/support.`;
-        appendUserMessage(userId, 'assistant', ticketText);
-        return {
-          ok: true,
-          text: ticketText,
-          toolCallExecuted: fnName,
-          ticketData: toolExec.ticketData,
-          suggestedButtons: toolExec.suggestedButtons,
-        };
-      }
-
-      // If tool returned descriptive info (e.g. get_tool_info or get_unit_cutter_guide)
-      appendUserMessage(userId, 'assistant', toolExec.resultText);
-      return {
-        ok: true,
-        text: toolExec.resultText,
-        toolCallExecuted: fnName,
-        suggestedButtons: toolExec.suggestedButtons,
-      };
-    }
-
-    // Standard textual response
-    let rawContent = message.content;
-
-    // Fallback: If content is null but reasoning_content exists (reasoning model edge case)
-    if (!rawContent && message.reasoning_content) {
-      rawContent = "I'm here to help with DocuNexa's 34 PDF tools, including PDF Unit Cutter, file conversions, and customer support. Could you please clarify what you'd like to do with your PDF?";
-    }
-
-    const finalAnswer = (rawContent || '').trim() || 'How can I assist you with DocuNexa PDF tools today?';
+    const rawContent = chatResponse.content?.trim();
+    const finalAnswer = rawContent || 'How can I assist you with DocuNexa PDF tools today?';
 
     // Store in conversation memory
     appendUserMessage(userId, 'user', userMessage);
@@ -379,16 +331,39 @@ You can browse our 34 PDF tools directly on our website or submit a support tick
       text: finalAnswer,
     };
   } catch (err: any) {
-    clearTimeout(timeoutId);
-    console.error('[NVIDIA-AI] Fetch exception:', err);
+    console.error('[TELEGRAM-AI-GATEWAY] Execution error:', err);
 
-    const isTimeout = err?.name === 'AbortError' || err?.message?.includes('aborted');
+    if (err instanceof AiKillSwitchError) {
+      return {
+        ok: false,
+        text: `⚠️ DocuNexa AI Assistant is temporarily paused by administrator policy. You can reach our human support team at ${siteUrl}/support.`,
+        error: 'AI_KILL_SWITCH_ACTIVE',
+      };
+    }
+
+    if (err instanceof AiQuotaExceededError) {
+      return {
+        ok: false,
+        text: `⚠️ Daily AI token quota reached. Please visit ${siteUrl}/tools to use our client-side tools directly or contact human support.`,
+        error: 'QUOTA_EXCEEDED',
+      };
+    }
+
+    if (err instanceof AiBudgetExceededError) {
+      return {
+        ok: false,
+        text: `⚠️ Platform AI service capacity is currently limited. Please browse our tools at ${siteUrl}/tools or submit a ticket at ${siteUrl}/support.`,
+        error: 'BUDGET_EXCEEDED',
+      };
+    }
+
+    const isTimeout = err?.name === 'AbortError' || err?.message?.includes('timed out');
     return {
       ok: false,
       text: isTimeout
         ? `⏱️ Request timed out while consulting the AI specialist. Please try again or type /complaint to log a ticket with our team.`
         : `⚠️ AI assistant is temporarily unavailable. You can browse our 34 PDF tools directly at ${siteUrl}/tools or use /complaint to reach human support.`,
-      error: err.message || 'Unknown network error',
+      error: err.message || 'Gateway error',
     };
   }
 }

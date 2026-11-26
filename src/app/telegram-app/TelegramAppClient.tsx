@@ -694,9 +694,9 @@ export function TelegramAppClient() {
             </div>
 
             <div className="flex items-center justify-center gap-4 text-[11px]">
-              <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+              <Link href="/privacy-policy" className="hover:underline">Privacy Policy</Link>
               <span>•</span>
-              <Link href="/terms" className="hover:underline">Terms of Service</Link>
+              <Link href="/terms-of-service" className="hover:underline">Terms of Service</Link>
               <span>•</span>
               <Link href="/security" className="hover:underline">Security</Link>
             </div>

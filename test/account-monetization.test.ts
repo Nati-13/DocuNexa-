@@ -693,24 +693,30 @@ async function runTests() {
     assert.ok(content.includes("'/api/'"));
   });
 
-  test('Terms page /terms contains complete Ad-Free terms and explicit refund policy for all required scenarios', () => {
-    const termsPath = path.join(process.cwd(), 'src', 'app', 'terms', 'page.tsx');
-    const content = fs.readFileSync(termsPath, 'utf-8');
+  test('Terms route /terms redirects to canonical /terms-of-service and canonical legal pages contain Ad-Free terms and explicit refund policy', () => {
+    const termsRedirectPath = path.join(process.cwd(), 'src', 'app', 'terms', 'page.tsx');
+    const termsRedirectContent = fs.readFileSync(termsRedirectPath, 'utf-8');
+    assert.ok(
+      termsRedirectContent.includes("permanentRedirect('/terms-of-service')"),
+      '/terms must permanently redirect to canonical /terms-of-service'
+    );
 
-    // Section header & core specifications
-    assert.ok(content.includes('Ad-Free') && content.includes('Cryptocurrency Payments'), 'Contains Ad-Free section');
-    assert.ok(content.includes('USD'), 'States USD price');
-    assert.ok(content.includes('USDT'), 'States USDT currency');
-    assert.ok(content.includes('Polygon'), 'States Polygon network');
-    assert.ok(content.includes('one-time payment') || content.includes('One-time payment') || content.includes('subscription'), 'States payment type');
-    assert.ok(content.includes('20-minute') || content.includes('20-Minute'), 'States 20-minute window');
+    const termsCanonicalPath = path.join(process.cwd(), 'src', 'app', 'terms-of-service', 'page.tsx');
+    const termsContent = fs.readFileSync(termsCanonicalPath, 'utf-8');
+    assert.ok(termsContent.includes('Ad-Free') && termsContent.includes('9. Free Plan, Ad-Free Upgrade & Pricing'), 'Contains Ad-Free section');
+    assert.ok(termsContent.includes('USD'), 'States USD price');
+    assert.ok(termsContent.includes('USDT'), 'States USDT currency');
+    assert.ok(termsContent.includes('Polygon'), 'States Polygon network');
+    assert.ok(termsContent.toLowerCase().includes('one-time') || termsContent.toLowerCase().includes('subscription'), 'States payment type');
+    assert.ok(termsContent.includes('20-minute') || termsContent.includes('20-Minute'), 'States 20-minute window');
 
-    // Explicit refund policy scenarios per Requirement 49
-    assert.ok(content.toLowerCase().includes('duplicate payment'), 'Addresses duplicate payments');
-    assert.ok(content.toLowerCase().includes('wrong amount'), 'Addresses wrong amount payments');
-    assert.ok(content.toLowerCase().includes('late payment'), 'Addresses late payments');
-    assert.ok(content.toLowerCase().includes('wrong network'), 'Addresses wrong network payments');
-    assert.ok(content.toLowerCase().includes('technical payment failure'), 'Addresses technical payment failures');
+    const refundPath = path.join(process.cwd(), 'src', 'app', 'refund-policy', 'page.tsx');
+    const refundContent = fs.readFileSync(refundPath, 'utf-8').toLowerCase();
+    assert.ok(refundContent.includes('duplicate payment') || refundContent.includes('duplicate transactions'), 'Addresses duplicate payments');
+    assert.ok(refundContent.includes('underpayment') && refundContent.includes('overpayment'), 'Addresses wrong amount payments');
+    assert.ok(refundContent.includes('late_payment') || refundContent.includes('late transactions'), 'Addresses late payments');
+    assert.ok(refundContent.includes('wrong') && refundContent.includes('network'), 'Addresses wrong network payments');
+    assert.ok(refundContent.includes('technical failure') || refundContent.includes('technical payment'), 'Addresses technical payment failures');
   });
 
   test('Standard QR Code component uses standard qrcode library with valid SVG encoding', () => {
@@ -974,20 +980,26 @@ async function runTests() {
   // --------------------------------------------------------------------------
   console.log('\n--- 13. PRIVACY & TERMS POLICY AUDIT ---');
 
-  test('Privacy policy /privacy includes coupon and payment metadata disclosures', () => {
-    const privacyPath = path.join(process.cwd(), 'src', 'app', 'privacy', 'page.tsx');
+  test('Privacy route /privacy redirects to canonical /privacy-policy with payment and Monetag disclosures', () => {
+    const privacyRedirectPath = path.join(process.cwd(), 'src', 'app', 'privacy', 'page.tsx');
+    const redirectContent = fs.readFileSync(privacyRedirectPath, 'utf-8');
+    assert.ok(
+      redirectContent.includes("permanentRedirect('/privacy-policy')"),
+      '/privacy must permanently redirect to canonical /privacy-policy'
+    );
+
+    const privacyPath = path.join(process.cwd(), 'src', 'app', 'privacy-policy', 'page.tsx');
     const content = fs.readFileSync(privacyPath, 'utf-8');
-    assert.ok(content.includes('Coupon Code Redemptions'), 'Privacy policy must disclose coupon code storage');
-    assert.ok(content.includes('Payment & Order Metadata'), 'Privacy policy must disclose order metadata handling');
+    assert.ok(content.includes('Payment Records') && content.includes('Payment Data & Transaction Records'), 'Privacy policy must disclose payment and order metadata handling');
     assert.ok(content.includes('Monetag'), 'Privacy policy must preserve Monetag disclosures');
   });
 
-  test('Terms of service /terms includes comprehensive coupon terms and discounted payment rules', () => {
-    const termsPath = path.join(process.cwd(), 'src', 'app', 'terms', 'page.tsx');
+  test('Terms of service /terms-of-service includes coupon terms and exact fractional payment rules', () => {
+    const termsPath = path.join(process.cwd(), 'src', 'app', 'terms-of-service', 'page.tsx');
     const content = fs.readFileSync(termsPath, 'utf-8');
-    assert.ok(content.includes('Promotional Coupon Codes'), 'Terms must contain Promotional Coupon Codes section');
-    assert.ok(content.includes('Server-Side Authority'), 'Terms must clarify server authority for discounts');
-    assert.ok(content.includes('Unique Payment Amount'), 'Terms must explain unique amounts based on final price');
+    assert.ok(content.toLowerCase().includes('promotional coupon codes'), 'Terms must disclose promotional coupon codes');
+    assert.ok(content.includes('Exact Fractional Amount'), 'Terms must explain exact fractional amounts');
+    assert.ok(content.includes('/payment-policy'), 'Terms must reference canonical /payment-policy');
   });
 
   test('Admin routes are excluded from public robots.ts and sitemap.ts', () => {

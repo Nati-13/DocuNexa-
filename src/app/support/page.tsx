@@ -17,7 +17,7 @@ export function generateMetadata(): Metadata {
 
 export default function SupportPage() {
   return (
-    <div className="min-h-screen bg-paper text-ink py-12 md:py-20 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-12 md:py-20 transition-colors">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         {/* Page Header */}
         <div className="text-center space-y-3 max-w-2xl mx-auto">
@@ -38,6 +38,6 @@ export default function SupportPage() {
         {/* Client Interactive Section */}
         <SupportClient />
       </div>
-    </div>
+    </main>
   );
 }

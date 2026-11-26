@@ -47,6 +47,9 @@
   "dependencies": {
     "@pdfsmaller/pdf-decrypt": "^1.0.1",
     "@pdfsmaller/pdf-encrypt": "^1.2.0",
+    "@signpdf/placeholder-pdf-lib": "^4.0.0",
+    "@signpdf/signer-p12": "^4.0.0",
+    "@signpdf/signpdf": "^4.0.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "@types/qrcode": "^1.5.6",
@@ -54,8 +57,9 @@
     "jszip": "^3.10.1",
     "lucide-react": "^0.475.0",
     "mammoth": "^1.12.3",
-    "next": "^15.1.7",
-    "nodemailer": "10.1.0",
+    "next": "^15.5.29",
+    "node-forge": "^1.4.4",
+    "nodemailer": "^10.6.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
     "pptxgenjs": "^4.0.1",
@@ -66,17 +70,26 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
     "@types/node": "^22.13.4",
+    "@types/node-forge": "^1.3.14",
     "@types/nodemailer": "8.0.2",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.1",
     "eslint-config-next": "^15.1.7",
+    "playwright": "^1.65.1",
     "postcss": "^8.5.2",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "postcss": "$postcss",
+    "pptxgenjs": {
+      "image-size": "2.1.0"
+    }
   },
   "allowScripts": {
     "esbuild": true,

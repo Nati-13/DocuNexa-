@@ -133,7 +133,7 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="space-y-20 md:space-y-28 pb-24 overflow-hidden bg-paper text-ink transition-colors">
+    <main className="space-y-20 md:space-y-28 pb-24 overflow-hidden bg-paper text-ink transition-colors">
       {/* ============================================================ */}
       {/* 1. HERO SECTION */}
       {/* ============================================================ */}
@@ -997,6 +997,6 @@ export default function HomePage() {
           })}
         </div>
       </Reveal>
-    </div>
+    </main>
   );
 }

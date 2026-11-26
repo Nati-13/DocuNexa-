@@ -74,7 +74,7 @@ DocuNexa is a privacy-first platform. Documents are processed in the customer's 
 | **2** | **Official support email and Telegram contact not confirmed** | The Telegram welcome message and website chat show these | Confirm and record in one config file |
 | **3** | **Maintenance scheduler removed because of Vercel Hobby cron limit** | SLA reminders, retention deletion, and cleanup need a scheduler | Choose an external cron service or Supabase scheduled functions now |
 | **4** | **Partial and limited tools (10 of 34)** | Marketing must match reality | Fix, label "Beta", or hide (Section 4) |
-| **5** | **NVIDIA hosting, retention, and data terms not verified** | Customer content must not leave without approved terms | Verify in writing before any Level 3 feature |
+| **5** | **NVIDIA hosting, retention, and data terms not verified** | Customer content must not leave without approved terms | Phase 2 implementation verified: NVIDIA Trial Catalog is restricted to internal evaluation/testing. Zero customer document bytes transmitted. Gateway defaults to `DOCUNEXA_KILL_SWITCH_AI=true`. Owner decision required on self-hosted NIM vs commercial hosting before Level 3 feature release. |
 | **6** | **Payment method for customers** | Changes the payment support flow | Decide: card, Telebirr, Chapa, or other |
 
 ---
@@ -359,14 +359,64 @@ The customer sees one simple DocuNexa experience. The intelligence works behind 
 
 ---
 
-## 15. Legal and Compliance
+## 15. Legal, Compliance, Transparency, and Accessibility
 
-- Update Privacy Policy and Terms of Service to cover AI processing, Telegram interactions, ticket retention, and data rights.
-- Ensure alignment with Ethiopian Personal Data Protection proclamation and GDPR (for EU visitors).
-- Provide straightforward data-access and account deletion mechanisms.
-- Clearly label the support assistant as AI.
-- Resolve public pricing statements (Free with optional Ad-Free / Pro subscriptions).
-- No unverified marketing claims (e.g. do not claim "Certified PDF/A" without automated validator proof; do not claim redaction without verified byte removal).
+> [!IMPORTANT]
+> ### Owner-Approved Phase 8 Requirements Formalized
+> The product owner has supplied and approved the mandatory requirements for **Phase 8: Privacy, Security, Legal Compliance, Transparency, and Accessibility**.
+>
+> **Mandatory Authorization Gate:**
+> These requirements are mandatory inputs to Phase 8. **Do NOT start Phase 8 planning execution or implementation yet.** Phase 8 remains strictly gated until Phase 7 completion and separate explicit owner authorization.
+
+### 15.1 Privacy and Data Protection
+- **Accurate Privacy Policy:** Comprehensive and truthful privacy disclosures detailing actual local-browser processing, minimal metadata transmission, and third-party data flows.
+- **Data Minimization:** Do not collect or store unnecessary personal or document data. Documents remain in client-side memory by default; telemetry and logs must avoid collecting PII or document text.
+- **Third-Party SDK Audit:** Audit every third-party SDK and client/server dependency for purpose, permissions, data access, transmission, retention, and software licensing.
+- **User Data Deletion Option:** Provide users with an accessible data deletion option and a documented, verifiable deletion request process.
+- **Clear Consent & Data-Use Disclosures:** Provide clear consent and transparent data-use disclosures on all applicable forms, input fields, and interaction endpoints.
+
+### 15.2 Legal and Business Transparency
+- **Core Legal Policies:** Legally grounded, comprehensive Terms of Service, Refund Policy, and Cookie Policy.
+- **Accurate & Verifiable Business Details:** Authentic corporate identity, verifiable business location, and verified support contact details.
+- **Honest Pricing:** No hidden fees, recurring surprises, or misleading pricing statements (harmonize all free vs Pro public text).
+- **Zero Unsupported Marketing Claims:** Eliminate unsupported product, privacy, security, performance, or compliance claims across all pages (e.g. no uncertified PDF/A claims, no unverified redaction guarantees).
+- **Ethical Design:** Strictly prohibit deceptive design patterns (dark patterns) or manipulative consent flows.
+
+### 15.3 Cookies and Communications
+- **Cookie Consent Banner:** Implement an appropriate, accessible cookie consent banner.
+- **Cookie & Tracking Categorization:** Identify and document actual cookie and tracking categories (strictly necessary, analytical, functional, marketing).
+- **Consent Respect & Pre-Consent Blocking:** Respect user consent choices and prevent non-essential tracking before consent where required by applicable laws.
+- **Marketing Communications Unsubscribe:** Provide accessible, functional unsubscribe mechanisms for all applicable marketing communications.
+
+### 15.4 Accessibility (a11y)
+- **Alternative Text:** Meaningful, descriptive alternative text for all informational images, icons, and diagrams.
+- **Color Contrast:** Sufficient WCAG-compliant color contrast ratios across light and dark modes.
+- **Keyboard Navigation:** Full keyboard-accessible navigation, logical focus order, and accessible interactive controls throughout all tools and modals.
+- **Accessibility Statement:** Publish an accessibility statement describing actual platform support and known limitations honestly.
+
+### 15.5 Intellectual Property
+- **Asset License Verification:** Verify licenses and usage rights for all fonts, images, icons, illustrations, and third-party assets used in the application.
+- **Attribution & License Conditions:** Accurately record and publish required third-party attributions and license conditions.
+
+### 15.6 Important Implementation Rules
+- **No Hallucinated Legal/Business Data:** Do not invent company registration details, business addresses, legal corporate identity, refund terms, or contact information. Mark missing owner information clearly for confirmation.
+- **No Unsubstantiated Compliance Proofs:** Do not draft legal policies that claim compliance without verifiable evidence and appropriate review.
+- **Contextual Cookie Evaluation:** Do not assume every cookie requires identical consent behavior; inspect actual application usage and applicable legal requirements.
+- **Formal Deletion Workflow Definition:** Define the deletion workflow, affected database tables, retention exceptions (e.g. security logs, financial ledgers), verification mechanisms, and completion reporting before implementing deletion pipelines.
+- **Retention Protection:** Do not silently delete records required for legitimate security, financial, or legal recordkeeping.
+
+### 15.7 Official Payment Receipts & Authenticity Verification (Owner-Approved Requirement)
+- **Official Payment Confirmation PDF:** Provide an official, downloadable confirmation PDF for every successfully completed payment.
+- **Comprehensive Transaction Metadata:** Include complete transaction details: customer identification (masked/safe), purchased service or subscription tier, payment amount, currency, ISO timestamp, unique transaction reference, and verified business identity information (from verified environment configuration; never invented).
+- **Cryptographic Document Signing:** Cryptographically digitally sign each receipt PDF to ensure any unauthorized post-issuance document alterations are immediately detectable.
+- **Unique Receipt Identifier:** Issue a collision-resistant, sequential or cryptographically random unique receipt number for every order.
+- **Authoritative Verification Page & QR Code:** Equip each receipt with a QR code resolving to an official DocuNexa receipt verification URL (`/verify-receipt` or `/verify`), backed by the authoritative server-side payment ledger.
+- **Lifecycle Synchronization:** Maintain strict state synchronization. When a payment is refunded, reversed, charged back, or voided, the authoritative receipt record and verification page must immediately reflect the updated status.
+- **Dual Delivery Pipeline:** Automatically dispatch the confirmation PDF via email to the customer's registered email address, and surface the receipt for on-demand download within the authenticated user profile under *Billing & Payments*.
+- **Fraud Prevention & Security Posture:** PDF permission restrictions and visible security watermarks may be applied as basic deterrents, but must never be presented as guaranteed copy protection. Absolute authenticity must rely strictly on cryptographic verification and the authoritative server-side payment record.
+- **Payment & Webhook Integrity:** Generate receipts exclusively upon verified payment-provider confirmation. Enforce strict webhook signature validation and idempotency keys to prevent duplicate, out-of-order, or fraudulent receipt generation.
+- **Strict Data Minimization & Secret Protection:** Never expose full payment card numbers (PAN), CVVs, banking credentials, private keys, or payment provider API secrets. Never invent or hallucinate company registration or legal entity details.
+- **Separately Approved Plan & Activation Gate:** Implementation requires a separately submitted and approved engineering plan. The feature must remain inactive against production payment providers until explicit Owner sign-off is granted.
 
 ---
 
@@ -386,15 +436,15 @@ The customer sees one simple DocuNexa experience. The intelligence works behind 
 | :-: | :--- | :--- |
 | **0** | **Baseline Freeze & Blocker Resolution**: Freeze branch, commit, migrations, env vars, existing support. Resolve Blockers 1–6. | Baseline recorded |
 | **1** | **Security Foundation**: Implement Levels 1, 3, 4, 5 basics; Level 2 upload defense; kill switches; monitoring. | Security tests pass |
-| **2** | **AI Gateway & Model Validation**: Model selection, DocuNexa task benchmark, privacy controls. | Benchmark passed |
+| **2** | **AI Gateway & Model Validation**: Multi-provider AI Gateway (`src/lib/ai/gateway.ts`), Fowler circuit breaker (`src/lib/ai/circuitBreaker.ts`), token quota & monthly spending controls (`src/lib/ai/usageLedger.ts`), additive schema migration (`supabase/migrations/20261122120000_phase2_ai_usage_ledger.sql`), 220-case automated benchmark suite (`test/fixtures/ai/docunexa-task-benchmark-220.json`), and evaluation runner (`scripts/evaluate-model-220.ts`). 130 offline parser cases reconciled: 69 PASS, 61 DEFERRED, 0 FAIL. Live external evaluation reported honestly as BLOCKED (zero API keys loaded in offline test env). | Benchmark passed; Gateway & controls verified (PASS WITH LIMITATIONS) |
 | **3** | **Shared Ticket Backend & Dashboard**: Unified schema integration, agent dashboard. | Tickets & replies work |
 | **4** | **Website AI Support Chat**: Embed chat widget on ticket backend with human escalation. | Chat & escalation pass |
 | **5** | **PDF Unit Cutter AI Pilot**: Natural-language cutting plan flow with validation preview. | Validation & preview pass |
-| **6** | **Telegram Bot Integration**: `@docunexa_bot` on unified backend with deduplication. | No duplicates, zero leaks |
-| **7** | **Tool Suite Intelligence & Remediation**: AI across tools; fix, Beta-label, or hide the 10 weak tools. | Per-tool tests pass |
-| **8** | **Full Security & Privacy Audit**: Penetration testing, incident tabletop drill, privacy review. | Zero critical findings |
-| **9** | **Full Staging Regression**: End-to-end rehearsal across 34 tools, accounts, payments, AI, and disaster recovery. | 100% test pass rate |
-| **10** | **Final Production Migration Safety Review**: Comprehensive safety gate prior to any production authorization. | Review passed |
+| **6** | **Telegram Bot Integration**: `@docunexa_bot` on unified backend with deduplication. Hardened webhook with timing-safe comparison (`crypto.timingSafeEqual`) and 64 KB payload boundary (`readBoundedJson`), unified complaints into canonical `support_tickets` (`channel = 'telegram'`), and bidirectional human reply delivery from web dashboard via durable `telegram_outbox`. Offline test suite passed 17/17 (100%). | Hardened, synchronized & verified (PASS) |
+| **7** | **Tool Suite Intelligence & Remediation**: AI across tools (staged by groups): Group 1 (Split PDF, Extract Pages) CLOSED; Group 2 (10 weak tools remediated, Redact PDF hidden, Edit PDF renamed to Text Annotation Stamp (Beta), language tiers recorded) ACCEPTED; Group 3 (Merge PDF, Organize PDF AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED); Group 4 (Remove Pages, Rotate PDF AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED); Group 5 (Add Page Numbers, Add Watermark AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED); Group 6 (Crop PDF, Compress PDF AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED); Group 7 (JPG to PDF, PDF to JPG AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED); Group 8 (PDF to Word, PDF to Excel AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED); Group 9 (PDF to PowerPoint, Scan to PDF AI assistance) CLOSED (Limitation: Real browser process NOT VERIFIED; server pre-flight route optimization deferred). Product Owner approved Option A: Group 10 intentionally not implemented. Phase 7 formally concluded at Group 9 with 16 core tools modernized. Remaining candidate tools deferred or excluded: protect-pdf and unlock-pdf (permanently excluded due to password leakage risk), pdf-forms (excluded due to PII leakage risk), compare-pdf (excluded due to document content leakage risk), html-to-pdf (deferred due to unpaginated raw HTML text and low utility), sign-pdf (deferred as tactile visual placement on canvas preview is preferred). pdf-to-markdown remains assigned to Level 3 Document Intelligence. | COMPLETE — CLOSED AT GROUP 9 (PASS WITH LIMITATIONS) |
+| **8** | **Full Security, Privacy, Legal, Transparency, Accessibility & Official Payment Receipts Audit (Owner-Approved Requirements)**: Comprehensive audit covering privacy policy & data minimization; 3rd-party SDK audit; user deletion workflow; Terms of Service, Refund & Cookie policies; verified business identity & pricing; cookie consent banner & pre-consent blocking; WCAG accessibility (alt text, contrast, keyboard nav, accessibility statement); IP asset license verification; penetration testing & incident drill; and official payment confirmation receipts with cryptographic signing, QR verification, lifecycle synchronization (refund/void), dual delivery, and payment webhook integrity. Staged execution: **Group 1 (Legal Policies, Pricing Harmonization & Canonical Route Consolidation) FORMALLY CLOSED (PASS)**. **Group 2 (Cookie Consent & Pre-Consent Tracking Protection) FORMALLY CLOSED (PASS WITH LIMITATIONS)** — dedicated `CONSENT_SIGNING_SECRET`, SHA-256 `consent_tokens` revocation ledger, transactional `replace_consent_token_atomic` RPC concurrency & `HTTP 409` stale conflict guard, and `34/34` unit/handler tests. **Group 3 (Account Deletion & Privacy Rights) FORMALLY CLOSED (PASS WITH LIMITATIONS)** — server-verified password + TOTP/AAL2 MFA, durable zero-PII `cleanup_manifest`, ordered support/Telegram/AI/payment/legal cleanup, `ON DELETE SET NULL` manifest recovery, `manual_review_required` guard, verified `@supabase/auth-js` JWT/deleteUser session revocation, `97/97` staging integration checks on `geohojaknkovgecxgroa` (`32/32` migrations, baseline restored), and `25/25` unit tests. **Groups 4 & 5 (WCAG 2.1 AA Accessibility + Third-Party SDK, Dependency Privacy & Asset Licensing): OPEN — NOT READY (OWNER DECISIONS REQUIRED)** (see `DOCUNEXA_2.0_PHASE_8_GROUPS_4_5_FINAL_CLOSEOUT_READINESS_CHECKPOINT.md`). **Group 6 (Payment Receipts & Authenticity): DEVELOPMENT IMPLEMENTED — PENDING INDEPENDENT RE-AUDIT (PRODUCTION DISABLED)** — additive migrations `20261125000000_phase8_payment_receipts.sql`, `20261125010000_phase8_receipt_issuance_and_outbox_worker.sql` & `20261125020000_phase8_atomic_receipt_outbox_and_reconciliation.sql` (not applied), transactional `enqueue_receipt_issuance_job_tx` inside `confirm_payment_order` & `admin_approve_payment_atomic`, bounded `reconcile_missing_receipt_issuance_jobs` sweep, isolated `/api/cron/receipts` + Hobby-compatible `vercel.json` schedule, dedicated `Ed25519` canonical record signing + `@signpdf`/`node-forge` PKCS#7 PDF signing, private storage adapter, `/verify-receipt` zero-PII QR verification, IDOR-protected `/api/account/receipts` & download, `AccountView.tsx` receipt history UI, `THIRD_PARTY_NOTICES.md` updated, fail-closed defaults (`DOCUNEXA_RECEIPT_ISSUANCE_ENABLED=false`, `DOCUNEXA_RECEIPT_EMAIL_ENABLED=false`, empty allowlist), and synthetic + PGlite concurrency test suites (`test/phase8-group6-payment-receipts.test.ts`, `test/phase8-group6-atomic-recovery-and-cron.test.ts`). See `DOCUNEXA_2.0_PHASE_8_GROUP_6_CRITICAL_REMEDIATION_ROUND_2_REPORT.md`. | Groups 1–3 CLOSED; Groups 4–5 OPEN; Group 6 dev-implemented, pending re-audit (prod disabled) |
+| **9** | **Full Staging Regression**: End-to-end rehearsal across 34 tools, accounts, payments, receipts, AI, and recovery (`52/52` offline suites, `97/97` staging DB integration, `30/30` + `13/13` Group 6 suites, live Playwright acceptance, `typecheck`, `lint`, staging `next build`). | COMPLETE — STAGING REGRESSION PASSED WITH DOCUMENTED LIMITATIONS |
+| **10** | **Final Production Migration Safety Review**: Comprehensive safety gate across 35 additive migrations, security, `0` `npm audit` vulnerabilities, operational readiness, and owner-accepted Group 4/5 deferrals (`DOCUNEXA_2.0_PHASE_10_FINAL_PRODUCTION_MIGRATION_SAFETY_REVIEW.md`). | COMPLETE — READY WITH OWNER-ACCEPTED CONDITIONS |
 
 ---
 
@@ -410,6 +460,7 @@ The customer sees one simple DocuNexa experience. The intelligence works behind 
 - **Support**: End-to-end ticket lifecycle, SLA warning alerts, cross-channel reply delivery.
 - **Recovery**: Backup restoration drills, rollback execution, kill switch actuation.
 - **Cost**: Token quota enforcement and automatic spend limit shutoff.
+- **Payment Receipts & Cryptographic Verification**: Signature validation, alteration detection, QR-code lookup, lifecycle state sync (refund/void), idempotency, webhook signature verification, credential sanitization.
 
 ---
 
@@ -421,6 +472,17 @@ The customer sees one simple DocuNexa experience. The intelligence works behind 
 - [ ] All 34 tools pass functional verification, or are labeled Beta or hidden.
 - [ ] AI outages never impair client-side PDF tool execution.
 - [ ] Zero document contents leave the browser without explicit disclosure and consent.
+
+### Payment Receipts & Authenticity
+- [ ] Payment confirmation PDF generated automatically on verified settlement.
+- [ ] Tamper-evident cryptographic signature verified; document alterations detectable.
+- [ ] Authoritative verification page validates receipt against server-side database.
+- [ ] QR code resolves directly to official receipt verification page.
+- [ ] Receipts delivered via email and accessible in user profile under Billing & Payments.
+- [ ] Lifecycle status transitions (refunded, reversed, void) accurately reflected.
+- [ ] Zero payment secrets (CVV, full PAN, credentials) exposed.
+- [ ] Idempotency prevents duplicate receipts; webhook signatures enforced.
+- [ ] No production payment activation without explicit authorization.
 
 ### Security (Five Levels)
 - [ ] Level 1: WAF, rate limits, bot protection, and security headers verified.
@@ -457,8 +519,10 @@ The customer sees one simple DocuNexa experience. The intelligence works behind 
 2. **Official Support Contacts**: Confirm official email (`support@docunexa.pro.et` or `docunexa.security@gmail.com`) and Telegram handle (`@docunexa_bot`).
 3. **Payment Methods**: Keep existing Bybit crypto settlement (Aptos, Tron, Polygon USDC) or integrate local payment processors (e.g. Telebirr, Chapa)?
 4. **Support Staffing & SLA**: Support agent assignments and confirmed realistic first-response target.
-5. **Launch Languages**: Confirm primary launch languages (e.g. English, Amharic) and mark others (Afaan Oromo, Tigrinya) as experimental initially?
+5. **Launch Languages**: **APPROVED (Phase 7)**: English is primary; Amharic is Beta; Afaan Oromo and Tigrinya are experimental without certified claims.
 6. **Fallback AI Model**: Designated backup LLM provider/model if NVIDIA Nemotron is unavailable.
 7. **Maintenance Scheduler**: Preferred production scheduling mechanism (External cron runner with `CRON_SECRET`, Supabase `pg_cron`, or Vercel Pro upgrade)?
-8. **Weak Tool Triage**: Specific status designation (Fixed, Beta, or Hidden) for the 10 partial/limited tools.
+8. **Weak Tool Triage**: **APPROVED (Phase 7)**: Redact PDF kept hidden until independent security audit; Edit PDF renamed to Text Annotation Stamp (Beta); Repair, OCR, PDF/A, and Office converters labeled Beta with explicit disclaimers.
 9. **Infrastructure Security Budget**: Budget allocation for external WAF, commercial malware scanning API, and third-party penetration testing.
+10. **Phase 8 Scope & Requirements**: **APPROVED (Owner-Approved Requirements)**: Phase 8 scope formalized to encompass Privacy and data protection (accurate policy, data minimization, third-party SDK audit, user deletion process, clear consent disclosures), Legal & business transparency (Terms of Service, Refund policy, Cookie policy, verified business identity, honest pricing, zero unsupported claims, no dark patterns), Cookies & communications (cookie consent banner, tracking categorization, pre-consent blocking, unsubscribe links), Accessibility (meaningful alt text, color contrast, keyboard nav, accessibility statement), and Intellectual property (font/asset licensing, attribution). Strict implementation rules enforce no invented business/legal data, no unverified compliance claims, and no silent record deletion. Phase 8 planning/execution remains gated pending explicit separate authorization.
+11. **Official Payment Receipts & Authenticity Verification**: **APPROVED (Owner-Approved Requirement)**: Mandate official payment confirmation PDFs for every successfully completed payment with cryptographic digital signing, unique receipt numbers, QR verification codes, authoritative server-side record verification, lifecycle status updates (refund/void), dual delivery (email + Billing & Payments profile), webhook signature validation, idempotency, zero payment secret leakage, and prohibition of invented legal/business data. Feature requires a separately approved implementation plan and must not be activated against production payment providers without explicit authorization.

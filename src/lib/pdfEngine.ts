@@ -545,19 +545,54 @@ export async function imagesToPdf(
 // ----------------------------------------------------------------------
 // 10. PDF TO IMAGES
 // ----------------------------------------------------------------------
+export interface PdfToImagesOptions {
+  pages?: number[]; // Specific 1-based page numbers to render (defaults to all)
+  scale?: number; // Viewport scale multiplier (default: 1.5)
+  format?: 'image/jpeg' | 'image/png'; // Output image format (default: 'image/jpeg')
+  quality?: number; // Compression quality for JPEG (default: 0.92)
+}
+
 export async function pdfToImages(
   buffer: ArrayBuffer,
-  scale = 1.5,
+  scaleOrOptions: number | PdfToImagesOptions = 1.5,
   onProgress?: (current: number, total: number) => void
 ): Promise<{ pageNumber: number; blob: Blob; dataUrl: string }[]> {
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(toSafeBuffer(buffer)));
   const pdfDoc = await loadingTask.promise;
   const totalPages = pdfDoc.numPages;
-  const images: { pageNumber: number; blob: Blob; dataUrl: string }[] = [];
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    if (onProgress) onProgress(pageNum, totalPages);
+  let scale = 1.5;
+  let targetPages: number[] | null = null;
+  let mimeType = 'image/jpeg';
+  let quality = 0.92;
+
+  if (typeof scaleOrOptions === 'number') {
+    scale = scaleOrOptions;
+  } else if (scaleOrOptions && typeof scaleOrOptions === 'object') {
+    if (typeof scaleOrOptions.scale === 'number' && scaleOrOptions.scale > 0) {
+      scale = scaleOrOptions.scale;
+    }
+    if (Array.isArray(scaleOrOptions.pages) && scaleOrOptions.pages.length > 0) {
+      targetPages = scaleOrOptions.pages;
+    }
+    if (scaleOrOptions.format === 'image/png') {
+      mimeType = 'image/png';
+    }
+    if (typeof scaleOrOptions.quality === 'number' && scaleOrOptions.quality >= 0 && scaleOrOptions.quality <= 1) {
+      quality = scaleOrOptions.quality;
+    }
+  }
+
+  const images: { pageNumber: number; blob: Blob; dataUrl: string }[] = [];
+  const pagesToProcess = targetPages
+    ? targetPages.filter((p) => p >= 1 && p <= totalPages)
+    : Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  let processedCount = 0;
+  for (const pageNum of pagesToProcess) {
+    processedCount++;
+    if (onProgress) onProgress(processedCount, pagesToProcess.length);
     const page = await pdfDoc.getPage(pageNum);
     const viewport = page.getViewport({ scale });
 
@@ -567,9 +602,9 @@ export async function pdfToImages(
     const ctx = canvas.getContext('2d');
     if (ctx) {
       await page.render({ canvasContext: ctx, viewport }).promise;
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const dataUrl = canvas.toDataURL(mimeType, quality);
       const blob = await new Promise<Blob>((resolve) =>
-        canvas.toBlob((b) => resolve(b || new Blob()), 'image/jpeg', 0.92)
+        canvas.toBlob((b) => resolve(b || new Blob()), mimeType, quality)
       );
       images.push({ pageNumber: pageNum, blob, dataUrl });
     }

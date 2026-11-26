@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CutProgressItem } from '@/types';
 import { downloadFile } from '@/lib/cutter';
+import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
 
 interface CompletionModalProps {
   completedItems: CutProgressItem[] | null;
@@ -33,6 +34,12 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
   onStartNew,
   onClose,
 }) => {
+  const isOpen = Boolean(completedItems && completedItems.length > 0);
+  const dialogRef = useAccessibleDialog<HTMLDivElement>({
+    isOpen,
+    onClose,
+  });
+
   if (!completedItems || completedItems.length === 0) return null;
 
   const formatBytes = (bytes?: Uint8Array): string => {
@@ -44,14 +51,22 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-in fade-in duration-150">
-      <div className="bg-surface rounded-md border border-border text-ink max-w-xl w-full p-6 sm:p-8 space-y-6 shadow-subtle">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="completion-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-in fade-in duration-150"
+    >
+      <div
+        ref={dialogRef}
+        className="bg-surface rounded-md border border-border text-ink max-w-xl w-full p-6 sm:p-8 space-y-6 shadow-subtle"
+      >
         {/* Celebration Header */}
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-md bg-paper border border-border flex items-center justify-center text-brand mx-auto">
-            <CheckCircle2 className="w-7 h-7" />
+            <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
           </div>
-          <h3 className="text-xl font-serif font-bold text-ink">
+          <h3 id="completion-modal-title" className="text-xl font-serif font-bold text-ink">
             PDF Splitting Completed!
           </h3>
           <p className="text-sm text-muted">

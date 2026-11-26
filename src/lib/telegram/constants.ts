@@ -118,9 +118,18 @@ export function stripTelegramCommandSuffix(
     return lower;
   }
   const expectedSuffix = `@${botUsername.toLowerCase()}`;
-  const stripped = lower.endsWith(expectedSuffix)
+  let stripped = lower.endsWith(expectedSuffix)
     ? lower.slice(0, lower.length - expectedSuffix.length)
     : lower;
+
+  if (stripped.includes('@')) {
+    const atIdx = stripped.indexOf('@');
+    const suffixPart = stripped.slice(atIdx + 1);
+    if (suffixPart === 'docunexa_bot' || suffixPart === 'docunexa_staging_support_bot') {
+      stripped = stripped.slice(0, atIdx);
+    }
+  }
+
   return stripped.slice(1);
 }
 
@@ -359,7 +368,7 @@ DocuNexa offers promotional coupon codes for Ad-Free upgrades.
 • <b>Support Tickets &amp; Files:</b> Structured tickets are securely stored in DocuNexa's database. File attachments and screenshots are routed directly to human support staff, never submitted to AI.
 • <b>Data Minimization:</b> Do not share passwords, payment card numbers, or private keys in chat.
 
-🛡️ <a href="${siteUrl}/security">Security Architecture</a> | <a href="${siteUrl}/privacy">Privacy Policy</a>`,
+🛡️ <a href="${siteUrl}/security">Security Architecture</a> | <a href="${siteUrl}/privacy-policy">Privacy Policy</a>`,
 
     support: `📩 <b>DocuNexa Customer Support:</b>
 Need human assistance?

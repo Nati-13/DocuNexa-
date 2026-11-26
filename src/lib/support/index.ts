@@ -1,5 +1,7 @@
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/admin/audit';
+import { enqueueTelegramOutboxMessage } from '@/lib/telegram/outbox';
+import { escapeHtml } from '@/lib/telegram/bot';
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_PRIORITIES,
@@ -210,7 +212,15 @@ export async function appendTicketMessage(params: {
   userEmail?: string;
   customerUserId?: string | null;
   updateStatus?: SupportStatus;
-}): Promise<{ success: boolean; messageId?: string; error?: string; statusCode?: number }> {
+}): Promise<{
+  success: boolean;
+  messageId?: string;
+  error?: string;
+  statusCode?: number;
+  outboxQueued?: boolean;
+  outboxId?: string;
+  deduplicated?: boolean;
+}> {
   const admin = createAdminSupabaseClient();
   const nowIso = new Date().toISOString();
   const channel = params.senderChannel || 'web';
@@ -218,7 +228,7 @@ export async function appendTicketMessage(params: {
   // 1. Fetch ticket to verify existence and check ownership if customer
   const { data: currentTicket, error: fetchErr } = await admin
     .from('support_tickets')
-    .select('id, user_id, first_human_response_at, status')
+    .select('id, user_id, first_human_response_at, status, channel, ticket_ref, admin_notes')
     .eq('id', params.ticketId)
     .single();
 
@@ -237,7 +247,7 @@ export async function appendTicketMessage(params: {
   let convId: string | null = null;
   const { data: convRows } = await admin
     .from('support_conversations')
-    .select('id')
+    .select('id, channel, telegram_chat_id')
     .eq('ticket_id', params.ticketId)
     .limit(1);
 
@@ -320,7 +330,91 @@ export async function appendTicketMessage(params: {
 
   await admin.from('support_tickets').update(ticketUpdates).eq('id', params.ticketId);
 
-  return { success: true, messageId: msgData.id };
+  // 5. If human agent replied and ticket originates from Telegram, enqueue into telegram_outbox
+  let outboxQueued = false;
+  let outboxId: string | undefined = undefined;
+  let outboxDeduplicated = false;
+
+  const isTelegramTicket =
+    (currentTicket as any)?.channel === 'telegram' ||
+    (convRows && convRows[0] && (convRows[0] as any).channel === 'telegram');
+
+  if (params.senderRole === 'agent' && isTelegramTicket) {
+    let targetChatId: number | null = null;
+
+    // Check conversation container first
+    if (convRows && convRows[0] && (convRows[0] as any).telegram_chat_id) {
+      const parsed = Number((convRows[0] as any).telegram_chat_id);
+      if (!Number.isNaN(parsed) && parsed !== 0) {
+        targetChatId = parsed;
+      }
+    }
+
+    // Check admin_notes next
+    if (!targetChatId && (currentTicket as any)?.admin_notes) {
+      try {
+        const parsedNotes = JSON.parse((currentTicket as any).admin_notes);
+        const noteChatId = Number(parsedNotes.telegram_chat_id || parsedNotes.customer_chat_id);
+        if (!Number.isNaN(noteChatId) && noteChatId !== 0) {
+          targetChatId = noteChatId;
+        }
+      } catch {}
+    }
+
+    // Fall back to telegram_support_tickets lookup
+    if (!targetChatId && (currentTicket as any)?.ticket_ref) {
+      try {
+        const { data: tgTicket } = await admin
+          .from('telegram_support_tickets')
+          .select('customer_chat_id')
+          .eq('ticket_ref', (currentTicket as any).ticket_ref)
+          .maybeSingle();
+        if (tgTicket?.customer_chat_id) {
+          const parsed = Number(tgTicket.customer_chat_id);
+          if (!Number.isNaN(parsed) && parsed !== 0) {
+            targetChatId = parsed;
+          }
+        }
+      } catch {}
+    }
+
+    if (targetChatId) {
+      const ticketRefLabel = (currentTicket as any).ticket_ref || params.ticketId.slice(0, 8);
+      const safeReplyText = escapeHtml(params.messageText);
+      const formattedHtml = `💬 <b>DocuNexa Support Reply:</b>\n\n${safeReplyText}\n\n<i>Ticket Ref: #${escapeHtml(ticketRefLabel)}</i>`;
+
+      try {
+        const outboxRes = await enqueueTelegramOutboxMessage({
+          idempotencyKey: `tg_reply_msg_${msgData.id}`,
+          chatId: targetChatId,
+          actionType: 'send_message',
+          payload: {
+            text: formattedHtml,
+            parse_mode: 'HTML',
+            support_message_id: msgData.id,
+            ticket_id: params.ticketId,
+          },
+          ticketId: params.ticketId,
+        });
+
+        if (outboxRes.success) {
+          outboxQueued = true;
+          outboxId = outboxRes.outboxId;
+          outboxDeduplicated = Boolean(outboxRes.deduplicated);
+        }
+      } catch (enqueueErr) {
+        console.error('[tg-reply] Failed to enqueue Telegram outbox reply:', enqueueErr);
+      }
+    }
+  }
+
+  return {
+    success: true,
+    messageId: msgData.id,
+    outboxQueued,
+    outboxId,
+    deduplicated: outboxDeduplicated,
+  };
 }
 
 /**

@@ -1,23 +1,70 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, type RefObject } from 'react';
 import Link from 'next/link';
 import { TOOL_CATEGORIES, ALL_TOOLS } from '@/config/tools';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ArrowRight, Scissors } from 'lucide-react';
 
 interface MegaMenuProps {
+  id?: string;
   isOpen: boolean;
   onClose: () => void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
-export const MegaMenu: React.FC<MegaMenuProps> = ({ isOpen, onClose }) => {
+export const MegaMenu: React.FC<MegaMenuProps> = ({
+  id = 'tools-mega-menu',
+  isOpen,
+  onClose,
+  triggerRef,
+}) => {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      const focusInsideMenu = Boolean(
+        menuRef.current &&
+          document.activeElement &&
+          menuRef.current.contains(document.activeElement)
+      );
+      onClose();
+      if (focusInsideMenu) {
+        triggerRef?.current?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose, triggerRef]);
+
   if (!isOpen) return null;
 
   return (
     <div
+      id={id}
+      ref={menuRef}
       className="absolute top-full left-0 w-full bg-surface border-b border-border shadow-md z-50 animate-in fade-in duration-150"
       onMouseLeave={onClose}
+      onBlur={(e) => {
+        const nextFocused = e.relatedTarget as Node | null;
+        if (
+          nextFocused &&
+          !e.currentTarget.contains(nextFocused) &&
+          !triggerRef?.current?.contains(nextFocused)
+        ) {
+          onClose();
+        }
+      }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Flagship Banner inside Mega Menu */}

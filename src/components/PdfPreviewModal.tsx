@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { DetectedPart } from '@/types';
 import { renderPdfPageToCanvas, cancelActiveCanvasRender, getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
 
 interface PdfPreviewModalProps {
   part: DetectedPart | null;
@@ -34,6 +35,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   onClose,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const dialogRef = useAccessibleDialog<HTMLDivElement>({
+    isOpen: Boolean(part),
+    onClose,
+  });
   const pdfDocRef = useRef<any>(null);
   const currentBufferRef = useRef<ArrayBuffer | null>(null);
   const renderSeqRef = useRef<number>(0);
@@ -205,14 +210,22 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   if (!part) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-ink/40 animate-in fade-in duration-150">
-      <div className="bg-surface rounded-md border border-border text-ink max-w-4xl w-full h-[90vh] flex flex-col overflow-hidden shadow-subtle">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pdf-preview-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-ink/40 animate-in fade-in duration-150"
+    >
+      <div
+        ref={dialogRef}
+        className="bg-surface rounded-md border border-border text-ink max-w-4xl w-full h-[90vh] flex flex-col overflow-hidden shadow-subtle"
+      >
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-surface">
           <div>
             <div className="flex items-center space-x-2">
-              <h3 className="font-semibold text-ink text-base sm:text-lg flex items-center">
-                <FileText className="w-5 h-5 text-brand mr-2" />
+              <h3 id="pdf-preview-title" className="font-semibold text-ink text-base sm:text-lg flex items-center">
+                <FileText className="w-5 h-5 text-brand mr-2" aria-hidden="true" />
                 {part.title}
               </h3>
               {currentPage === startPage && (

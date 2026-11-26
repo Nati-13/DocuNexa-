@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
@@ -23,6 +23,7 @@ export const Navbar: React.FC = () => {
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const toolsTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Keyboard shortcut for search (Cmd+K / Ctrl+K)
   useEffect(() => {
@@ -38,24 +39,28 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-surface border-b border-border transition-colors">
+      <header
+        className="sticky top-0 z-40 w-full bg-surface border-b border-border transition-colors"
+        onMouseLeave={() => setIsMegaMenuOpen(false)}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Brand Logo */}
           <div className="flex items-center gap-8">
             <DocuNexaLogo size="sm" showTagline={false} />
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center gap-1">
+            <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1">
               {/* Tools Mega Menu Trigger */}
               <div
                 className="relative"
                 onMouseEnter={() => setIsMegaMenuOpen(true)}
               >
                 <button
+                  ref={toolsTriggerRef}
                   type="button"
-                  onClick={() => setIsMegaMenuOpen(!isMegaMenuOpen)}
+                  onClick={() => setIsMegaMenuOpen((prev) => !prev)}
                   aria-expanded={isMegaMenuOpen}
-                  aria-haspopup="true"
+                  aria-controls="tools-mega-menu"
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                     isMegaMenuOpen || pathname.startsWith('/tools')
                       ? 'text-brand bg-paper border border-border'
@@ -134,12 +139,11 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
-              aria-label="Search tools (⌘K)"
               className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-paper hover:bg-paper/80 text-muted hover:text-ink text-xs font-medium transition-colors border border-border cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden"
             >
-              <Search size={14} />
-              <span className="hidden sm:inline">Search tools...</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-medium bg-surface border border-border text-muted rounded">
+              <Search size={14} aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">Search tools...</span>
+              <kbd aria-hidden="true" className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-medium bg-surface border border-border text-muted rounded">
                 ⌘K
               </kbd>
             </button>
@@ -161,8 +165,10 @@ export const Navbar: React.FC = () => {
 
             {/* Mobile Hamburger Toggle */}
             <button
+              type="button"
               onClick={() => setIsMobileDrawerOpen(true)}
               aria-label="Open mobile menu"
+              aria-expanded={isMobileDrawerOpen}
               className="lg:hidden p-2 rounded-md text-ink hover:bg-paper border border-border transition-colors cursor-pointer"
             >
               <Menu size={20} />
@@ -172,8 +178,10 @@ export const Navbar: React.FC = () => {
 
         {/* Mega Menu Container */}
         <MegaMenu
+          id="tools-mega-menu"
           isOpen={isMegaMenuOpen}
           onClose={() => setIsMegaMenuOpen(false)}
+          triggerRef={toolsTriggerRef}
         />
       </header>
 

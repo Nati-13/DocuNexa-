@@ -58,7 +58,7 @@ export default function ToolsDirectoryPage() {
   });
 
   return (
-    <div className="min-h-screen bg-paper text-ink transition-colors py-10 md:py-16">
+    <main className="min-h-screen bg-paper text-ink transition-colors py-10 md:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         {/* Page Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
@@ -224,6 +224,6 @@ export default function ToolsDirectoryPage() {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -322,7 +322,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Extracts and preserves salvageable pages from damaged file containers',
     ],
     limitations: [
-      'Completely destroyed byte streams or zero-byte files cannot be reconstructed',
+      'Repair PDF (Beta): Handles supported structural repair cases (XREF tables, trailers). Completely destroyed byte streams or zero-byte files cannot be reconstructed',
       'Password-encrypted corrupted files cannot be repaired without the decryption key',
     ],
     howToSteps: [
@@ -355,8 +355,8 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Provides selectable text transcript and searchable document output',
     ],
     limitations: [
-      'Processing speed depends entirely on client CPU capabilities and document page count',
-      'Handwritten, low-contrast, or skewed scans have lower recognition accuracy than clean typography',
+      'OCR PDF (Beta): Browser resource usage is intensive on large multi-page files. Processing speed depends entirely on client CPU capabilities',
+      'Accuracy depends on scan quality; handwritten, low-contrast, or skewed scans have lower recognition accuracy than clean typography',
     ],
     howToSteps: [
       'Upload your scanned PDF document or page image.',
@@ -421,7 +421,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Zero server-side transmission for confidential reports and resumes',
     ],
     limitations: [
-      'Complex WordArt, macros, dynamic ActiveX controls, and intricate nested text boxes are simplified',
+      'Word to PDF (Beta): Reconstructs text, basic formatting, and paragraphs from .docx XML. Complex WordArt, macros, dynamic ActiveX controls, multicolumn layouts, and intricate nested text boxes are simplified',
       'Legacy binary .doc format has limited browser parsing compared to modern .docx OpenXML',
     ],
     howToSteps: [
@@ -454,7 +454,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Compiles all presentation slides into a single downloadable PDF',
     ],
     limitations: [
-      'Audio, video embeds, and dynamic slide transition animations cannot be represented in static PDF',
+      'PowerPoint to PDF (Beta): Slide layouts and basic shapes supported. Audio, video embeds, 3D vector graphics, and dynamic slide transition animations cannot be represented in static PDF',
       'Complex custom SmartArt graphics may be rendered as simplified text elements',
     ],
     howToSteps: [
@@ -487,7 +487,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Multi-page pagination for long spreadsheet rows',
     ],
     limitations: [
-      'Interactive VBA macros, pivot tables, and dynamic chart widgets are not rendered as live graphics',
+      'Excel to PDF (Beta): Converts spreadsheet data and simple table grids. Interactive VBA macros, pivot tables, and dynamic chart widgets are not rendered as live graphics',
       'Extremely wide spreadsheets with dozens of columns will wrap or paginate across sheets',
     ],
     howToSteps: [
@@ -667,17 +667,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
   // 20. PDF to PDF/A
   {
     slug: 'pdf-to-pdfa',
-    name: 'Archive-ready PDF (Experimental)',
+    name: 'PDF to PDF/A',
     category: 'convert-from',
-    title: 'Archive-ready PDF (Experimental) — Prepare PDF for Long-Term Archiving | DocuNexa',
+    title: 'PDF to PDF/A (Beta) — Prepare PDF for Long-Term Archiving | DocuNexa',
     description:
-      'Prepare PDF document metadata toward long-term preservation workflows. Experimental metadata preparation without claiming ISO 19005 certification.',
-    h1: 'Archive-ready PDF (Experimental)',
+      'Convert PDFs to archive-ready format with embedded sRGB ICC profile and XMP metadata (PDF/A-2b). Conformance is not certified without veraPDF validation (Beta).',
+    h1: 'PDF to PDF/A',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-to-pdfa`,
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'PDF (.pdf)',
     whatItDoes:
-      'Archive-ready PDF (Experimental) prepares document metadata toward preservation standards, injecting basic archival metadata dictionaries.',
+      'PDF to PDF/A (Beta) prepares document metadata toward preservation standards, injecting basic archival metadata dictionaries and sRGB color profiles.',
     capabilities: [
       'Injects basic archival XMP metadata identification schemas into document trailers',
       'Standardizes document catalog and color space identifiers',
@@ -685,7 +685,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Processes files locally in browser memory with zero external transmission',
     ],
     limitations: [
-      'Experimental client-side implementation; prepares metadata but does NOT provide certified ISO 19005 compliance (e.g. strict font subset embedding, ICC color profiles, or transparency removal). Formal archival submission requires validation via tools like veraPDF.',
+      'PDF to PDF/A (Beta): Injects archival XMP metadata packet and sRGB ICC profile. Conformance is NOT certified without independent validation (e.g. veraPDF validator). Strict PDF/A compliance requires font subset embedding, ICC output intents, and pre-press validation not guaranteed client-side',
       'Documents with proprietary non-embedded fonts require pre-embedding',
     ],
     howToSteps: [
@@ -829,33 +829,34 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
   // 25. Edit PDF
   {
     slug: 'edit-pdf',
-    name: 'Edit PDF',
+    name: 'Text Annotation Stamp (Beta)',
     category: 'edit',
-    title: 'Edit PDF Online — Add Text, Annotations & Shapes in Browser | DocuNexa',
+    title: 'Text Annotation Stamp (Beta) — Add Text Overlays to PDF | DocuNexa',
     description:
-      'Add text notes, highlights, rectangles, and freehand drawings directly onto PDF pages in your browser. Private, free, and zero server uploads.',
-    h1: 'Edit PDF',
+      'Place custom text annotations, approval stamps, and header text onto PDF pages with exact coordinates, custom colors, and opacity in your browser.',
+    h1: 'Text Annotation Stamp (Beta)',
     canonicalUrl: `${CANONICAL_BASE}/tools/edit-pdf`,
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'PDF (.pdf)',
     whatItDoes:
-      'Edit PDF provides a browser canvas to add freeform text annotations, geometric shapes, highlighter strokes, and drawings on PDF documents.',
+      'Text Annotation Stamp (Beta) provides browser-based text annotation stamping to place custom text labels, headers, and approval marks onto PDF pages.',
     capabilities: [
-      'Add customizable text annotations with font size and color controls',
-      'Draw shapes: rectangles, circles, and highlight overlays',
-      'Freehand pen tool for sketching and margin markups',
-      'Stamps annotations directly into permanent PDF content streams',
+      'Add customizable text annotations with font size, color, and opacity controls',
+      'Live visual coordinate positioning on document canvas',
+      'Apply text stamp to current page or all document pages',
+      'Burns vector text stamps directly into PDF content streams',
     ],
     limitations: [
-      'Adds visual annotations and text overlays; does not reflow or re-typeset existing underlying source paragraphs',
+      'Supports text annotation stamping only; does not provide vector drawing, shapes, freehand drawing, or reflow of existing text',
+      'Beta tool: designed for basic annotations and document stamping',
     ],
     howToSteps: [
-      'Upload your PDF to open the interactive annotation canvas.',
-      'Select a tool: Text, Rectangle, Highlight, or Freehand Pen.',
-      'Draw annotations or place text boxes on desired pages.',
-      'Click "Save & Download" to burn annotations permanently into the PDF.',
+      'Upload your PDF document into the workspace.',
+      'Type your annotation or stamp text and customize font size, opacity, and color.',
+      'Position text on desired page or choose page scope (current or all pages).',
+      'Click "Apply Text to PDF" to stamp and download the updated file.',
     ],
-    keywords: ['edit pdf', 'annotate pdf', 'draw on pdf', 'add text to pdf online', 'pdf markup tool'],
+    keywords: ['text annotation stamp', 'stamp pdf', 'add text overlay pdf', 'annotate pdf text', 'pdf text stamper'],
   },
 
   // 26. PDF Forms
@@ -995,7 +996,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'security',
     title: 'Redact PDF Online — Draw Blackout Rectangles on PDF | DocuNexa',
     description:
-      'Draw opaque blackout vector rectangles over sensitive text and confidential figures. Visual blackout tool with transparent technical disclosure.',
+      'Experimental blackout tool hidden from public navigation pending independent security verification. Do not use for certified redaction.',
     h1: 'Redact PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/redact-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -1009,7 +1010,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Clear, honest in-app technical notice regarding visual blackout limitations',
     ],
     limitations: [
-      'Visual blackout rectangle overlay only; does NOT sanitize or strip underlying font character streams from the raw PDF binary (not suitable for classified document declassification without rasterization)',
+      'Redact PDF (Hidden): Hidden from public navigation pending independent security verification. Visual blackout rectangle overlay only; does NOT sanitize or strip underlying font character streams from the raw PDF binary (not suitable for certified redaction without rasterization)',
     ],
     howToSteps: [
       'Upload your PDF to view document pages.',
@@ -1057,9 +1058,9 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'ai-summarizer',
     name: 'Document Summarizer',
     category: 'intelligence',
-    title: 'Document Summarizer Online — Extract PDF Key Points Privately | DocuNexa',
+    title: 'Document Summarizer (Beta) — Extract PDF Key Points Privately | DocuNexa',
     description:
-      'Extract structured executive overviews, key takeaways, and study questions from PDFs using client-side heuristic layout analysis without server transmission.',
+      'Extract structured executive overviews, key takeaways, and study questions from PDFs using client-side heuristic layout analysis without server transmission (Beta).',
     h1: 'Document Summarizer',
     canonicalUrl: `${CANONICAL_BASE}/tools/ai-summarizer`,
     inputFormat: 'PDF (.pdf)',
@@ -1073,7 +1074,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Zero server transmission: uses local rule-based heuristic extraction without cloud LLMs',
     ],
     limitations: [
-      'Uses local rule-based heuristics and statistical extraction, NOT cloud LLMs or generative AI',
+      'Document Summarizer (Beta): Uses local rule-based heuristics and sentence ranking, NOT cloud LLMs or generative AI. Does not provide generative abstraction or complete AI summarization',
       'Scanned PDFs without text layers contain no selectable text and require OCR PDF first',
     ],
     howToSteps: [
@@ -1090,9 +1091,9 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'translate-pdf',
     name: 'Translate PDF',
     category: 'intelligence',
-    title: 'Translate PDF Online — Local Educational Glossary Translation | DocuNexa',
+    title: 'Translate PDF (Beta) — Local Educational Glossary Translation | DocuNexa',
     description:
-      'Translate extracted educational PDF text between English and Amharic using local rule-based glossary transformations. In-browser processing with zero document transmission.',
+      'Translate extracted educational PDF text between English (Primary) and Amharic (Beta) using local rule-based glossary transformations. In-browser processing with zero document transmission (Beta).',
     h1: 'Translate PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/translate-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -1106,7 +1107,8 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Exports translated text file with language metadata headers',
     ],
     limitations: [
-      'Local rule-based translation engine focused on educational terminology; non-Amharic languages are honestly reported as unsupported rather than fabricating machine translations',
+      'Translate PDF (Beta): Uses in-memory glossary and phrase lookup. English is primary; Amharic is Beta; Afaan Oromo and Tigrinya are Experimental. Translation quality is not certified',
+      'Local rule-based translation engine focused on educational terminology; non-supported languages are honestly reported as unsupported rather than fabricating machine translations',
     ],
     howToSteps: [
       'Upload your educational PDF document.',

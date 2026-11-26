@@ -139,7 +139,7 @@ export default function LegalHubPage() {
   const lastUpdated = 'November 1, 2026';
 
   return (
-    <div className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
@@ -285,7 +285,7 @@ export default function LegalHubPage() {
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

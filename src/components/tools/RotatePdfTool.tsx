@@ -10,6 +10,7 @@ import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
 import {
   RotateCw,
   RotateCcw,
@@ -161,6 +162,14 @@ export function RotatePdfTool() {
             <span>{errorMessage}</span>
           </div>
         )}
+
+        <ToolInstructionBar
+          toolId="rotate-pdf"
+          totalPages={totalPages}
+          onApplyRotations={(newRots) => {
+            setRotations((prev) => ({ ...prev, ...newRots }));
+          }}
+        />
 
         <PdfWorkspace
           title="Rotate PDF — Visual Orientation Editor"

@@ -55,7 +55,7 @@ export default function HowItWorksPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
@@ -147,6 +147,6 @@ export default function HowItWorksPage() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

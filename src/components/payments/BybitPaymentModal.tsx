@@ -21,6 +21,7 @@ import {
 import { QrCode } from './QrCode';
 import { formatPaymentAmount } from '@/lib/payments/format';
 import { CRYPTO_SELECTOR_OPTIONS, CHECKOUT_PAYMENT_METHODS, OFFICIAL_CONTRACTS } from '@/lib/payments/cryptoConfig';
+import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
 
 export interface PaymentOrderData {
   orderId: string;
@@ -57,6 +58,10 @@ export function BybitPaymentModal({
   onNewOrder,
 }: BybitPaymentModalProps) {
   const [mounted, setMounted] = useState(false);
+  const dialogRef = useAccessibleDialog<HTMLDivElement>({
+    isOpen: mounted,
+    onClose,
+  });
   const [copiedAddress, setCopiedAddress] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
   const [showQr, setShowQr] = useState(true);
@@ -296,6 +301,7 @@ export function BybitPaymentModal({
       aria-labelledby="payment-modal-title"
     >
       <div
+        ref={dialogRef}
         className="relative w-full max-w-2xl bg-surface border border-border rounded-md sm:rounded-md shadow-subtle flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >

@@ -1,36 +1,39 @@
+export type TranslationStatusTier = 'Primary' | 'Beta' | 'Experimental' | 'Unsupported';
+
 export interface LanguageOption {
   code: string;
   name: string;
   nativeName: string;
   isLocallySupported: boolean;
+  statusTier: TranslationStatusTier;
 }
 
 export const SUPPORTED_LANGUAGES_MATRIX: LanguageOption[] = [
-  { code: 'amh', name: 'Amharic', nativeName: 'አማርኛ', isLocallySupported: true },
-  { code: 'en', name: 'English', nativeName: 'English', isLocallySupported: false },
-  { code: 'orm', name: 'Afaan Oromo', nativeName: 'Afaan Oromoo', isLocallySupported: false },
-  { code: 'tir', name: 'Tigrinya', nativeName: 'ትግርኛ', isLocallySupported: false },
-  { code: 'ara', name: 'Arabic', nativeName: 'العربية', isLocallySupported: false },
-  { code: 'fra', name: 'French', nativeName: 'Français', isLocallySupported: false },
-  { code: 'spa', name: 'Spanish', nativeName: 'Español', isLocallySupported: false },
-  { code: 'por', name: 'Portuguese', nativeName: 'Português', isLocallySupported: false },
-  { code: 'deu', name: 'German', nativeName: 'Deutsch', isLocallySupported: false },
-  { code: 'ita', name: 'Italian', nativeName: 'Italiano', isLocallySupported: false },
-  { code: 'nld', name: 'Dutch', nativeName: 'Nederlands', isLocallySupported: false },
-  { code: 'tur', name: 'Turkish', nativeName: 'Türkçe', isLocallySupported: false },
-  { code: 'rus', name: 'Russian', nativeName: 'Русский', isLocallySupported: false },
-  { code: 'ukr', name: 'Ukrainian', nativeName: 'Українська', isLocallySupported: false },
-  { code: 'zho-hans', name: 'Chinese (Simplified)', nativeName: '简体中文', isLocallySupported: false },
-  { code: 'zho-hant', name: 'Chinese (Traditional)', nativeName: '繁體中文', isLocallySupported: false },
-  { code: 'jpn', name: 'Japanese', nativeName: '日本語', isLocallySupported: false },
-  { code: 'kor', name: 'Korean', nativeName: '한국어', isLocallySupported: false },
-  { code: 'hin', name: 'Hindi', nativeName: 'हिन्दी', isLocallySupported: false },
-  { code: 'ben', name: 'Bengali', nativeName: 'বাংলা', isLocallySupported: false },
-  { code: 'urd', name: 'Urdu', nativeName: 'اردو', isLocallySupported: false },
-  { code: 'fas', name: 'Persian', nativeName: 'فارسی', isLocallySupported: false },
-  { code: 'swa', name: 'Swahili', nativeName: 'Kiswahili', isLocallySupported: false },
-  { code: 'som', name: 'Somali', nativeName: 'Soomaali', isLocallySupported: false },
-  { code: 'ell', name: 'Greek', nativeName: 'Ελληνικά', isLocallySupported: false },
+  { code: 'amh', name: 'Amharic', nativeName: 'አማርኛ', isLocallySupported: true, statusTier: 'Beta' },
+  { code: 'en', name: 'English', nativeName: 'English', isLocallySupported: false, statusTier: 'Primary' },
+  { code: 'orm', name: 'Afaan Oromo', nativeName: 'Afaan Oromoo', isLocallySupported: false, statusTier: 'Experimental' },
+  { code: 'tir', name: 'Tigrinya', nativeName: 'ትግርኛ', isLocallySupported: false, statusTier: 'Experimental' },
+  { code: 'ara', name: 'Arabic', nativeName: 'العربية', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'fra', name: 'French', nativeName: 'Français', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'spa', name: 'Spanish', nativeName: 'Español', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'por', name: 'Portuguese', nativeName: 'Português', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'deu', name: 'German', nativeName: 'Deutsch', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'ita', name: 'Italian', nativeName: 'Italiano', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'nld', name: 'Dutch', nativeName: 'Nederlands', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'tur', name: 'Turkish', nativeName: 'Türkçe', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'rus', name: 'Russian', nativeName: 'Русский', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'ukr', name: 'Ukrainian', nativeName: 'Українська', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'zho-hans', name: 'Chinese (Simplified)', nativeName: '简体中文', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'zho-hant', name: 'Chinese (Traditional)', nativeName: '繁體中文', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'jpn', name: 'Japanese', nativeName: '日本語', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'kor', name: 'Korean', nativeName: '한국어', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'hin', name: 'Hindi', nativeName: 'हिन्दी', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'ben', name: 'Bengali', nativeName: 'বাংলা', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'urd', name: 'Urdu', nativeName: 'اردو', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'fas', name: 'Persian', nativeName: 'فارሲ', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'swa', name: 'Swahili', nativeName: 'Kiswahili', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'som', name: 'Somali', nativeName: 'Soomaali', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'ell', name: 'Greek', nativeName: 'Ελληνικά', isLocallySupported: false, statusTier: 'Unsupported' },
 ];
 
 export const SUPPORTED_TRANSLATION_LANGUAGES = SUPPORTED_LANGUAGES_MATRIX;

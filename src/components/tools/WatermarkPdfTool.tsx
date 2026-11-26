@@ -11,6 +11,8 @@ import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
+import { WatermarkConfig } from '@/lib/ai/toolPlanner';
 import {
   Stamp,
   Sliders,
@@ -178,6 +180,32 @@ export function WatermarkPdfTool() {
             <span>{errorMessage}</span>
           </div>
         )}
+
+        <ToolInstructionBar
+          toolId="add-watermark"
+          totalPages={totalPages}
+          onApplyWatermarkConfig={(cfg: WatermarkConfig) => {
+            if (cfg.text) setWatermarkText(cfg.text);
+            if (typeof cfg.opacity === 'number') setOpacity(cfg.opacity);
+            if (typeof cfg.rotation === 'number') setRotation(cfg.rotation);
+            if (typeof cfg.fontSize === 'number') setFontSize(cfg.fontSize);
+            if (cfg.pageScope) setPageScope(cfg.pageScope);
+            if (cfg.colorHex) {
+              const matchedPreset = COLOR_PRESETS.find(
+                (p) => p.hex.toLowerCase() === cfg.colorHex!.toLowerCase()
+              );
+              if (matchedPreset) {
+                setSelectedColor(matchedPreset);
+              } else {
+                setSelectedColor({
+                  name: 'Custom',
+                  hex: cfg.colorHex,
+                  rgb: { r: 0.4, g: 0.4, b: 0.4 },
+                });
+              }
+            }
+          }}
+        />
 
         <PdfWorkspace
           title="Add Watermark — Interactive Visual Stamping"

@@ -391,6 +391,7 @@ export interface SaveTelegramTicketResult {
   deduplicated?: boolean;
   enhancementColumnsPersisted?: boolean;
   error?: string;
+  canonicalTicketId?: string;
 }
 
 export interface UpdateTelegramTicketResult {
@@ -1480,6 +1481,184 @@ export async function getTelegramMapping(
 }
 
 /**
+ * Synchronizes an incoming Telegram support ticket to the canonical support system:
+ * - public.support_tickets (channel = 'telegram', ticket_ref = ticket.ticketRef)
+ * - public.support_conversations (channel = 'telegram', telegram_chat_id = ticket.customerChatId)
+ * - public.support_chat_messages (sender_role = 'customer', sender_channel = 'telegram')
+ *
+ * Fully idempotent: deduplicates by ticket_ref in support_tickets, ticket_id in support_conversations,
+ * and source_identifier in support_chat_messages.
+ */
+export async function syncTelegramTicketToCanonicalSupport(
+  ticket: TelegramTicketRecord
+): Promise<{ success: boolean; canonicalTicketId?: string; error?: string; deduplicated?: boolean }> {
+  try {
+    const admin = createAdminSupabaseClient();
+    const nowIso = new Date().toISOString();
+
+    // 1. Check if canonical ticket already exists by ticket_ref
+    const { data: existingRows } = await admin
+      .from('support_tickets')
+      .select('id, ticket_ref, channel')
+      .eq('ticket_ref', ticket.ticketRef)
+      .limit(1);
+
+    let canonicalTicketId: string | null = null;
+    let isDeduplicated = false;
+
+    if (existingRows && existingRows.length > 0) {
+      canonicalTicketId = existingRows[0].id;
+      isDeduplicated = true;
+    } else {
+      // Map category to allowed canonical enum: 'Account' | 'Payments' | 'PDF Tools' | 'Coupon' | 'Bug Report' | 'Other'
+      let stCat: 'Account' | 'Payments' | 'PDF Tools' | 'Coupon' | 'Bug Report' | 'Other' = 'Other';
+      const cLower = (ticket.category || '').toLowerCase();
+      if (cLower.includes('account') || cLower.includes('login')) stCat = 'Account';
+      else if (cLower.includes('payment') || cLower.includes('subscription')) stCat = 'Payments';
+      else if (cLower.includes('tool') || cLower.includes('unitcutter') || cLower.includes('cutter')) stCat = 'PDF Tools';
+      else if (cLower.includes('coupon') || cLower.includes('discount')) stCat = 'Coupon';
+      else if (cLower.includes('bug')) stCat = 'Bug Report';
+
+      const emailHandle = ticket.customerUsername
+        ? `${ticket.customerUsername.replace('@', '')}@telegram.docunexa.internal`
+        : `chat_${ticket.customerChatId}@telegram.docunexa.internal`;
+
+      const adminNotes = JSON.stringify({
+        source: 'telegram',
+        ticket_ref: ticket.ticketRef,
+        telegram_chat_id: String(ticket.customerChatId),
+        customer_message_id: ticket.customerMessageId ? String(ticket.customerMessageId) : null,
+        customer_user_id: ticket.customerUserId ? String(ticket.customerUserId) : null,
+        customer_username: ticket.customerUsername || null,
+        category: ticket.category || 'Other',
+        update_id: ticket.updateId ? String(ticket.updateId) : null,
+      });
+
+      const messageContent = ticket.messageText || (ticket.hasMedia ? `[Telegram ${ticket.mediaType || 'Media'} Attachment]` : '[Empty message]');
+
+      const { data: insertedTicket, error: insertErr } = await admin
+        .from('support_tickets')
+        .insert({
+          ticket_ref: ticket.ticketRef,
+          name: ticket.customerName || 'Telegram Customer',
+          email: emailHandle,
+          category: stCat,
+          subject: `[Telegram Support] #${ticket.ticketRef} [${ticket.category || 'General'}]`,
+          message: messageContent,
+          status: 'open',
+          priority: 'normal',
+          channel: 'telegram',
+          admin_notes: adminNotes,
+          created_at: ticket.createdAt || nowIso,
+          updated_at: nowIso,
+        })
+        .select('id')
+        .single();
+
+      if (insertErr) {
+        if (insertErr.code === '23505') {
+          const { data: winner } = await admin
+            .from('support_tickets')
+            .select('id')
+            .eq('ticket_ref', ticket.ticketRef)
+            .maybeSingle();
+          canonicalTicketId = winner?.id || null;
+          isDeduplicated = true;
+        } else {
+          return { success: false, error: insertErr.message };
+        }
+      } else if (insertedTicket?.id) {
+        canonicalTicketId = insertedTicket.id;
+      }
+    }
+
+    if (!canonicalTicketId) {
+      return { success: false, error: 'Failed to create or resolve canonical support ticket.' };
+    }
+
+    // 2. Ensure canonical conversation container exists
+    let convId: string | null = null;
+    const { data: convRows } = await admin
+      .from('support_conversations')
+      .select('id, telegram_chat_id')
+      .eq('ticket_id', canonicalTicketId)
+      .limit(1);
+
+    const numericChatId = Number(ticket.customerChatId) || null;
+
+    if (convRows && convRows.length > 0) {
+      convId = convRows[0].id;
+      if (!convRows[0].telegram_chat_id && numericChatId) {
+        await admin
+          .from('support_conversations')
+          .update({ telegram_chat_id: numericChatId, updated_at: nowIso })
+          .eq('id', convId);
+      }
+    } else {
+      const { data: newConv, error: convErr } = await admin
+        .from('support_conversations')
+        .insert({
+          ticket_id: canonicalTicketId,
+          channel: 'telegram',
+          session_id: `tg-${ticket.customerChatId}`,
+          telegram_chat_id: numericChatId,
+          created_at: ticket.createdAt || nowIso,
+          updated_at: nowIso,
+        })
+        .select('id')
+        .single();
+
+      if (!convErr && newConv?.id) {
+        convId = newConv.id;
+      }
+    }
+
+    // 3. Ensure initial customer message is recorded in chronological thread
+    if (convId) {
+      const sourceIdentifier = ticket.updateId
+        ? `tg_update_${ticket.updateId}`
+        : `tg_msg_${ticket.ticketRef}_${ticket.customerMessageId || 'init'}`;
+
+      const { data: existingMsg } = await admin
+        .from('support_chat_messages')
+        .select('id')
+        .eq('source_identifier', sourceIdentifier)
+        .limit(1);
+
+      if (!existingMsg || existingMsg.length === 0) {
+        const messageContent = ticket.messageText || (ticket.hasMedia ? `[Telegram ${ticket.mediaType || 'Media'} Attachment]` : '[Empty message]');
+        await admin
+          .from('support_chat_messages')
+          .insert({
+            conversation_id: convId,
+            sender_role: 'customer',
+            sender_channel: 'telegram',
+            message_text: messageContent,
+            source_identifier: sourceIdentifier,
+            metadata: {
+              telegram_chat_id: String(ticket.customerChatId),
+              customer_message_id: ticket.customerMessageId ? String(ticket.customerMessageId) : null,
+              update_id: ticket.updateId ? String(ticket.updateId) : null,
+            },
+            created_at: ticket.createdAt || nowIso,
+          });
+      }
+    }
+
+    return {
+      success: true,
+      canonicalTicketId,
+      deduplicated: isDeduplicated,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error synchronizing Telegram ticket to canonical support.',
+    };
+  }
+}
+
+/**
  * Persists an incoming Telegram support ticket to Supabase with strict database-first Tier 1 authority,
  * update_id idempotency recovery, and strictly scoped schema fallback.
  */
@@ -1520,12 +1699,37 @@ export async function saveTelegramSupportTicket(
                 'category' in existingRow || 'ticket_status' in existingRow || 'resolved_at' in existingRow,
             });
             localTicketsCache.set(recovered.ticketRef, recovered);
+            let canonicalTicketId: string | undefined = undefined;
+            let syncError: string | undefined = undefined;
+            try {
+              const syncRes = await syncTelegramTicketToCanonicalSupport(recovered);
+              if (syncRes.success) {
+                canonicalTicketId = syncRes.canonicalTicketId;
+              } else {
+                syncError = syncRes.error || 'Failed to synchronize to canonical support';
+              }
+            } catch (syncErr: any) {
+              syncError = syncErr?.message || 'Exception during canonical support sync';
+            }
+
+            if (syncError) {
+              return {
+                success: false,
+                id: existingRow.id,
+                ticketRef: recovered.ticketRef,
+                ticket: recovered,
+                deduplicated: true,
+                error: `Canonical support synchronization failed: ${syncError}`,
+              };
+            }
+
             return {
               success: true,
               id: existingRow.id,
               ticketRef: recovered.ticketRef,
               ticket: recovered,
               deduplicated: true,
+              canonicalTicketId,
             };
           }
         }
@@ -1598,12 +1802,37 @@ export async function saveTelegramSupportTicket(
                 'category' in winner || 'ticket_status' in winner || 'resolved_at' in winner,
             });
             localTicketsCache.set(recovered.ticketRef, recovered);
+            let canonicalTicketId: string | undefined = undefined;
+            let syncError: string | undefined = undefined;
+            try {
+              const syncRes = await syncTelegramTicketToCanonicalSupport(recovered);
+              if (syncRes.success) {
+                canonicalTicketId = syncRes.canonicalTicketId;
+              } else {
+                syncError = syncRes.error || 'Failed to synchronize to canonical support';
+              }
+            } catch (syncErr: any) {
+              syncError = syncErr?.message || 'Exception during canonical support sync';
+            }
+
+            if (syncError) {
+              return {
+                success: false,
+                id: winner.id,
+                ticketRef: recovered.ticketRef,
+                ticket: recovered,
+                deduplicated: true,
+                error: `Canonical support synchronization failed: ${syncError}`,
+              };
+            }
+
             return {
               success: true,
               id: winner.id,
               ticketRef: recovered.ticketRef,
               ticket: recovered,
               deduplicated: true,
+              canonicalTicketId,
             };
           }
         }
@@ -1615,6 +1844,31 @@ export async function saveTelegramSupportTicket(
           });
           ticket.id = insertedRow.id;
           localTicketsCache.set(confirmedRecord.ticketRef, confirmedRecord);
+          let canonicalTicketId: string | undefined = undefined;
+          let syncError: string | undefined = undefined;
+          try {
+            const syncRes = await syncTelegramTicketToCanonicalSupport(confirmedRecord);
+            if (syncRes.success) {
+              canonicalTicketId = syncRes.canonicalTicketId;
+            } else {
+              syncError = syncRes.error || 'Failed to synchronize to canonical support';
+            }
+          } catch (syncErr: any) {
+            syncError = syncErr?.message || 'Exception during canonical support sync';
+          }
+
+          if (syncError) {
+            return {
+              success: false,
+              id: insertedRow.id,
+              ticketRef: confirmedRecord.ticketRef,
+              ticket: confirmedRecord,
+              deduplicated: false,
+              enhancementColumnsPersisted: enhancementPersisted,
+              error: `Canonical support synchronization failed: ${syncError}`,
+            };
+          }
+
           return {
             success: true,
             id: insertedRow.id,
@@ -1622,6 +1876,7 @@ export async function saveTelegramSupportTicket(
             ticket: confirmedRecord,
             deduplicated: false,
             enhancementColumnsPersisted: enhancementPersisted,
+            canonicalTicketId,
           };
         }
 
@@ -1664,9 +1919,12 @@ export async function saveTelegramSupportTicket(
       const { data: stData, error: stErr } = await admin
         .from('support_tickets')
         .insert({
+          ticket_ref: ticket.ticketRef,
           name: ticket.customerName,
           email: emailHandle,
           category: stCat,
+          channel: 'telegram',
+          priority: 'normal',
           subject: `[Telegram Fallback Alert] #${ticket.ticketRef} [${ticket.category || 'General'}]`,
           message: ticket.messageText || '[Attachment / Media Message]',
           status: 'open',
@@ -2322,6 +2580,27 @@ export async function retryFailedTelegramNotifications(): Promise<{
 }
 
 /**
+ * Constant-time comparison for incoming webhook secret tokens.
+ * Mitigates timing side-channel attacks on secret verification.
+ */
+export function timingSafeSecretEquals(
+  provided?: string | null,
+  expected?: string | null
+): boolean {
+  if (!provided || !expected) return false;
+  const providedBuf = Buffer.from(provided, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) {
+    // Perform dummy timing-safe comparison against itself to equalize timing profile across lengths
+    try {
+      crypto.timingSafeEqual(expectedBuf, expectedBuf);
+    } catch {}
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+/**
  * Main Webhook Dispatcher
  * Implements: Secret verification, idempotency, rate limiting, interactive complaint wizard,
  * NVIDIA AI PDF specialist responses, callback queries, and owner bidirectional routing.
@@ -2330,7 +2609,7 @@ export async function handleTelegramWebhookUpdate(
   update: any,
   secretTokenHeader?: string | null
 ): Promise<{ ok: boolean; handled: string; ticketRef?: string; error?: string }> {
-  // 1. Verify Secret Token (Fail-Closed)
+  // 1. Verify Secret Token (Fail-Closed, Timing-Safe)
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
   if (!expectedSecret || expectedSecret.length === 0) {
     return {
@@ -2340,7 +2619,7 @@ export async function handleTelegramWebhookUpdate(
     };
   }
 
-  if (!secretTokenHeader || secretTokenHeader !== expectedSecret) {
+  if (!timingSafeSecretEquals(secretTokenHeader, expectedSecret)) {
     return {
       ok: false,
       handled: 'rejected',
@@ -2899,7 +3178,7 @@ Your request was not durably recorded. Please retry sending your message in a fe
           },
         }
       );
-      await markTelegramUpdateProcessed(updateId);
+      // Do NOT mark update as processed on failure so Telegram's webhook retries can reliably reconcile the ticket.
       return { ok: false, handled: 'complaint_ticket_db_save_failed', error: saveRes.error };
     }
 
@@ -3070,7 +3349,7 @@ Our support team reviews customer tickets continuously.`,
           },
         }
       );
-      await markTelegramUpdateProcessed(updateId);
+      // Do NOT mark update as processed on failure so Telegram's webhook retries can reliably reconcile the ticket.
       return { ok: false, handled: 'media_ticket_db_save_failed', error: saveRes.error };
     }
 
@@ -3135,7 +3414,7 @@ Our support team reviews customer tickets continuously.`,
           },
         }
       );
-      await markTelegramUpdateProcessed(updateId);
+      // Do NOT mark update as processed on failure so Telegram's webhook retries can reliably reconcile the ticket.
       return { ok: false, handled: 'ai_ticket_db_save_failed', error: saveRes.error };
     }
 

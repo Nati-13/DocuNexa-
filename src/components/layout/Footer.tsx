@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
 import { ShieldCheck, Scale } from 'lucide-react';
 import { getActiveTelegramBotHandle, getActiveTelegramBotUrl } from '@/lib/telegram/constants';
+import { CookiePreferencesButton } from '@/components/legal/CookiePreferencesButton';
 
 export const Footer: React.FC = () => {
   const telegramBotUrl = getActiveTelegramBotUrl();
@@ -147,6 +148,9 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <CookiePreferencesButton />
+              </li>
+              <li>
                 <Link href="/copyright-policy" className="hover:text-ink transition-colors">
                   Copyright & IP
                 </Link>
@@ -284,12 +288,7 @@ export const Footer: React.FC = () => {
           <Link href="/accessibility" className="hover:text-ink transition-colors">
             Accessibility
           </Link>
-          <Link href="/terms" className="hidden" aria-hidden="true">
-            Terms
-          </Link>
-          <Link href="/privacy" className="hidden" aria-hidden="true">
-            Privacy
-          </Link>
+          <CookiePreferencesButton />
         </div>
       </div>
     </footer>

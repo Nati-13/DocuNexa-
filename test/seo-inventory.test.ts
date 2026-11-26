@@ -139,9 +139,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 54 URLs',
-    sitemapItems.length === 54,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 6 trust/info pages + 12 legal center pages + 34 tools)`
+    'Sitemap Contains Exactly 51 Public URLs',
+    sitemapItems.length === 51,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 4 trust/info pages + 12 legal center pages + 33 public tools)`
   );
 
   assert(
@@ -162,7 +162,7 @@ async function runSeoInventoryAudit() {
     `Found tools directory: ${CANONICAL_BASE}/tools`
   );
 
-  const trustPages = ['how-it-works', 'about', 'security', 'privacy', 'terms', 'contact'];
+  const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact'];
   trustPages.forEach((slug) => {
     assert(
       `Sitemap Includes /${slug}`,
@@ -172,15 +172,21 @@ async function runSeoInventoryAudit() {
   });
 
   let missingToolsInSitemap = 0;
-  ALL_TOOLS.forEach((tool) => {
+  ALL_TOOLS.filter((t) => !t.isHidden).forEach((tool) => {
     const expectedUrl = `${CANONICAL_BASE}/tools/${tool.slug}`;
     if (!sitemapUrlSet.has(expectedUrl)) missingToolsInSitemap++;
   });
 
   assert(
-    'All 34 Tool URLs Present in Sitemap',
+    'All 33 Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
-    `Missing tools in sitemap: ${missingToolsInSitemap}`
+    `Missing public tools in sitemap: ${missingToolsInSitemap}`
+  );
+
+  assert(
+    'Hidden Tool (Redact PDF) Excluded From Sitemap',
+    !sitemapUrlSet.has(`${CANONICAL_BASE}/tools/redact-pdf`),
+    'Redact PDF is strictly excluded from public sitemap'
   );
 
   // Nonexistent slug test: e.g. png-to-pdf

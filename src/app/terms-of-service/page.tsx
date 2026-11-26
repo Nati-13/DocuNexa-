@@ -39,8 +39,8 @@ const TOC = [
 ];
 
 export default function TermsOfServicePage() {
-  const lastUpdated = 'November 1, 2026';
-  const version = '2026.11';
+  const lastUpdated = 'November 24, 2026';
+  const version = '2026.11-rev2';
 
   return (
     <LegalPageLayout
@@ -215,7 +215,10 @@ export default function TermsOfServicePage() {
             <strong>Digital Signatures:</strong> The Sign PDF tool applies visual appearance stamps (canvas raster drawings) onto PDF pages. It does NOT generate cryptographic PKI digital certificates (X.509) or verify signature revocation status.
           </li>
           <li>
-            <strong>Redaction Limitations:</strong> The Redact PDF tool draws opaque blackout vector rectangles over coordinates specified by the user. It is a visual censorship tool and does not guarantee binary stream sanitization of deeply embedded font streams.
+            <strong>Tool Status &amp; Redaction Limitations:</strong> Redact PDF has been removed from public navigation pending independent security auditing. Edit PDF is scoped to Text Annotation Stamp (Beta). Repair, OCR, PDF/A, and Office-to-PDF utilities are provided as Beta features. DocuNexa does NOT claim certified PDF/A-1b archiving proofs or forensic binary redaction guarantees.
+          </li>
+          <li>
+            <strong>Natural-Language AI Assistance:</strong> Sixteen core tools provide optional natural-language instruction bars. You agree not to input confidential passwords, personal identifiers, or adversarial prompt-injection payloads into instruction bars. You remain responsible for reviewing and confirming all suggested operations before executing any document modification.
           </li>
           <li>
             <strong>Device Memory & Hardware:</strong> Document processing runs inside your local browser memory. Processing speed and maximum document page counts are bounded by your device&apos;s available RAM and CPU.
@@ -229,19 +232,19 @@ export default function TermsOfServicePage() {
           9. Free Plan, Ad-Free Upgrade & Pricing
         </h2>
         <p>
-          DocuNexa operates an open model:
+          DocuNexa operates an open model governed by the authoritative Plan Catalog (<code>/choose-plan</code>):
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
           <div className="p-5 rounded-md bg-surface border border-border space-y-2">
             <span className="font-bold text-ink text-base">FREE Plan ($0)</span>
             <p className="text-muted">
-              Access to all 34 PDF utilities. No credit card or registration required. Supported by non-intrusive third-party advertisements (such as Monetag).
+              Access to core PDF utilities. No credit card or registration required. Supported by non-intrusive third-party advertisements (such as Monetag).
             </p>
           </div>
           <div className="p-5 rounded-md bg-brand-50/60 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/60 space-y-2">
             <span className="font-bold text-brand-700 dark:text-brand-300 text-base">AD-FREE Subscription Plans</span>
             <p className="text-muted">
-              Flexible Weekly ($1), Monthly ($3), or Yearly ($27) subscription plans, along with Pro tiers, for complete ad removal. Manual crypto renewals with zero automated card rebills. Grandfathered one-time purchasers retain permanent lifetime access.
+              Standard plans (Weekly $1, Monthly $3) and Pro tiers (Weekly Pro $2, Monthly Pro $6) for full ad removal and early access. Yearly plans ($27 standard, $54 Pro) are provisional options. Manual cryptocurrency settlement with zero recurring card rebills. Grandfathered one-time purchasers retain permanent lifetime access.
             </p>
           </div>
         </div>
@@ -433,6 +436,9 @@ export default function TermsOfServicePage() {
           <p><strong>Legal & Security Inquiries:</strong> <a href="mailto:docunexa.security@gmail.com" className="text-brand hover:underline">docunexa.security@gmail.com</a></p>
           <p><strong>Platform:</strong> DocuNexa (https://docunexa.pro.et)</p>
           <p><strong>Support Center:</strong> <Link href="/support" className="text-brand hover:underline">/support</Link></p>
+          <p className="text-muted text-[11px] font-sans pt-1">
+            <em>Notice: Formal corporate registration details and registered office address are marked as pending Product Owner confirmation and will be published upon final corporate accreditation.</em>
+          </p>
         </div>
       </section>
     </LegalPageLayout>

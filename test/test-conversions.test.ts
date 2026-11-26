@@ -380,7 +380,7 @@ async function runConversionsAndAcceptanceTests() {
     const pdfaRes = await preparePdfA(samplePdf, 'test_report');
     assert('Output Filename', pdfaRes.filename.includes('PDF-A'), `Filename is ${pdfaRes.filename}`);
     assert('Output Bytes Valid', pdfaRes.bytes.length > samplePdf.byteLength, 'Injected metadata expands byte length');
-    assert('Experimental Disclaimer', pdfaRes.disclaimer.includes('experimental'), 'Accurately discloses non-certified status');
+    assert('Experimental Disclaimer', /experimental|beta|third-party/i.test(pdfaRes.disclaimer), 'Accurately discloses non-certified status');
 
     // Check raw bytes for pdfaid namespace
     const textDecoder = new TextDecoder();

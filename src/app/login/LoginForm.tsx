@@ -237,6 +237,7 @@ export function LoginForm() {
 
       {error && (
         <div
+          id="login-error"
           role="alert"
           className="p-3.5 rounded-md bg-rose-500/10 border border-rose-500/30 space-y-2 text-xs text-rose-700 dark:text-rose-300"
         >
@@ -305,6 +306,8 @@ export function LoginForm() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'login-error' : undefined}
               placeholder="you@example.com"
               className="w-full pl-9 pr-3.5 py-2.5 rounded-md border border-border bg-paper text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-brand focus:border-brand transition-colors"
             />
@@ -337,6 +340,8 @@ export function LoginForm() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'login-error' : undefined}
               placeholder="••••••••"
               className="w-full pl-9 pr-3.5 py-2.5 rounded-md border border-border bg-paper text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-brand focus:border-brand transition-colors"
             />
@@ -346,6 +351,7 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={loading}
+          aria-busy={loading}
           className="w-full mt-2 py-3 px-4 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
         >
           {loading ? (

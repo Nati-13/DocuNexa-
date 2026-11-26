@@ -56,7 +56,7 @@ export function EditPdfTool() {
     setResultFiles(null);
 
     try {
-      const norm = await normalizePdfInput(selected, { toolName: 'Edit PDF' });
+      const norm = await normalizePdfInput(selected, { toolName: 'Text Annotation Stamp (Beta)' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
       const doc = await task.promise;
@@ -65,7 +65,7 @@ export function EditPdfTool() {
       setFileBuffer(norm.arrayBuffer);
       setTotalPages(doc.numPages);
     } catch (err: any) {
-      console.error('Failed to load PDF for editing:', err);
+      console.error('Failed to load PDF for text stamping:', err);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');
     }
   };
@@ -84,7 +84,7 @@ export function EditPdfTool() {
     setErrorMessage(null);
 
     try {
-      const norm = await normalizePdfInput(file, { toolName: 'Edit PDF' });
+      const norm = await normalizePdfInput(file, { toolName: 'Text Annotation Stamp (Beta)' });
       const srcDoc = await PDFDocument.load(norm.uint8Array.slice(0));
       const firstPage = srcDoc.getPages()[0];
       const { width: pWidth, height: pHeight } = firstPage.getSize();
@@ -141,7 +141,7 @@ export function EditPdfTool() {
   if (resultFiles) {
     return (
       <ResultPanel
-        title="PDF Edited Successfully!"
+        title="Text Stamp Applied Successfully!"
         subtitle="Your text annotations have been permanently embedded onto the document."
         files={resultFiles}
         onReset={handleReset}
@@ -159,8 +159,18 @@ export function EditPdfTool() {
           </div>
         )}
 
+        <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1 text-left">
+          <div className="font-semibold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+            <AlertCircle size={15} />
+            <span>Text Annotation Stamping Only (Beta)</span>
+          </div>
+          <p className="text-[11px] text-muted">
+            This tool places text stamp annotations onto document pages. It does not provide full vector drawing, freehand sketching, shapes, or underlying PDF text reflow.
+          </p>
+        </div>
+
         <PdfWorkspace
-          title="Edit PDF — Visual Text Annotation"
+          title="Text Annotation Stamp (Beta)"
           filename={file.name}
           totalPages={totalPages}
           pdfBuffer={fileBuffer}
@@ -177,7 +187,7 @@ export function EditPdfTool() {
           onApply={handleApplyAnnotation}
           onReset={handleReset}
           isProcessing={isProcessing}
-          applyButtonLabel="Apply Text & Download PDF"
+          applyButtonLabel="Stamp Text onto PDF"
         >
           {/* Side Panel Controls */}
           <div className="space-y-4">
@@ -309,18 +319,28 @@ export function EditPdfTool() {
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-          Edit PDF — Add Text & Annotations
+          Text Annotation Stamp (Beta)
         </h1>
         <p className="text-sm text-muted leading-relaxed">
-          Type and visually drag text, comments, or headers onto your PDF pages with exact coordinate precision.
+          Place custom text annotations, headers, and approval stamps onto PDF pages with exact coordinates and custom colors.
+        </p>
+      </div>
+
+      <div className="max-w-xl mx-auto p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1 text-left">
+        <div className="font-semibold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+          <AlertCircle size={15} />
+          <span>Text Annotation Stamping Only (Beta)</span>
+        </div>
+        <p className="text-[11px] text-muted">
+          This tool places text stamp annotations onto document pages. It does not provide full vector drawing, freehand sketching, shapes, or underlying PDF text reflow.
         </p>
       </div>
 
       <PdfDropzone
         onFilesSelected={handleFileSelected}
         accept=".pdf,application/pdf"
-        title="Drop a PDF to Edit"
-        subtitle="Draggable text stamps • Live canvas preview • Client-Side & Free"
+        title="Drop a PDF to Add Text Stamp"
+        subtitle="Draggable text stamps • Custom colors & opacity • Client-Side & Free"
       />
     </div>
   );

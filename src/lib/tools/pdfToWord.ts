@@ -9,6 +9,10 @@ export interface WordConversionResult {
   headingsCount: number;
 }
 
+export interface PdfToWordOptions {
+  pages?: number[]; // Specific 1-based page numbers to extract (defaults to all)
+}
+
 /**
  * Converts PDF document structure into an editable Microsoft Word (.docx) document.
  * Detects headings, lists, and body paragraphs.
@@ -16,7 +20,8 @@ export interface WordConversionResult {
 export async function convertPdfToWord(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  options?: PdfToWordOptions
 ): Promise<WordConversionResult> {
   onProgress?.(10, 'Extracting text and structure from PDF...');
 
@@ -31,8 +36,15 @@ export async function convertPdfToWord(
   let totalParagraphs = 0;
   let totalHeadings = 0;
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    const pct = Math.round(15 + (pageNum / totalPages) * 60);
+  const pagesToProcess =
+    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
+      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
+      : Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  let processedCount = 0;
+  for (const pageNum of pagesToProcess) {
+    processedCount++;
+    const pct = Math.round(15 + (processedCount / pagesToProcess.length) * 60);
     onProgress?.(pct, `Reconstructing paragraphs for page ${pageNum} of ${totalPages}...`);
 
     const page = await doc.getPage(pageNum);

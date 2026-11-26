@@ -35,8 +35,8 @@ const TOC = [
 ];
 
 export default function PrivacyPolicyPage() {
-  const lastUpdated = 'November 1, 2026';
-  const version = '2026.11';
+  const lastUpdated = 'November 24, 2026';
+  const version = '2026.11-rev2';
 
   return (
     <LegalPageLayout
@@ -130,14 +130,14 @@ export default function PrivacyPolicyPage() {
               Category A: 100% Pure Local In-Memory Tools (33 of 34 Tools)
             </h4>
             <p className="text-muted leading-relaxed">
-              PDF Unit Cutter, Merge, Split, Remove Pages, Extract Pages, Rotate, Add Page Numbers, Watermark, Compress, Protect, Unlock, Sign, Redact, Compare, Crop, Flatten, Repair, Reorder, Grayscale, Invert, N-Up, Resize, Extract Images, Images to PDF, PDF to Images, PDF Forms, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown, Office to PDF, and Extract Text execute 100% inside your local device RAM. <strong>Zero bytes of original files, extracted text, or rendered images are ever transmitted over the network.</strong>
+              PDF Unit Cutter, Merge, Split, Remove Pages, Extract Pages, Rotate, Add Page Numbers, Watermark, Compress, Protect, Unlock, Sign, Compare, Crop, Flatten, Repair (Beta), Reorder, Grayscale, Invert, N-Up, Resize, Extract Images, Images to PDF, PDF to Images, PDF Forms, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown, Office to PDF (Beta), Edit PDF / Text Annotation Stamp (Beta), and Extract Text execute 100% inside your local device RAM. Note: Redact PDF has been removed from public navigation pending independent security auditing. <strong>Zero bytes of original files, extracted text, or rendered images are ever transmitted over the network for document processing.</strong>
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
             <h4 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-blue-500" />
-              Category B: Local WebAssembly with Public Static Model Download (1 Tool: OCR PDF)
+              Category B: Local WebAssembly with Public Static Model Download (1 Tool: OCR PDF - Beta)
             </h4>
             <p className="text-muted leading-relaxed">
               Optical Character Recognition runs locally in a browser Web Worker via Tesseract.js WebAssembly. On first use, the engine downloads public, open-source language dictionary weights (<code>.traineddata.gz</code>) from the public jsDelivr CDN repository into local browser cache. <strong>Crucial Distinction:</strong> This is an inbound download of public static model files. <strong>ZERO user document bytes, canvas pixels, or recognized transcript text are transmitted to jsDelivr or any third-party server.</strong>
@@ -146,8 +146,24 @@ export default function PrivacyPolicyPage() {
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
             <h4 className="font-bold text-ink flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-purple-500" />
+              Category C: Natural-Language AI Tool Instruction Assistance (16 Modernized Core Tools)
+            </h4>
+            <p className="text-muted leading-relaxed">
+              Sixteen high-volume tools (Split, Extract, Merge, Organize, Remove, Rotate, Add Page Numbers, Watermark, Crop, Compress, JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, and Scan to PDF) feature an optional natural-language instruction bar.
+            </p>
+            <ul className="list-disc pl-5 space-y-1 text-muted text-xs">
+              <li><strong>Local 0ms Deterministic Evaluation:</strong> Natural-language instructions (e.g. &quot;extract pages 1-5&quot;, &quot;rotate landscape pages 90 degrees&quot;) are parsed 100% client-side inside the browser using a fast regex pattern matcher.</li>
+              <li><strong>Payload Minimization Invariant:</strong> When pre-flight or fallback evaluation is invoked, the transmitted payload contains strictly: <code>&#123; toolId, instruction, totalPages &#125;</code> (or <code>imageCount</code>).</li>
+              <li><strong>Zero Document Content Transmission:</strong> ZERO document bytes, ZERO extracted text characters, ZERO table cell data, ZERO presentation slide notes, ZERO webcam/camera frames, and ZERO filenames are EVER transmitted to any AI engine or server endpoint.</li>
+              <li><strong>Ephemeral Zero-Retention:</strong> AI instruction payloads are evaluated ephemerally and discarded immediately without logging user identity or storing prompt text.</li>
+            </ul>
+          </div>
+
+          <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
+            <h4 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-brand text-brand-fg" />
-              Category C: Local Heuristic Intelligence Tools (Document Summarizer &amp; Translate PDF)
+              Category D: Local Heuristic Intelligence Tools (Document Summarizer &amp; Translate PDF)
             </h4>
             <p className="text-muted leading-relaxed">
               Our Document Summarizer and Translate PDF tools operate using 100% deterministic, rule-based heuristics and local dictionary lookup directly in browser memory. <strong>They do NOT transmit document files, extracted text, or prompts to external Large Language Models (LLMs) or third-party cloud AI APIs (such as OpenAI, Anthropic, or Google Gemini).</strong>
@@ -157,7 +173,7 @@ export default function PrivacyPolicyPage() {
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
             <h4 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-slate-400" />
-              Category D: Server-Side File Storage &amp; Transmission (Zero Tools)
+              Category E: Server-Side File Storage &amp; Transmission (Zero Tools)
             </h4>
             <p className="text-muted leading-relaxed">
               DocuNexa maintains <strong>zero cloud storage buckets</strong> for user documents (no Amazon S3, Google Cloud Storage, or Supabase Storage). No server endpoint accepts or logs document file streams. When your browser session terminates, all volatile buffers are permanently reclaimed by your operating system.
@@ -208,12 +224,12 @@ export default function PrivacyPolicyPage() {
           7. Payment Data & Transaction Records
         </h2>
         <p>
-          When you purchase the Ad-Free upgrade, payment verification occurs on public decentralized blockchains (Polygon PoS or Aptos Mainnet):
+          When you purchase the Ad-Free upgrade, payment verification occurs on public decentralized blockchains (such as Polygon PoS, TRON, or Aptos Mainnet):
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
-          <li>Public blockchain transactions are immutable and publicly auditable by design. When you send funds, your originating wallet address and transaction hash become part of the public ledger.</li>
-          <li>DocuNexa records the order metadata in our secure database to verify payment receipt and grant permanent ad-free status to your account.</li>
-          <li>We never request or store your seed phrases, private keys, or personal banking details.</li>
+          <li><strong>Public Blockchain Immutability:</strong> On-chain cryptocurrency payments are recorded on public decentralized distributed ledgers. Originating wallet addresses, transaction hashes (TXIDs), block timestamps, and transfer amounts are permanently inscribed onto public blockchains. These public network records cannot be modified, erased, or reversed by DocuNexa or any party.</li>
+          <li><strong>Internal Order Verification:</strong> DocuNexa records order metadata (order ID, plan, currency, amount, and transaction hash) in our secure database to verify receipt and activate ad-free subscriptions.</li>
+          <li><strong>Zero Private Key Custody:</strong> We never request, access, or store your private keys, seed phrases, or external wallet credentials.</li>
         </ul>
       </section>
 
@@ -227,7 +243,8 @@ export default function PrivacyPolicyPage() {
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
           <li>Password reset verification tokens are delivered to your registered email address via secure SMTP. Tokens expire automatically after 15 minutes.</li>
-          <li>Support tickets and Telegram support interactions are retained strictly to assist in resolving technical problems or payment discrepancies. We do not send marketing newsletters or spam.</li>
+          <li>Support tickets submitted through our web portal (<code>/support</code>) or via our official Telegram bot (<code>@docunexa_bot</code>) are recorded in our secure database to resolve technical issues, bug reports, and payment exception inquiries. Inquiries sent via chat are processed by an automated AI support assistant operating with ephemeral conversational memory. Users are strictly advised not to share passwords, payment card numbers, private keys, or confidential document content in support chats.</li>
+          <li>We send transactional notifications only (such as payment receipts, account security alerts, and support responses). We do not operate promotional marketing lists.</li>
         </ul>
       </section>
 
@@ -262,8 +279,9 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
           <li><strong>Document Files:</strong> 0 seconds. Files are purged immediately from volatile memory when the browser session terminates.</li>
           <li><strong>Analytics Events:</strong> Visitor hashes are unrecoverable after 24 hours due to rotating daily salt hashing. Aggregated anonymous counts are retained for historical traffic graphs.</li>
-          <li><strong>Account Data:</strong> Retained until you request account deletion. Upon deletion, your profile row and linked support tickets are permanently erased.</li>
-          <li><strong>Financial Audit Logs:</strong> Payment order records and on-chain transaction hashes are retained for tax, accounting, and anti-fraud compliance for up to 7 years.</li>
+          <li><strong>Account & Personal Data Deletion:</strong> Retained until you request account deletion. Upon verified deletion, your authentication credentials, user profile row, and active sessions are permanently deleted. Linked support tickets and conversations are unlinked, customer message bodies are redacted, and token usage ledgers are disassociated.</li>
+          <li><strong>Statutory Financial Retention (Schedule: UNCONFIRMED):</strong> Payment order records and on-chain transaction metadata are unlinked from your deleted personal identity and retained in an anonymized ledger for legitimate tax, commercial accounting, and anti-fraud audit compliance. The exact applicable statutory retention schedule is currently designated as UNCONFIRMED pending formal legal counsel confirmation.</li>
+          <li><strong>Blockchain Immutability Notice:</strong> Historical transaction hashes and deposit records on public blockchains cannot be deleted or altered from decentralized distributed ledgers upon account deletion.</li>
         </ul>
       </section>
 
@@ -316,7 +334,7 @@ export default function PrivacyPolicyPage() {
           <li><strong>Right to Lodge a Complaint:</strong> File a grievance with your national data protection supervisory authority.</li>
         </ul>
         <p className="text-xs text-muted">
-          To exercise any of these rights, email your request to <a href="mailto:docunexa.security@gmail.com" className="text-brand hover:underline">docunexa.security@gmail.com</a>. We respond to all verified requests within thirty (30) days without charge.
+          To exercise any of these rights, email your request to <a href="mailto:docunexa.security@gmail.com" className="text-brand hover:underline">docunexa.security@gmail.com</a>. We respond to all verified requests within thirty (30) days without charge. <em>Disclaimer: DocuNexa respects international data protection principles and provides accessible rights fulfillment; we do not claim independent third-party statutory compliance certifications.</em>
         </p>
       </section>
 
@@ -379,9 +397,12 @@ export default function PrivacyPolicyPage() {
         </p>
         <div className="p-5 rounded-md bg-surface border border-border space-y-1.5 text-xs sm:text-sm font-mono text-ink">
           <p><strong>Privacy Office:</strong> <a href="mailto:docunexa.security@gmail.com" className="text-brand hover:underline">docunexa.security@gmail.com</a></p>
-          <p><strong>Subject Tag:</strong> [Privacy Request / GDPR / CCPA]</p>
-          <p><strong>Project:</strong> DocuNexa (Independent Software Project)</p>
+          <p><strong>Subject Tag:</strong> [Privacy Request / Data Rights]</p>
+          <p><strong>Platform:</strong> DocuNexa (https://docunexa.pro.et)</p>
           <p><strong>Operator:</strong> DocuNexa Project Maintainers &amp; Contributors</p>
+          <p className="text-muted text-[11px] font-sans pt-1">
+            <em>Notice: Formal corporate registration details and physical business address are awaiting final Product Owner confirmation and will be published upon formal registration.</em>
+          </p>
         </div>
       </section>
     </LegalPageLayout>

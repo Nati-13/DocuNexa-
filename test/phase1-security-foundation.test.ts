@@ -134,24 +134,28 @@ async function runTests() {
   // --- 2. OPERATIONAL KILL SWITCHES & REAL OPERATION ENFORCEMENT ---
   console.log('\n--- 2. OPERATIONAL KILL SWITCHES & REAL OPERATION ENFORCEMENT ---');
 
-  await test('Default kill switch status is all-enabled (normal operations)', () => {
+  await test('Default kill switch status enforces fail-closed AI and operational document tools', () => {
+    delete process.env.DOCUNEXA_AI_ENABLED;
     delete process.env.DOCUNEXA_KILL_SWITCH_AI;
     delete process.env.DOCUNEXA_KILL_SWITCH_TELEGRAM;
     delete process.env.DOCUNEXA_KILL_SWITCH_UPLOADS;
     delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
 
     const status = getKillSwitchStatus();
-    assert.strictEqual(status.aiEnabled, true);
+    assert.strictEqual(status.aiEnabled, false, 'AI must be fail-closed (disabled) by default when unconfigured');
     assert.strictEqual(status.telegramEnabled, true);
     assert.strictEqual(status.uploadsEnabled, true);
     assert.strictEqual(status.supportChatEnabled, true);
   });
 
-  await test('DOCUNEXA_KILL_SWITCH_AI disables AI features safely', () => {
+  await test('DOCUNEXA_KILL_SWITCH_AI overrides DOCUNEXA_AI_ENABLED and disables AI features safely', () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    assert.strictEqual(isAiEnabled(), true, 'AI enabled only when DOCUNEXA_AI_ENABLED is explicitly true');
     process.env.DOCUNEXA_KILL_SWITCH_AI = 'true';
-    assert.strictEqual(isAiEnabled(), false);
+    assert.strictEqual(isAiEnabled(), false, 'Emergency kill switch must override affirmative enable flag');
     delete process.env.DOCUNEXA_KILL_SWITCH_AI;
-    assert.strictEqual(isAiEnabled(), true);
+    delete process.env.DOCUNEXA_AI_ENABLED;
+    assert.strictEqual(isAiEnabled(), false, 'AI must return to disabled default when enable flag removed');
   });
 
   await test('DOCUNEXA_KILL_SWITCH_TELEGRAM disables Telegram bot cleanly', () => {

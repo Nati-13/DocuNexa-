@@ -50,7 +50,7 @@ export default function AboutPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
         {/* Header Section */}
         <div className="text-center space-y-4 max-w-3xl mx-auto">
@@ -171,7 +171,7 @@ export default function AboutPage() {
               <p className="font-bold text-ink">C. Other External Resources:</p>
               <ul className="list-disc pl-5 space-y-1">
                 <li>
-                  <strong>Google Fonts:</strong> Typography stylesheets and font files (Inter and JetBrains Mono) loaded from Google&apos;s font CDN (<code>fonts.googleapis.com</code> and <code>fonts.gstatic.com</code>).
+                  <strong>Google Fonts:</strong> Typography stylesheets and font files (Fraunces and Public Sans, bundled via <code>next/font/google</code> / Google Fonts CDN <code>fonts.googleapis.com</code> and <code>fonts.gstatic.com</code>).
                 </li>
                 <li>
                   <strong>Static Website Delivery:</strong> Standard web hosting delivery (e.g. edge CDN) to serve the static HTML, JavaScript, and CSS bundle of DocuNexa.
@@ -187,13 +187,13 @@ export default function AboutPage() {
             Why DocuNexa is Free & How It Is Maintained
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            DocuNexa is maintained as an accessible document toolkit where all 34 core PDF tools remain completely free without subscriptions, paywalls, or feature limits. To sustain hosting and continuous development, the platform is supported by non-intrusive advertising, alongside flexible Weekly ($1), Monthly ($3), or Yearly ($27) Ad-Free and Pro subscription plans for visitors who prefer a distraction-free workspace. All document processing executes 100% client-side without compromising document privacy.
+            DocuNexa is maintained as an accessible document toolkit where all 34 core PDF tools remain completely free without subscriptions, paywalls, or feature limits. To sustain hosting and continuous development, the platform is supported by non-intrusive advertising, alongside flexible Weekly ($1) and Monthly ($3) Ad-Free and Pro subscription plans (with provisional Yearly options) for visitors who prefer a distraction-free workspace. All document processing executes 100% client-side without compromising document privacy.
           </p>
           <div className="pt-2 flex flex-wrap gap-4 text-xs font-semibold">
-            <Link href="/privacy" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
+            <Link href="/privacy-policy" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
               Read Our Privacy Policy
             </Link>
-            <Link href="/terms" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
+            <Link href="/terms-of-service" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
               Review Terms of Service
             </Link>
             <Link href="/security" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
@@ -217,6 +217,6 @@ export default function AboutPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

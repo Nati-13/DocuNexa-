@@ -49,7 +49,7 @@ export default function SecurityPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
         {/* Header */}
         <div className="text-center space-y-4 max-w-3xl mx-auto">
@@ -217,10 +217,10 @@ export default function SecurityPage() {
         {/* Navigation Footer */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-border text-xs font-semibold text-muted">
           <div className="flex items-center gap-4">
-            <Link href="/privacy" className="text-brand hover:underline">
+            <Link href="/privacy-policy" className="text-brand hover:underline">
               Privacy Policy
             </Link>
-            <Link href="/terms" className="text-brand hover:underline">
+            <Link href="/terms-of-service" className="text-brand hover:underline">
               Terms of Service
             </Link>
             <Link href="/contact" className="text-brand hover:underline">
@@ -236,6 +236,6 @@ export default function SecurityPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

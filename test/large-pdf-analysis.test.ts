@@ -157,16 +157,42 @@ async function runLargePdfAnalysisTests() {
     const pathologicalLine =
       '1.------------ 2.------------- 3. -------------- 4. --------------- 5. ----------------';
 
-    const t0 = Date.now();
-    const isExercise = isExerciseOrReviewLine(pathologicalLine);
-    const heading = isGenuineHeading(pathologicalLine);
-    const subheading = parseSectionSubheading(pathologicalLine);
-    const elapsed = Date.now() - t0;
+    // Warm-up call to ensure JIT baseline compilation
+    isExerciseOrReviewLine(pathologicalLine);
+    isGenuineHeading(pathologicalLine);
+    parseSectionSubheading(pathologicalLine);
+
+    // Run 20 iterations to amortize single-tick OS scheduler context switches and GC pauses
+    const iterations = 20;
+    const t0 = performance.now();
+    let isExercise = false;
+    let heading: any = null;
+    let subheading: any = null;
+
+    for (let i = 0; i < iterations; i++) {
+      isExercise = isExerciseOrReviewLine(pathologicalLine);
+      heading = isGenuineHeading(pathologicalLine);
+      subheading = parseSectionSubheading(pathologicalLine);
+    }
+    const totalElapsed = performance.now() - t0;
+    const avgPerCall = totalElapsed / iterations;
 
     assert.strictEqual(isExercise, false);
     assert.strictEqual(heading, null);
     assert.strictEqual(subheading, null);
-    assert.ok(elapsed < 20, `Execution took ${elapsed}ms (expected <20ms)`);
+
+    // Performance Invariants:
+    // 1. Average execution per call must be < 5ms (linear time O(n) takes <0.1ms).
+    // 2. Total time for 20 iterations must be < 100ms.
+    // Catastrophic backtracking (ReDoS) stalls for >1,000ms per iteration and fails decisively.
+    assert.ok(
+      avgPerCall < 5,
+      `Average execution took ${avgPerCall.toFixed(2)}ms per call (expected <5ms, total for ${iterations} iterations was ${totalElapsed.toFixed(2)}ms)`
+    );
+    assert.ok(
+      totalElapsed < 100,
+      `Total execution took ${totalElapsed.toFixed(2)}ms (expected <100ms for ${iterations} iterations)`
+    );
   });
 
   await test('Correctly rejects Level 3 exercises across English, Amharic, and Tigrinya without ReDoS', () => {

@@ -131,7 +131,7 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
           <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
             Processing Engine
           </span>
-          <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+          <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
             <Cpu size={14} />
             <span>Local In-Browser</span>
           </p>
@@ -141,7 +141,7 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
           <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
             Privacy Guarantee
           </span>
-          <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+          <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
             <ShieldCheck size={14} />
             <span>Zero Cloud Uploads</span>
           </p>

@@ -18,6 +18,7 @@ import { downloadFile } from '@/lib/cutter';
 import { sanitizeBaseName, sanitizeDownloadFilename } from '@/lib/downloadContract';
 import {
   mergePdfs,
+  organizePdfPages,
   splitPdfByRanges,
   splitPdfEveryNPages,
   removePdfPages,
@@ -68,6 +69,8 @@ import { PageNumbersTool } from '@/components/tools/PageNumbersTool';
 import { PdfFormsTool } from '@/components/tools/PdfFormsTool';
 import { EditPdfTool } from '@/components/tools/EditPdfTool';
 import { PdfToPdfaTool } from '@/components/tools/PdfToPdfaTool';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
+import { OrganizePageConfig } from '@/lib/ai/toolPlanner';
 
 // Modular Services
 import { convertPdfToExcel, ExcelConversionResult } from '@/lib/tools/pdfToExcel';
@@ -142,8 +145,23 @@ export default function UniversalToolPage() {
   const [targetLang, setTargetLang] = useState<string>('amh');
   const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null);
   const [excelResult, setExcelResult] = useState<ExcelConversionResult | null>(null);
+  const [organizeConfigs, setOrganizeConfigs] = useState<OrganizePageConfig[]>([]);
+  const [pdfToJpgScope, setPdfToJpgScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToJpgPages, setPdfToJpgPages] = useState<number[]>([]);
+  const [pdfToJpgPageInput, setPdfToJpgPageInput] = useState<string>('');
+  const [pdfToJpgScale, setPdfToJpgScale] = useState<1.0 | 1.5 | 2.0 | 3.0>(1.5);
+  const [pdfToJpgFormat, setPdfToJpgFormat] = useState<'jpeg' | 'png'>('jpeg');
+  const [pdfToWordScope, setPdfToWordScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToWordPages, setPdfToWordPages] = useState<number[]>([]);
+  const [pdfToWordPageInput, setPdfToWordPageInput] = useState<string>('');
+  const [pdfToExcelScope, setPdfToExcelScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToExcelPages, setPdfToExcelPages] = useState<number[]>([]);
+  const [pdfToExcelPageInput, setPdfToExcelPageInput] = useState<string>('');
+  const [pdfToPowerPointScope, setPdfToPowerPointScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToPowerPointPages, setPdfToPowerPointPages] = useState<number[]>([]);
+  const [pdfToPowerPointPageInput, setPdfToPowerPointPageInput] = useState<string>('');
 
-  if (!tool) {
+  if (!tool || tool.isHidden) {
     notFound();
   }
 
@@ -317,6 +335,9 @@ export default function UniversalToolPage() {
           const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(buffers[0].slice(0)));
           const pdfDoc = await loadingTask.promise;
           setTotalPages(pdfDoc.numPages);
+          if (tool.id === 'organize-pdf') {
+            setOrganizeConfigs(Array.from({ length: pdfDoc.numPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 })));
+          }
         } catch (previewErr) {
           // If the tool is repair-pdf or file is damaged, don't crash preview initialization
           if (tool.id !== 'repair-pdf') {
@@ -357,7 +378,7 @@ export default function UniversalToolPage() {
           const zip = await JSZip.loadAsync(buffers[0].slice(0));
           const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
           setTotalPages(slides.length);
-        } catch {}
+        } catch { }
       } else if (files[0] && tool.id === 'word-to-pdf' && files[0].name.toLowerCase().endsWith('.docx')) {
         try {
           const JSZip = (await import('jszip')).default;
@@ -367,7 +388,7 @@ export default function UniversalToolPage() {
             const pCount = (xml.match(/<w:p[\s>]/g) || []).length;
             setTotalPages(Math.max(1, Math.ceil(pCount / 35)));
           }
-        } catch {}
+        } catch { }
       } else if (
         files[0] &&
         (tool.id === 'scan-to-pdf' ||
@@ -567,9 +588,22 @@ export default function UniversalToolPage() {
         // 5. ORGANIZE PDF
         case 'organize-pdf': {
           setProgress(50);
-          setProcessingStatus('Reordering and compiling pages...');
-          const orderedPages = Array.from({ length: totalPages }, (_, i) => i + 1);
-          const organizedBytes = await extractPdfPages(primaryBuf, orderedPages);
+          setProcessingStatus('Reordering, rotating, and compiling pages...');
+          const configsToRun =
+            organizeConfigs.length > 0
+              ? organizeConfigs
+                .filter((cfg) => Number.isInteger(cfg.pageNumber) && cfg.pageNumber >= 1 && cfg.pageNumber <= totalPages)
+                .map((cfg) => ({
+                  pageIndex: cfg.pageNumber - 1,
+                  rotation: ((cfg.rotation % 360) + 360) % 360,
+                }))
+              : Array.from({ length: totalPages }, (_, i) => ({ pageIndex: i, rotation: 0 }));
+
+          if (configsToRun.length === 0) {
+            throw new Error('Organize PDF requires at least one page in the compiled document.');
+          }
+
+          const organizedBytes = await organizePdfPages(primaryBuf, configsToRun);
           setProgress(100);
           setResultFiles([
             {
@@ -675,10 +709,16 @@ export default function UniversalToolPage() {
 
         // 11. PDF TO EXCEL (Real SheetJS XLSX with Repeated Grid Evidence)
         case 'pdf-to-excel': {
-          const excelRes = await convertPdfToExcel(primaryBuf, baseName, (pct, msg) => {
-            setProgress(pct);
-            setProcessingStatus(msg);
-          });
+          const excelOptions = pdfToExcelPages.length > 0 ? { pages: pdfToExcelPages } : undefined;
+          const excelRes = await convertPdfToExcel(
+            primaryBuf,
+            baseName,
+            (pct, msg) => {
+              setProgress(pct);
+              setProcessingStatus(msg);
+            },
+            excelOptions
+          );
           setProgress(100);
           setExcelResult(excelRes);
           if (excelRes.canDownload && excelRes.bytes) {
@@ -696,10 +736,16 @@ export default function UniversalToolPage() {
 
         // 12. PDF TO WORD (Genuine .docx Open XML)
         case 'pdf-to-word': {
-          const wordRes = await convertPdfToWord(primaryBuf, baseName, (pct, msg) => {
-            setProgress(pct);
-            setProcessingStatus(msg);
-          });
+          const wordOptions = pdfToWordPages.length > 0 ? { pages: pdfToWordPages } : undefined;
+          const wordRes = await convertPdfToWord(
+            primaryBuf,
+            baseName,
+            (pct, msg) => {
+              setProgress(pct);
+              setProcessingStatus(msg);
+            },
+            wordOptions
+          );
           setProgress(100);
           setResultFiles([
             {
@@ -712,10 +758,16 @@ export default function UniversalToolPage() {
 
         // 13. PDF TO POWERPOINT (Real .pptx Slide Deck)
         case 'pdf-to-powerpoint': {
-          const pptRes = await convertPdfToPowerPoint(primaryBuf, baseName, (pct, msg) => {
-            setProgress(pct);
-            setProcessingStatus(msg);
-          });
+          const pptOptions = pdfToPowerPointPages.length > 0 ? { pages: pdfToPowerPointPages } : undefined;
+          const pptRes = await convertPdfToPowerPoint(
+            primaryBuf,
+            baseName,
+            (pct, msg) => {
+              setProgress(pct);
+              setProcessingStatus(msg);
+            },
+            pptOptions
+          );
           setProgress(100);
           setResultFiles([
             {
@@ -856,14 +908,25 @@ export default function UniversalToolPage() {
         // 22. PDF TO JPG
         case 'pdf-to-jpg': {
           setProgress(30);
-          setProcessingStatus('Rendering pages to high-resolution JPEG images...');
-          const images = await pdfToImages(primaryBuf, 1.5, (cur, tot) => {
-            setProgress(Math.round(30 + (cur / tot) * 60));
-          });
+          const formatMime = pdfToJpgFormat === 'png' ? 'image/png' : 'image/jpeg';
+          const ext = pdfToJpgFormat === 'png' ? 'png' : 'jpg';
+          setProcessingStatus(`Rendering pages to ${pdfToJpgScale}x ${pdfToJpgFormat.toUpperCase()} images...`);
+          const pagesToRender = pdfToJpgPages.length > 0 ? pdfToJpgPages : undefined;
+          const images = await pdfToImages(
+            primaryBuf,
+            {
+              pages: pagesToRender,
+              scale: pdfToJpgScale,
+              format: formatMime,
+            },
+            (cur, tot) => {
+              setProgress(Math.round(30 + (cur / tot) * 60));
+            }
+          );
           setProgress(100);
           setResultFiles(
             images.map((img) => ({
-              name: `${baseName} - Page ${img.pageNumber}.jpg`,
+              name: `${baseName} - Page ${img.pageNumber}.${ext}`,
               bytes: img.blob,
             }))
           );
@@ -1033,6 +1096,114 @@ export default function UniversalToolPage() {
                     {selectedFiles.length} {tool.id === 'merge-pdf' ? 'documents' : 'pages'}
                   </span>
                 </div>
+
+                {tool.id === 'merge-pdf' && selectedFiles.length >= 2 && (
+                  <ToolInstructionBar
+                    toolId="merge-pdf"
+                    files={selectedFiles.map((f, i) => ({
+                      fileIndex: i + 1,
+                      pageCount: 1,
+                      sizeBytes: f.size,
+                    }))}
+                    onApplyFileOrder={(order) => {
+                      if (!Array.isArray(order) || order.length === 0) return;
+                      // Pair file and buffer to ensure 100% synchronized atomic reordering
+                      const pairs = selectedFiles.map((file, i) => ({
+                        file,
+                        buffer: fileBuffers[i],
+                      }));
+                      const seen = new Set();
+                      const reorderedPairs = [];
+
+                      for (const idx of order) {
+                        const num = Number(idx);
+                        if (Number.isInteger(num) && num >= 1 && num <= pairs.length && !seen.has(num)) {
+                          seen.add(num);
+                          reorderedPairs.push(pairs[num - 1]);
+                        }
+                      }
+
+                      // Auto-append unmentioned files in original sequence
+                      pairs.forEach((p, i) => {
+                        if (!seen.has(i + 1)) {
+                          reorderedPairs.push(p);
+                        }
+                      });
+
+                      if (reorderedPairs.length === pairs.length) {
+                        setSelectedFiles(reorderedPairs.map((p) => p.file));
+                        setFileBuffers(reorderedPairs.map((p) => p.buffer));
+                      }
+                    }}
+                  />
+                )}
+
+                {(tool.id === 'jpg-to-pdf' || tool.id === 'scan-to-pdf') && selectedFiles.length >= 2 && (
+                  <ToolInstructionBar
+                    toolId={tool.id as 'jpg-to-pdf' | 'scan-to-pdf'}
+                    imageCount={selectedFiles.length}
+                    onApplyScanOrder={(order) => {
+                      if (!Array.isArray(order) || order.length === 0) return;
+                      // Pair file and buffer to ensure 100% synchronized atomic reordering
+                      const pairs = selectedFiles.map((file, i) => ({
+                        file,
+                        buffer: fileBuffers[i],
+                      }));
+                      const seen = new Set();
+                      const reorderedPairs = [];
+
+                      for (const idx of order) {
+                        const num = Number(idx);
+                        if (Number.isInteger(num) && num >= 1 && num <= pairs.length && !seen.has(num)) {
+                          seen.add(num);
+                          reorderedPairs.push(pairs[num - 1]);
+                        }
+                      }
+
+                      // Auto-append unmentioned files in original sequence
+                      pairs.forEach((p, i) => {
+                        if (!seen.has(i + 1)) {
+                          reorderedPairs.push(p);
+                        }
+                      });
+
+                      if (reorderedPairs.length === pairs.length) {
+                        setSelectedFiles(reorderedPairs.map((p) => p.file));
+                        setFileBuffers(reorderedPairs.map((p) => p.buffer));
+                      }
+                    }}
+                    onApplyFileOrder={(order) => {
+                      if (!Array.isArray(order) || order.length === 0) return;
+                      // Pair file and buffer to ensure 100% synchronized atomic reordering
+                      const pairs = selectedFiles.map((file, i) => ({
+                        file,
+                        buffer: fileBuffers[i],
+                      }));
+                      const seen = new Set();
+                      const reorderedPairs = [];
+
+                      for (const idx of order) {
+                        const num = Number(idx);
+                        if (Number.isInteger(num) && num >= 1 && num <= pairs.length && !seen.has(num)) {
+                          seen.add(num);
+                          reorderedPairs.push(pairs[num - 1]);
+                        }
+                      }
+
+                      // Auto-append unmentioned files in original sequence
+                      pairs.forEach((p, i) => {
+                        if (!seen.has(i + 1)) {
+                          reorderedPairs.push(p);
+                        }
+                      });
+
+                      if (reorderedPairs.length === pairs.length) {
+                        setSelectedFiles(reorderedPairs.map((p) => p.file));
+                        setFileBuffers(reorderedPairs.map((p) => p.buffer));
+                      }
+                    }}
+                  />
+                )}
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {selectedFiles.map((file, idx) => (
                     <div
@@ -1084,24 +1255,35 @@ export default function UniversalToolPage() {
             {/* B. SPLIT PDF Mode Selector */}
             {tool.id === 'split-pdf' && (
               <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="split-pdf"
+                  totalPages={totalPages}
+                  onApplySplitRanges={(str, mode) => {
+                    setSplitMode(mode);
+                    setRangeInput(str);
+                  }}
+                  onApplySplitEveryN={(n, mode) => {
+                    setSplitMode(mode);
+                    setEveryN(n);
+                  }}
+                />
+
                 <div className="flex gap-2">
                   <button
                     onClick={() => setSplitMode('ranges')}
-                    className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${
-                      splitMode === 'ranges'
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-paper text-ink'
-                    }`}
+                    className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${splitMode === 'ranges'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'bg-paper text-ink'
+                      }`}
                   >
                     Custom Ranges
                   </button>
                   <button
                     onClick={() => setSplitMode('every-n')}
-                    className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${
-                      splitMode === 'every-n'
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-paper text-ink'
-                    }`}
+                    className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${splitMode === 'every-n'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'bg-paper text-ink'
+                      }`}
                   >
                     Every N Pages
                   </button>
@@ -1144,13 +1326,106 @@ export default function UniversalToolPage() {
             {/* C. PAGE SELECTION (Remove / Extract Pages) */}
             {(tool.id === 'remove-pages' || tool.id === 'extract-pages' || tool.id === 'organize-pdf') && fileBuffers[0] && totalPages > 0 && (
               <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                {tool.id === 'remove-pages' && (
+                  <ToolInstructionBar
+                    toolId="remove-pages"
+                    totalPages={totalPages}
+                    onApplySelectedPages={(pages) => setSelectedPageNumbers(pages)}
+                  />
+                )}
+
+                {tool.id === 'extract-pages' && (
+                  <ToolInstructionBar
+                    toolId="extract-pages"
+                    totalPages={totalPages}
+                    onApplySelectedPages={(pages) => setSelectedPageNumbers(pages)}
+                  />
+                )}
+
+                {tool.id === 'organize-pdf' && (
+                  <div className="space-y-3">
+                    <ToolInstructionBar
+                      toolId="organize-pdf"
+                      totalPages={totalPages}
+                      onApplyOrganizeConfigs={(configs) => {
+                        const validConfigs = configs.filter(
+                          (cfg) => Number.isInteger(cfg.pageNumber) && cfg.pageNumber >= 1 && cfg.pageNumber <= totalPages
+                        );
+                        if (validConfigs.length > 0) {
+                          setOrganizeConfigs(validConfigs);
+                        }
+                      }}
+                    />
+
+                    {organizeConfigs.length > 0 && (
+                      <div className="p-3.5 rounded-md bg-paper border border-border text-xs space-y-2">
+                        <div className="font-semibold text-ink flex items-center justify-between">
+                          <span className="flex items-center gap-1.5 flex-wrap">
+                            <span>Target Page Sequence ({organizeConfigs.length} pages):</span>
+                            {organizeConfigs.length < totalPages && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-medium">
+                                {totalPages - organizeConfigs.length} page(s) removed
+                              </span>
+                            )}
+                            {organizeConfigs.length > totalPages && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium">
+                                {organizeConfigs.length - totalPages} duplicate(s)
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOrganizeConfigs(
+                                Array.from({ length: totalPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 }))
+                              )
+                            }
+                            className="text-[11px] text-brand hover:underline font-normal shrink-0"
+                          >
+                            Reset Sequence
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1 bg-surface rounded border border-border/60">
+                          {organizeConfigs.map((cfg, idx) => {
+                            const isDup = organizeConfigs.filter((c) => c.pageNumber === cfg.pageNumber).length > 1;
+                            return (
+                              <span
+                                key={idx}
+                                className={`px-2 py-1 rounded border text-[11px] font-mono flex items-center gap-1.5 ${isDup
+                                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200'
+                                  : 'bg-paper border-border text-ink'
+                                  }`}
+                              >
+                                <span className="font-bold">p.{cfg.pageNumber}</span>
+                                {cfg.rotation > 0 && (
+                                  <span className="text-amber-600 dark:text-amber-400 font-semibold text-[10px]">
+                                    ({cfg.rotation}°)
+                                  </span>
+                                )}
+                                {isDup && (
+                                  <span className="text-[9px] px-1 rounded bg-indigo-200/60 dark:bg-indigo-800/60 text-indigo-800 dark:text-indigo-100 font-sans">
+                                    copy
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px] text-muted">
+                          Review the sequence above. Click &quot;Process Document&quot; below to compile your organized PDF.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-sm text-ink">
                     {tool.id === 'remove-pages'
                       ? 'Click pages to remove'
                       : tool.id === 'extract-pages'
-                      ? 'Click pages to extract'
-                      : 'Preview & Reorder Pages'}
+                        ? 'Click pages to extract'
+                        : 'Preview & Reorder Pages'}
                   </h4>
                   <span className="text-xs font-semibold text-muted">
                     {selectedPageNumbers.length} of {totalPages} pages selected
@@ -1184,11 +1459,10 @@ export default function UniversalToolPage() {
                     <button
                       key={btn.angle}
                       onClick={() => setRotateAngle(btn.angle)}
-                      className={`px-4 py-2.5 rounded-md text-xs font-bold transition-all ${
-                        rotateAngle === btn.angle
-                          ? 'bg-brand-600 text-white shadow-sm'
-                          : 'bg-paper text-ink'
-                      }`}
+                      className={`px-4 py-2.5 rounded-md text-xs font-bold transition-all ${rotateAngle === btn.angle
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : 'bg-paper text-ink'
+                        }`}
                     >
                       {btn.label}
                     </button>
@@ -1257,32 +1531,523 @@ export default function UniversalToolPage() {
                 <p className="text-[11px] text-muted">
                   Each scanned document photo or image will be neatly framed and compiled into a high-resolution PDF document.
                 </p>
+                <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                  <p className="font-semibold text-ink">Client-Side Privacy & Camera Safety:</p>
+                  <p>
+                    Scanned images and photos are compiled directly into a PDF inside your browser. Natural-language reordering runs locally on image count metadata only. Scanned images never leave your browser.
+                  </p>
+                </div>
               </div>
             )}
 
             {/* F. COMPRESS PDF Level */}
             {tool.id === 'compress-pdf' && (
-              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
-                <label className="text-xs font-semibold text-ink">Compression Preset</label>
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { id: 'low', label: 'Gentle', desc: 'Preserves max DPI, compacts streams' },
-                    { id: 'balanced', label: 'Balanced (Standard)', desc: 'Optimizes object tables & streams' },
-                    { id: 'strong', label: 'High Compaction', desc: 'Maximum object stream compaction' },
-                  ].map((lvl) => (
-                    <button
-                      key={lvl.id}
-                      onClick={() => setCompressLevel(lvl.id as any)}
-                      className={`p-4 rounded-md border text-left transition-all ${
-                        compressLevel === lvl.id
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="compress-pdf"
+                  totalPages={totalPages}
+                  onApplyCompressConfig={(cfg) => setCompressLevel(cfg.level)}
+                />
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-ink">Compression Preset</label>
+                    <span className="text-[11px] text-muted">Client-side lossless compaction</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[
+                      { id: 'low', label: 'Gentle', desc: 'Preserves max DPI, compacts streams' },
+                      { id: 'balanced', label: 'Balanced (Standard)', desc: 'Optimizes object tables & streams' },
+                      { id: 'strong', label: 'High Compaction', desc: 'Maximum object stream compaction' },
+                    ].map((lvl) => (
+                      <button
+                        key={lvl.id}
+                        onClick={() => setCompressLevel(lvl.id as any)}
+                        className={`p-4 rounded-md border text-left transition-all ${compressLevel === lvl.id
                           ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100 shadow-sm'
                           : 'border-border text-ink hover:bg-slate-50 dark:hover:bg-surface'
-                      }`}
-                    >
-                      <span className="font-bold text-xs block">{lvl.label}</span>
-                      <span className="text-[11px] text-muted mt-1 block">{lvl.desc}</span>
-                    </button>
-                  ))}
+                          }`}
+                      >
+                        <span className="font-bold text-xs block">{lvl.label}</span>
+                        <span className="text-[11px] text-muted mt-1 block">{lvl.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Engine Technical Capability Disclosure */}
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Engine Technical Capability Note:</p>
+                    <p>
+                      Compression performs structural object stream compaction and cross-reference table optimization. Balanced and High Compaction currently execute identical stream optimization. Raster image DPI is not downsampled.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO JPG Options & Viewport Scale Presets */}
+            {tool.id === 'pdf-to-jpg' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-jpg"
+                  totalPages={totalPages}
+                  onApplyPdfToImagesConfig={(cfg) => {
+                    setPdfToJpgScope(cfg.pageScope);
+                    setPdfToJpgPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToJpgPageInput('all');
+                    } else {
+                      setPdfToJpgPageInput(cfg.selectedPages.join(', '));
+                    }
+                    setPdfToJpgScale(cfg.scale);
+                    setPdfToJpgFormat(cfg.format);
+                  }}
+                />
+
+                <div className="space-y-4">
+                  {/* 1. Page Selection */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Pages to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                          ? `All ${totalPages} pages`
+                          : `${pdfToJpgPages.length} of ${totalPages} page(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToJpgScope('all');
+                          setPdfToJpgPages([]);
+                          setPdfToJpgPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Pages
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToJpgPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToJpgPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToJpgScope('all');
+                            setPdfToJpgPages([]);
+                          } else {
+                            setPdfToJpgScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToJpgPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 2. Viewport Scale / Resolution Presets */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Resolution Preset (Viewport Scale)</label>
+                      <span className="text-[11px] text-muted">Canvas rendering multiplier (not fixed print DPI)</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { scale: 1.0, label: '1.0x', desc: 'Baseline / Web' },
+                        { scale: 1.5, label: '1.5x', desc: 'Standard (Default)' },
+                        { scale: 2.0, label: '2.0x', desc: 'High Resolution' },
+                        { scale: 3.0, label: '3.0x', desc: 'Maximum Detail' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.scale}
+                          type="button"
+                          onClick={() => setPdfToJpgScale(preset.scale as any)}
+                          className={`p-2.5 rounded-md border text-center transition-all ${pdfToJpgScale === preset.scale
+                            ? 'border-brand bg-brand-50 dark:bg-brand-950/40 text-brand font-bold shadow-sm'
+                            : 'border-border text-ink hover:bg-slate-50 dark:hover:bg-surface'
+                            }`}
+                        >
+                          <span className="text-xs block">{preset.label}</span>
+                          <span className="text-[10px] text-muted block mt-0.5">{preset.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3. Output Format */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-ink">Image Format</label>
+                    <div className="flex gap-2">
+                      {[
+                        { id: 'jpeg', label: 'JPEG (.jpg)' },
+                        { id: 'png', label: 'PNG (.png)' },
+                      ].map((fmt) => (
+                        <button
+                          key={fmt.id}
+                          type="button"
+                          onClick={() => setPdfToJpgFormat(fmt.id as any)}
+                          className={`px-4 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgFormat === fmt.id
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'bg-paper text-ink border border-border'
+                            }`}
+                        >
+                          {fmt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO WORD Page Selection */}
+            {tool.id === 'pdf-to-word' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-word"
+                  totalPages={totalPages}
+                  onApplyPdfToWordConfig={(cfg) => {
+                    setPdfToWordScope(cfg.pageScope);
+                    setPdfToWordPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToWordPageInput('all');
+                    } else {
+                      setPdfToWordPageInput(cfg.selectedPages.join(', '));
+                    }
+                  }}
+                  onApplySelectedPages={(pages) => {
+                    setPdfToWordScope('custom');
+                    setPdfToWordPages(pages);
+                    setPdfToWordPageInput(pages.join(', '));
+                  }}
+                />
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Pages to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                          ? `All ${totalPages} pages`
+                          : `${pdfToWordPages.length} of ${totalPages} page(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToWordScope('all');
+                          setPdfToWordPages([]);
+                          setPdfToWordPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Pages
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToWordScope('single');
+                          setPdfToWordPages([1]);
+                          setPdfToWordPageInput('1');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'single' && pdfToWordPages.length === 1 && pdfToWordPages[0] === 1
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        First Page Only
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToWordPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToWordPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToWordScope('all');
+                            setPdfToWordPages([]);
+                          } else {
+                            setPdfToWordScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToWordPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Client-Side Privacy & Conversion Disclosure:</p>
+                    <p>
+                      DocuNexa converts document text, layout, and headings into an editable Microsoft Word (.docx) file locally in your browser. Document contents are never sent to external servers. Natural-language planning transmits only page numbers and user commands.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO EXCEL Page Selection */}
+            {tool.id === 'pdf-to-excel' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-excel"
+                  totalPages={totalPages}
+                  onApplyPdfToExcelConfig={(cfg) => {
+                    setPdfToExcelScope(cfg.pageScope);
+                    setPdfToExcelPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToExcelPageInput('all');
+                    } else {
+                      setPdfToExcelPageInput(cfg.selectedPages.join(', '));
+                    }
+                  }}
+                  onApplySelectedPages={(pages) => {
+                    setPdfToExcelScope('custom');
+                    setPdfToExcelPages(pages);
+                    setPdfToExcelPageInput(pages.join(', '));
+                  }}
+                />
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Pages to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                          ? `All ${totalPages} pages`
+                          : `${pdfToExcelPages.length} of ${totalPages} page(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToExcelScope('all');
+                          setPdfToExcelPages([]);
+                          setPdfToExcelPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Pages
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToExcelScope('single');
+                          setPdfToExcelPages([1]);
+                          setPdfToExcelPageInput('1');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'single' && pdfToExcelPages.length === 1 && pdfToExcelPages[0] === 1
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        First Page Only
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToExcelPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToExcelPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToExcelScope('all');
+                            setPdfToExcelPages([]);
+                          } else {
+                            setPdfToExcelScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToExcelPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Client-Side Privacy & Table Grid Analysis Note:</p>
+                    <p>
+                      DocuNexa parses table text and coordinate alignments into a Microsoft Excel (.xlsx) workbook directly in your browser. Document contents and cell values are never transmitted to external servers. Natural-language planning transmits only page numbers and user commands.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO POWERPOINT Slide Selection */}
+            {tool.id === 'pdf-to-powerpoint' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-powerpoint"
+                  totalPages={totalPages}
+                  onApplyPdfToPowerPointConfig={(cfg) => {
+                    setPdfToPowerPointScope(cfg.pageScope);
+                    setPdfToPowerPointPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToPowerPointPageInput('all');
+                    } else {
+                      setPdfToPowerPointPageInput(cfg.selectedPages.join(', '));
+                    }
+                  }}
+                  onApplySelectedPages={(pages) => {
+                    setPdfToPowerPointScope('custom');
+                    setPdfToPowerPointPages(pages);
+                    setPdfToPowerPointPageInput(pages.join(', '));
+                  }}
+                />
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Slides to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                          ? `All ${totalPages} slides`
+                          : `${pdfToPowerPointPages.length} of ${totalPages} slide(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToPowerPointScope('all');
+                          setPdfToPowerPointPages([]);
+                          setPdfToPowerPointPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${
+                          pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'bg-paper text-ink border border-border'
+                        }`}
+                      >
+                        All Slides
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToPowerPointScope('single');
+                          setPdfToPowerPointPages([1]);
+                          setPdfToPowerPointPageInput('1');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${
+                          pdfToPowerPointScope === 'single' && pdfToPowerPointPages.length === 1 && pdfToPowerPointPages[0] === 1
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'bg-paper text-ink border border-border'
+                        }`}
+                      >
+                        First Slide Only
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToPowerPointPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToPowerPointPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToPowerPointScope('all');
+                            setPdfToPowerPointPages([]);
+                          } else {
+                            setPdfToPowerPointScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToPowerPointPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Client-Side Privacy & PowerPoint Conversion Note:</p>
+                    <p>
+                      DocuNexa renders slides into a Microsoft PowerPoint (.pptx) presentation directly in your browser. Document contents, notes, and slide images are never transmitted to external servers. Natural-language planning transmits only slide count metadata and user commands.
+                    </p>
+                  </div>
                 </div>
               </div>
             )}
@@ -1299,11 +2064,10 @@ export default function UniversalToolPage() {
                     <button
                       key={l.id}
                       onClick={() => setOcrLanguage(l.id as any)}
-                      className={`px-4 py-2.5 rounded-md text-xs font-bold transition-all ${
-                        ocrLanguage === l.id
-                          ? 'bg-emerald-600 text-white shadow-sm'
-                          : 'bg-paper text-ink'
-                      }`}
+                      className={`px-4 py-2.5 rounded-md text-xs font-bold transition-all ${ocrLanguage === l.id
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-paper text-ink'
+                        }`}
                     >
                       {l.label}
                     </button>
@@ -1397,9 +2161,14 @@ export default function UniversalToolPage() {
             {/* I. TRANSLATE PDF: 25-Language Selector & Strict Support Indicators */}
             {tool.id === 'translate-pdf' && (
               <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
-                <label className="text-xs font-semibold text-ink block">
-                  Target Language (25 Languages Matrix)
-                </label>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <label className="text-xs font-semibold text-ink block">
+                    Target Language (25 Languages Matrix)
+                  </label>
+                  <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                    Tiered: EN Primary • AMH Beta • ORM/TIR Experimental
+                  </span>
+                </div>
                 <select
                   value={targetLang}
                   onChange={(e) => setTargetLang(e.target.value)}
@@ -1407,7 +2176,7 @@ export default function UniversalToolPage() {
                 >
                   {SUPPORTED_LANGUAGES_MATRIX.map((lang) => (
                     <option key={lang.code} value={lang.code}>
-                      {lang.name} — {lang.nativeName} {lang.isLocallySupported ? '✓ (Locally Supported)' : '• (Requires External Provider)'}
+                      {lang.name} — {lang.nativeName} [{lang.statusTier}] {lang.isLocallySupported ? '✓ (Locally Supported)' : '• (Requires External Provider)'}
                     </option>
                   ))}
                 </select>
@@ -1416,20 +2185,26 @@ export default function UniversalToolPage() {
                   <div className="p-3.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
                     <div className="font-semibold flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 size={14} />
-                      <span>Locally Supported via In-Memory Glossary</span>
+                      <span>Locally Supported via In-Memory Glossary (Beta Tier)</span>
                     </div>
                     <p className="text-[11px] text-muted">
-                      Vocabulary transformation executes 100% inside your browser RAM. Zero document text is transmitted to external translation APIs.
+                      Vocabulary transformation executes 100% inside your browser RAM. Zero document text is transmitted to external translation APIs. Translation quality is not certified.
                     </p>
                   </div>
                 ) : (
                   <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                     <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                       <Info size={14} />
-                      <span>Requires External Provider (Not Connected)</span>
+                      <span>
+                        {selectedLangObj?.statusTier === 'Experimental'
+                          ? 'Experimental Language Tier (In Development)'
+                          : 'Requires External Provider (Not Connected)'}
+                      </span>
                     </div>
                     <p className="text-[11px] text-muted">
-                      The local engine does not have a verified in-browser translation model for {selectedLangObj?.name}. To safeguard document confidentiality and prevent unauthorized external text transmission, this language returns an honest availability notice without sending your document data anywhere.
+                      {selectedLangObj?.statusTier === 'Experimental'
+                        ? `Afaan Oromo and Tigrinya are Experimental language tiers with in-browser glossaries in active development. Document text is not transmitted externally.`
+                        : `The local engine does not have a verified in-browser translation model for ${selectedLangObj?.name} [${selectedLangObj?.statusTier}]. To safeguard document confidentiality and prevent unauthorized external text transmission, this language returns an honest availability notice without sending your document data anywhere.`}
                     </p>
                   </div>
                 )}
@@ -1460,16 +2235,68 @@ export default function UniversalToolPage() {
               </div>
             )}
 
-            {/* K. ARCHIVE-READY PDF (EXPERIMENTAL): Limitations & Pre-Press Advisory */}
+            {/* K. ARCHIVE-READY PDF (BETA): Limitations & Pre-Press Advisory */}
             {tool.id === 'pdf-to-pdfa' && (
               <div className="p-5 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
                 <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                   <AlertTriangle size={15} />
-                  <span>Archive-Ready PDF (Experimental) — Archival Metadata Notice</span>
+                  <span>PDF to PDF/A (Beta) — Archival Metadata Notice</span>
                 </div>
                 <p className="text-[11px] text-muted leading-relaxed">
                   This tool injects basic archival XMP metadata dictionaries for long-term storage workflows.
                   <strong> It does NOT certify formal ISO 19005 (PDF/A) conformance.</strong> Strict PDF/A validation requires pre-press checks (such as veraPDF) to verify 100% font subset embedding, ICC color profiles, and transparency elimination, which cannot be guaranteed in client-side browser processing.
+                </p>
+              </div>
+            )}
+
+            {/* L. WORD TO PDF (BETA): Layout Advisory */}
+            {tool.id === 'word-to-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>Word to PDF (Beta) — Layout & Formatting Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Converts Microsoft Word (.docx) OpenXML to PDF in browser. Reconstructs text, basic formatting, and paragraphs. Complex WordArt, multicolumn layouts, macros, and desktop typography may vary.
+                </p>
+              </div>
+            )}
+
+            {/* M. POWERPOINT TO PDF (BETA): Vector & Shape Advisory */}
+            {tool.id === 'powerpoint-to-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>PowerPoint to PDF (Beta) — Presentation Slides Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Converts PowerPoint (.pptx) slides to landscape PDF pages. Slide layouts and basic shapes are supported; complex vector graphics, 3D elements, and slide transition animations are not reproduced.
+                </p>
+              </div>
+            )}
+
+            {/* N. EXCEL TO PDF (BETA): Spreadsheet Grid Advisory */}
+            {tool.id === 'excel-to-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>Excel to PDF (Beta) — Table & Grid Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Transforms spreadsheets (.xlsx, .csv) into clean PDF tables. Large sheets with extensive columns or nested pivot grids may require layout adjustment or pagination across sheets.
+                </p>
+              </div>
+            )}
+
+            {/* O. REPAIR PDF (BETA): Structural Recovery Advisory */}
+            {tool.id === 'repair-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>Repair PDF (Beta) — Structural Diagnostic Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Diagnoses and repairs damaged PDF structures (cross-reference tables, trailers). Handles supported structural fixes; cannot restore completely destroyed or zero-byte streams.
                 </p>
               </div>
             )}
@@ -1480,11 +2307,10 @@ export default function UniversalToolPage() {
                 <button
                   disabled={Boolean(getDisabledReason()) || isProcessing}
                   onClick={handleProcessTool}
-                  className={`w-full py-4 rounded-md font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
-                    getDisabledReason() || isProcessing
-                      ? 'bg-border text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                      : 'bg-brand-600 hover:bg-brand-700 text-white hover:scale-[1.01]'
-                  }`}
+                  className={`w-full py-4 rounded-md font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 ${getDisabledReason() || isProcessing
+                    ? 'bg-border text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                    : 'bg-brand-600 hover:bg-brand-700 text-white hover:scale-[1.01]'
+                    }`}
                 >
                   {isProcessing ? 'Processing Document...' : `${tool.name} →`}
                 </button>
@@ -1597,11 +2423,10 @@ export default function UniversalToolPage() {
                 {/* Structure Confidence Badge */}
                 <div className="flex items-center gap-2">
                   <span
-                    className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                      excelResult.isTableStructured
-                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                        : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                    }`}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold ${excelResult.isTableStructured
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                      }`}
                   >
                     {excelResult.isTableStructured ? '✓ Structured Table Grid Inferred' : '• Narrative Text Layout Preserved'}
                   </span>
@@ -1632,8 +2457,8 @@ export default function UniversalToolPage() {
                                 rIdx === 0
                                   ? 'bg-paper font-bold border-b border-border'
                                   : rIdx % 2 === 0
-                                  ? 'bg-surface border-b border-border/60'
-                                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-b border-border/60'
+                                    ? 'bg-surface border-b border-border/60'
+                                    : 'bg-slate-50/60 dark:bg-slate-800/40 border-b border-border/60'
                               }
                             >
                               {row.map((cell, cIdx) => (
@@ -1669,13 +2494,12 @@ export default function UniversalToolPage() {
               <div className="p-6 md:p-8 rounded-md bg-surface border border-border shadow-subtle space-y-4 text-left animate-in fade-in duration-200">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${
-                      repairDiagnostic.status === 'Healthy' || repairDiagnostic.status === 'Repaired'
-                        ? 'bg-emerald-50 text-emerald-600'
-                        : repairDiagnostic.status === 'Partially Recovered'
+                    className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${repairDiagnostic.status === 'Healthy' || repairDiagnostic.status === 'Repaired'
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : repairDiagnostic.status === 'Partially Recovered'
                         ? 'bg-amber-50 text-amber-600'
                         : 'bg-rose-50 text-rose-600'
-                    }`}
+                      }`}
                   >
                     <Wrench size={20} />
                   </div>

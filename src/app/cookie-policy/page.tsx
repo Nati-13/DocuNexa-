@@ -26,8 +26,8 @@ const TOC = [
 ];
 
 export default function CookiePolicyPage() {
-  const lastUpdated = 'November 1, 2026';
-  const version = '2026.11';
+  const lastUpdated = 'November 24, 2026';
+  const version = '2026.11-rev2';
 
   return (
     <LegalPageLayout
@@ -151,6 +151,9 @@ export default function CookiePolicyPage() {
             <strong>Complete Ad &amp; Ad-Tracker Suppression:</strong> Upgrading to an <Link href="/choose-plan" className="text-brand font-semibold hover:underline">Ad-Free subscription plan</Link> completely suppresses all Monetag script tags at the server render level and unregisters any active advertising service workers, ensuring zero third-party advertising cookies are loaded for your account. Grandfathered one-time purchasers retain permanent lifetime ad suppression.
           </li>
         </ul>
+        <p className="text-xs text-muted pt-1">
+          <em>Consent Management Architecture: An accessible Cookie Consent Banner providing granular opt-in controls and pre-consent tracking blocking for non-essential advertising scripts is actively planned for deployment in Phase 8 Group 2.</em>
+        </p>
       </section>
 
       {/* 6. Duration */}
@@ -204,6 +207,9 @@ export default function CookiePolicyPage() {
           <a href="mailto:docunexa.security@gmail.com" className="text-brand font-semibold hover:underline">
             docunexa.security@gmail.com
           </a>.
+        </p>
+        <p className="text-muted text-[11px] font-sans pt-1">
+          <em>Notice: Formal corporate registration details and physical business address are marked as pending Product Owner confirmation.</em>
         </p>
       </section>
     </LegalPageLayout>

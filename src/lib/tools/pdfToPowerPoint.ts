@@ -8,6 +8,10 @@ export interface PowerPointConversionResult {
   slideCount: number;
 }
 
+export interface PdfToPowerPointOptions {
+  pages?: number[];
+}
+
 /**
  * Converts PDF pages into a Microsoft PowerPoint (.pptx) presentation.
  * Prioritizes visual fidelity by rendering page layouts directly onto slides.
@@ -15,7 +19,8 @@ export interface PowerPointConversionResult {
 export async function convertPdfToPowerPoint(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  options?: PdfToPowerPointOptions
 ): Promise<PowerPointConversionResult> {
   onProgress?.(10, 'Initializing PDF slide renderer...');
 
@@ -23,6 +28,14 @@ export async function convertPdfToPowerPoint(
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
   const doc = await loadingTask.promise;
   const totalPages = doc.numPages;
+
+  // Filter targeted pages for selective conversion
+  const pagesToProcess =
+    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
+      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
+      : Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  const effectivePages = pagesToProcess.length > 0 ? pagesToProcess : Array.from({ length: totalPages }, (_, i) => i + 1);
 
   // Import pptxgenjs dynamically
   const pptxModule = await import('pptxgenjs');
@@ -33,9 +46,10 @@ export async function convertPdfToPowerPoint(
   pptx.title = baseName;
   pptx.author = 'DocuNexa Free PDF Suite';
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    const pct = Math.round(15 + (pageNum / totalPages) * 65);
-    onProgress?.(pct, `Rendering slide ${pageNum} of ${totalPages}...`);
+  for (let i = 0; i < effectivePages.length; i++) {
+    const pageNum = effectivePages[i];
+    const pct = Math.round(15 + ((i + 1) / effectivePages.length) * 65);
+    onProgress?.(pct, `Rendering slide ${i + 1} of ${effectivePages.length} (Page ${pageNum})...`);
 
     const page = await doc.getPage(pageNum);
     const viewport = page.getViewport({ scale: 1.5 });
@@ -68,7 +82,7 @@ export async function convertPdfToPowerPoint(
 
     // Extract text and add as slide notes / accessible description
     const textContent = await page.getTextContent();
-    const pageText = (textContent.items as any[]).map((i) => i.str || '').join(' ').trim();
+    const pageText = (textContent.items as any[]).map((item) => item.str || '').join(' ').trim();
     if (pageText) {
       slide.addNotes(pageText.slice(0, 1000));
     }
@@ -98,6 +112,6 @@ export async function convertPdfToPowerPoint(
   return {
     filename: sanitizeDownloadFilename(baseName, 'pptx'),
     bytes: outputBytes,
-    slideCount: totalPages,
+    slideCount: effectivePages.length,
   };
 }

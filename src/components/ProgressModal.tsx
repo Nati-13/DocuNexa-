@@ -3,6 +3,7 @@
 import React from 'react';
 import { RefreshCw, CheckCircle2, Clock, AlertCircle, XCircle } from 'lucide-react';
 import { CutProgressState } from '@/types';
+import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
 
 interface ProgressModalProps {
   progressState: CutProgressState;
@@ -13,22 +14,35 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
   progressState,
   onCancel,
 }) => {
+  const dialogRef = useAccessibleDialog<HTMLDivElement>({
+    isOpen: progressState.isCutting,
+    onClose: onCancel,
+  });
+
   if (!progressState.isCutting) return null;
 
   const total = progressState.total || 1;
   const overallPercentage = Math.round((progressState.completedCount / total) * 100);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-in fade-in duration-150">
-      <div className="bg-surface rounded-md border border-border text-ink max-w-lg w-full p-6 space-y-6 shadow-subtle">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="progress-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-in fade-in duration-150"
+    >
+      <div
+        ref={dialogRef}
+        className="bg-surface rounded-md border border-border text-ink max-w-lg w-full p-6 space-y-6 shadow-subtle"
+      >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-md bg-paper border border-border flex items-center justify-center text-brand">
-              <RefreshCw className="w-5 h-5 animate-spin" />
+              <RefreshCw className="w-5 h-5 animate-spin" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-semibold text-ink text-base">Preparing Lossless PDFs...</h3>
+              <h3 id="progress-modal-title" className="font-semibold text-ink text-base">Preparing Lossless PDFs...</h3>
               <p className="text-xs text-muted">
                 {progressState.completedCount} of {progressState.total} files completed
               </p>

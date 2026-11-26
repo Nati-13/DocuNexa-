@@ -10,6 +10,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { MonetagServiceWorkerCleanup } from '@/components/ads/MonetagController';
 import { MonetagZone, MonetagMainZone } from '@/components/ads/MonetagZone';
 import { AnalyticsTracker } from '@/components/analytics/AnalyticsTracker';
+import { CookieConsentBanner } from '@/components/legal/CookieConsentBanner';
 import { FloatingSupportButton } from '@/components/layout/FloatingSupportButton';
 import { ScrollProgress } from '@/components/ui/ScrollProgress';
 import { BackToTop } from '@/components/ui/BackToTop';
@@ -154,6 +155,12 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-paper text-ink font-sans antialiased flex flex-col transition-colors selection:bg-brand/15 selection:text-ink">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[120] focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand focus:text-brand-fg focus:text-sm focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand/60 focus:ring-offset-2 focus:ring-offset-paper"
+        >
+          Skip to main content
+        </a>
         <AnalyticsTracker />
         <AuthProvider initialUser={user ? { 
           id: user.id, 
@@ -165,12 +172,13 @@ export default async function RootLayout({
         } : null}>
           <Navbar />
           <ScrollProgress />
-          <div className="flex-1">
+          <div id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
             {children}
           </div>
           <BackToTop />
           <FloatingSupportButton />
           <Footer />
+          <CookieConsentBanner />
           <MonetagZone zoneId="12217455" />
           <MonetagMainZone
             src="https://quge5.com/88/tag.min.js"

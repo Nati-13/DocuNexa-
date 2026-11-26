@@ -11,6 +11,8 @@ import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
+import { CropConfig } from '@/lib/ai/toolPlanner';
 import { Crop, FileText, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
 
 export function CropPdfTool() {
@@ -153,6 +155,42 @@ export function CropPdfTool() {
           </div>
         )}
 
+        {/* Security Disclosure Notice on Viewport vs Permanent Deletion */}
+        <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+          <AlertCircle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            <strong>Security Notice:</strong> Cropping adjusts visible page boundaries. It does not permanently remove underlying document data outside the crop box.
+          </span>
+        </div>
+
+        <ToolInstructionBar
+          toolId="crop-pdf"
+          totalPages={totalPages}
+          onApplyCropConfig={(cfg: CropConfig) => {
+            if (cfg.scope) {
+              setTargetPagesMode(cfg.scope);
+            }
+            if (cfg.preset === 'margins-5') {
+              setCropPreset('margins-5');
+              setCropRect({ x: 28, y: 40, width: 538, height: 760 });
+            } else if (cfg.preset === 'margins-10') {
+              setCropPreset('margins-10');
+              setCropRect({ x: 56, y: 80, width: 483, height: 680 });
+            } else if (cfg.preset === 'header') {
+              setCropPreset('header');
+              setCropRect({ x: 0, y: 120, width: 595, height: 722 });
+            } else if (cfg.preset === 'footer') {
+              setCropPreset('footer');
+              setCropRect({ x: 0, y: 0, width: 595, height: 720 });
+            } else if (cfg.preset === 'custom') {
+              setCropPreset('custom');
+              if (cfg.customRect) {
+                setCropRect(cfg.customRect);
+              }
+            }
+          }}
+        />
+
         <PdfWorkspace
           title="Crop PDF — Interactive Boundary Editor"
           filename={file.name}
@@ -202,6 +240,20 @@ export function CropPdfTool() {
                   }`}
                 >
                   Trim 5% Margins
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCropPreset('margins-10');
+                    setCropRect({ x: 56, y: 80, width: 483, height: 680 });
+                  }}
+                  className={`py-2 px-3 rounded-md text-xs font-bold transition-all ${
+                    cropPreset === 'margins-10'
+                      ? 'bg-brand-600 text-white shadow-xs'
+                      : 'bg-paper text-ink hover:bg-paper'
+                  }`}
+                >
+                  Trim 10% Margins
                 </button>
                 <button
                   type="button"

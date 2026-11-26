@@ -54,7 +54,7 @@ export default function ContactPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-16 md:py-24 transition-colors">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         {/* Header */}
         <div className="text-center space-y-4 max-w-2xl mx-auto">
@@ -153,6 +153,6 @@ export default function ContactPage() {
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

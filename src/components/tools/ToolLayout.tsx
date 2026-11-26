@@ -45,7 +45,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   }, [tool.id]);
 
   const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
-  const relatedTools = ALL_TOOLS.filter((t) => t.id !== tool.id && t.category === tool.category).slice(0, 3);
+  const relatedTools = ALL_TOOLS.filter((t) => t.id !== tool.id && t.category === tool.category && !t.isHidden).slice(0, 3);
   const currentUrl = pathname || `/tools/${tool.slug}`;
   const isProtected = accessMode === 'signup_required';
   const showAuthPrompt = isProtected && !user && !authLoading && !checkingAccess;
@@ -79,10 +79,15 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             <DynamicIcon name={tool.iconName} size={24} />
           </div>
 
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-2 flex-wrap">
             <h1 className="text-3xl sm:text-4xl font-serif font-bold tracking-tight text-ink">
               {tool.name}
             </h1>
+            {tool.badge === 'Beta' && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider border border-amber-300 dark:border-amber-700">
+                Beta
+              </span>
+            )}
             {isProtected && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
                 <Lock size={10} /> Sign-in Required

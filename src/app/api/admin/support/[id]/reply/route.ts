@@ -50,7 +50,12 @@ export async function POST(
       success: true,
       messageId: result.messageId,
       status,
-      message: 'Reply sent successfully.',
+      outboxQueued: result.outboxQueued,
+      outboxId: result.outboxId,
+      deduplicated: result.deduplicated,
+      message: result.outboxQueued
+        ? 'Reply saved and queued for Telegram delivery.'
+        : 'Reply sent successfully.',
     });
   } catch (err: any) {
     const s = err.statusCode || 500;

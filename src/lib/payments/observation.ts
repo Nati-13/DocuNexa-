@@ -17,6 +17,7 @@
  */
 
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
 import {
   polygonRpcCall,
   addressToTopic,
@@ -353,6 +354,7 @@ export async function confirmPolygonUsdtPaymentAtomic(
     }
 
     if (res.success) {
+      await triggerReceiptIssuanceForConfirmedOrder(admin, res.order_id || input.orderId);
       return {
         success: true,
         orderId: res.order_id || input.orderId,

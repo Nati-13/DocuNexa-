@@ -113,7 +113,7 @@ export function buildContentSecurityPolicy(
 
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://quge5.com https://*.quge5.com https://al5sm.com https://*.al5sm.com",
+    "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://quge5.com https://*.quge5.com https://al5sm.com https://*.al5sm.com https://telegram.org",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",

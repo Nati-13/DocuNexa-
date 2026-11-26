@@ -31,8 +31,8 @@ const TOC = [
 ];
 
 export default function RefundPolicyPage() {
-  const lastUpdated = 'November 1, 2026';
-  const version = '2026.11';
+  const lastUpdated = 'November 24, 2026';
+  const version = '2026.11-rev2';
 
   return (
     <LegalPageLayout
@@ -85,7 +85,7 @@ export default function RefundPolicyPage() {
             Zero Surprise Recurring Charges:
           </p>
           <p>
-            DocuNexa subscription plans (Weekly $1, Monthly $3, Yearly $27, and Pro tiers) are renewed manually by the user using cryptocurrency (USDT on Polygon or Aptos).
+            DocuNexa subscription plans (Weekly $1, Monthly $3, and Pro tiers, with provisional Yearly options) are renewed manually by the user using cryptocurrency (USDT on Polygon or Aptos).
             DocuNexa does <strong>NOT</strong> perform automated card rebills or unexpected deductions. Grandfathered one-time Ad-Free purchasers retain permanent lifetime access.
           </p>
         </div>
@@ -274,6 +274,9 @@ export default function RefundPolicyPage() {
           <p><strong>Payment Review Team:</strong> <a href="mailto:docunexa.security@gmail.com" className="text-brand hover:underline">docunexa.security@gmail.com</a></p>
           <p><strong>Telegram Support Bot:</strong> <a href="https://t.me/docunexa_bot" target="_blank" rel="noopener noreferrer" className="text-sky-500 hover:underline">@docunexa_bot</a></p>
           <p><strong>Support Ticket Desk:</strong> <Link href="/support" className="text-brand hover:underline">https://docunexa.pro.et/support</Link></p>
+          <p className="text-muted text-[11px] font-sans pt-1">
+            <em>Notice: Formal corporate registration details and merchant physical address are awaiting Product Owner confirmation.</em>
+          </p>
         </div>
       </section>
     </LegalPageLayout>

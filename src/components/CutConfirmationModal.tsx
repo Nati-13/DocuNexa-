@@ -12,6 +12,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { DetectedPart } from '@/types';
+import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
 
 interface CutConfirmationModalProps {
   isOpen: boolean;
@@ -42,6 +43,12 @@ export const CutConfirmationModal: React.FC<CutConfirmationModalProps> = ({
   onClose,
   isProcessing = false,
 }) => {
+  const dialogRef = useAccessibleDialog<HTMLDivElement>({
+    isOpen,
+    onClose,
+    disableEscapeClose: isProcessing,
+  });
+
   if (!isOpen) return null;
 
   // Calculate page coverage set
@@ -113,16 +120,24 @@ export const CutConfirmationModal: React.FC<CutConfirmationModalProps> = ({
   const estimatedTotalBytes = Math.round(avgBytesPerPage * assignedCount * 1.05); // slight overhead for individual PDF headers
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-surface rounded-md border border-border text-ink max-w-xl w-full flex flex-col shadow-subtle overflow-hidden max-h-[90vh]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cut-confirmation-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink/50 backdrop-blur-xs animate-in fade-in duration-150"
+    >
+      <div
+        ref={dialogRef}
+        className="bg-surface rounded-md border border-border text-ink max-w-xl w-full flex flex-col shadow-subtle overflow-hidden max-h-[90vh]"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-paper">
           <div className="flex items-center space-x-2">
             <div className="w-8 h-8 rounded-md bg-brand/10 border border-brand/20 flex items-center justify-center text-brand">
-              <Scissors className="w-4 h-4" />
+              <Scissors className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-bold text-ink text-base">Confirm PDF Cutting Plan</h3>
+              <h3 id="cut-confirmation-title" className="font-bold text-ink text-base">Confirm PDF Cutting Plan</h3>
               <p className="text-xs text-muted">Review extraction boundaries before cutting begins</p>
             </div>
           </div>

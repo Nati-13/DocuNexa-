@@ -132,7 +132,7 @@ export function LegalPageLayout({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Main Body Column */}
           <main className="lg:col-span-8 space-y-8">
-            <div className="bg-surface border border-border rounded-md p-6 sm:p-10 shadow-sm leading-relaxed text-sm sm:text-base space-y-8">
+            <div className="bg-surface border border-border rounded-md p-6 sm:p-10 shadow-sm leading-relaxed text-sm sm:text-base space-y-8 [&_p_a]:underline [&_li_a]:underline">
               {children}
             </div>
 

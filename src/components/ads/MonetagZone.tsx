@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { useAuth } from '@/context/AuthContext';
 import { isUserAdFree } from '@/lib/planCatalog';
+import { hasConsentFor, onConsentChange } from '@/lib/consent/cookieConsent';
 
 /**
  * Route prefixes where advertisements must NEVER be loaded:
@@ -74,6 +75,15 @@ export function MonetagZone({ isAdFree = false, zoneId = '12217455' }: MonetagZo
   const pathname = usePathname();
   const { user } = useAuth();
   const [isClientLocal, setIsClientLocal] = useState(false);
+  const [hasAdConsent, setHasAdConsent] = useState(() => hasConsentFor('advertising'));
+
+  useEffect(() => {
+    setHasAdConsent(hasConsentFor('advertising'));
+    const unsubscribe = onConsentChange((consent) => {
+      setHasAdConsent(Boolean(consent?.categories.advertising));
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -88,6 +98,11 @@ export function MonetagZone({ isAdFree = false, zoneId = '12217455' }: MonetagZo
       }
     }
   }, []);
+
+  // Strict Pre-Consent Blocking: Never load or render Monetag ad scripts unless explicit consent is granted
+  if (!hasAdConsent) {
+    return null;
+  }
 
   // Monetag must load ONLY on actual Vercel Production deployments.
   // Suppress on dev, test, local, and Vercel Preview environments.
@@ -158,6 +173,15 @@ export function MonetagMainZone({
   const pathname = usePathname();
   const { user } = useAuth();
   const [isClientLocal, setIsClientLocal] = useState(false);
+  const [hasAdConsent, setHasAdConsent] = useState(() => hasConsentFor('advertising'));
+
+  useEffect(() => {
+    setHasAdConsent(hasConsentFor('advertising'));
+    const unsubscribe = onConsentChange((consent) => {
+      setHasAdConsent(Boolean(consent?.categories.advertising));
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -172,6 +196,11 @@ export function MonetagMainZone({
       }
     }
   }, []);
+
+  // Strict Pre-Consent Blocking: Never load or render Monetag ad scripts unless explicit consent is granted
+  if (!hasAdConsent) {
+    return null;
+  }
 
   // Monetag must load ONLY on actual Vercel Production deployments.
   // Suppress on dev, test, local, and Vercel Preview environments.

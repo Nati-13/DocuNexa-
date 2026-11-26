@@ -27,7 +27,7 @@ export interface PDFToolInfo {
  * Dynamically resolves all 34 registered DocuNexa PDF tools using the active site URL
  */
 export function getVerifiedPdfTools(siteUrl = getActiveSiteUrl()): PDFToolInfo[] {
-  return ALL_TOOLS.filter((t) => !t.isHidden).map((t) => {
+  return ALL_TOOLS.map((t) => {
     const cat = TOOL_CATEGORIES.find((c) => c.id === t.category);
     return {
       id: t.id,
@@ -157,7 +157,7 @@ When you chat with this Telegram bot (${botHandle}), your text inquiries are pro
 • Do not send sensitive personal data, passwords, or financial keys in chat.
 • Support tickets and contact requests are stored securely in DocuNexa's encrypted database for support staff review.
 
-🛡️ <a href="${siteUrl}/privacy">Read Full Privacy Policy</a> | <a href="${siteUrl}/security">Security Architecture</a>`;
+🛡️ <a href="${siteUrl}/privacy-policy">Read Full Privacy Policy</a> | <a href="${siteUrl}/security">Security Architecture</a>`;
 }
 
 export const PRIVACY_DISCLOSURE = getPrivacyDisclosure();

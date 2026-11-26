@@ -239,32 +239,129 @@ async function runTests() {
     assert.strictEqual(applied.parts[0].endPage, 25);
   });
 
+  await test('applyInstructionToParts applies remove_pages mode and excludes specified pages', () => {
+    const parsed = parseInstructionLocally('Remove pages 4, 7, and 11', defaultContext)!;
+    assert.ok(parsed);
+    assert.strictEqual(parsed.mode, 'remove_pages');
+    const applied = applyInstructionToParts(parsed, sampleParts, 120, 'Biology');
+    assert.strictEqual(applied.success, true);
+    // Page 7 was in Unit 1 (pages 5..25), Unit 1 is split or has page 7 excluded
+    assert.ok(applied.parts.length > 0);
+    for (const p of applied.parts) {
+      assert.ok(p.startPage !== 7 && p.endPage !== 7, 'Page 7 should be excluded from parts');
+    }
+  });
+
+  // --- 4.5. STEP 1.1 REGRESSION TESTS (SEMANTIC BOUNDS, COMPOUND, REMOVALS) ---
+  console.log('\n--- 4.5. STEP 1.1 REGRESSION TESTS ---');
+
+  await test('Semantic bounds check rejects out-of-bounds discrete unit', () => {
+    const res = parseInstructionLocally('Extract Unit 15', defaultContext);
+    assert.ok(res);
+    assert.strictEqual(res.success, false);
+    assert.ok(res.error?.includes('exceeds detected unit count'));
+  });
+
+  await test('Semantic bounds check rejects out-of-bounds unit range', () => {
+    const res = parseInstructionLocally('Extract Chapters 1 through 10', defaultContext);
+    assert.ok(res);
+    assert.strictEqual(res.success, false);
+    assert.ok(res.error?.includes('exceeds detected unit count'));
+  });
+
+  await test('Parses Roman numeral range with repeated keyword: "Extract Chapter I through Chapter IV"', () => {
+    const res = parseInstructionLocally('Extract Chapter I through Chapter IV', defaultContext);
+    assert.ok(res);
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.mode, 'units');
+    assert.deepStrictEqual(res.targets.map((t) => t.unitNumber), [1, 2, 3, 4]);
+  });
+
+  await test('Parses compound unit and page range: "Extract Unit 1 and pages 150 to 180"', () => {
+    const wideContext: InstructionContext = { ...defaultContext, totalPages: 200 };
+    const res = parseInstructionLocally('Extract Unit 1 and pages 150 to 180', wideContext);
+    assert.ok(res);
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.mode, 'custom');
+    assert.strictEqual(res.targets.length, 2);
+    assert.strictEqual(res.targets[0].type, 'unit');
+    assert.strictEqual(res.targets[0].unitNumber, 1);
+    assert.strictEqual(res.targets[1].type, 'range');
+    assert.strictEqual(res.targets[1].start, 150);
+    assert.strictEqual(res.targets[1].end, 180);
+  });
+
+  await test('Parses compound skip preface and extract range: "Skip preface (pages 1-12) and extract pages 13-80"', () => {
+    const res = parseInstructionLocally('Skip preface (pages 1-12) and extract pages 13-80', defaultContext);
+    assert.ok(res);
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.mode, 'ranges');
+    assert.strictEqual(res.skipFrontMatter, true);
+    assert.deepStrictEqual(res.frontMatterRange, { start: 1, end: 12 });
+    assert.strictEqual(res.targets[0].start, 13);
+    assert.strictEqual(res.targets[0].end, 80);
+  });
+
+  await test('Parses slice page segments: "Slice pages 1 through 100 in 10-page segments"', () => {
+    const res = parseInstructionLocally('Slice pages 1 through 100 in 10-page segments', defaultContext);
+    assert.ok(res);
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.mode, 'chunks');
+    assert.strictEqual(res.chunkSize, 10);
+    assert.strictEqual(res.targets[0].start, 1);
+    assert.strictEqual(res.targets[0].end, 100);
+  });
+
+  await test('Pattern 3 defers compound or unrecognized trailing clauses rather than truncating silently', () => {
+    const res = parseInstructionLocally('Extract Unit 1 but also something unrecognized', defaultContext);
+    // Unrecognized tokens should cause local parser to return null (defer to AI) instead of silently extracting only Unit 1
+    assert.strictEqual(res, null);
+  });
+
   // --- 5. SERVER API ROUTE & PRIVACY VALIDATION ---
   console.log('\n--- 5. SERVER API ROUTE & PRIVACY VALIDATION ---');
 
+  await test('POST /api/ai/instruction-parser rejects requests when AI is not explicitly enabled', async () => {
+    delete process.env.DOCUNEXA_AI_ENABLED;
+    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    const req = new NextRequest('http://localhost:3000/api/ai/instruction-parser', {
+      method: 'POST',
+      body: JSON.stringify({ instruction: 'Extract chapters 1 to 3' }),
+    });
+    const res = await instructionParserRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 503);
+    assert.strictEqual(data.error, 'AI_KILL_SWITCH_ACTIVE');
+  });
+
   await test('POST /api/ai/instruction-parser rejects payloads containing binary PDF signatures', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
     const req = new NextRequest('http://localhost:3000/api/ai/instruction-parser', {
       method: 'POST',
       body: JSON.stringify({ instruction: '%PDF-1.7 payload attack' }),
     });
     const res = await instructionParserRoute(req);
     const data = await res.json();
+    delete process.env.DOCUNEXA_AI_ENABLED;
     assert.strictEqual(res.status, 400);
     assert.strictEqual(data.error, 'PRIVACY_VIOLATION');
   });
 
   await test('POST /api/ai/instruction-parser rejects instructions exceeding length limit', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
     const req = new NextRequest('http://localhost:3000/api/ai/instruction-parser', {
       method: 'POST',
       body: JSON.stringify({ instruction: 'A'.repeat(550) }),
     });
     const res = await instructionParserRoute(req);
     const data = await res.json();
+    delete process.env.DOCUNEXA_AI_ENABLED;
     assert.strictEqual(res.status, 400);
     assert.strictEqual(data.error, 'INSTRUCTION_TOO_LONG');
   });
 
-  await test('POST /api/ai/instruction-parser enforces DOCUNEXA_KILL_SWITCH_AI fail-closed', async () => {
+  await test('POST /api/ai/instruction-parser enforces DOCUNEXA_KILL_SWITCH_AI fail-closed even if enabled', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
     process.env.DOCUNEXA_KILL_SWITCH_AI = 'true';
     const req = new NextRequest('http://localhost:3000/api/ai/instruction-parser', {
       method: 'POST',
@@ -273,6 +370,7 @@ async function runTests() {
     const res = await instructionParserRoute(req);
     const data = await res.json();
     delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    delete process.env.DOCUNEXA_AI_ENABLED;
 
     assert.strictEqual(res.status, 503);
     assert.strictEqual(data.error, 'AI_KILL_SWITCH_ACTIVE');

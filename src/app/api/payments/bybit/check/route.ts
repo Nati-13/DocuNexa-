@@ -15,6 +15,7 @@ import {
 } from '@/lib/payments/observation';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { fulfillPaymentOrder } from '@/lib/payments/subscriptionFulfillment';
+import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
 
 export const dynamic = 'force-dynamic';
 
@@ -150,6 +151,7 @@ async function executeOrderConfirmation({
 
     const res = rpcRes as any;
     if (res.success) {
+      await triggerReceiptIssuanceForConfirmedOrder(admin, order.order_id);
       return {
         success: true,
         alreadyConfirmed: !!res.already_confirmed,

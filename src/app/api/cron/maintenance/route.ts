@@ -3,6 +3,14 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { processTelegramOutboxBatch, type OutboxProcessSummary } from '@/lib/telegram/outbox';
 import { sanitizeTelegramError } from '@/lib/telegram/bot';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import {
+  processReceiptEmailOutboxBatch,
+  type ReceiptEmailBatchSummary,
+} from '@/lib/receipts/emailOutbox';
+import {
+  processReceiptIssuanceRecoveryBatch,
+  type ReceiptIssuanceRecoverySummary,
+} from '@/lib/receipts/serverIntegration';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +86,23 @@ async function handleMaintenance(req: NextRequest) {
   };
   let paymentSummary: any = null;
   let challengesExpiredCount = 0;
+  let receiptIssuanceSummary: ReceiptIssuanceRecoverySummary = {
+    disabled: true,
+    leased: 0,
+    completed: 0,
+    failed: 0,
+    deadLettered: 0,
+    workerError: null,
+  };
+  let receiptEmailSummary: ReceiptEmailBatchSummary = {
+    disabled: true,
+    leased: 0,
+    accepted: 0,
+    failed: 0,
+    deadLettered: 0,
+    skipped: 0,
+    workerError: null,
+  };
 
   let criticalFailure = false;
   const criticalErrors: string[] = [];
@@ -149,6 +174,26 @@ async function handleMaintenance(req: NextRequest) {
     // Non-critical background task
   }
 
+  // Task 4: Recover failed/pending Payment Receipt issuance jobs (fail-closed when disabled)
+  try {
+    receiptIssuanceSummary = await processReceiptIssuanceRecoveryBatch(admin, {
+      batchSize: 10,
+      leaseSeconds: 30,
+    });
+  } catch (err: any) {
+    receiptIssuanceSummary.workerError = String(err?.message || 'Receipt issuance recovery error').slice(0, 200);
+  }
+
+  // Task 5: Process durable Payment Receipt email outbox (fail-closed when disabled)
+  try {
+    receiptEmailSummary = await processReceiptEmailOutboxBatch(
+      { batchSize: 10, leaseSeconds: 30, maxExecutionTimeMs: 12_000 },
+      { adminSupabase: admin }
+    );
+  } catch (err: any) {
+    receiptEmailSummary.workerError = String(err?.message || 'Receipt email outbox error').slice(0, 200);
+  }
+
   const executionTimeMs = Date.now() - startTime;
 
   if (criticalFailure) {
@@ -169,6 +214,8 @@ async function handleMaintenance(req: NextRequest) {
         },
         payments: paymentSummary,
         challengesExpired: challengesExpiredCount,
+        receiptIssuance: receiptIssuanceSummary,
+        receiptEmailOutbox: receiptEmailSummary,
       },
       { status: 500 },
       requestId
@@ -183,6 +230,8 @@ async function handleMaintenance(req: NextRequest) {
       outbox: outboxSummary,
       payments: paymentSummary,
       challengesExpired: challengesExpiredCount,
+      receiptIssuance: receiptIssuanceSummary,
+      receiptEmailOutbox: receiptEmailSummary,
     },
     { status: 200 },
     requestId
