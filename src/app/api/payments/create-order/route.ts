@@ -148,7 +148,7 @@ export async function POST(req: Request) {
       if (!uid || uid.trim().length === 0) {
         return NextResponse.json(
           {
-            error: 'Bybit UID payments are temporarily unavailable. Missing recipient UID configuration.',
+            error: 'Bybit UID payments are temporarily unavailable. Please select another available payment method.',
             code: 'METHOD_UNAVAILABLE',
           },
           { status: 503 }
@@ -204,7 +204,7 @@ export async function POST(req: Request) {
       if (!depositAddress || !isValidEvmAddress(depositAddress)) {
         return NextResponse.json(
           {
-            error: 'Polygon USDT payments are temporarily unavailable. Missing Bybit configuration.',
+            error: 'Polygon USDT payments are temporarily unavailable. Please select another available payment method.',
             code: 'METHOD_UNAVAILABLE',
           },
           { status: 503 }
