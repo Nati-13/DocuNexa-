@@ -242,7 +242,18 @@ export function scanPdfActiveContent(rawBytes: Uint8Array): string[] {
   const flags: string[] = [];
   // Sample up to first 2MB or entire file for quick signature matching
   const scanLimit = Math.min(rawBytes.byteLength, 2 * 1024 * 1024);
-  const textChunk = String.fromCharCode(...rawBytes.slice(0, scanLimit));
+  const view = rawBytes.subarray(0, scanLimit);
+  const textChunk =
+    typeof TextDecoder !== 'undefined'
+      ? new TextDecoder('latin1').decode(view)
+      : (() => {
+          let out = '';
+          const CHUNK = 32768;
+          for (let i = 0; i < view.length; i += CHUNK) {
+            out += String.fromCharCode(...view.subarray(i, i + CHUNK));
+          }
+          return out;
+        })();
 
   if (/\/JavaScript\b|\/JS\b/i.test(textChunk)) {
     flags.push('JAVASCRIPT_ACTIONS');

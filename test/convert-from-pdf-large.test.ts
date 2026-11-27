@@ -5,6 +5,7 @@ import { convertPdfToWord } from '../src/lib/tools/pdfToWord';
 import { convertPdfToExcel } from '../src/lib/tools/pdfToExcel';
 import { convertPdfToPowerPoint } from '../src/lib/tools/pdfToPowerPoint';
 import { pdfToImages } from '../src/lib/pdfEngine';
+import { normalizePdfInput } from '../src/lib/pdfInputNormalizer';
 
 async function makeTestPdf(pageCount: number): Promise<ArrayBuffer> {
   const doc = await PDFDocument.create();
@@ -124,7 +125,18 @@ async function run() {
     (globalThis as any).document = origDocument;
   }
 
-  console.log('✅ convert-from-pdf-large.test.ts PASSED (301, 350, 500 pages for Word/Excel/PPTX/JPG + AbortSignal)');
+  // Verify normalizePdfInput on >2MB PDF payload (guards against String.fromCharCode spread stack overflow)
+  const bigBytes = new Uint8Array(2 * 1024 * 1024 + 512);
+  bigBytes.set([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37], 0); // %PDF-1.7
+  const bigAb = bigBytes.buffer.slice(0);
+  const bigBlob = new Blob([bigBytes], { type: 'application/pdf' });
+  for (const input of [bigBytes, bigAb, bigBlob]) {
+    const norm = await normalizePdfInput(input, { requirePdfHeader: true, toolName: 'PDF to Word' });
+    assert.equal(norm.hasPdfHeader, true);
+    assert.equal(norm.uint8Array.byteLength, bigBytes.byteLength);
+  }
+
+  console.log('✅ convert-from-pdf-large.test.ts PASSED (301, 350, 500 pages for Word/Excel/PPTX/JPG + AbortSignal + >2MB normalizePdfInput)');
 }
 
 run().catch((err) => {
