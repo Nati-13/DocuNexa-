@@ -1,6 +1,7 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
+import { sanitizeXml10Text } from '../xmlSanitizer';
 
 export interface WordConversionResult {
   filename: string;
@@ -69,7 +70,7 @@ export async function convertPdfToWord(
     const yTolerance = 5;
 
     for (const it of items) {
-      const text = (it.str || '').trim();
+      const text = sanitizeXml10Text(it.str || '').trim();
       if (!text) continue;
       const x = Math.round(it.transform[4] || 0);
       const y = Math.round(it.transform[5] || 0);
@@ -171,7 +172,7 @@ export async function convertPdfToWord(
   const docxDoc = new Document({
     creator: 'DocuNexa Free PDF Suite',
     description: 'Converted from PDF with paragraph & heading layout preservation',
-    title: baseName,
+    title: sanitizeXml10Text(baseName),
     sections: [
       {
         properties: {},
