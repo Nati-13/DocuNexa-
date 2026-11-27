@@ -21,6 +21,7 @@ export interface ExcelConversionResult {
 
 export interface PdfToExcelOptions {
   pages?: number[]; // Specific 1-based page numbers to extract (defaults to all)
+  signal?: AbortSignal;
 }
 
 /**
@@ -70,13 +71,18 @@ export async function convertPdfToExcel(
       : Array.from({ length: totalPages }, (_, i) => i + 1);
 
   let processedCount = 0;
-  for (const pageNum of pagesToProcess) {
-    processedCount++;
-    const pct = Math.round(15 + (processedCount / pagesToProcess.length) * 60);
-    onProgress?.(pct, `Analyzing layout and grid structure on page ${pageNum} of ${totalPages}...`);
+  try {
+    for (const pageNum of pagesToProcess) {
+      if (options?.signal?.aborted) {
+        throw new DOMException('Conversion cancelled', 'AbortError');
+      }
+      processedCount++;
+      const pct = Math.round(15 + (processedCount / pagesToProcess.length) * 60);
+      onProgress?.(pct, `Analyzing layout and grid structure on page ${pageNum} of ${totalPages}...`);
 
-    const page = await doc.getPage(pageNum);
-    const content = await page.getTextContent();
+      const page = await doc.getPage(pageNum);
+      try {
+        const content = await page.getTextContent();
     const items = (content.items || []) as any[];
 
     // Filter valid text items that have coordinates
@@ -214,6 +220,15 @@ export async function convertPdfToExcel(
         }
       }
     }
+      } finally {
+        page.cleanup();
+      }
+      if (processedCount % 5 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+  } finally {
+    await doc.destroy();
   }
 
   // Entirely scanned/image-only document handling

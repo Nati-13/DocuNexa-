@@ -550,6 +550,8 @@ export interface PdfToImagesOptions {
   scale?: number; // Viewport scale multiplier (default: 1.5)
   format?: 'image/jpeg' | 'image/png'; // Output image format (default: 'image/jpeg')
   quality?: number; // Compression quality for JPEG (default: 0.92)
+  signal?: AbortSignal;
+  skipDataUrl?: boolean;
 }
 
 export async function pdfToImages(
@@ -590,24 +592,41 @@ export async function pdfToImages(
     : Array.from({ length: totalPages }, (_, i) => i + 1);
 
   let processedCount = 0;
-  for (const pageNum of pagesToProcess) {
-    processedCount++;
-    if (onProgress) onProgress(processedCount, pagesToProcess.length);
-    const page = await pdfDoc.getPage(pageNum);
-    const viewport = page.getViewport({ scale });
+  const signal = typeof scaleOrOptions === 'object' ? scaleOrOptions?.signal : undefined;
+  const skipDataUrl = typeof scaleOrOptions === 'object' ? Boolean(scaleOrOptions?.skipDataUrl) : false;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      const dataUrl = canvas.toDataURL(mimeType, quality);
-      const blob = await new Promise<Blob>((resolve) =>
-        canvas.toBlob((b) => resolve(b || new Blob()), mimeType, quality)
-      );
-      images.push({ pageNumber: pageNum, blob, dataUrl });
+  try {
+    for (const pageNum of pagesToProcess) {
+      if (signal?.aborted) {
+        throw new DOMException('Conversion cancelled', 'AbortError');
+      }
+      processedCount++;
+      if (onProgress) onProgress(processedCount, pagesToProcess.length);
+      const page = await pdfDoc.getPage(pageNum);
+      try {
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          const dataUrl = skipDataUrl ? '' : canvas.toDataURL(mimeType, quality);
+          const blob = await new Promise<Blob>((resolve) =>
+            canvas.toBlob((b) => resolve(b || new Blob()), mimeType, quality)
+          );
+          images.push({ pageNumber: pageNum, blob, dataUrl });
+        }
+        canvas.width = 0;
+        canvas.height = 0;
+      } finally {
+        page.cleanup();
+      }
+      // Yield to event loop so UI remains responsive and cancellation works on 300+ page PDFs
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
+  } finally {
+    await pdfDoc.destroy();
   }
 
   return images;

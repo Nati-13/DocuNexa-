@@ -918,9 +918,11 @@ export default function UniversalToolPage() {
               pages: pagesToRender,
               scale: pdfToJpgScale,
               format: formatMime,
+              skipDataUrl: true,
             },
             (cur, tot) => {
               setProgress(Math.round(30 + (cur / tot) * 60));
+              setProcessingStatus(`Rendering page ${cur} of ${tot} to ${pdfToJpgFormat.toUpperCase()}...`);
             }
           );
           setProgress(100);
@@ -1981,11 +1983,10 @@ export default function UniversalToolPage() {
                           setPdfToPowerPointPages([]);
                           setPdfToPowerPointPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${
-                          pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
-                            ? 'bg-brand text-white shadow-sm'
-                            : 'bg-paper text-ink border border-border'
-                        }`}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
                       >
                         All Slides
                       </button>
@@ -1996,11 +1997,10 @@ export default function UniversalToolPage() {
                           setPdfToPowerPointPages([1]);
                           setPdfToPowerPointPageInput('1');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${
-                          pdfToPowerPointScope === 'single' && pdfToPowerPointPages.length === 1 && pdfToPowerPointPages[0] === 1
-                            ? 'bg-brand text-white shadow-sm'
-                            : 'bg-paper text-ink border border-border'
-                        }`}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'single' && pdfToPowerPointPages.length === 1 && pdfToPowerPointPages[0] === 1
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
                       >
                         First Slide Only
                       </button>
