@@ -205,6 +205,102 @@ export default function ToolsDirectoryPage() {
             <AdSlot slotId="tools-directory-bottom" format="horizontal" />
           </div>
 
+          {/* Coming Soon: AI-Powered Tools */}
+          <section aria-labelledby="coming-soon-ai-heading" className="pt-10 space-y-5">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 id="coming-soon-ai-heading" className="text-xl sm:text-2xl font-serif font-bold text-ink">
+                AI-Powered Tools — Coming Soon
+              </h2>
+              <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wider">
+                Coming Soon
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  name: 'AI PDF Translator',
+                  description: 'Translate PDF documents into selected target languages, preserving structure and layout where supported.',
+                },
+                {
+                  name: 'AI Humanizer',
+                  description: 'Improve writing clarity, tone, flow, and natural readability.',
+                },
+                {
+                  name: 'AI Writing Detector',
+                  description: 'Analyze writing patterns and provide indicative assessments of possible AI-generated text. AI detection is probabilistic and cannot conclusively prove authorship.',
+                },
+                {
+                  name: 'Chat with PDF',
+                  description: 'Ask questions about PDF documents, generate summaries, and find information with page references where available.',
+                },
+              ].map((item) => (
+                <article
+                  key={item.name}
+                  aria-label={`${item.name} — Coming Soon`}
+                  className="p-5 rounded-lg bg-surface/60 border border-dashed border-border flex flex-col justify-between gap-3 opacity-90"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-ink">{item.name}</h3>
+                      <span className="shrink-0 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider">
+                        COMING SOON
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted leading-relaxed">{item.description}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Coming Soon: Advanced PDF Tools */}
+          <section aria-labelledby="coming-soon-advanced-heading" className="pt-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 id="coming-soon-advanced-heading" className="text-xl sm:text-2xl font-serif font-bold text-ink">
+                Advanced PDF Tools — Coming Soon
+              </h2>
+              <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wider">
+                Coming Soon
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  name: 'OCR & Scan to Text',
+                  description: 'Extract text from scanned PDFs and make documents searchable or editable.',
+                },
+                {
+                  name: 'Compare PDFs',
+                  description: 'Compare document versions and identify changed, removed, or added content.',
+                },
+                {
+                  name: 'Secure PDF Redaction',
+                  description: 'Permanently remove confidential content and verify that redacted information cannot be recovered.',
+                },
+                {
+                  name: 'Batch PDF Processing',
+                  description: 'Convert, organize, and process multiple PDFs in one workflow.',
+                },
+              ].map((item) => (
+                <article
+                  key={item.name}
+                  aria-label={`${item.name} — Coming Soon`}
+                  className="p-5 rounded-lg bg-surface/60 border border-dashed border-border flex flex-col justify-between gap-3 opacity-90"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-ink">{item.name}</h3>
+                      <span className="shrink-0 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider">
+                        COMING SOON
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted leading-relaxed">{item.description}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
           {filteredTools.length === 0 && (
             <div className="p-12 text-center rounded-md bg-surface border border-border max-w-md mx-auto space-y-3">
               <p className="text-base font-bold text-ink">No tools found</p>
