@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     rateLimitAction: 'ai-support-chat',
     maxRequests: SUPPORT_CHAT_RATE_LIMITS.perMinute,
     windowSeconds: 60,
-    failClosedOnUnavailable: true,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
   });
 
   if (errorResponse) {
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     rateLimitAction: 'ai-support-chat-daily',
     maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
     windowSeconds: 24 * 60 * 60,
-    failClosedOnUnavailable: true,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
   });
 
   if (dailyRateLimitError) {
