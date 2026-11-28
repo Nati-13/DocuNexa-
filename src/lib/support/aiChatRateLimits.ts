@@ -6,4 +6,5 @@
 export const SUPPORT_CHAT_RATE_LIMITS = {
   perMinute: 10,
   perDay: 100,
+  failClosedOnUnavailable: true,
 } as const;
