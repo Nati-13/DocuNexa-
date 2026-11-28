@@ -3,8 +3,6 @@
 import React, { useState } from 'react';
 import { 
   CheckCircle2, 
-  Download, 
-  Archive, 
   FolderDown, 
   RotateCcw, 
   FileText,

@@ -3,9 +3,7 @@
 import React from 'react';
 import { 
   CheckCircle2, 
-  Download, 
   FolderCheck, 
-  Archive, 
   RotateCcw, 
   FileText 
 } from 'lucide-react';
