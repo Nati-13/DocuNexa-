@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
+const drop=read('../src/components/common/PdfDropzone.tsx');
+const progress=read('../src/components/common/ProcessingProgress.tsx');
+const modal=read('../src/components/ProgressModal.tsx');
+const home=read('../src/app/page.tsx');
+const css=read('../src/app/globals.css');
+assert.match(drop,/Preparing your files/);
+assert.match(drop,/selectFiles/);
+assert.match(progress,/dnx-progress-fill/);
+assert.match(modal,/dnx-progress-fill/);
+assert.match(home,/Preparing locally/);
+assert.match(css,/dnx-upload-orbit/);
+assert.match(css,/dnx-progress-flow/);
+assert.match(css,/prefers-reduced-motion:\s*reduce/);
+console.log('PASS: upload preparation and animated local processing states are present with reduced-motion support.');

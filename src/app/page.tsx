@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -23,7 +23,8 @@ import {
   GraduationCap, 
   Gift, 
   Plus, 
-  Zap 
+  Zap,
+  Loader2
 } from 'lucide-react';
 import { 
   ALL_TOOLS, 
@@ -48,9 +49,16 @@ export default function HomePage() {
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [droppedFileInfo, setDroppedFileInfo] = useState<{ name: string; size: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [isPreparingUpload, setIsPreparingUpload] = useState(false);
+  const uploadPreparationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // FAQ Accordion State
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  // Clean up the short local upload-preparation indicator.
+  useEffect(() => () => {
+    if (uploadPreparationTimer.current) clearTimeout(uploadPreparationTimer.current);
+  }, []);
 
   // Load favorites
   useEffect(() => {
@@ -78,6 +86,9 @@ export default function HomePage() {
 
   // Handle file drop on Quick Upload
   const handleFileDrop = (file: File) => {
+    setIsPreparingUpload(true);
+    if (uploadPreparationTimer.current) clearTimeout(uploadPreparationTimer.current);
+    uploadPreparationTimer.current = setTimeout(() => setIsPreparingUpload(false), 1100);
     setDroppedFile(file);
     setDroppedFileInfo({
       name: file.name,
@@ -259,7 +270,7 @@ export default function HomePage() {
           </div>
         ) : (
           /* When a file is dropped in Hero: Smart Recommended Actions */
-          <div className="p-6 md:p-8 rounded-md bg-surface border border-border space-y-6">
+          <div className="dnx-upload-card-enter p-6 md:p-8 rounded-md bg-surface border border-border space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-md bg-paper border border-border text-brand flex items-center justify-center shrink-0">
@@ -268,7 +279,8 @@ export default function HomePage() {
                 <div>
                   <h4 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h4>
                   <p className="text-xs text-muted">
-                    {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • Ready to process
+                    {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • {isPreparingUpload ? 'Preparing locally...' : 'Ready to process'}
+                    {isPreparingUpload && <Loader2 size={12} className="inline-block ml-1 animate-spin text-brand" aria-label="Preparing file" />}
                   </p>
                 </div>
               </div>

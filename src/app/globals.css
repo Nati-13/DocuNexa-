@@ -298,3 +298,43 @@ button[class*="bg-brand"], a[class*="bg-brand"], button.btn-primary, a.btn-prima
   a.btn-primary, .dnx-tool-card { animation: none !important; transition-duration: .01ms !important; }
   .dnx-tool-card:hover { transform: none; }
 }
+
+
+/* Upload preparation and local document-processing motion */
+.dnx-upload-icon {
+  transition: transform .28s ease, background-color .28s ease, box-shadow .28s ease;
+}
+.dnx-upload-icon--active {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 7px rgb(var(--accent) / .11);
+  animation: dnx-upload-orbit 1s ease-in-out infinite alternate;
+}
+@keyframes dnx-upload-orbit {
+  from { box-shadow: 0 0 0 2px rgb(var(--accent) / .12); }
+  to { box-shadow: 0 0 0 9px rgb(var(--accent) / .04); }
+}
+.dnx-progress-track {
+  background: rgb(var(--border) / .65);
+}
+.dnx-progress-fill {
+  background-image: linear-gradient(100deg, rgb(var(--brand)), rgb(var(--accent)), rgb(var(--brand)));
+  background-size: 220% 100%;
+  animation: dnx-progress-flow 1.7s linear infinite;
+}
+@keyframes dnx-progress-flow {
+  from { background-position: 100% 0; }
+  to { background-position: -120% 0; }
+}
+.dnx-upload-card-enter {
+  animation: dnx-upload-enter .38s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes dnx-upload-enter {
+  from { opacity: 0; transform: translateY(10px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dnx-upload-icon--active, .dnx-progress-fill, .dnx-upload-card-enter {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+}

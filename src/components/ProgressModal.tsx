@@ -65,9 +65,9 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
             <span>Overall Progress</span>
             <span className="font-mono text-brand">{overallPercentage}%</span>
           </div>
-          <div className="w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border">
+          <div className="dnx-progress-track w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border" role="progressbar" aria-label="Overall PDF processing progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overallPercentage}>
             <div
-              className="h-full bg-brand rounded-full transition-all duration-300"
+              className="dnx-progress-fill h-full rounded-full transition-all duration-300"
               style={{ width: `${overallPercentage}%` }}
             />
           </div>
@@ -107,13 +107,13 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
               </div>
 
               {/* Individual Bar */}
-              <div className="w-full h-1.5 bg-paper rounded-full overflow-hidden border border-border">
+              <div className="dnx-progress-track w-full h-1.5 bg-paper rounded-full overflow-hidden border border-border">
                 <div
                   className={`h-full transition-all duration-200 ${
                     item.status === 'done'
                       ? 'bg-brand'
                       : item.status === 'processing'
-                      ? 'bg-brand animate-pulse'
+                      ? 'dnx-progress-fill'
                       : item.status === 'error'
                       ? 'bg-accent'
                       : 'bg-transparent'

@@ -50,9 +50,9 @@ export const ProcessingProgress: React.FC<ProcessingProgressProps> = ({
 
       {/* Progress Bar */}
       <div className="space-y-1.5">
-        <div className="w-full h-2.5 rounded-full bg-paper overflow-hidden">
+        <div className="dnx-progress-track w-full h-2.5 rounded-full bg-paper overflow-hidden" role="progressbar" aria-label="Document processing" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
           <div
-            className="h-full bg-brand rounded-full transition-all duration-300 ease-out"
+            className="dnx-progress-fill h-full rounded-full transition-all duration-300 ease-out"
             style={{ width: `${Math.max(5, Math.min(100, progress))}%` }}
           />
         </div>

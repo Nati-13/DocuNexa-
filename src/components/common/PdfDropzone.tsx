@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { UploadCloud, FileText, AlertCircle, Plus, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { UploadCloud, FileText, AlertCircle, Plus, Sparkles, Loader2 } from 'lucide-react';
 
 interface PdfDropzoneProps {
   onFilesSelected: (files: File[]) => void;
@@ -23,7 +23,21 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
   supportedFormats = 'PDF documents up to 250 MB',
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const preparationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (preparationTimer.current) clearTimeout(preparationTimer.current);
+  }, []);
+
+  const selectFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    setIsPreparing(true);
+    if (preparationTimer.current) clearTimeout(preparationTimer.current);
+    preparationTimer.current = setTimeout(() => setIsPreparing(false), 1100);
+    onFilesSelected(files);
+  };
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -40,14 +54,14 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const filesArray = Array.from(e.dataTransfer.files);
-      onFilesSelected(filesArray);
+      selectFiles(filesArray);
     }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const filesArray = Array.from(e.target.files);
-      onFilesSelected(filesArray);
+      selectFiles(filesArray);
     }
     // Reset so same file can be chosen again if needed
     if (fileInputRef.current) {
@@ -59,7 +73,7 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
     <div
       tabIndex={0}
       role="button"
-      aria-label={`${title}. ${subtitle}`}
+      aria-label={`${isPreparing ? 'Preparing your files...' : title}. ${isPreparing ? 'Checking file details locally in your browser...' : subtitle}`}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -70,7 +84,7 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onClick={() => fileInputRef.current?.click()}
-      className={`group relative rounded-md border-2 border-dashed p-8 md:p-12 text-center cursor-pointer transition-all duration-200 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
+      className={`group relative rounded-md border-2 border-dashed p-8 md:p-12 text-center cursor-pointer transition-all duration-200 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${isPreparing ? 'dnx-upload-card-enter border-accent bg-accent/5' : ''} ${
         isDragOver
           ? 'border-brand bg-brand/10 scale-[1.01]'
           : 'border-border bg-surface hover:border-brand hover:bg-paper'
@@ -89,8 +103,8 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
 
       <div className="flex flex-col items-center justify-center space-y-4 max-w-md mx-auto">
         {/* Upload Icon Badge */}
-        <div className="w-16 h-16 rounded-md bg-paper border border-border text-brand flex items-center justify-center group-hover:scale-105 transition-transform duration-150">
-          <UploadCloud size={32} />
+        <div className={`dnx-upload-icon w-16 h-16 rounded-md bg-paper border border-border text-brand flex items-center justify-center group-hover:scale-105 transition-transform duration-150 ${isPreparing ? 'dnx-upload-icon--active' : ''}`}>
+          {isPreparing ? <Loader2 size={30} className="animate-spin" aria-hidden="true" /> : <UploadCloud size={32} />}
         </div>
 
         {/* Text */}
@@ -105,8 +119,8 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
 
         {/* Action Button Indicator */}
         <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand group-hover:bg-brand/90 text-brand-fg text-xs md:text-sm font-semibold shadow-subtle transition-colors">
-          <Plus size={16} />
-          <span>Choose {multiple ? 'Files' : 'File'}</span>
+          {isPreparing ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
+          <span>{isPreparing ? 'Preparing...' : `Choose ${multiple ? 'Files' : 'File'}`}</span>
         </div>
 
         {/* Formats & Privacy Guarantee */}
