@@ -15,9 +15,9 @@ import {
   ChevronRight,
   ShieldAlert,
   X,
-  Download,
 } from 'lucide-react';
 import { formatPaymentAmount } from '@/lib/payments/format';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState<any[]>([]);
@@ -216,13 +216,14 @@ export default function AdminPaymentsPage() {
             </select>
           </div>
 
-          <button
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-            title="Download safe RFC 4180 CSV export"
-          >
-            <Download size={13} /> Export CSV
-          </button>
+          <AnimatedDownloadButton
+            compact
+            label="Export CSV"
+            successLabel="Open"
+            ariaLabel="Download filtered payment report as CSV"
+            onDownload={handleExportCsv}
+            disabled={loading}
+          />
         </div>
       </div>
 
