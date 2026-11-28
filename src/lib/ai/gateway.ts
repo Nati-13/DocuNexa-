@@ -24,6 +24,7 @@ import {
 } from './types';
 import { CircuitBreaker } from './circuitBreaker';
 import { NvidiaProviderAdapter } from './providers/nvidiaAdapter';
+import { CloudflareProviderAdapter } from './providers/cloudflareAdapter';
 import { SecondaryProviderAdapter } from './providers/secondaryAdapter';
 import { AiUsageLedger } from './usageLedger';
 import { isAiEnabled } from '../security/killSwitches';
@@ -65,7 +66,9 @@ export class AiGateway {
   private eventListeners: Array<(event: GatewayEvent) => void> = [];
 
   constructor(options?: AiGatewayOptions) {
-    this.primaryProvider = options?.primaryProvider ?? new NvidiaProviderAdapter();
+    const useCloudflarePrimary = process.env.DOCUNEXA_AI_PROVIDER?.trim().toLowerCase() === 'cloudflare';
+    this.primaryProvider = options?.primaryProvider ??
+      (useCloudflarePrimary ? new CloudflareProviderAdapter() : new NvidiaProviderAdapter());
     this.secondaryProvider = options?.secondaryProvider ?? new SecondaryProviderAdapter();
     this.primaryBreaker = options?.primaryBreaker ?? new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 30000 });
     this.secondaryBreaker = options?.secondaryBreaker ?? new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 30000 });
