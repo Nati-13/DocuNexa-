@@ -145,14 +145,13 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                 </span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => handleDownloadSingle(file)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:border-brand-500 text-ink text-xs font-semibold shrink-0 transition-colors shadow-2xs cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-hidden"
-            >
-              <Download size={13} />
-              <span>Download</span>
-            </button>
+            <AnimatedDownloadButton
+              compact
+              label="Download"
+              successLabel="Open"
+              ariaLabel={`Download ${file.name}`}
+              onDownload={() => handleDownloadSingle(file)}
+            />
           </div>
         ))}
       </div>
@@ -161,39 +160,28 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         {hasMultiple ? (
           <>
-            <button
-              type="button"
-              onClick={handleDownloadZip}
+            <AnimatedDownloadButton
+              label={isZipping ? 'Generating ZIP...' : 'Download ZIP'}
+              successLabel="Open"
+              ariaLabel="Download all files as a ZIP archive"
+              onDownload={handleDownloadZip}
               disabled={isZipping}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-md shadow-brand-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-hidden"
-            >
-              <Archive size={17} />
-              <span>{isZipping ? 'Generating ZIP...' : 'Download All as ZIP'}</span>
-            </button>
+            />
 
-            <button
-              type="button"
-              onClick={handleDownloadAll}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-paper hover:bg-slate-200 dark:hover:bg-slate-700 text-ink text-sm font-bold transition-all active:scale-[0.98] cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-hidden"
-            >
-              <Download size={17} />
-              <span>Download Files Individually</span>
-            </button>
+            <AnimatedDownloadButton
+              label="Download All"
+              successLabel="Open"
+              ariaLabel="Download files individually"
+              onDownload={handleDownloadAll}
+            />
           </>
         ) : (
-          <button
-            type="button"
-            onClick={() => handleDownloadSingle(files[0])}
-            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-md shadow-brand-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-hidden"
-          >
-            <Download size={18} />
-            <span>
-              {(() => {
-                const fmt = resolveFormat(files[0]?.name);
-                return CANONICAL_FORMATS[fmt]?.actionLabel || 'Download File';
-              })()}
-            </span>
-          </button>
+          <AnimatedDownloadButton
+            label="Download"
+            successLabel="Open"
+            ariaLabel={`Download ${files[0]?.name || 'processed file'}`}
+            onDownload={() => handleDownloadSingle(files[0])}
+          />
         )}
 
         {/* Browser File System Access */}

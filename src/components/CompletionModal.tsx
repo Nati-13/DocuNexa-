@@ -99,14 +99,13 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
                   <span className="font-mono text-muted text-[11px]">
                     {formatBytes(item.bytes)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => item.bytes && downloadFile(item.bytes, item.filename)}
-                    className="p-1 rounded text-muted hover:text-brand hover:bg-paper transition-colors cursor-pointer"
-                    title="Download this file"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </button>
+                  <AnimatedDownloadButton
+                    compact
+                    label="Download"
+                    successLabel="Open"
+                    ariaLabel={`Download ${item.filename}`}
+                    onDownload={() => { if (item.bytes) downloadFile(item.bytes, item.filename); }}
+                  />
                 </div>
               </div>
             ))}
@@ -116,14 +115,12 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
         {/* Download Action Buttons */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           {/* Download ZIP */}
-          <button
-            type="button"
-            onClick={onDownloadZip}
-            className="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-sm transition-colors cursor-pointer"
-          >
-            <Archive className="w-4 h-4 mr-2" />
-            Download as ZIP Archive
-          </button>
+          <AnimatedDownloadButton
+            label="Download ZIP"
+            successLabel="Open"
+            ariaLabel="Download all completed PDF files as a ZIP archive"
+            onDownload={onDownloadZip}
+          />
 
           {/* Direct Folder Save (if supported) or Download All */}
           {isFolderSupported ? (
@@ -136,14 +133,12 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
               Save Directly to Folder
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onDownloadAll}
-              className="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md bg-surface hover:bg-paper border border-border text-ink font-semibold text-sm transition-colors cursor-pointer"
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Download All Files
-            </button>
+            <AnimatedDownloadButton
+              label="Download All"
+              successLabel="Open"
+              ariaLabel="Download all completed PDF files"
+              onDownload={onDownloadAll}
+            />
           )}
         </div>
 
