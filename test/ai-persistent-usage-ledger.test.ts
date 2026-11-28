@@ -156,7 +156,7 @@ async function runTests() {
 
     await test('Migration revokes public/anon/authenticated access and grants service_role only', () => {
       const sql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261128150000_harden_ai_usage_ledger_rpc_execute.sql'),
+        join(process.cwd(), 'supabase/migrations/20261128113601_harden_ai_usage_ledger_rpc_execute.sql'),
         'utf8'
       );
       for (const fn of [
