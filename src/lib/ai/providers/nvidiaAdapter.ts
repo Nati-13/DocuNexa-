@@ -1,8 +1,8 @@
 /**
  * DocuNexa 2.0 — Primary AI Provider Adapter (NVIDIA API Catalog)
  *
- * Implements the OpenAI-compatible chat completion specification for
- * NVIDIA Nemotron 3.5 Lightning (nvidia/nemotron-3.5-lightning-30b-a3b).
+ * Implements the OpenAI-compatible chat completion specification for NVIDIA-hosted
+ * models. The selected model is controlled by the server-only NVIDIA_MODEL setting.
  *
  * COMPLIANCE & LEGAL NOTICE:
  * The NVIDIA API Catalog trial is strictly for internal development and synthetic
@@ -35,12 +35,13 @@ export interface NvidiaAdapterOptions {
   timeoutMs?: number;
   inputPricePerMillion?: number | string;
   outputPricePerMillion?: number | string;
+  model?: string;
 }
 
 export class NvidiaProviderAdapter implements AiProviderAdapter {
   public readonly id: AiProviderId = 'nvidia';
   public readonly name = 'NVIDIA API Catalog';
-  public readonly defaultModel = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+  public readonly defaultModel: string;
 
   private readonly apiKey: string | undefined;
   private readonly baseUrl: string;
@@ -52,13 +53,29 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
     this.apiKey = options?.apiKey ?? process.env.NVIDIA_API_KEY?.trim();
     const envBase = process.env.NVIDIA_API_BASE_URL?.trim();
     this.baseUrl = (options?.baseUrl ?? envBase ?? 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
+    this.defaultModel =
+      options?.model?.trim() ||
+      process.env.NVIDIA_MODEL?.trim() ||
+      'nvidia/nemotron-3.5-lightning-30b-a3b';
     this.defaultTimeoutMs = options?.timeoutMs ?? 15000;
     this.optionsInputPrice = options?.inputPricePerMillion;
     this.optionsOutputPrice = options?.outputPricePerMillion;
   }
 
+  private isValidModelId(model: string): boolean {
+    return (
+      typeof model === 'string' &&
+      model.length >= 3 &&
+      model.length <= 128 &&
+      /^[a-z0-9][a-z0-9._/-]*$/i.test(model) &&
+      !model.includes('..') &&
+      !model.startsWith('/') &&
+      !model.endsWith('/')
+    );
+  }
+
   public isConfigured(): boolean {
-    return Boolean(this.apiKey && this.apiKey.length >= 10);
+    return Boolean(this.apiKey && this.apiKey.length >= 10 && this.isValidModelId(this.defaultModel));
   }
 
   public getHealth(): AiProviderHealth {
@@ -70,6 +87,9 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
 
   public getPricing(model?: string): { inputPricePerM: number; outputPricePerM: number } {
     const targetModel = model || this.defaultModel;
+    if (!this.isValidModelId(targetModel)) {
+      throw new AiPricingError('NVIDIA model identifier is invalid or not configured.', this.id);
+    }
     const inputRaw =
       this.optionsInputPrice ??
       process.env.NVIDIA_PRICE_INPUT_PER_MILLION?.trim() ??
@@ -146,6 +166,9 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
     }
 
     const model = request.model || this.defaultModel;
+    if (!this.isValidModelId(model)) {
+      throw new AiInvalidInputError('NVIDIA model identifier is invalid.');
+    }
 
     // 4. Validate model pricing before issuing external request (fail closed if unknown/unpriced)
     this.getPricing(model);
@@ -215,7 +238,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
         promptTokens,
         completionTokens,
         totalTokens,
-        estimatedCostUsd: this.calculateCost(promptTokens, completionTokens),
+        estimatedCostUsd: this.calculateCost(promptTokens, completionTokens, model),
       };
 
       return {
