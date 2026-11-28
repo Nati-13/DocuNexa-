@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
+const css=read('../src/app/globals.css');
+const logo=read('../src/components/common/DocuNexaLogo.tsx');
+const home=read('../src/app/page.tsx');
+const tools=read('../src/app/tools/page.tsx');
+assert.match(css,/dnx-ambient-drift/);
+assert.match(css,/dnx-logo-shader/);
+assert.match(css,/dnx-action-sweep/);
+assert.match(css,/\.dnx-tool-card:hover/);
+assert.match(css,/prefers-reduced-motion:\s*reduce/);
+assert.match(logo,/dnx-logo-mark/);
+assert.match(home,/dnx-tool-card/);
+assert.match(tools,/dnx-tool-card/);
+console.log('PASS: brand ambience, logo shader, CTA sweep and tool-card motion are present with reduced-motion support.');

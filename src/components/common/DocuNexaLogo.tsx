@@ -27,7 +27,7 @@ export const DocuNexaLogo: React.FC<LogoProps> = ({
   return (
     <Link href="/" aria-label="DocuNexa" className={`inline-flex items-center gap-3 group select-none ${className}`}>
       {/* Brand Icon */}
-      <div className={`relative flex items-center justify-center rounded-md bg-brand text-brand-fg p-0.5 transition-all duration-300 group-hover:scale-105 ${iconSizes[size]}`}>
+      <div className={`dnx-logo-mark relative flex items-center justify-center rounded-md bg-brand text-brand-fg p-0.5 transition-all duration-300 group-hover:scale-105 ${iconSizes[size]}`}>
         <div className="w-full h-full bg-surface rounded-[10px] flex items-center justify-center p-1.5">
           <svg
             viewBox="0 0 24 24"
