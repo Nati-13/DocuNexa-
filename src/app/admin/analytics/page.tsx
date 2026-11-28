@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import GlobeVisualization from '@/components/originkit/ui/globe';
 import {
   Globe,
   Users,
@@ -82,6 +83,45 @@ export default function AdminAnalyticsPage() {
   } = data || {};
 
   const maxViewsInTrend = Math.max(1, ...dailyTrends.map((t: any) => t.pageViews));
+
+  // Approximate country centroids used only to visualize aggregated country totals.
+  // These are not visitor coordinates or individual-user locations.
+  const countryCentroids: Record<string, { lat: number; lng: number }> = {
+    US: { lat: 39.8, lng: -98.6 }, CA: { lat: 56.1, lng: -106.3 },
+    GB: { lat: 54.0, lng: -2.0 }, DE: { lat: 51.2, lng: 10.4 },
+    FR: { lat: 46.2, lng: 2.2 }, IN: { lat: 21.0, lng: 78.0 },
+    ET: { lat: 9.1, lng: 40.5 }, AU: { lat: -25.3, lng: 133.8 },
+    BR: { lat: -10.8, lng: -52.9 }, NG: { lat: 9.1, lng: 8.7 },
+    KE: { lat: 0.2, lng: 37.9 }, ZA: { lat: -29.0, lng: 24.0 },
+    NL: { lat: 52.1, lng: 5.3 }, ES: { lat: 40.2, lng: -3.7 },
+    IT: { lat: 41.9, lng: 12.6 }, JP: { lat: 36.2, lng: 138.3 },
+    KR: { lat: 36.4, lng: 127.9 }, SG: { lat: 1.35, lng: 103.8 },
+    AE: { lat: 24.0, lng: 54.0 }, SA: { lat: 24.0, lng: 45.0 },
+    EG: { lat: 26.8, lng: 30.8 }, TR: { lat: 39.0, lng: 35.2 },
+    MX: { lat: 23.6, lng: -102.5 }, ID: { lat: -2.0, lng: 118.0 },
+    PK: { lat: 30.4, lng: 69.3 }, BD: { lat: 23.7, lng: 90.4 },
+    SE: { lat: 60.1, lng: 18.6 }, NO: { lat: 60.5, lng: 8.5 },
+    CH: { lat: 46.8, lng: 8.2 }, PL: { lat: 52.0, lng: 19.1 },
+    UA: { lat: 48.4, lng: 31.2 }, NZ: { lat: -40.9, lng: 174.9 },
+    AR: { lat: -38.4, lng: -63.6 }, PH: { lat: 12.9, lng: 121.8 },
+    VN: { lat: 16.0, lng: 107.8 },
+  };
+
+  const globeMarkers = useMemo(
+    () => countries.flatMap((country: any) => {
+      const point = countryCentroids[country.countryCode];
+      return point ? [point] : [];
+    }),
+    [countries]
+  );
+  const globeMarkerConfig = useMemo(
+    () => ({ markers: globeMarkers, color: '#22d3ee', size: 48 }),
+    [globeMarkers]
+  );
+  const globeDots = useMemo(
+    () => ({ color: '#dbeafe', size: 4, density: 7, allDots: false }),
+    []
+  );
 
   return (
     <div className="space-y-8">
@@ -188,6 +228,54 @@ export default function AdminAnalyticsPage() {
           </div>
         </div>
       </div>
+
+      {/* Official Originkit Globe — country-level aggregates only */}
+      <section className="rounded-md bg-surface border border-border shadow-xs overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 pt-5">
+          <div>
+            <h3 className="text-sm font-bold text-ink">Global Visitor Activity</h3>
+            <p className="text-xs text-muted mt-1">
+              Approximate country-level activity for the selected reporting period.
+            </p>
+          </div>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+            {globeMarkers.length} mapped of {countries.length} countries
+          </span>
+        </div>
+        <div className="relative h-[300px] sm:h-[390px] w-full overflow-hidden">
+          <GlobeVisualization
+            speed={1.2}
+            smoothing={7}
+            dots={globeDots}
+            fill="dots"
+            scale={8}
+            stopOnHover
+            markerConfig={globeMarkerConfig}
+            direction="left"
+            initialLatitude={18}
+            initialLongitude={-18}
+            oceanColor="#071426"
+            outlineColor="#60a5fa"
+            showOutline
+            graticuleColor="#29445f"
+            showGrid
+            outlineWidth={1}
+            dragSpeed={5}
+            detail={5}
+            style={{ width: '100%', height: '100%' }}
+          />
+        </div>
+        <div className="px-5 pb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-cyan-400" />
+            Approximate country centroid
+          </span>
+          <span>Markers represent country aggregates, not exact visitor locations.</span>
+          {globeMarkers.length === 0 && (
+            <span>No supported country markers are available for this range.</span>
+          )}
+        </div>
+      </section>
 
       {/* Visual Top Country Cards Grid */}
       {countries.length > 0 && (
