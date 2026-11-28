@@ -7,6 +7,8 @@ const css = read('../src/app/globals.css');
 const resultPanel = read('../src/components/common/ResultPanel.tsx');
 const completion = read('../src/components/CompletionModal.tsx');
 const account = read('../src/app/account/AccountView.tsx');
+const compare = read('../src/components/tools/ComparePdfTool.tsx');
+const pdfa = read('../src/components/tools/PdfToPdfaTool.tsx');
 
 assert.match(component, /From Uiverse\.io by nazar-gavrylyk/);
 assert.match(component, /role="switch"/);
@@ -18,5 +20,7 @@ assert.match(css, /prefers-reduced-motion:\s*reduce/);
 assert.ok(resultPanel.includes('<AnimatedDownloadButton'), 'Result download actions use the reusable switch');
 assert.ok(completion.includes('<AnimatedDownloadButton'), 'PDF Unit Cutter download actions use the switch');
 assert.ok(account.includes('<AnimatedDownloadButton'), 'Account receipt download uses the switch');
+assert.ok(compare.includes('<AnimatedDownloadButton'), 'Comparison report download uses the switch');
+assert.ok(pdfa.includes('<AnimatedDownloadButton'), 'PDF/A audit report download uses the switch');
 
 console.log('PASS: Uiverse download switch is accessible, scoped, animated, reduced-motion safe, and integrated into shared download surfaces.');

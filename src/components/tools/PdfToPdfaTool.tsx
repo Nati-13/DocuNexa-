@@ -9,6 +9,7 @@ import { convertToPdfA } from '@/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport, PdfARuleResult } from '@/lib/pdfa/pdfaValidator';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { sanitizeBaseName } from '@/lib/downloadContract';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -16,7 +17,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
-  Download,
   Info,
   Check,
   X,
@@ -313,14 +313,13 @@ export function PdfToPdfaTool() {
               DocuNexa inspected this exported document directly against 12 core structural clauses of ISO 19005-2:2011 (PDF/A-2b) client-side. Zero bytes left your device. For formal legal, court, or institutional regulatory filings requiring certified compliance, offline validation using <strong>veraPDF CLI</strong> is recommended.
             </p>
             <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => downloadValidationAuditReport(validationReport, file?.name || 'document.pdf')}
-                className="px-3 py-1.5 rounded border border-border bg-paper hover:bg-slate-100 dark:hover:bg-slate-800 text-ink text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              >
-                <Download size={13} />
-                Download Full Validation Audit Report (.txt)
-              </button>
+              <AnimatedDownloadButton
+                compact
+                label="Download Audit"
+                successLabel="Open"
+                ariaLabel="Download full PDF/A validation audit report"
+                onDownload={() => downloadValidationAuditReport(validationReport, file?.name || 'document.pdf')}
+              />
             </div>
           </div>
 

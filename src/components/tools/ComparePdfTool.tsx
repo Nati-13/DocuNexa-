@@ -6,6 +6,7 @@ import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { comparePdfs, PdfComparisonResult } from '@/lib/pdfEngine';
 import { downloadFile } from '@/lib/cutter';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { 
   GitCompare, 
@@ -15,7 +16,6 @@ import {
   RefreshCw, 
   ArrowRight, 
   Diff, 
-  Download 
 } from 'lucide-react';
 
 export function ComparePdfTool() {
@@ -155,13 +155,13 @@ export function ComparePdfTool() {
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={downloadReport}
-                  className="px-4 py-2 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
-                >
-                  <Download size={14} /> Download Report (.md)
-                </button>
+                <AnimatedDownloadButton
+                  compact
+                  label="Download Report"
+                  successLabel="Open"
+                  ariaLabel="Download PDF comparison report in Markdown format"
+                  onDownload={downloadReport}
+                />
                 <button
                   type="button"
                   onClick={resetAll}
