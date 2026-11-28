@@ -5,7 +5,7 @@
  * token accounting, health states, and error classification.
  */
 
-export type AiProviderId = 'nvidia' | 'secondary' | 'mock';
+export type AiProviderId = 'nvidia' | 'cloudflare' | 'secondary' | 'mock';
 
 export type AiProviderHealth = 'HEALTHY' | 'DEGRADED' | 'UNHEALTHY' | 'CIRCUIT_OPEN';
 
