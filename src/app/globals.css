@@ -256,7 +256,7 @@
 .dnx-download-switch__circle::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 0; background: rgb(var(--accent)); transition: all .4s ease; }
 .dnx-download-switch__icon { position: absolute; top: 50%; left: 50%; width: 30px; color: currentColor; transform: translate(-50%, -50%); transition: all .4s ease; }
 .dnx-download-switch__square { position: absolute; top: 50%; left: 50%; width: 15px; aspect-ratio: 1; border-radius: 2px; background: rgb(var(--brand-fg)); opacity: 0; visibility: hidden; transform: translate(-50%, -50%); transition: all .4s ease; }
-.dnx-download-switch:has(.dnx-download-switch__input:checked) { width: 57px; min-width: 57px; }
+.dnx-download-switch:has(.dnx-download-switch__input:checked) { width: 57px; min-width: 57px; animation: dnx-switch-installed .4s ease 3.5s forwards; }
 .dnx-download-switch:has(.dnx-download-switch__input:checked)::before { animation: dnx-switch-rotate 3s ease-in-out .4s forwards; }
 .dnx-download-switch__input:checked + .dnx-download-switch__circle { animation: dnx-switch-pulse 1s forwards, dnx-switch-circle-delete .2s ease 3.5s forwards; rotate: 180deg; }
 .dnx-download-switch__input:checked + .dnx-download-switch__circle::before { animation: dnx-switch-installing 3s ease-in-out forwards; }
@@ -270,11 +270,14 @@
 .dnx-download-switch--compact .dnx-download-switch__circle { width: 38px; height: 38px; flex-basis: 38px; }
 .dnx-download-switch--compact .dnx-download-switch__title { right: 12px; bottom: 12px; font-size: 12px; }
 .dnx-download-switch--compact:has(.dnx-download-switch__input:checked) { width: 52px; min-width: 52px; }
+.dnx-download-switch--compact:has(.dnx-download-switch__input:checked) { animation-name: dnx-switch-installed-compact; }
 .dnx-download-switch--compact:has(.dnx-download-switch__input:checked) .dnx-download-switch__title--success { animation-name: dnx-switch-show-open-compact; }
 @keyframes dnx-switch-pulse { 0% { scale: .95; box-shadow: 0 0 0 0 rgb(var(--accent) / .45); } 70% { scale: 1; box-shadow: 0 0 0 16px rgb(var(--accent) / 0); } 100% { scale: .95; box-shadow: 0 0 0 0 rgb(var(--accent) / 0); } }
 @keyframes dnx-switch-installing { from { height: 0; } to { height: 100%; } }
 @keyframes dnx-switch-rotate { 0% { transform: rotate(-90deg) translate(27px) rotate(0); opacity: 1; visibility: visible; } 99% { transform: rotate(270deg) translate(27px) rotate(270deg); opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes dnx-switch-circle-delete { to { opacity: 0; visibility: hidden; } }
+@keyframes dnx-switch-installed { to { width: 150px; border-color: rgb(var(--accent)); } }
+@keyframes dnx-switch-installed-compact { to { width: 130px; min-width: 130px; border-color: rgb(var(--accent)); } }
 @keyframes dnx-switch-show-open { to { opacity: 1; visibility: visible; right: 56px; } }
 @keyframes dnx-switch-show-open-compact { to { opacity: 1; visibility: visible; right: 44px; } }
 @media (prefers-reduced-motion: reduce) { .dnx-download-switch, .dnx-download-switch::before, .dnx-download-switch * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
