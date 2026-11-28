@@ -124,7 +124,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.pdf'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'Severely corrupted documents missing internal page streams cannot be arbitrarily reconstructed.',
+    limitations: 'Repair PDF (Beta): Diagnoses and reconstructs supported structural corruptions (XREF tables, trailers). Severely damaged files missing raw page stream binaries cannot be reconstructed.',
     verificationMethod: 'Diagnostic report across 4 states: Healthy, Repaired, Partially Recovered, Unrecoverable',
   },
   'ocr-pdf': {
@@ -133,8 +133,8 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     category: 'optimize',
     inputType: ['.pdf', '.jpg', '.png'],
     outputType: '.pdf',
-    classification: 'FULLY WORKING',
-    limitations: 'WebAssembly OCR speed depends on client CPU and document resolution.',
+    classification: 'PARTIALLY WORKING',
+    limitations: 'OCR PDF (Beta): In-browser WebAssembly OCR. Memory and CPU intensive; recognition accuracy is contingent on image DPI and scan alignment.',
     verificationMethod: 'Re-opens output with PDF.js and asserts extractable text characters exist',
   },
 
@@ -155,7 +155,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.docx'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'Content reconstruction from .docx. Exact Microsoft Word typography and layout may vary.',
+    limitations: 'Word to PDF (Beta): Reconstructs text, basic formatting, and paragraphs from .docx XML. Exact Microsoft Word typography, multicolumn layouts, and desktop pagination may vary.',
     verificationMethod: 'Text extraction from docx and PDF layout pagination check',
   },
   'powerpoint-to-pdf': {
@@ -165,7 +165,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.pptx'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'Slide reconstruction from .pptx XML shapes. Complex animations or 3D elements not supported.',
+    limitations: 'PowerPoint to PDF (Beta): Reconstructs slide shapes and text from .pptx XML. Complex animations, 3D vector graphics, and slide transitions are not supported.',
     verificationMethod: 'Verifies slide count and generated landscape pages',
   },
   'excel-to-pdf': {
@@ -175,7 +175,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.xlsx', '.xls', '.csv'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'Grid reconstruction from spreadsheet data. Pivot tables and macros not executed.',
+    limitations: 'Excel to PDF (Beta): Converts spreadsheet data and simple table grids. Pivot tables, complex multi-cell merges, macros, and very wide sheets are not fully supported.',
     verificationMethod: 'Spreadsheet cell reading and paginated table drawing check',
   },
   'html-to-pdf': {
@@ -231,12 +231,12 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
   },
   'pdf-to-pdfa': {
     id: 'pdf-to-pdfa',
-    name: 'PDF to PDF/A',
+    name: 'PDF to PDF/A (Beta)',
     category: 'convert-from',
     inputType: ['.pdf'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'PDF/A metadata preparation — experimental. Injects ISO 19005-1 (PDF/A-1b) metadata markers. Formal compliance certification requires specialized pre-press validation not guaranteed in the browser.',
+    limitations: 'PDF to PDF/A (Beta): Injects archival XMP metadata packet and sRGB ICC profile. Conformance is NOT certified without independent validation (e.g. veraPDF validator). Strict PDF/A compliance requires font subset embedding and pre-press validation not guaranteed client-side.',
     verificationMethod: 'Verifies XMP metadata packet and catalog registration',
   },
 
@@ -279,12 +279,13 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
   },
   'edit-pdf': {
     id: 'edit-pdf',
-    name: 'Edit PDF',
+    name: 'Text Annotation Stamp (Beta)',
     category: 'edit',
     inputType: ['.pdf'],
     outputType: '.pdf',
-    classification: 'FULLY WORKING',
-    verificationMethod: 'Canvas drawing, text annotations, and highlights embedded into PDF',
+    classification: 'PARTIALLY WORKING',
+    limitations: 'Text Annotation Stamp (Beta): Supports text annotation stamping only. Does not provide general vector drawing, freehand drawing, or text reflow.',
+    verificationMethod: 'Canvas text annotations and stamp overlays embedded into PDF',
   },
   'pdf-forms': {
     id: 'pdf-forms',
@@ -332,8 +333,8 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.pdf'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'LIMITED / PARTIAL (Visual Blackout Only): Opaque vector rectangles are drawn over sensitive areas. Low-level binary stream text sanitization is not guaranteed in client-side canvas mode.',
-    verificationMethod: 'Applies opaque blackout boxes over specified coordinates',
+    limitations: 'Redact PDF (Hidden): Hidden from public navigation pending Phase 8 independent security audit. Rasterization alone does not guarantee secure redaction.',
+    verificationMethod: 'Verifies text operator removal from content streams + visual blackout rendering',
   },
   'compare-pdf': {
     id: 'compare-pdf',
@@ -348,22 +349,22 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
   // 7. PDF Intelligence (3 tools)
   'ai-summarizer': {
     id: 'ai-summarizer',
-    name: 'Document Summarizer',
+    name: 'Document Summarizer (Beta)',
     category: 'intelligence',
     inputType: ['.pdf'],
     outputType: 'summary / .md',
     classification: 'PARTIALLY WORKING',
-    limitations: 'Local Document Summarizer (Rule-Based & Heuristic Extraction). Does not connect to external AI API unless explicitly configured.',
+    limitations: 'Document Summarizer (Beta): Uses in-browser rule-based sentence ranking and heading heuristics. Does not connect to external AI API; does not provide generative abstraction.',
     verificationMethod: 'Progressive 10-page chunking with live progress reporting',
   },
   'translate-pdf': {
     id: 'translate-pdf',
-    name: 'Translate PDF',
+    name: 'Translate PDF (Beta)',
     category: 'intelligence',
     inputType: ['.pdf'],
     outputType: 'text / .txt',
     classification: 'PARTIALLY WORKING',
-    limitations: 'Basic Local Translation (Glossary & Phrase Transformation). Requires text-based PDF; scanned PDFs require OCR first.',
+    limitations: 'Translate PDF (Beta): Uses in-memory glossary and phrase lookup. English is primary; Amharic is Beta; Afaan Oromo and Tigrinya are Experimental. Translation quality is not certified.',
     verificationMethod: 'Extracts text pages, checks for scanned status, applies language transformation',
   },
   'pdf-to-markdown': {

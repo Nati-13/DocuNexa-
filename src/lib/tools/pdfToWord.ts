@@ -1,12 +1,18 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
+import { sanitizeXml10Text } from '../xmlSanitizer';
 
 export interface WordConversionResult {
   filename: string;
   bytes: Uint8Array;
   paragraphCount: number;
   headingsCount: number;
+}
+
+export interface PdfToWordOptions {
+  pages?: number[]; // Specific 1-based page numbers to extract (defaults to all)
+  signal?: AbortSignal;
 }
 
 /**
@@ -16,7 +22,8 @@ export interface WordConversionResult {
 export async function convertPdfToWord(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  options?: PdfToWordOptions
 ): Promise<WordConversionResult> {
   onProgress?.(10, 'Extracting text and structure from PDF...');
 
@@ -31,15 +38,27 @@ export async function convertPdfToWord(
   let totalParagraphs = 0;
   let totalHeadings = 0;
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    const pct = Math.round(15 + (pageNum / totalPages) * 60);
-    onProgress?.(pct, `Reconstructing paragraphs for page ${pageNum} of ${totalPages}...`);
+  const pagesToProcess =
+    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
+      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
+      : Array.from({ length: totalPages }, (_, i) => i + 1);
 
-    const page = await doc.getPage(pageNum);
-    const content = await page.getTextContent();
-    const items = content.items as any[];
+  let processedCount = 0;
+  try {
+    for (const pageNum of pagesToProcess) {
+      if (options?.signal?.aborted) {
+        throw new DOMException('Conversion cancelled', 'AbortError');
+      }
+      processedCount++;
+      const pct = Math.round(15 + (processedCount / pagesToProcess.length) * 60);
+      onProgress?.(pct, `Reconstructing paragraphs for page ${pageNum} of ${totalPages}...`);
 
-    if (!items || items.length === 0) continue;
+      const page = await doc.getPage(pageNum);
+      try {
+        const content = await page.getTextContent();
+        const items = content.items as any[];
+
+        if (!items || items.length === 0) continue;
 
     // Group items by Y coordinate into lines
     interface LineItem {
@@ -51,7 +70,7 @@ export async function convertPdfToWord(
     const yTolerance = 5;
 
     for (const it of items) {
-      const text = (it.str || '').trim();
+      const text = sanitizeXml10Text(it.str || '').trim();
       if (!text) continue;
       const x = Math.round(it.transform[4] || 0);
       const y = Math.round(it.transform[5] || 0);
@@ -129,6 +148,15 @@ export async function convertPdfToWord(
         );
       }
     }
+      } finally {
+        page.cleanup();
+      }
+      if (processedCount % 5 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+  } finally {
+    await doc.destroy();
   }
 
   if (docxChildren.length === 0) {
@@ -144,7 +172,7 @@ export async function convertPdfToWord(
   const docxDoc = new Document({
     creator: 'DocuNexa Free PDF Suite',
     description: 'Converted from PDF with paragraph & heading layout preservation',
-    title: baseName,
+    title: sanitizeXml10Text(baseName),
     sections: [
       {
         properties: {},

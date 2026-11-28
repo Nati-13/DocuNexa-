@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { isRouteExcludedFromAds } from './MonetagZone';
+import { isUserAdFree } from '@/lib/planCatalog';
 import { SignupPromoBanner } from './SignupPromoBanner';
 import { AdFreePromoBanner } from './AdFreePromoBanner';
 
@@ -32,15 +33,10 @@ export const AdSlot: React.FC<AdSlotProps> = ({
   const { user } = useAuth();
   const pathname = usePathname();
 
-  // Collapses completely for authenticated Ad-Free users
-  if (user?.plan === 'ad_free') {
-    return null;
-  }
-
-  // Suppress on sensitive/auth/admin/payment routes
-  if (isRouteExcludedFromAds(pathname)) {
-    return null;
-  }
+  const isExcluded =
+    user?.plan === 'ad_free' ||
+    isUserAdFree(user?.plan, user?.subscription_expires_at) ||
+    isRouteExcludedFromAds(pathname);
 
   const effectivePlacement: 'banner' | 'rectangle' | 'in-feed' =
     placement || (format === 'rectangle' ? 'rectangle' : format === 'responsive' ? 'in-feed' : 'banner');
@@ -59,7 +55,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({
       : 'min-h-[80px]';
 
   useEffect(() => {
-    if (!isRealProviderConfigured) return;
+    if (isExcluded || !isRealProviderConfigured) return;
 
     try {
       if (typeof window !== 'undefined' && (window as any).adsbygoogle) {
@@ -68,21 +64,26 @@ export const AdSlot: React.FC<AdSlotProps> = ({
     } catch {
       // Gracefully ignore ad blocker or network errors
     }
-  }, [isRealProviderConfigured, slotId]);
+  }, [isExcluded, isRealProviderConfigured, slotId]);
+
+  // Collapses completely for authenticated Ad-Free users or excluded routes
+  if (isExcluded) {
+    return null;
+  }
 
   // When third-party ad network is active, render external ad unit
   if (isRealProviderConfigured) {
     return (
       <aside
         aria-label="Advertisement"
-        className={`relative w-full rounded-2xl overflow-hidden transition-all duration-200 ${minHeightClass} ${className}`}
+        className={`relative w-full rounded-md overflow-hidden transition-all duration-200 ${minHeightClass} ${className}`}
       >
-        <div className="text-center py-1 bg-slate-100/60 dark:bg-slate-800/40 border-b border-slate-200/60 dark:border-slate-800/60">
-          <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 dark:text-slate-500">
+        <div className="text-center py-1 bg-slate-100/60 dark:bg-slate-800/40 border-b border-border dark:border-slate-800/60">
+          <span className="text-[10px] uppercase tracking-wider font-bold text-muted">
             Advertisement
           </span>
         </div>
-        <div className="flex items-center justify-center p-3 bg-white dark:bg-slate-900">
+        <div className="flex items-center justify-center p-3 bg-surface">
           <ins
             className="adsbygoogle"
             style={{ display: 'block', textAlign: 'center' }}

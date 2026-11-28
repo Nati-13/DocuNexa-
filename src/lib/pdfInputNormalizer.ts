@@ -11,6 +11,9 @@
  * 4. Transparent, honest error reporting when invalid binary input is supplied.
  */
 
+import { validateUploadBinary } from '@/lib/security/uploadDefense';
+import { isUploadsEnabled } from '@/lib/security/killSwitches';
+
 export interface NormalizedPdf {
   arrayBuffer: ArrayBuffer;
   uint8Array: Uint8Array;
@@ -30,6 +33,11 @@ export interface NormalizePdfOptions {
    * Optional tool name for human-readable error descriptions.
    */
   toolName?: string;
+  /**
+   * If true, enforces the server upload kill switch.
+   * Defaults to false so local browser-side tools continue uninterrupted.
+   */
+  isServerUpload?: boolean;
 }
 
 /**
@@ -40,8 +48,14 @@ export async function normalizePdfInput(
   input: File | Blob | ArrayBuffer | Uint8Array | null | undefined,
   options: NormalizePdfOptions = {}
 ): Promise<NormalizedPdf> {
-  const { requirePdfHeader = true, toolName } = options;
+  const { requirePdfHeader = true, toolName, isServerUpload = false } = options;
   const toolPrefix = toolName ? `[${toolName}] ` : '';
+
+  if (isServerUpload && !isUploadsEnabled()) {
+    throw new Error(
+      `${toolPrefix}Server file uploads are temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).`
+    );
+  }
 
   if (!input) {
     throw new Error(`${toolPrefix}No document input was provided.`);
@@ -91,6 +105,16 @@ export async function normalizePdfInput(
 
   if (rawBytes.byteLength === 0) {
     throw new Error(`${toolPrefix}Document binary size is 0 bytes.`);
+  }
+
+  // Level 2 Upload Defense: Validate against executables, malware signatures, and size limits
+  const defenseResult = validateUploadBinary(rawBytes, {
+    expectedType: requirePdfHeader ? 'pdf' : undefined,
+    isServerUpload,
+  });
+
+  if (!defenseResult.valid) {
+    throw new Error(`${toolPrefix}${defenseResult.error}`);
   }
 
   // Scan for PDF Magic Header (%PDF-) within the first 1024 bytes

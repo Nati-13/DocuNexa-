@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" width="800" height="200" fill="none">
+  <rect width="800" height="200" fill="#FFFFFF" />
+  <!-- Brand Icon Badge -->
+  <g transform="translate(48, 36)">
+    <rect width="128" height="128" rx="28" fill="#1F3A5F" />
+    <rect x="8" y="8" width="112" height="112" rx="22" fill="#FFFFFF" />
+    <g transform="translate(16, 16) scale(4)">
+      <path
+        d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"
+        stroke="#1F3A5F"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      />
+      <polyline
+        points="14 2 14 8 20 8"
+        stroke="#1F3A5F"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      />
+      <path
+        d="M 8.5 11.5 H 10.5 L 14.5 17.5 V 11.5 H 16.5 V 19.5 H 14.5 L 10.5 13.5 V 19.5 H 8.5 Z"
+        fill="#1F3A5F"
+      />
+    </g>
+  </g>
+  <!-- Brand Text -->
+  <text x="204" y="122" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="78" font-weight="800" letter-spacing="-1.5">
+    <tspan fill="#1C1B19">Docu</tspan><tspan fill="#1F3A5F">Nexa</tspan>
+  </text>
+  <text x="208" y="158" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="500" fill="#6E6A63" letter-spacing="0.2">
+    Every PDF tool. One simple workspace.
+  </text>
+</svg>

@@ -3,10 +3,12 @@ import path from 'path';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
 import { metadata as aboutMeta } from '../src/app/about/page';
-import { metadata as privacyMeta } from '../src/app/privacy/page';
-import { metadata as termsMeta } from '../src/app/terms/page';
+import { metadata as privacyPolicyMeta } from '../src/app/privacy-policy/page';
+import { metadata as termsOfServiceMeta } from '../src/app/terms-of-service/page';
 import { metadata as contactMeta } from '../src/app/contact/page';
 import { metadata as securityMeta } from '../src/app/security/page';
+import { metadata as legacyPrivacyMeta } from '../src/app/privacy/page';
+import { metadata as legacyTermsMeta } from '../src/app/terms/page';
 
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
@@ -36,8 +38,8 @@ async function runTrustLegalAudit() {
 
   const trustPages = [
     { name: 'About', slug: 'about', meta: aboutMeta },
-    { name: 'Privacy Policy', slug: 'privacy', meta: privacyMeta },
-    { name: 'Terms of Service', slug: 'terms', meta: termsMeta },
+    { name: 'Privacy Policy', slug: 'privacy-policy', meta: privacyPolicyMeta },
+    { name: 'Terms of Service', slug: 'terms-of-service', meta: termsOfServiceMeta },
     { name: 'Contact Us', slug: 'contact', meta: contactMeta },
     { name: 'Security & Architecture', slug: 'security', meta: securityMeta },
   ];
@@ -90,6 +92,18 @@ async function runTrustLegalAudit() {
     );
   });
 
+  // Verify legacy routes re-export canonical metadata
+  assert(
+    '/privacy re-exports canonical metadata',
+    Boolean(legacyPrivacyMeta && (legacyPrivacyMeta.alternates as any)?.canonical === `${CANONICAL_BASE}/privacy-policy`),
+    'Legacy /privacy route points to canonical /privacy-policy'
+  );
+  assert(
+    '/terms re-exports canonical metadata',
+    Boolean(legacyTermsMeta && (legacyTermsMeta.alternates as any)?.canonical === `${CANONICAL_BASE}/terms-of-service`),
+    'Legacy /terms route points to canonical /terms-of-service'
+  );
+
   // --------------------------------------------------
   // 2. PAGE COMPONENT SOURCE & VISIBLE H1 AUDIT
   // --------------------------------------------------
@@ -105,8 +119,8 @@ async function runTrustLegalAudit() {
 
     const content = fs.readFileSync(filePath, 'utf8');
 
-    // Check for visible H1
-    const hasH1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.test(content);
+    // Check for visible H1 (either direct <h1> tag or via LegalPageLayout title)
+    const hasH1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.test(content) || /<LegalPageLayout[\s\S]*?title=/i.test(content);
     assert(
       `/${page.slug} contains visible semantic H1`,
       hasH1,
@@ -122,6 +136,33 @@ async function runTrustLegalAudit() {
     );
   });
 
+  // Verify legacy redirect router components exist and call permanentRedirect
+  const legacyPrivacyPath = path.join(__dirname, '..', 'src', 'app', 'privacy', 'page.tsx');
+  assert(
+    '/privacy/page.tsx exists as redirect stub',
+    fs.existsSync(legacyPrivacyPath),
+    `Path: ${legacyPrivacyPath}`
+  );
+  const legacyPrivacyContent = fs.readFileSync(legacyPrivacyPath, 'utf8');
+  assert(
+    '/privacy invokes permanentRedirect to /privacy-policy',
+    legacyPrivacyContent.includes("permanentRedirect('/privacy-policy')"),
+    'permanentRedirect to /privacy-policy verified'
+  );
+
+  const legacyTermsPath = path.join(__dirname, '..', 'src', 'app', 'terms', 'page.tsx');
+  assert(
+    '/terms/page.tsx exists as redirect stub',
+    fs.existsSync(legacyTermsPath),
+    `Path: ${legacyTermsPath}`
+  );
+  const legacyTermsContent = fs.readFileSync(legacyTermsPath, 'utf8');
+  assert(
+    '/terms invokes permanentRedirect to /terms-of-service',
+    legacyTermsContent.includes("permanentRedirect('/terms-of-service')"),
+    'permanentRedirect to /terms-of-service verified'
+  );
+
   // --------------------------------------------------
   // 3. FOOTER TRUST LINKS & STRUCTURE AUDIT
   // --------------------------------------------------
@@ -130,21 +171,21 @@ async function runTrustLegalAudit() {
   const footerPath = path.join(__dirname, '..', 'src', 'components', 'layout', 'Footer.tsx');
   const footerContent = fs.readFileSync(footerPath, 'utf8');
 
-  // Verify dedicated links in footer
+  // Verify dedicated canonical links in footer
   assert(
     'Footer links to /about',
     footerContent.includes('href="/about"'),
     'Dedicated href="/about" link present'
   );
   assert(
-    'Footer links to /privacy',
-    footerContent.includes('href="/privacy"'),
-    'Dedicated href="/privacy" link present'
+    'Footer links to /privacy-policy',
+    footerContent.includes('href="/privacy-policy"'),
+    'Dedicated href="/privacy-policy" link present'
   );
   assert(
-    'Footer links to /terms',
-    footerContent.includes('href="/terms"'),
-    'Dedicated href="/terms" link present'
+    'Footer links to /terms-of-service',
+    footerContent.includes('href="/terms-of-service"'),
+    'Dedicated href="/terms-of-service" link present'
   );
   assert(
     'Footer links to /security',
@@ -155,6 +196,18 @@ async function runTrustLegalAudit() {
     'Footer links to /contact',
     footerContent.includes('href="/contact"'),
     'Dedicated href="/contact" link present'
+  );
+
+  // Verify zero legacy /privacy or /terms links in footer
+  assert(
+    'Footer does not link to legacy /privacy',
+    !footerContent.includes('href="/privacy"'),
+    'Zero legacy href="/privacy" links in footer'
+  );
+  assert(
+    'Footer does not link to legacy /terms',
+    !footerContent.includes('href="/terms"'),
+    'Zero legacy href="/terms" links in footer'
   );
 
   // Verify no fake "DocuNexa Inc." corporation claim
@@ -205,26 +258,26 @@ async function runTrustLegalAudit() {
   );
 
   // Verify Privacy Policy Date
-  const privacyPath = path.join(__dirname, '..', 'src', 'app', 'privacy', 'page.tsx');
+  const privacyPath = path.join(__dirname, '..', 'src', 'app', 'privacy-policy', 'page.tsx');
   const privacyContent = fs.readFileSync(privacyPath, 'utf8');
   assert(
-    'Privacy Policy contains "Last updated: September 30, 2026"',
-    privacyContent.includes('Last updated: September 30, 2026') ||
-      (privacyContent.includes('Last updated: {lastUpdated}') && privacyContent.includes("'September 30, 2026'")),
+    'Privacy Policy contains current updated date "November 24, 2026"',
+    privacyContent.includes('November 24, 2026') ||
+      (privacyContent.includes('lastUpdated') && privacyContent.includes("'November 24, 2026'")),
     'Privacy policy date verified at top of page'
   );
 
   // Verify Terms of Service Date
-  const termsPath = path.join(__dirname, '..', 'src', 'app', 'terms', 'page.tsx');
+  const termsPath = path.join(__dirname, '..', 'src', 'app', 'terms-of-service', 'page.tsx');
   const termsContent = fs.readFileSync(termsPath, 'utf8');
   assert(
-    'Terms of Service contains "Last updated: September 30, 2026"',
-    termsContent.includes('Last updated: September 30, 2026') ||
-      (termsContent.includes('Last updated: {lastUpdated}') && termsContent.includes("'September 30, 2026'")),
+    'Terms of Service contains current updated date "November 24, 2026"',
+    termsContent.includes('November 24, 2026') ||
+      (termsContent.includes('lastUpdated') && termsContent.includes("'November 24, 2026'")),
     'Terms date verified at top of page'
   );
 
-  // Verify OCR and external resource disclosures across /about, /privacy, /security
+  // Verify OCR and external resource disclosures across /about, /privacy-policy, /security
   const aboutPath = path.join(__dirname, '..', 'src', 'app', 'about', 'page.tsx');
   const aboutContent = fs.readFileSync(aboutPath, 'utf8');
   const securityPath = path.join(__dirname, '..', 'src', 'app', 'security', 'page.tsx');
@@ -238,8 +291,8 @@ async function runTrustLegalAudit() {
 
   assert(
     'Privacy policy documents Tesseract OCR language trained data retrieval via jsDelivr CDN',
-    privacyContent.includes('Tesseract.js') && privacyContent.includes('traineddata') && privacyContent.includes('jsdelivr'),
-    'Accurate OCR resource retrieval documented on /privacy'
+    privacyContent.includes('Tesseract.js') && privacyContent.includes('traineddata') && /jsdelivr/i.test(privacyContent),
+    'Accurate OCR resource retrieval documented on /privacy-policy'
   );
 
   assert(
@@ -317,6 +370,18 @@ async function runTrustLegalAudit() {
       `Verified ${url} in sitemap`
     );
   });
+
+  // Verify legacy aliases are cleanly omitted from sitemap to prevent duplicate indexing
+  assert(
+    'Sitemap excludes non-canonical /privacy alias',
+    !sitemapUrls.has(`${CANONICAL_BASE}/privacy`),
+    'Legacy /privacy omitted from sitemap'
+  );
+  assert(
+    'Sitemap excludes non-canonical /terms alias',
+    !sitemapUrls.has(`${CANONICAL_BASE}/terms`),
+    'Legacy /terms omitted from sitemap'
+  );
 
   const robotsData = robots();
   const rule = Array.isArray(robotsData.rules) ? robotsData.rules[0] : robotsData.rules;

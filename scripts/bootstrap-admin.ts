@@ -18,12 +18,22 @@
 import readline from 'readline';
 import fs from 'fs';
 import path from 'path';
+import { assertDatabaseAccessSafety } from '../src/lib/supabase/envGuard';
 
-// Helper to manually load .env.local if not loaded
-function loadEnvLocal() {
-  const envPath = path.resolve(process.cwd(), '.env.local');
+// Helper to load active env file cleanly (defaults strictly to staging; never loads production by default)
+function loadEnvForMode() {
+  const isStaging = process.env.DOCUNEXA_ACTIVE_ENV === 'staging';
+  if (isStaging && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    assertDatabaseAccessSafety(process.env.NEXT_PUBLIC_SUPABASE_URL, 'bootstrap-admin');
+    return;
+  }
+
+  // Safety rule: Admin bootstrap CLI defaults to staging (.env.staging.local) to prevent
+  // accidental initialization against production from local development environments.
+  const targetFile = process.env.DOCUNEXA_ENV_FILE || '.env.staging.local';
+  const envPath = path.resolve(process.cwd(), targetFile);
   if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, 'utf8').split('\n');
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
     for (const line of lines) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
@@ -37,9 +47,12 @@ function loadEnvLocal() {
       }
     }
   }
+
+  // Authoritative guard verification: Fail closed immediately if pointing to an unauthorized ref
+  assertDatabaseAccessSafety(process.env.NEXT_PUBLIC_SUPABASE_URL, 'bootstrap-admin');
 }
 
-loadEnvLocal();
+loadEnvForMode();
 
 async function prompt(question: string): Promise<string> {
   const rl = readline.createInterface({
@@ -100,8 +113,9 @@ async function main() {
     process.exit(1);
   }
 
+  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || 'https://docunexa.pro.et').replace(/\/+$/, '');
   console.log(`\n✅ ${result.message}`);
-  console.log(`Sign in at: https://docunexa.pro.et/login?redirect=/admin\n`);
+  console.log(`Sign in at: ${siteBase}/login?redirect=/admin\n`);
 }
 
 main().catch((err) => {

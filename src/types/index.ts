@@ -1,5 +1,13 @@
 export type ConfidenceLevel = 'High' | 'Medium' | 'Low';
 
+export interface ConfidenceFactors {
+  headingProminence: number; // 0 - 25
+  tocMatch: number; // 0 - 25
+  sequentialAlignment: number; // 0 - 25
+  reasonableLength: number; // 0 - 25
+  explanation?: string;
+}
+
 export interface DetectedPart {
   id: string;
   title: string;
@@ -7,7 +15,10 @@ export interface DetectedPart {
   endPage: number;
   filename: string;
   confidence: ConfidenceLevel;
-  source?: 'heading' | 'toc' | 'manual';
+  confidenceScore?: number; // 0 - 100 heuristic detection score
+  confidenceFactors?: ConfidenceFactors;
+  level?: 1 | 2;
+  source?: 'heading' | 'toc' | 'manual' | 'outline' | 'instruction';
   originalHeading?: string;
 }
 
@@ -25,6 +36,8 @@ export interface PageTextData {
   rawText: string;
   lines: string[];
   hasSubstantialText: boolean;
+  isFailed?: boolean;
+  extractionError?: string;
 }
 
 export interface OverlapInfo {
@@ -97,7 +110,9 @@ export interface ToolItem {
   category: ToolCategory;
   description: string;
   iconName: string;
-  badge?: 'Popular' | 'New' | 'Featured' | 'AI' | 'Experimental' | 'Smart' | 'Multilingual';
+  badge?: 'Popular' | 'New' | 'Featured' | 'AI' | 'Experimental' | 'Smart' | 'Multilingual' | 'Beta';
+  status?: 'active' | 'beta' | 'hidden';
+  isHidden?: boolean;
   isFlagship?: boolean;
   clientSide: boolean;
   supportedInputTypes: string[]; // e.g. ['.pdf'], ['.jpg', '.png']

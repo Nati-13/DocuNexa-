@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import { renderPasswordResetEmail, renderWelcomeEmail } from '@/lib/email/templates';
 
 /**
  * Email dispatcher for DocuNexa.
@@ -55,36 +56,7 @@ export async function sendPasswordResetEmail({
   code,
   transporter: customTransporter,
 }: SendResetEmailParams): Promise<{ success: boolean; error?: string }> {
-  const subject = 'Your DocuNexa Password Reset Code';
-  const textContent = `Your DocuNexa password reset code is:
-
-${code}
-
-This code expires in 10 minutes.
-
-If you did not request a password reset, you can safely ignore this email.`;
-
-  const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #1e293b; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;">
-      <div style="margin-bottom: 20px;">
-        <h2 style="margin: 0; color: #0f172a; font-size: 20px; font-weight: 700;">DocuNexa Password Recovery</h2>
-      </div>
-      <p style="font-size: 14px; line-height: 1.5; color: #475569; margin: 0 0 16px;">
-        We received a request to reset your password. Use the verification code below to complete your password reset:
-      </p>
-      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; text-align: center; margin: 20px 0;">
-        <span style="font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 28px; font-weight: 800; letter-spacing: 4px; color: #4338ca;">
-          ${code}
-        </span>
-      </div>
-      <p style="font-size: 13px; color: #64748b; margin: 16px 0 8px;">
-        This code expires in <strong>10 minutes</strong> and can only be used once.
-      </p>
-      <p style="font-size: 12px; color: #94a3b8; margin: 16px 0 0; border-top: 1px solid #f1f5f9; pt-3;">
-        If you did not request a password reset, you can safely ignore this email.
-      </p>
-    </div>
-  `;
+  const { subject, html: htmlContent, text: textContent } = renderPasswordResetEmail({ code });
 
   // If a mock or custom transporter was explicitly provided (e.g. in test suites), use it directly
   if (customTransporter) {
@@ -171,88 +143,7 @@ export async function sendWelcomeEmail({
   transporter: customTransporter,
   requestId,
 }: SendWelcomeEmailParams): Promise<{ success: boolean; error?: string }> {
-  const subject = 'Welcome to DocuNexa — Free Client-Side PDF Tools';
-
-  const textContent = `Welcome to DocuNexa!
-
-Thank you for registering with DocuNexa (https://docunexa.pro.et).
-
-DocuNexa provides fast, private, browser-based PDF utilities engineered for zero-upload document privacy. All PDF operations — including our flagship PDF Unit Cutter, page merging, splitting, OCR text extraction, watermarking, and document protection — execute directly inside your browser without dispatching document files to external servers.
-
-Explore all available tools:
-https://docunexa.pro.et/tools
-
-Home:
-https://docunexa.pro.et
-
-Legal & Privacy Policies:
-- Terms of Service: https://docunexa.pro.et/terms-of-service
-- Privacy Policy: https://docunexa.pro.et/privacy-policy
-
-Need support or have questions? Contact us anytime at:
-docunexa.security@gmail.com
-
-Best regards,
-The DocuNexa Team
-https://docunexa.pro.et`;
-
-  const htmlContent = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; color: #1e293b; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px;">
-      <div style="margin-bottom: 24px; text-align: center;">
-        <span style="display: inline-block; padding: 6px 14px; background: #eef2ff; color: #4338ca; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">
-          DocuNexa
-        </span>
-        <h1 style="margin: 16px 0 8px; color: #0f172a; font-size: 22px; font-weight: 800; line-height: 1.3;">
-          Welcome to DocuNexa
-        </h1>
-        <p style="margin: 0; font-size: 14px; color: #64748b;">
-          Your private in-browser PDF tools platform
-        </p>
-      </div>
-
-      <p style="font-size: 14px; line-height: 1.6; color: #334155; margin: 0 0 16px;">
-        Thank you for registering with DocuNexa. Your account is active and ready to use.
-      </p>
-
-      <p style="font-size: 14px; line-height: 1.6; color: #334155; margin: 0 0 20px;">
-        DocuNexa is designed with strict client-side data privacy: all standard document processing — including page splitting, merging, conversion, optical character recognition (OCR), and our flagship <strong>PDF Unit Cutter</strong> — executes entirely inside your web browser. Your sensitive documents are never uploaded to remote cloud storage.
-      </p>
-
-      <div style="text-align: center; margin: 28px 0;">
-        <a href="https://docunexa.pro.et/tools" style="display: inline-block; background: #4338ca; color: #ffffff; text-decoration: none; padding: 12px 28px; font-size: 13px; font-weight: 700; border-radius: 12px; box-shadow: 0 2px 4px rgba(67, 56, 202, 0.2);">
-          Explore All PDF Tools &rarr;
-        </a>
-      </div>
-
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin-bottom: 24px;">
-        <p style="margin: 0 0 10px; font-size: 12px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
-          Key Platform Capabilities
-        </p>
-        <ul style="margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: #475569;">
-          <li><strong>PDF Unit Cutter:</strong> Intelligent semantic textbook splitting with automated table-of-contents detection.</li>
-          <li><strong>Client-Side Security:</strong> Zero-upload file processing keeping your confidential records on your machine.</li>
-          <li><strong>Comprehensive Suite:</strong> Merge, compress, protect, watermark, reorder, and convert PDFs seamlessly.</li>
-        </ul>
-      </div>
-
-      <div style="border-top: 1px solid #f1f5f9; padding-top: 20px; margin-top: 24px; font-size: 12px; line-height: 1.6; color: #64748b;">
-        <p style="margin: 0 0 8px;">
-          Website: <a href="https://docunexa.pro.et" style="color: #4338ca; text-decoration: underline;">https://docunexa.pro.et</a>
-        </p>
-        <p style="margin: 0 0 8px;">
-          Legal & Privacy Policies:
-          <a href="https://docunexa.pro.et/terms-of-service" style="color: #4338ca; text-decoration: underline;">Terms of Service</a> &bull;
-          <a href="https://docunexa.pro.et/privacy-policy" style="color: #4338ca; text-decoration: underline;">Privacy Policy</a>
-        </p>
-        <p style="margin: 0 0 8px;">
-          Need assistance or have feedback? Contact us at <a href="mailto:docunexa.security@gmail.com" style="color: #4338ca; text-decoration: underline;">docunexa.security@gmail.com</a>.
-        </p>
-        <p style="margin: 16px 0 0; font-size: 11px; color: #94a3b8; border-top: 1px solid #f8fafc; padding-top: 12px;">
-          You received this email because an account was registered with DocuNexa using this email address.
-        </p>
-      </div>
-    </div>
-  `;
+  const { subject, html: htmlContent, text: textContent } = renderWelcomeEmail({ email: to });
 
   // Custom mock transporter for testing
   if (customTransporter) {

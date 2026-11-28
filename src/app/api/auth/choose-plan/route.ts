@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentProfile, hasUserAcceptedCurrentTerms } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { isPaidPlan } from '@/lib/planCatalog';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -53,11 +54,18 @@ export async function POST(req: Request) {
     }
 
     if (plan === 'ad_free') {
-      // AD-FREE selection: preserve session and route to checkout
+      return secureJsonResponse({
+        error: 'The standalone $2 Ad-Free upgrade is no longer available. Please select an active subscription plan.',
+        code: 'PLAN_RETIRED',
+      }, { status: 400 }, requestId);
+    }
+
+    if (isPaidPlan(plan)) {
+      // Paid subscription selection: route to checkout with selected plan
       return secureJsonResponse({
         success: true,
         plan: profile.plan,
-        redirect: '/account?checkout=ad_free',
+        redirect: `/account?checkout=${encodeURIComponent(plan)}`,
       }, { status: 200 }, requestId);
     }
 

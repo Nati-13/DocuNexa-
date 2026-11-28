@@ -380,7 +380,7 @@ async function runConversionsAndAcceptanceTests() {
     const pdfaRes = await preparePdfA(samplePdf, 'test_report');
     assert('Output Filename', pdfaRes.filename.includes('PDF-A'), `Filename is ${pdfaRes.filename}`);
     assert('Output Bytes Valid', pdfaRes.bytes.length > samplePdf.byteLength, 'Injected metadata expands byte length');
-    assert('Experimental Disclaimer', pdfaRes.disclaimer.includes('experimental'), 'Accurately discloses non-certified status');
+    assert('Experimental Disclaimer', /experimental|beta|third-party/i.test(pdfaRes.disclaimer), 'Accurately discloses non-certified status');
 
     // Check raw bytes for pdfaid namespace
     const textDecoder = new TextDecoder();
@@ -536,10 +536,10 @@ async function runConversionsAndAcceptanceTests() {
   try {
     const secretPdf = await createSecretPdf();
 
-    // Apply visual redaction rectangle over coordinates of "CONFIDENTIAL: SECRET INFORMATION"
+    // Apply visual redaction rectangle over coordinates of "CONFIDENTIAL: SECRET INFORMATION" (visual overlay mode)
     const redactedPdf = await redactPdfAreas(secretPdf, [
       { page: 1, x: 45, y: 190, width: 400, height: 25 }
-    ]);
+    ], { mode: 'overlay' });
 
     // Extract text from the redacted document using PDF.js
     const pdfjs = await getPdfJs();

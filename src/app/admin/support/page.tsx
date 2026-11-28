@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   X,
   Mail,
@@ -19,28 +20,63 @@ import {
   Sparkles,
   ShieldCheck,
   Radio,
+  UserCheck,
+  UserPlus,
+  MessageSquare,
+  Flame,
+  Info,
 } from 'lucide-react';
-import { TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
+import { TELEGRAM_BOT_HANDLE, TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
+
+interface Agent {
+  id: string;
+  name: string;
+  email: string;
+}
+
+interface MessageItem {
+  id: string;
+  sender_role: 'customer' | 'agent' | 'system' | 'ai';
+  sender_channel: 'web' | 'widget' | 'telegram';
+  message_text: string;
+  created_at: string;
+}
 
 export default function AdminSupportInboxPage() {
   const [tickets, setTickets] = useState<any[]>([]);
+  const [metrics, setMetrics] = useState<any>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [slaFilter, setSlaFilter] = useState('all');
+  const [channelFilter, setChannelFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
   // Selected ticket for modal
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
+  const [ticketDetailsLoading, setTicketDetailsLoading] = useState(false);
+  const [conversationMessages, setConversationMessages] = useState<MessageItem[]>([]);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [replyStatus, setReplyStatus] = useState<string>('waiting_customer');
+
+  // Ticket editing state
   const [updating, setUpdating] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<string>('open');
+  const [updatePriority, setUpdatePriority] = useState<string>('normal');
+  const [updateAssignedTo, setUpdateAssignedTo] = useState<string>('');
   const [adminNotes, setAdminNotes] = useState<string>('');
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Telegram Integration State
   const [tgData, setTgData] = useState<any>(null);
   const [tgLoading, setTgLoading] = useState(false);
   const [tgActionLoading, setTgActionLoading] = useState<string | null>(null);
   const [actionAlert, setActionAlert] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showTgConsole, setShowTgConsole] = useState(false);
 
   const fetchTelegramDiagnostics = useCallback(async () => {
     setTgLoading(true);
@@ -54,6 +90,18 @@ export default function AdminSupportInboxPage() {
       // Non-blocking
     } finally {
       setTgLoading(false);
+    }
+  }, []);
+
+  const fetchAgents = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/support/agents');
+      if (res.ok) {
+        const data = await res.json();
+        setAgents(data.agents || []);
+      }
+    } catch {
+      // Non-blocking
     }
   }, []);
 
@@ -85,35 +133,73 @@ export default function AdminSupportInboxPage() {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (statusFilter !== 'all') params.set('status', statusFilter);
+      if (priorityFilter !== 'all') params.set('priority', priorityFilter);
+      if (slaFilter !== 'all') params.set('sla', slaFilter);
+      if (channelFilter !== 'all') params.set('channel', channelFilter);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
 
       const res = await fetch(`/api/admin/support?${params.toString()}`);
       if (!res.ok) throw new Error('Failed to load tickets');
       const data = await res.json();
       setTickets(data.tickets || []);
+      if (data.metrics) {
+        setMetrics(data.metrics);
+      }
     } catch {
       // Error
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, categoryFilter]);
+  }, [search, statusFilter, priorityFilter, slaFilter, channelFilter, categoryFilter]);
 
   useEffect(() => {
     fetchTickets();
+    fetchAgents();
     fetchTelegramDiagnostics();
-  }, [fetchTickets, fetchTelegramDiagnostics]);
+  }, [fetchTickets, fetchAgents, fetchTelegramDiagnostics]);
 
-  const handleOpenTicket = (t: any) => {
+  const handleOpenTicket = async (t: any) => {
     setSelectedTicket(t);
     setUpdateStatus(t.status || 'open');
+    setUpdatePriority(t.priority || 'normal');
+    setUpdateAssignedTo(t.assigned_to || '');
     setAdminNotes(t.admin_notes || '');
     setActionSuccess(null);
+    setActionError(null);
+    setReplyText('');
+    setReplyStatus('waiting_customer');
+
+    // Fetch complete ticket details including conversation thread
+    setTicketDetailsLoading(true);
+    try {
+      const res = await fetch(`/api/admin/support/${t.id}`);
+      if (res.ok) {
+        const fullData = await res.json();
+        if (fullData.ticket) {
+          setSelectedTicket(fullData.ticket);
+          setUpdateStatus(fullData.ticket.status || 'open');
+          setUpdatePriority(fullData.ticket.priority || 'normal');
+          setUpdateAssignedTo(fullData.ticket.assigned_to || '');
+          setAdminNotes(fullData.ticket.admin_notes || '');
+          if (fullData.ticket.conversation?.messages) {
+            setConversationMessages(fullData.ticket.conversation.messages);
+          } else {
+            setConversationMessages([]);
+          }
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      setTicketDetailsLoading(false);
+    }
   };
 
   const handleSaveTicket = async () => {
     if (!selectedTicket) return;
     setUpdating(true);
     setActionSuccess(null);
+    setActionError(null);
 
     try {
       const res = await fetch(`/api/admin/support/${selectedTicket.id}`, {
@@ -121,57 +207,182 @@ export default function AdminSupportInboxPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: updateStatus,
-          adminNotes: adminNotes.trim() || null,
+          priority: updatePriority,
+          assigned_to: updateAssignedTo || null,
+          adminNotes: adminNotes.trim(),
         }),
       });
 
-      if (!res.ok) throw new Error('Failed to update ticket');
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to update ticket');
+      }
 
       setActionSuccess('Ticket updated successfully.');
       fetchTickets();
       setTimeout(() => {
-        setSelectedTicket(null);
-      }, 1000);
-    } catch {
-      // Error
+        setActionSuccess(null);
+      }, 3000);
+    } catch (err: any) {
+      setActionError(err.message || 'Error updating ticket.');
     } finally {
       setUpdating(false);
     }
   };
 
-  const openCount = tickets.filter((t) => t.status === 'open').length;
-  const inProgressCount = tickets.filter((t) => t.status === 'in_progress').length;
-  const resolvedCount = tickets.filter((t) => t.status === 'resolved' || t.status === 'closed').length;
+  const handleSendReply = async () => {
+    if (!selectedTicket || !replyText.trim()) return;
+    setSendingReply(true);
+    setActionSuccess(null);
+    setActionError(null);
+
+    try {
+      const res = await fetch(`/api/admin/support/${selectedTicket.id}/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: replyText.trim(),
+          status: replyStatus,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to send reply');
+      }
+
+      setActionSuccess('Human agent reply recorded & conversation updated.');
+      setReplyText('');
+      setUpdateStatus(replyStatus);
+
+      // Refresh ticket details
+      const detailRes = await fetch(`/api/admin/support/${selectedTicket.id}`);
+      if (detailRes.ok) {
+        const full = await detailRes.json();
+        if (full.ticket) {
+          setSelectedTicket(full.ticket);
+          if (full.ticket.conversation?.messages) {
+            setConversationMessages(full.ticket.conversation.messages);
+          }
+        }
+      }
+      fetchTickets();
+    } catch (err: any) {
+      setActionError(err.message || 'Error sending reply.');
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const renderSlaBadge = (sla: any) => {
+    if (!sla) return null;
+    switch (sla.status) {
+      case 'overdue':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-bold text-[10px]">
+            <AlertCircle size={10} /> Overdue ({Math.abs(sla.remainingHours)}h late)
+          </span>
+        );
+      case 'approaching_target':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
+            <AlertTriangle size={10} /> SLA Warning ({sla.remainingHours}h left)
+          </span>
+        );
+      case 'within_target':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
+            <Clock size={10} /> Within SLA ({sla.remainingHours}h left)
+          </span>
+        );
+      case 'responded':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 font-bold text-[10px]">
+            <CheckCircle2 size={10} /> Responded
+          </span>
+        );
+      case 'closed':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px]">
+            Closed
+          </span>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const renderPriorityBadge = (priority: string) => {
+    switch (priority) {
+      case 'urgent':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-bold text-[10px]">
+            <Flame size={10} /> Urgent
+          </span>
+        );
+      case 'high':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
+            High
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium text-[10px]">
+            Normal
+          </span>
+        );
+    }
+  };
 
   return (
     <div className="space-y-6">
       {/* Title Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-            <LifeBuoy className="text-brand-500" /> Support Inbox & Telegram Console
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink flex items-center gap-2">
+            <LifeBuoy className="text-brand" /> Human Support Dashboard
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Review user inquiries, textbook issues, coupon questions, and bidirectional Telegram support routing.
+          <p className="text-xs sm:text-sm text-muted mt-1">
+            Unified human agent inbox, ticket assignment, SLA monitoring, and chronological conversation threads.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={() => setShowTgConsole(!showTgConsole)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            <Bot size={13} className="text-sky-500" />
+            {showTgConsole ? 'Hide Telegram Diagnostics' : 'Show Telegram Diagnostics'}
+          </button>
+
           <a
-            href={TELEGRAM_BOT_URL}
+            href={tgData?.status?.url || TELEGRAM_BOT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 font-bold text-xs hover:bg-sky-500/20 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 font-bold text-xs hover:bg-sky-500/20 transition-colors cursor-pointer"
           >
-            <Send size={13} className="rotate-45" /> Telegram Bot: @docunexa_bot <ExternalLink size={12} />
+            <Send size={12} className="rotate-45" /> Telegram Bot <ExternalLink size={11} />
           </a>
+        </div>
+      </div>
+
+      {/* SLA Policy Disclosure Banner */}
+      <div className="p-3 rounded-md bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-200 text-xs flex items-center gap-2.5">
+        <Info size={16} className="shrink-0 text-sky-600 dark:text-sky-400" />
+        <div className="flex-1">
+          <span className="font-bold">Human Support SLA Policy:</span> Target first human response is within 24 hours. Tickets trigger an amber warning threshold at 18 hours.
+          <span className="block text-[11px] opacity-80 mt-0.5">
+            Notice: SLA status is calculated dynamically from database timestamps. Automated background reminders are inactive.
+          </span>
         </div>
       </div>
 
       {/* Action Result Banner */}
       {actionAlert && (
         <div
-          className={`p-3.5 rounded-2xl text-xs font-semibold border flex items-center justify-between gap-2 animate-fade-in ${
+          className={`p-3.5 rounded-md text-xs font-semibold border flex items-center justify-between gap-2 animate-fade-in ${
             actionAlert.type === 'error'
               ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
               : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
@@ -190,237 +401,219 @@ export default function AdminSupportInboxPage() {
         </div>
       )}
 
-      {/* Telegram Bot Diagnostic & Control Console */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <Bot className="text-sky-500" size={20} />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Telegram Bot Health & Outbox Diagnostics
-            </h2>
-            {tgLoading && <Loader2 size={13} className="animate-spin text-slate-400" />}
-          </div>
+      {/* Optional Telegram Diagnostics Collapsible Console */}
+      {showTgConsole && (
+        <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4 animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
+            <div className="flex items-center gap-2">
+              <Bot className="text-sky-500" size={20} />
+              <h2 className="text-sm font-bold text-ink">
+                Telegram Bot Health & Outbox Diagnostics
+              </h2>
+              {tgLoading && <Loader2 size={13} className="animate-spin text-muted" />}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => handleTelegramAction('sync_webhook')}
-              disabled={tgActionLoading !== null}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
-              title="Registers the live webhook URL with Telegram"
-            >
-              {tgActionLoading === 'sync_webhook' ? (
-                <Loader2 size={12} className="animate-spin text-brand-500" />
-              ) : (
-                <RefreshCw size={12} />
-              )}
-              Sync Webhook
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() =>
+                  handleTelegramAction('sync_webhook', {
+                    url: `${window.location.origin}/api/telegram/webhook`,
+                  })
+                }
+                disabled={tgActionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {tgActionLoading === 'sync_webhook' ? <Loader2 size={12} className="animate-spin text-brand" /> : <RefreshCw size={12} />}
+                Sync Webhook
+              </button>
 
-            <button
-              onClick={() => handleTelegramAction('sync_commands')}
-              disabled={tgActionLoading !== null}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 dark:bg-brand-950/60 border border-brand-200/60 dark:border-brand-900/60 text-brand-700 dark:text-brand-300 font-semibold text-xs hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer"
-              title="Registers official commands and Mini App menu button with Telegram"
-            >
-              {tgActionLoading === 'sync_commands' ? (
-                <Loader2 size={12} className="animate-spin text-brand-500" />
-              ) : (
-                <Sparkles size={12} />
-              )}
-              Sync Commands & Mini App
-            </button>
+              <button
+                onClick={() => handleTelegramAction('sync_commands')}
+                disabled={tgActionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-brand-50 dark:bg-brand-950/60 border border-brand-200/60 text-brand-700 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+              >
+                {tgActionLoading === 'sync_commands' ? <Loader2 size={12} className="animate-spin text-brand" /> : <Sparkles size={12} />}
+                Sync Commands
+              </button>
 
-            <button
-              onClick={() => handleTelegramAction('test_notification')}
-              disabled={tgActionLoading !== null}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200/60 dark:border-sky-900/60 text-sky-700 dark:text-sky-300 font-semibold text-xs hover:bg-sky-100 transition-colors disabled:opacity-50 cursor-pointer"
-              title="Sends a live diagnostic ping message to the configured owner chat"
-            >
-              {tgActionLoading === 'test_notification' ? (
-                <Loader2 size={12} className="animate-spin text-sky-500" />
-              ) : (
-                <BellRing size={12} />
-              )}
-              Send Test Ping
-            </button>
+              <button
+                onClick={() => handleTelegramAction('test_notification')}
+                disabled={tgActionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-sky-50 dark:bg-sky-950/60 border border-sky-200 text-sky-700 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+              >
+                {tgActionLoading === 'test_notification' ? <Loader2 size={12} className="animate-spin text-sky-500" /> : <BellRing size={12} />}
+                Send Test Ping
+              </button>
 
-            <button
-              onClick={() => handleTelegramAction('retry_failed')}
-              disabled={tgActionLoading !== null}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200/60 dark:border-amber-900/60 text-amber-700 dark:text-amber-300 font-semibold text-xs hover:bg-amber-100 transition-colors disabled:opacity-50 cursor-pointer"
-              title="Retries all pending or failed Telegram support notifications"
-            >
-              {tgActionLoading === 'retry_failed' ? (
-                <Loader2 size={12} className="animate-spin text-amber-500" />
-              ) : (
-                <RotateCcw size={12} />
-              )}
-              Retry Outbox
-            </button>
-          </div>
-        </div>
-
-        {/* Configuration Status Indicators */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Bot Token</span>
-            <div className="flex items-center gap-1.5 font-bold">
-              {tgData?.status?.configured ? (
-                <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <ShieldCheck size={13} /> Active
-                </span>
-              ) : (
-                <span className="text-rose-500 flex items-center gap-1">
-                  <AlertCircle size={13} /> Missing
-                </span>
-              )}
+              <button
+                onClick={() => handleTelegramAction('retry_failed')}
+                disabled={tgActionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 text-amber-700 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+              >
+                {tgActionLoading === 'retry_failed' ? <Loader2 size={12} className="animate-spin text-amber-500" /> : <RotateCcw size={12} />}
+                Retry Outbox
+              </button>
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Owner Chat</span>
-            <div className="flex items-center gap-1.5 font-bold">
-              {tgData?.status?.ownerConfigured ? (
-                <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <CheckCircle2 size={13} /> Configured
-                </span>
-              ) : (
-                <span className="text-amber-500 flex items-center gap-1">
-                  <AlertCircle size={13} /> Unset
-                </span>
-              )}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 rounded-md bg-paper border border-border">
+              <span className="text-[10px] font-bold text-muted uppercase">Bot Token</span>
+              <div className="font-bold mt-1">
+                {tgData?.status?.configured ? (
+                  <span className="text-emerald-600 flex items-center gap-1"><ShieldCheck size={13} /> Active</span>
+                ) : (
+                  <span className="text-rose-500 flex items-center gap-1"><AlertCircle size={13} /> Missing</span>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Webhook Secret</span>
-            <div className="flex items-center gap-1.5 font-bold">
-              {tgData?.status?.webhookSecretConfigured ? (
-                <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <ShieldCheck size={13} /> Fail-Closed Active
-                </span>
-              ) : (
-                <span className="text-rose-500 flex items-center gap-1">
-                  <AlertCircle size={13} /> Unset
-                </span>
-              )}
+            <div className="p-3 rounded-md bg-paper border border-border">
+              <span className="text-[10px] font-bold text-muted uppercase">Owner Chat</span>
+              <div className="font-bold mt-1">
+                {tgData?.status?.ownerConfigured ? (
+                  <span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 size={13} /> Configured</span>
+                ) : (
+                  <span className="text-amber-500 flex items-center gap-1"><AlertCircle size={13} /> Unset</span>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Live Webhook</span>
-            <div className="flex items-center gap-1.5 font-bold">
-              {tgData?.webhookInfo?.configured ? (
-                <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <Radio size={13} className="animate-pulse" /> Registered
-                </span>
-              ) : (
-                <span className="text-slate-400 flex items-center gap-1">
-                  <AlertCircle size={13} /> Not Set
-                </span>
-              )}
+            <div className="p-3 rounded-md bg-paper border border-border">
+              <span className="text-[10px] font-bold text-muted uppercase">Webhook Secret</span>
+              <div className="font-bold mt-1">
+                {tgData?.status?.webhookSecretConfigured ? (
+                  <span className="text-emerald-600 flex items-center gap-1"><ShieldCheck size={13} /> Active</span>
+                ) : (
+                  <span className="text-rose-500 flex items-center gap-1"><AlertCircle size={13} /> Unset</span>
+                )}
+              </div>
+            </div>
+            <div className="p-3 rounded-md bg-paper border border-border">
+              <span className="text-[10px] font-bold text-muted uppercase">Live Webhook</span>
+              <div className="font-bold mt-1">
+                {tgData?.webhookInfo?.configured ? (
+                  <span className="text-emerald-600 flex items-center gap-1"><Radio size={13} className="animate-pulse" /> Registered</span>
+                ) : (
+                  <span className="text-muted flex items-center gap-1"><AlertCircle size={13} /> Not Set</span>
+                )}
+              </div>
             </div>
           </div>
         </div>
-
-        {/* Live Delivery Metrics */}
-        {tgData?.metrics && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
-            <div>
-              <span className="text-[10px] font-semibold text-slate-400 uppercase">Total Tickets</span>
-              <p className="font-mono font-bold text-slate-900 dark:text-white text-base">
-                {tgData.metrics.totalTickets}
-              </p>
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold text-emerald-500 uppercase">Delivered</span>
-              <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-base">
-                {tgData.metrics.delivered}
-              </p>
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold text-rose-500 uppercase">Failed Deliveries</span>
-              <p className="font-mono font-bold text-rose-600 dark:text-rose-400 text-base">
-                {tgData.metrics.failed}
-              </p>
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold text-amber-500 uppercase">Pending Outbox</span>
-              <p className="font-mono font-bold text-amber-600 dark:text-amber-400 text-base">
-                {tgData.metrics.pending}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Sanitize and display webhook error if present */}
-        {tgData?.webhookInfo?.info?.lastErrorMessage && (
-          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2">
-            <AlertCircle size={14} className="shrink-0" />
-            <span>
-              Telegram Webhook Last Error: {tgData.webhookInfo.info.lastErrorMessage} (
-              {tgData.webhookInfo.info.lastErrorDate
-                ? new Date(tgData.webhookInfo.info.lastErrorDate).toLocaleString()
-                : 'Recent'}
-              )
-            </span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="p-3.5 rounded-md bg-surface border border-border shadow-xs space-y-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Total Tickets
+          </span>
+          <p className="text-2xl font-black text-ink font-mono">
+            {metrics?.total ?? tickets.length}
+          </p>
+        </div>
+
+        <div className="p-3.5 rounded-md bg-surface border border-border shadow-xs space-y-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-500">
-            Open Requests
+            Open
           </span>
-          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{openCount}</p>
+          <p className="text-2xl font-black text-ink font-mono">
+            {metrics?.open ?? tickets.filter((t) => t.status === 'open').length}
+          </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
+        <div className="p-3.5 rounded-md bg-surface border border-border shadow-xs space-y-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-500">
-            In Progress
+            Waiting Customer
           </span>
-          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{inProgressCount}</p>
+          <p className="text-2xl font-black text-ink font-mono">
+            {metrics?.waiting_customer ?? tickets.filter((t) => t.status === 'waiting_customer').length}
+          </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-500">
-            Resolved / Closed
+        <div className="p-3.5 rounded-md bg-surface border border-border shadow-xs space-y-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+            <Clock size={12} /> SLA &lt;18h Warning
           </span>
-          <p className="text-2xl font-black text-slate-900 dark:text-white font-mono">{resolvedCount}</p>
+          <p className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
+            {metrics?.approaching_sla ?? tickets.filter((t) => t.sla?.status === 'approaching_target').length}
+          </p>
+        </div>
+
+        <div className="p-3.5 rounded-md bg-surface border border-border shadow-xs space-y-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
+            <AlertCircle size={12} /> SLA &gt;24h Overdue
+          </span>
+          <p className="text-2xl font-black text-rose-600 dark:text-rose-400 font-mono">
+            {metrics?.overdue_sla ?? tickets.filter((t) => t.sla?.status === 'overdue').length}
+          </p>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+      <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tickets by subject, email, or name..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="w-full pl-8 pr-3 py-1.5 rounded-md text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
           />
         </div>
 
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+          className="px-2.5 py-1.5 rounded-md text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
         >
           <option value="all">All Statuses</option>
           <option value="open">Open</option>
           <option value="in_progress">In Progress</option>
+          <option value="waiting_customer">Waiting on Customer</option>
           <option value="resolved">Resolved</option>
           <option value="closed">Closed</option>
         </select>
 
         <select
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value)}
+          className="px-2.5 py-1.5 rounded-md text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+        >
+          <option value="all">All Priorities</option>
+          <option value="urgent">Urgent</option>
+          <option value="high">High</option>
+          <option value="normal">Normal</option>
+        </select>
+
+        <select
+          value={slaFilter}
+          onChange={(e) => setSlaFilter(e.target.value)}
+          className="px-2.5 py-1.5 rounded-md text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+        >
+          <option value="all">All SLA States</option>
+          <option value="overdue">Overdue (&gt;24h)</option>
+          <option value="approaching_target">Approaching (18-24h)</option>
+          <option value="within_target">Within Target (&lt;18h)</option>
+          <option value="responded">Responded</option>
+          <option value="closed">Closed</option>
+        </select>
+
+        <select
+          value={channelFilter}
+          onChange={(e) => setChannelFilter(e.target.value)}
+          className="px-2.5 py-1.5 rounded-md text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+        >
+          <option value="all">All Channels</option>
+          <option value="web">Website Form</option>
+          <option value="widget">Chat Widget</option>
+          <option value="telegram">Telegram</option>
+        </select>
+
+        <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+          className="px-2.5 py-1.5 rounded-md text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-brand"
         >
           <option value="all">All Categories</option>
           <option value="Account">Account</option>
@@ -433,74 +626,97 @@ export default function AdminSupportInboxPage() {
       </div>
 
       {/* Tickets Table */}
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+      <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
         {loading ? (
           <div className="p-12 text-center space-y-2">
-            <Loader2 className="animate-spin text-brand-500 mx-auto" size={24} />
-            <p className="text-xs text-slate-400">Loading support tickets...</p>
+            <Loader2 className="animate-spin text-brand mx-auto" size={24} />
+            <p className="text-xs text-muted">Loading support tickets...</p>
           </div>
         ) : tickets.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 text-xs">
+          <div className="p-12 text-center text-muted text-xs">
             No support tickets found matching the filter criteria.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 font-semibold">
+              <thead className="border-b border-border bg-paper text-muted font-semibold">
                 <tr>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Submitter</th>
-                  <th className="py-3 px-4">Subject</th>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3">Priority</th>
+                  <th className="py-2.5 px-3">SLA Status</th>
+                  <th className="py-2.5 px-3">Submitter</th>
+                  <th className="py-2.5 px-3">Subject</th>
+                  <th className="py-2.5 px-3">Channel</th>
+                  <th className="py-2.5 px-3">Assigned To</th>
+                  <th className="py-2.5 px-3">Created</th>
+                  <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+              <tbody className="divide-y divide-border text-ink">
                 {tickets.map((t) => {
-                  const isOpen = t.status === 'open';
-                  const isInProgress = t.status === 'in_progress';
+                  const assignedAgent = agents.find((a) => a.id === t.assigned_to);
 
                   return (
-                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4">
-                        {isOpen ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-bold text-[10px]">
+                    <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-surface/40">
+                      <td className="py-2.5 px-3">
+                        {t.status === 'open' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 font-bold text-[10px]">
                             <AlertCircle size={10} /> Open
                           </span>
-                        ) : isInProgress ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
+                        ) : t.status === 'in_progress' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
                             <Clock size={10} /> In Progress
                           </span>
+                        ) : t.status === 'waiting_customer' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 font-bold text-[10px]">
+                            <MessageSquare size={10} /> Waiting Customer
+                          </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
-                            <CheckCircle2 size={10} /> Resolved
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
+                            <CheckCircle2 size={10} /> {t.status === 'closed' ? 'Closed' : 'Resolved'}
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px]">
-                          {t.category}
-                        </span>
+                      <td className="py-2.5 px-3">
+                        {renderPriorityBadge(t.priority || 'normal')}
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-3">
+                        {renderSlaBadge(t.sla)}
+                      </td>
+                      <td className="py-2.5 px-3">
                         <div>
-                          <p className="font-semibold text-slate-900 dark:text-white">{t.name}</p>
-                          <p className="text-[11px] text-slate-400 font-mono">{t.email}</p>
+                          <p className="font-semibold text-ink">{t.name}</p>
+                          <p className="text-[10px] text-muted font-mono">{t.email}</p>
                         </div>
                       </td>
-                      <td className="py-3 px-4 max-w-xs truncate font-medium text-slate-900 dark:text-white">
+                      <td className="py-2.5 px-3 max-w-[220px] truncate font-medium text-ink">
                         {t.subject}
                       </td>
-                      <td className="py-3 px-4 text-slate-400">
+                      <td className="py-2.5 px-3">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-paper text-ink font-semibold text-[10px] uppercase">
+                          {t.channel || 'web'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {assignedAgent ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink">
+                            <UserCheck size={12} className="text-brand" /> {assignedAgent.name}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-muted italic flex items-center gap-1">
+                            <UserPlus size={11} /> Unassigned
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-muted text-[11px]">
                         {new Date(t.created_at).toLocaleDateString()}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-3 text-right">
                         <button
                           onClick={() => handleOpenTicket(t)}
-                          className="px-3 py-1.5 rounded-xl bg-brand-50 dark:bg-brand-950/60 border border-brand-200/60 dark:border-brand-900/60 text-brand-700 dark:text-brand-300 font-bold text-[11px] hover:bg-brand-100 transition-colors cursor-pointer"
+                          className="px-2.5 py-1 rounded-md bg-brand-50 dark:bg-brand-950/60 border border-brand-200/60 dark:border-brand-900/60 text-brand-700 dark:text-brand-300 font-bold text-[11px] hover:bg-brand-100 transition-colors cursor-pointer"
                         >
-                          Review Ticket
+                          Review &amp; Reply
                         </button>
                       </td>
                     </tr>
@@ -512,110 +728,235 @@ export default function AdminSupportInboxPage() {
         )}
       </div>
 
-      {/* Review Ticket Modal */}
+      {/* Review Ticket & Conversation Thread Modal */}
       {selectedTicket && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 backdrop-blur-xs animate-fade-in">
+          <div className="relative w-full max-w-3xl bg-surface border border-border rounded-lg p-6 shadow-xl space-y-5 max-h-[92vh] overflow-y-auto">
             <button
               onClick={() => setSelectedTicket(null)}
-              className="absolute top-5 right-5 p-1.5 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer"
+              className="absolute top-5 right-5 p-1.5 text-muted hover:text-ink rounded-full cursor-pointer"
             >
               <X size={18} />
             </button>
 
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 font-mono text-[10px] font-bold">
-                Ticket #{selectedTicket.id?.slice(0, 12)}
+            {/* Header / Ticket Summary */}
+            <div className="space-y-1.5 pr-8">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 font-mono text-[11px] font-bold">
+                  {selectedTicket.ticket_ref || `DNX-${selectedTicket.id?.slice(0, 8).toUpperCase()}`}
+                </span>
+                {renderPriorityBadge(selectedTicket.priority || updatePriority)}
+                {renderSlaBadge(selectedTicket.sla)}
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-paper text-muted text-[10px] font-semibold uppercase">
+                  Channel: {selectedTicket.channel || 'web'}
+                </span>
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+              <h2 className="text-lg font-bold text-ink">
                 {selectedTicket.subject}
-              </h3>
+              </h2>
             </div>
 
-            {/* Submitter Info */}
-            <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+            {/* Submitter & SLA Meta Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-md bg-paper text-xs">
               <div>
-                <span className="text-[10px] font-bold uppercase text-slate-400 block">Submitter</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{selectedTicket.name}</span>
+                <span className="text-[10px] font-bold uppercase text-muted block">Submitter</span>
+                <span className="font-semibold text-ink">{selectedTicket.name}</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase text-slate-400 block">Email / Contact</span>
-                <a href={`mailto:${selectedTicket.email}`} className="font-mono text-brand-600 dark:text-brand-400 hover:underline">
+                <span className="text-[10px] font-bold uppercase text-muted block">Email</span>
+                <a href={`mailto:${selectedTicket.email}`} className="font-mono text-brand hover:underline">
                   {selectedTicket.email}
                 </a>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase text-slate-400 block">Category</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{selectedTicket.category}</span>
+                <span className="text-[10px] font-bold uppercase text-muted block">Category</span>
+                <span className="font-semibold text-ink">{selectedTicket.category}</span>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase text-slate-400 block">Submitted</span>
-                <span className="text-slate-600 dark:text-slate-300">
+                <span className="text-[10px] font-bold uppercase text-muted block">Submitted</span>
+                <span className="text-muted">
                   {new Date(selectedTicket.created_at).toLocaleString()}
                 </span>
               </div>
             </div>
 
-            {/* Message Content */}
-            <div className="space-y-1.5">
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                User Message:
-              </span>
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                {selectedTicket.message}
+            {/* Conversation History Timeline */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold text-ink flex items-center gap-1.5">
+                <MessageSquare size={14} className="text-brand" />
+                Chronological Conversation Thread
+                {ticketDetailsLoading && <Loader2 size={12} className="animate-spin text-muted" />}
+              </h3>
+
+              <div className="space-y-2.5 max-h-[220px] overflow-y-auto p-3 rounded-md bg-paper border border-border">
+                {/* Initial submitter message */}
+                <div className="p-3 rounded-md bg-surface border border-border/80 text-xs space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-muted">
+                    <span className="font-bold text-ink flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      Customer: {selectedTicket.name} ({selectedTicket.channel || 'web'})
+                    </span>
+                    <span>{new Date(selectedTicket.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  </div>
+                  <p className="text-ink whitespace-pre-wrap leading-relaxed">
+                    {selectedTicket.message}
+                  </p>
+                </div>
+
+                {/* Additional messages from thread */}
+                {conversationMessages.map((msg) => {
+                  const isAgent = msg.sender_role === 'agent';
+                  const isSystem = msg.sender_role === 'system';
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`p-3 rounded-md text-xs space-y-1 ${
+                        isAgent
+                          ? 'bg-brand-50/60 dark:bg-brand-950/40 border border-brand-200/60 dark:border-brand-900/40 ml-4'
+                          : isSystem
+                          ? 'bg-slate-100 dark:bg-slate-800/60 border border-slate-200 italic'
+                          : 'bg-surface border border-border/80 mr-4'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[10px] text-muted">
+                        <span className="font-bold text-ink flex items-center gap-1">
+                          <span className={`w-2 h-2 rounded-full ${isAgent ? 'bg-brand-500' : isSystem ? 'bg-slate-400' : 'bg-emerald-500'}`}></span>
+                          {isAgent ? 'Human Support Agent' : isSystem ? 'System Event' : `Customer (${msg.sender_channel})`}
+                        </span>
+                        <span>{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      <p className="text-ink whitespace-pre-wrap leading-relaxed">
+                        {msg.message_text}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Status & Admin Notes */}
-            <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div className="space-y-1.5">
-                <label className="block font-bold text-slate-700 dark:text-slate-300">
-                  Update Ticket Status:
-                </label>
-                <select
-                  value={updateStatus}
-                  onChange={(e) => setUpdateStatus(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
+            {/* Human Agent Reply Form */}
+            <div className="p-3.5 rounded-md bg-paper border border-border space-y-2.5">
+              <label className="block text-xs font-bold text-ink">
+                Reply to Customer (Human Agent):
+              </label>
+              <textarea
+                rows={3}
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                placeholder="Type your response to the user here. This will be added to the conversation thread and update ticket status..."
+                className="w-full px-3 py-2 rounded-md bg-surface border border-border text-ink text-xs focus:outline-none focus:ring-2 focus:ring-brand"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-[11px] text-muted">Status after reply:</span>
+                  <select
+                    value={replyStatus}
+                    onChange={(e) => setReplyStatus(e.target.value)}
+                    className="px-2 py-1 rounded-md bg-surface border border-border text-xs text-ink"
+                  >
+                    <option value="waiting_customer">Waiting on Customer</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={sendingReply || !replyText.trim()}
+                  onClick={handleSendReply}
+                  className="px-3.5 py-1.5 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                 >
-                  <option value="open">Open</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="resolved">Resolved</option>
-                  <option value="closed">Closed</option>
-                </select>
+                  {sendingReply ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                  Send Reply
+                </button>
+              </div>
+            </div>
+
+            {/* Ticket Management Controls (Status, Priority, Assignment, Notes) */}
+            <div className="space-y-3 pt-2 border-t border-border text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="block font-bold text-ink">Status:</label>
+                  <select
+                    value={updateStatus}
+                    onChange={(e) => setUpdateStatus(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-md bg-paper border border-border text-ink font-medium focus:outline-none focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="open">Open</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="waiting_customer">Waiting on Customer</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block font-bold text-ink">Priority:</label>
+                  <select
+                    value={updatePriority}
+                    onChange={(e) => setUpdatePriority(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-md bg-paper border border-border text-ink font-medium focus:outline-none focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block font-bold text-ink">Assigned Agent:</label>
+                  <select
+                    value={updateAssignedTo}
+                    onChange={(e) => setUpdateAssignedTo(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-md bg-paper border border-border text-ink font-medium focus:outline-none focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="">Unassigned</option>
+                    {agents.map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.name} ({ag.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block font-bold text-slate-700 dark:text-slate-300">
-                  Internal Admin Notes:
-                </label>
+              <div className="space-y-1">
+                <label className="block font-bold text-ink">Internal Staff Notes:</label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
-                  placeholder="Notes about resolutions, responses sent, or bug tickets opened..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  placeholder="Private internal notes regarding customer history, refund approvals, or bug investigations..."
+                  className="w-full px-2.5 py-1.5 rounded-md bg-paper border border-border text-ink font-medium focus:outline-none focus:ring-2 focus:ring-brand"
                 />
               </div>
 
               {actionSuccess && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
+                <div className="p-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
                   <CheckCircle2 size={14} /> {actionSuccess}
+                </div>
+              )}
+
+              {actionError && (
+                <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
+                  <AlertCircle size={14} /> {actionError}
                 </div>
               )}
 
               <div className="flex items-center justify-between pt-2">
                 <a
                   href={`mailto:${selectedTicket.email}?subject=Re: ${encodeURIComponent(selectedTicket.subject)}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-paper hover:bg-slate-200 dark:hover:bg-slate-700 text-ink font-semibold transition-colors cursor-pointer"
                 >
-                  <Mail size={13} /> Reply via Email
+                  <Mail size={12} /> External Email
                 </a>
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setSelectedTicket(null)}
-                    className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 font-medium cursor-pointer"
+                    className="px-3 py-1.5 rounded-md text-muted hover:bg-paper font-medium cursor-pointer"
                   >
                     Close
                   </button>
@@ -623,10 +964,10 @@ export default function AdminSupportInboxPage() {
                     type="button"
                     disabled={updating}
                     onClick={handleSaveTicket}
-                    className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-1.5 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                   >
-                    {updating ? <Loader2 size={13} className="animate-spin" /> : null}
-                    Save Changes
+                    {updating ? <Loader2 size={12} className="animate-spin" /> : null}
+                    Save Ticket Changes
                   </button>
                 </div>
               </div>

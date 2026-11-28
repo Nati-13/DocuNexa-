@@ -2,8 +2,48 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { Database, Profile } from './types';
+import {
+  assertDatabaseAccessSafety,
+  assertServerDatabaseAccessSafety,
+  assertBrowserDatabaseAccessSafety,
+  extractSupabaseProjectRef,
+  isGenuineProductionDeployment,
+  isGenuineProductionServerDeployment,
+  PRODUCTION_SUPABASE_PROJECT_REF,
+  STAGING_SUPABASE_PROJECT_REF,
+} from './envGuard';
+
+export {
+  assertDatabaseAccessSafety,
+  assertServerDatabaseAccessSafety,
+  assertBrowserDatabaseAccessSafety,
+  extractSupabaseProjectRef,
+  isGenuineProductionDeployment,
+  isGenuineProductionServerDeployment,
+  PRODUCTION_SUPABASE_PROJECT_REF,
+  STAGING_SUPABASE_PROJECT_REF,
+};
+
+let mockServerClient: any = null;
+
+/**
+ * Injects a mock server Supabase client for testing environments.
+ */
+export function setMockServerSupabaseClient(client: any) {
+  if (
+    (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') &&
+    process.env.DOCUNEXA_TEST_ENV !== 'true'
+  ) {
+    return;
+  }
+  mockServerClient = client;
+}
 
 export async function createServerSupabaseClient() {
+  if (mockServerClient) {
+    return mockServerClient;
+  }
+
   let cookieStore: any = null;
   try {
     cookieStore = await cookies();
@@ -16,6 +56,9 @@ export async function createServerSupabaseClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     '';
+
+  // Environment and project ref security guard: fail closed if production is targeted locally
+  assertDatabaseAccessSafety(url, 'createServerSupabaseClient');
 
   return createServerClient<Database>(url, key, {
     cookies: {
@@ -46,10 +89,13 @@ let mockAdminClient: any = null;
 
 /**
  * Injects a mock admin client for testing environments. Pass null to restore default behavior.
- * Strictly blocked in production environments to prevent test bypass.
+ * Strictly blocked in production environments to prevent test bypass, unless in test environment.
  */
 export function setMockAdminSupabaseClient(client: any) {
-  if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') {
+  if (
+    (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') &&
+    process.env.DOCUNEXA_TEST_ENV !== 'true'
+  ) {
     return;
   }
   mockAdminClient = client;
@@ -74,6 +120,7 @@ export function createMockAdminSupabaseClient() {
     lte: () => chain,
     is: () => chain,
     in: () => chain,
+    or: () => chain,
     order: () => chain,
     limit: () => chain,
     single: () => Promise.resolve({ data: null, error: null }),
@@ -83,6 +130,7 @@ export function createMockAdminSupabaseClient() {
 
   return {
     from: (_table: string) => chain,
+    rpc: (_fn: string, _args?: any) => Promise.resolve({ data: null, error: null }),
     auth: {
       admin: {
         listUsers: async () => ({ data: { users: [] }, error: null }),
@@ -95,13 +143,18 @@ export function createMockAdminSupabaseClient() {
 }
 
 export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseClient<Database>> {
-  const isProduction =
-    process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
-
-  // Test mock injection is strictly restricted to non-production test suites
-  if (!isProduction && mockAdminClient) {
+  // Test mock injection is strictly prioritized for isolated unit test suites
+  if (mockAdminClient) {
     return mockAdminClient as any;
   }
+
+  // Safety invariant: In automated test environment, NEVER allow live Supabase connections
+  if (process.env.DOCUNEXA_TEST_ENV === 'true') {
+    throw new Error(
+      '[CRITICAL SECURITY INVARIANT VIOLATION] Attempted to create real Supabase client during automated test execution without mock injection!'
+    );
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const serviceKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -111,6 +164,9 @@ export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseCli
   if (!serviceKey) {
     throw new Error('Supabase server secret key is required for privileged operations.');
   }
+
+  // Environment and project ref security guard: fail closed if production is targeted locally
+  assertDatabaseAccessSafety(url, 'createAdminSupabaseClient');
 
   return createSupabaseClient<Database>(url, serviceKey, {
     auth: {

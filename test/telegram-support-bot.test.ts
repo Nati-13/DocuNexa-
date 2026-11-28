@@ -11,26 +11,12 @@
  */
 
 import assert from 'assert';
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
 
-// Safely load .env.local for test execution
-const envPath = path.resolve(process.cwd(), '.env.local');
-if (fs.existsSync(envPath)) {
-  const envContent = fs.readFileSync(envPath, 'utf-8');
-  for (const line of envContent.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
-      const idx = trimmed.indexOf('=');
-      const key = trimmed.slice(0, idx).trim();
-      const val = trimmed.slice(idx + 1).trim();
-      if (!process.env[key]) {
-        process.env[key] = val;
-      }
-    }
-  }
-}
+// Strictly isolate automated tests from .env.local and live Supabase
+process.env.DOCUNEXA_TEST_ENV = 'true';
+
+import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
 
 import {
   TELEGRAM_BOT_USERNAME,
@@ -64,6 +50,7 @@ import {
   notifyOwnerOfWebsiteTicket,
   retryFailedTelegramNotifications,
   handleTelegramWebhookUpdate,
+  clearTelegramLocalCaches,
 } from '../src/lib/telegram/bot';
 
 import {
@@ -71,7 +58,103 @@ import {
   persistSupportTicket,
 } from '../src/lib/support';
 
+function createIsolatedTelegramMockDb() {
+  const tables: Record<string, Array<Record<string, any>>> = {
+    telegram_support_tickets: [],
+    telegram_support_mappings: [],
+    telegram_processed_updates: [],
+    support_tickets: [],
+    admin_audit_logs: [],
+  };
+  let seq = 1;
+
+  function makeQuery(table: string) {
+    let op: 'select' | 'insert' | 'update' | 'upsert' = 'select';
+    let payload: any = null;
+    let filters: Array<[string, any]> = [];
+    let orderCol: string | null = null;
+    let orderAsc = true;
+    let limitCount: number | null = null;
+
+    function execute(): { data: any; error: any } {
+      const rows = (tables[table] ||= []);
+      if (op === 'insert') {
+        const items = Array.isArray(payload) ? payload : [payload];
+        const inserted: any[] = [];
+        for (const item of items) {
+          if (table === 'telegram_support_tickets' && !item.ticket_ref) {
+            return { data: null, error: { code: '23502', message: 'null value in column "ticket_ref" violates not-null constraint' } };
+          }
+          const copy = { id: `tg-mock-${seq++}`, ...item };
+          rows.push(copy);
+          inserted.push({ ...copy });
+        }
+        return { data: Array.isArray(payload) ? inserted : inserted[0], error: null };
+      }
+      if (op === 'upsert') {
+        const item = { ...payload };
+        if (table === 'telegram_support_mappings') {
+          const idx = rows.findIndex((r) => r.owner_message_id === item.owner_message_id);
+          if (idx >= 0) rows[idx] = { ...rows[idx], ...item };
+          else rows.push({ id: `map-${seq++}`, ...item });
+          return { data: item, error: null };
+        }
+        if (table === 'telegram_processed_updates') {
+          if (!rows.some((r) => r.update_id === item.update_id)) rows.push({ ...item });
+          return { data: item, error: null };
+        }
+        rows.push({ id: `row-${seq++}`, ...item });
+        return { data: item, error: null };
+      }
+      const matching = rows.filter((r) => filters.every(([col, val]) => String(r[col]) === String(val)));
+      if (op === 'update') {
+        const updated: any[] = [];
+        for (const r of matching) {
+          Object.assign(r, payload);
+          updated.push({ ...r });
+        }
+        return { data: updated, error: null };
+      }
+      let result = matching.map((r) => ({ ...r }));
+      if (orderCol) {
+        result.sort((a, b) => (orderAsc ? (a[orderCol!] > b[orderCol!] ? 1 : -1) : (b[orderCol!] > a[orderCol!] ? 1 : -1)));
+      }
+      if (limitCount !== null) result = result.slice(0, limitCount);
+      return { data: result, error: null };
+    }
+
+    const q: any = {
+      select() { return q; },
+      insert(data: any) { op = 'insert'; payload = data; return q; },
+      update(data: any) { op = 'update'; payload = data; return q; },
+      upsert(data: any) { op = 'upsert'; payload = data; return q; },
+      eq(col: string, val: any) { filters.push([col, val]); return q; },
+      order(col: string, opts?: { ascending?: boolean }) { orderCol = col; orderAsc = opts?.ascending !== false; return q; },
+      limit(n: number) { limitCount = n; return q; },
+      single() {
+        const res = execute();
+        const row = Array.isArray(res.data) ? (res.data[0] ?? null) : res.data;
+        if (!res.error && !row) return Promise.resolve({ data: null, error: { code: 'PGRST116', message: 'No rows found' } });
+        return Promise.resolve({ data: row, error: res.error });
+      },
+      maybeSingle() {
+        const res = execute();
+        const row = Array.isArray(res.data) ? (res.data[0] ?? null) : res.data;
+        return Promise.resolve({ data: row, error: res.error });
+      },
+      then(resolve: any, reject?: any) {
+        return Promise.resolve(execute()).then(resolve, reject);
+      },
+    };
+    return q;
+  }
+
+  return { from: (table: string) => makeQuery(table) };
+}
+
 async function runTests() {
+  setMockAdminSupabaseClient(createIsolatedTelegramMockDb());
+  clearTelegramLocalCaches();
   console.log('\n================================================================');
   console.log('   DOCUNEXA — TELEGRAM BOT UPGRADE & MINI APP ACCEPTANCE AUDIT   ');
   console.log('================================================================\n');
@@ -643,6 +726,7 @@ async function runTests() {
     assert.strictEqual(validation.valid, true);
 
     const persistence = await persistSupportTicket(validation.sanitized!);
+    if (!persistence.success) console.error('PERSISTENCE ERROR:', persistence);
     assert.strictEqual(persistence.success, true, 'Database persistence must succeed');
     assert.ok(persistence.ticketId, 'Must generate persistent ticket ID');
 
@@ -671,6 +755,8 @@ async function runTests() {
 
   if (origSecret) process.env.TELEGRAM_WEBHOOK_SECRET = origSecret;
   else delete process.env.TELEGRAM_WEBHOOK_SECRET;
+
+  setMockAdminSupabaseClient(null);
 
   console.log('\n================================================================');
   console.log(`TELEGRAM BOT & MINI APP AUDIT: ${passed} OF ${total} TESTS PASSED (100%)`);

@@ -39,14 +39,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (profile.plan === 'ad_free') {
-      return secureJsonResponse(
-        { error: 'Your account is already Ad-Free. No upgrade needed.' },
-        { status: 400 },
-        requestId
-      );
-    }
-
     let body: any;
     try {
       body = await req.json();
@@ -55,6 +47,21 @@ export async function POST(req: Request) {
     }
 
     const rawCode = body?.code;
+    const planId =
+      typeof body?.planId === 'string'
+        ? body.planId
+        : typeof body?.plan_id === 'string'
+        ? body.plan_id
+        : undefined;
+
+    const isTargetingPro = planId && ['weekly_pro', 'monthly_pro', 'yearly_pro'].includes(planId);
+    if ((profile.plan === 'ad_free' || profile.is_lifetime_ad_free) && !isTargetingPro) {
+      return secureJsonResponse(
+        { error: 'Your account is already grandfathered with permanent Lifetime Ad-Free access.' },
+        { status: 400 },
+        requestId
+      );
+    }
 
     if (!rawCode || typeof rawCode !== 'string') {
       return secureJsonResponse(
@@ -65,11 +72,14 @@ export async function POST(req: Request) {
     }
 
     const code = normalizeCouponCode(rawCode);
-    const result = await validateCouponForUser(code, profile.id);
+    const result = await validateCouponForUser(code, profile.id, { planId });
 
     if (!result.valid || !result.calculation) {
       return secureJsonResponse(
-        { error: result.error || 'This coupon code is invalid or unavailable.' },
+        {
+          error: result.error || 'This coupon code is invalid or unavailable.',
+          code: result.code || 'INVALID_COUPON',
+        },
         { status: 400 },
         requestId
       );

@@ -42,9 +42,9 @@ export const TOOL_CATEGORIES: ToolCategoryInfo[] = [
     name: 'Edit PDF',
     tagline: 'Rotate, crop, watermark, number, and annotate pages',
     accentColor: 'purple',
-    accentBg: 'bg-purple-50 dark:bg-purple-950/30',
+    accentBg: 'bg-brand/10',
     accentBorder: 'border-purple-200 dark:border-purple-800/50',
-    accentText: 'text-purple-600 dark:text-purple-400',
+    accentText: 'text-brand',
   },
   {
     id: 'security',
@@ -60,9 +60,9 @@ export const TOOL_CATEGORIES: ToolCategoryInfo[] = [
     name: 'PDF Intelligence',
     tagline: 'Local document summaries, translation, and Markdown exports',
     accentColor: 'indigo',
-    accentBg: 'bg-indigo-50 dark:bg-indigo-950/30',
+    accentBg: 'bg-brand/10',
     accentBorder: 'border-indigo-200 dark:border-indigo-800/50',
-    accentText: 'text-indigo-600 dark:text-indigo-400',
+    accentText: 'text-brand',
   },
 ];
 
@@ -168,8 +168,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Repair PDF',
     slug: 'repair-pdf',
     category: 'optimize',
-    description: 'Diagnose and reconstruct corrupted, unreadable, or damaged PDF documents.',
+    description: 'Diagnose and repair damaged PDF structures (XREF tables, trailers). Handles supported structural fixes; cannot restore completely lost binary streams (Beta).',
     iconName: 'Wrench',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['repair', 'fix', 'recover', 'corrupt', 'damaged'],
@@ -179,9 +181,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'OCR PDF',
     slug: 'ocr-pdf',
     category: 'optimize',
-    description: 'Extract text from scanned documents and images to make them fully searchable.',
+    description: 'Extract searchable text from scanned PDFs and images using browser WebAssembly. Resource-intensive on large files; accuracy depends on scan quality (Beta).',
     iconName: 'FileSearch',
-    badge: 'Popular',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf', '.jpg', '.png'],
     keywords: ['ocr', 'text recognition', 'scanned', 'searchable', 'amharic', 'english'],
@@ -205,8 +208,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Word to PDF',
     slug: 'word-to-pdf',
     category: 'convert-to',
-    description: 'Convert Microsoft Word documents (.docx) into pristine, universal PDF files.',
+    description: 'Convert Microsoft Word documents (.docx) to PDF in browser. Reconstructs text and basic layout; complex tables, columns, and desktop typography may vary (Beta).',
     iconName: 'FileType2',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.docx', '.doc'],
     keywords: ['word', 'docx', 'doc', 'microsoft word', 'document'],
@@ -216,8 +221,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'PowerPoint to PDF',
     slug: 'powerpoint-to-pdf',
     category: 'convert-to',
-    description: 'Convert PowerPoint slide presentations (.pptx) into printable PDF format.',
+    description: 'Convert PowerPoint slides (.pptx) to PDF. Slide layouts and basic shapes supported; complex vector graphics, 3D elements, and animations are not reproduced (Beta).',
     iconName: 'Presentation',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pptx', '.ppt'],
     keywords: ['powerpoint', 'pptx', 'presentation', 'slides'],
@@ -227,8 +234,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Excel to PDF',
     slug: 'excel-to-pdf',
     category: 'convert-to',
-    description: 'Transform Excel spreadsheets (.xlsx) into clean, neatly formatted PDF tables.',
+    description: 'Transform spreadsheets (.xlsx, .csv) into clean PDF tables. Large sheets with extensive columns or nested pivot grids may require layout adjustment (Beta).',
     iconName: 'Sheet',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.xlsx', '.xls', '.csv'],
     keywords: ['excel', 'xlsx', 'spreadsheet', 'csv', 'sheets'],
@@ -297,12 +306,13 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'PDF to PDF/A',
     slug: 'pdf-to-pdfa',
     category: 'convert-from',
-    description: 'Prepare PDF metadata toward ISO 19005-1 (PDF/A-1b) archive standard (Experimental).',
+    description: 'Convert PDFs to archive-ready format with embedded sRGB ICC profile and XMP metadata (PDF/A-2b). Conformance is not certified without veraPDF validation (Beta).',
     iconName: 'ShieldCheck',
-    badge: 'Experimental',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
-    keywords: ['pdf/a', 'archive', 'iso', 'compliance', 'preservation'],
+    keywords: ['pdf/a', 'pdf to pdfa', 'archive', 'iso 19005-2', 'preservation', 'compliance'],
   },
 
   // ---------------- EDIT PDF ----------------
@@ -353,14 +363,16 @@ export const ALL_TOOLS: ToolItem[] = [
   },
   {
     id: 'edit-pdf',
-    name: 'Edit PDF',
+    name: 'Text Annotation Stamp (Beta)',
     slug: 'edit-pdf',
     category: 'edit',
-    description: 'Add free text, shapes, highlights, drawings, and annotations onto document pages.',
+    description: 'Place custom text annotations, headers, and approval stamps onto PDF pages. Supports text annotation stamping only; does not provide vector drawing or full editing (Beta).',
     iconName: 'PenTool',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
-    keywords: ['edit', 'annotate', 'draw', 'text', 'highlight', 'shapes'],
+    keywords: ['stamp', 'annotate', 'text stamp', 'header', 'annotation', 'text overlay'],
   },
   {
     id: 'pdf-forms',
@@ -414,8 +426,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Redact PDF',
     slug: 'redact-pdf',
     category: 'security',
-    description: 'Draw opaque blackout vector rectangles over sensitive text and headers (Visual Blackout).',
+    description: 'Experimental blackout tool hidden from public navigation pending independent security verification. Do not use for certified redaction.',
     iconName: 'EyeOff',
+    status: 'hidden',
+    isHidden: true,
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['redact', 'blackout', 'sanitize', 'privacy', 'censor', 'erase'],
@@ -438,9 +452,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Document Summarizer',
     slug: 'ai-summarizer',
     category: 'intelligence',
-    description: 'Extract structured executive overviews, key takeaways, and study questions locally.',
+    description: 'Generate structural overviews, key takeaways, and section outlines using in-browser heuristic analysis. Local rule-based extraction without external AI dependencies (Beta).',
     iconName: 'Sparkles',
-    badge: 'Smart',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['summarize', 'summary', 'overview', 'key points', 'study questions', 'notes'],
@@ -450,9 +465,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Translate PDF',
     slug: 'translate-pdf',
     category: 'intelligence',
-    description: 'Translate extracted PDF text between English, Amharic, and other languages.',
+    description: 'Translate readable PDF text locally between English (Primary), Amharic (Beta), and other languages using in-memory glossaries. Quality not certified (Beta).',
     iconName: 'Languages',
-    badge: 'Multilingual',
+    badge: 'Beta',
+    status: 'beta',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['translate', 'translation', 'amharic', 'language', 'glossary'],
@@ -486,10 +502,14 @@ export function getToolBySlug(slug: string): ToolItem | undefined {
   return ALL_TOOLS.find((t) => t.slug === slug);
 }
 
-export function getToolsByCategory(cat: ToolCategory): ToolItem[] {
-  return ALL_TOOLS.filter((t) => t.category === cat);
+export function getPublicTools(): ToolItem[] {
+  return ALL_TOOLS.filter((t) => !t.isHidden);
+}
+
+export function getToolsByCategory(cat: ToolCategory, includeHidden = false): ToolItem[] {
+  return ALL_TOOLS.filter((t) => t.category === cat && (includeHidden || !t.isHidden));
 }
 
 export function getPopularTools(): ToolItem[] {
-  return POPULAR_TOOL_SLUGS.map((slug) => getToolBySlug(slug)!).filter(Boolean);
+  return POPULAR_TOOL_SLUGS.map((slug) => getToolBySlug(slug)!).filter((t) => t && !t.isHidden);
 }

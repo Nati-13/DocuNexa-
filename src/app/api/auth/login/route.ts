@@ -1,7 +1,15 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail } from '@/lib/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import {
+  checkAccountLockoutStatus,
+  recordFailedLoginAttempt,
+  recordSuccessfulLogin,
+  SUPPORT_SECURITY_EMAIL,
+  TELEGRAM_SUPPORT_BOT_URL,
+} from '@/lib/auth/loginSecurity';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -35,6 +43,33 @@ export async function POST(req: Request) {
     }
 
     const cleanEmail = email.trim().toLowerCase();
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+
+    // 0. Pre-authentication account lockout check
+    const lockoutStatus = await checkAccountLockoutStatus(cleanEmail);
+    if (lockoutStatus.unavailable) {
+      return secureJsonResponse(
+        {
+          error: 'Authentication security service is temporarily unavailable. Please try again shortly.',
+          code: 'SECURITY_CHECK_UNAVAILABLE',
+        },
+        { status: 503 },
+        requestId
+      );
+    }
+    if (lockoutStatus.isLocked) {
+      return secureJsonResponse(
+        {
+          error: 'This account has been locked for security recovery after 5 consecutive failed login attempts. Please contact an administrator or request recovery assistance.',
+          code: 'ACCOUNT_LOCKED',
+          isLocked: true,
+          supportEmail: SUPPORT_SECURITY_EMAIL,
+          telegramBotUrl: TELEGRAM_SUPPORT_BOT_URL,
+        },
+        { status: 403 },
+        requestId
+      );
+    }
 
     const supabase = await createServerSupabaseClient();
 
@@ -47,9 +82,43 @@ export async function POST(req: Request) {
       const msg = authError?.message || '';
       const lower = msg.toLowerCase();
 
-      // Truthful error reporting: only report "Invalid email or password" on actual credential failure
+      // Credential failure: record consecutive failed attempt atomically
       if (lower.includes('invalid login credentials') || lower.includes('invalid grant') || lower.includes('user not found')) {
-        return secureJsonResponse({ error: 'Invalid email or password.' }, { status: 401 }, requestId);
+        const failureResult = await recordFailedLoginAttempt(cleanEmail, ip);
+
+        if ((failureResult.unavailable || failureResult.persistenceFailed) && (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production')) {
+          return secureJsonResponse(
+            {
+              error: 'Authentication security service is temporarily unavailable. Please try again shortly.',
+              code: 'SECURITY_CHECK_UNAVAILABLE',
+            },
+            { status: 503 },
+            requestId
+          );
+        }
+
+        if (failureResult.isLocked) {
+          return secureJsonResponse(
+            {
+              error: 'Account locked for security recovery. Maximum of 5 consecutive failed login attempts reached. Please contact an administrator.',
+              code: 'ACCOUNT_LOCKED',
+              isLocked: true,
+              supportEmail: SUPPORT_SECURITY_EMAIL,
+              telegramBotUrl: TELEGRAM_SUPPORT_BOT_URL,
+            },
+            { status: 403 },
+            requestId
+          );
+        }
+
+        return secureJsonResponse(
+          {
+            error: 'Invalid email or password. Please verify your credentials and try again.',
+            remainingAttempts: failureResult.remainingAttempts,
+          },
+          { status: 401 },
+          requestId
+        );
       }
 
       if (lower.includes('email not confirmed')) {
@@ -95,6 +164,93 @@ export async function POST(req: Request) {
 
     const needsReconsent = !legalAcceptance;
 
+    // Mandatory security invariant: require confirmed durable counter reset before reporting login success
+    const resetResult = await recordSuccessfulLogin(cleanEmail);
+    if (!resetResult.success) {
+      console.error(
+        `[SECURITY ALERT] [Request ID: ${requestId}]: Mandatory counter reset failed for ${cleanEmail}:`,
+        resetResult.error
+      );
+
+      // Sign out the newly authenticated user to prevent session establishment on security failure
+      try {
+        const { error: signOutError } = await supabase.auth.signOut();
+        if (signOutError) {
+          console.error(
+            `[SECURITY ALERT] [Request ID: ${requestId}]: signOut returned error during security abort:`,
+            signOutError.message
+          );
+        }
+      } catch (signOutErr) {
+        console.error(`[SECURITY ALERT] [Request ID: ${requestId}]: signOut failed during security abort:`, signOutErr);
+      }
+
+      // Return HTTP 503 with generic error message (never expose internal database or RPC details)
+      const errorResponse = secureJsonResponse(
+        {
+          error: 'Authentication security service is temporarily unavailable. Please try again shortly.',
+          code: 'SECURITY_CHECK_UNAVAILABLE',
+        },
+        { status: 503 },
+        requestId
+      );
+
+      // Invariant: explicitly delete any auth session cookies to guarantee no session remains active
+      const cookiesToDelete = new Set<string>();
+
+      // 1. Inspect incoming request Cookie header
+      const rawCookieHeader = req.headers.get('cookie') || '';
+      if (rawCookieHeader) {
+        for (const cookieStr of rawCookieHeader.split(';')) {
+          const cookieName = cookieStr.split('=')[0]?.trim();
+          if (
+            cookieName &&
+            (cookieName.includes('sb-') ||
+              cookieName.includes('auth') ||
+              cookieName.includes('token') ||
+              cookieName.includes('session'))
+          ) {
+            cookiesToDelete.add(cookieName);
+          }
+        }
+      }
+
+      // 2. Inspect next/headers cookieStore if available in request context
+      try {
+        const cookieStore = await cookies();
+        const allCookies = cookieStore.getAll();
+        for (const c of allCookies) {
+          if (
+            c.name.includes('sb-') ||
+            c.name.includes('auth') ||
+            c.name.includes('token') ||
+            c.name.includes('session')
+          ) {
+            cookiesToDelete.add(c.name);
+          }
+        }
+      } catch {
+        // Outside Next.js request scope fallback
+      }
+
+      // 3. Known default Supabase cookie keys
+      cookiesToDelete.add('sb-access-token');
+      cookiesToDelete.add('sb-refresh-token');
+      cookiesToDelete.add('sb-docunexa-auth-token');
+
+      // Set cookie-expiration headers on the response for each authentication cookie
+      // Invariant: both Max-Age=0 and past Expires date must be emitted to enforce deletion
+      for (const name of cookiesToDelete) {
+        errorResponse.cookies.set(name, '', {
+          maxAge: 0,
+          expires: new Date(0),
+          path: '/',
+        });
+      }
+
+      return errorResponse;
+    }
+
     // Retrieve profile to confirm plan
     const { data: profile } = await supabase
       .from('profiles')
@@ -108,14 +264,14 @@ export async function POST(req: Request) {
       req.headers.get('cf-ipcountry') ||
       req.headers.get('x-country') ||
       null;
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    const clientIp = ip || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
 
     const { recordAnalyticsEvent } = await import('@/lib/analytics/tracker');
     recordAnalyticsEvent({
       eventType: 'login',
       path: '/login',
       countryCode,
-      ip,
+      ip: clientIp,
       userId: authData.user.id,
     }).catch(() => {});
 

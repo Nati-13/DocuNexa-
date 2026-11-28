@@ -1,0 +1,90 @@
+name: Staging Maintenance Scheduler (Phase 1 Safe Rehearsal)
+
+# ==============================================================================
+# DOCUNEXA 2.0 — STAGING MAINTENANCE SCHEDULER (NON-PRODUCTION)
+# ==============================================================================
+# OPERATIONAL SAFETY INVARIANTS:
+# 1. Scheduled crons in GitHub Actions ONLY run from the default branch (main).
+# 2. DO NOT merge this workflow to 'main' or activate production scheduling until
+#    the Final Production Migration Safety Review is formally authorized.
+# 3. This workflow is restricted to manual dispatch (workflow_dispatch) against
+#    the approved staging Preview hostname ONLY.
+# 4. Never send STAGING_CRON_SECRET to arbitrary URLs.
+# 5. Fail immediately if STAGING_CRON_SECRET is missing.
+# 6. Only HTTP 200 is accepted as a successful maintenance execution.
+#
+# RUNNER COST & VISIBILITY ANALYSIS:
+# - GitHub Free provides 2,000 free minutes/month for PRIVATE repositories.
+# - Each job run is rounded up to 1 full minute by GitHub billing.
+# - A continuous 5-minute schedule (288 runs/day * 30 days = 8,640 min/mo) would
+#   EXCEED the 2,000 min allowance if run continuously on a private repo.
+# - If repository is private, use external webhook pingers (e.g. Cloudflare Worker
+#   free tier / cron-job.org) or limit cadence (e.g. hourly: 720 min/mo).
+# ==============================================================================
+
+on:
+  workflow_dispatch:
+
+# Least-privilege GitHub Actions permissions
+permissions:
+  contents: read
+
+# Prevent concurrent overlapping execution
+concurrency:
+  group: staging-maintenance-cron
+  cancel-in-progress: false
+
+jobs:
+  run-maintenance:
+    name: Execute Staging Maintenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Validate & Mask Staging Secrets
+        id: setup
+        env:
+          CRON_SECRET: ${{ secrets.STAGING_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::STAGING_CRON_SECRET secret is missing. An authenticated staging cron secret is required."
+            exit 1
+          fi
+          echo "::add-mask::$CRON_SECRET"
+          echo "Secret validated and masked."
+
+      - name: Trigger Staging Maintenance Endpoint
+        id: trigger
+        env:
+          CRON_SECRET: ${{ secrets.STAGING_CRON_SECRET }}
+          # Exact approved staging preview hostname (immutable, no arbitrary user input)
+          STAGING_URL: 'https://docunexa-git-release-v200-nati-13s-projects.vercel.app'
+        run: |
+          echo "Targeting Approved Staging Preview URL: $STAGING_URL"
+          
+          # Execute POST request with authenticated x-cron-secret header
+          HTTP_RESPONSE=$(curl -sS -X POST "${STAGING_URL}/api/cron/maintenance" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -w "\nHTTP_STATUS:%{http_code}" \
+            --max-time 30 \
+            -d '{"source":"github-actions-staging-cron"}')
+          
+          STATUS_CODE=$(echo "$HTTP_RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
+          BODY=$(echo "$HTTP_RESPONSE" | grep -v "HTTP_STATUS")
+          
+          echo "Response HTTP Status: $STATUS_CODE"
+          
+          # Strict success check: Require authenticated HTTP 200 response
+          if [ "$STATUS_CODE" -eq 200 ]; then
+            echo "Staging maintenance completed successfully (HTTP 200 OK)."
+          else
+            echo "::error::Staging maintenance failed with HTTP status: $STATUS_CODE (Only HTTP 200 is acceptable)"
+            echo "Body preview: $(echo "$BODY" | head -n 3)"
+            exit 1
+          fi
+
+      - name: Failure Notification
+        if: failure()
+        run: |
+          echo "::error::Staging maintenance scheduler encountered an unhandled error or non-200 HTTP response."

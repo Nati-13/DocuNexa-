@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 import path from "path";
+import { buildContentSecurityPolicy } from "./src/lib/security/csp";
+
+const isStagingBuild = process.env.DOCUNEXA_ACTIVE_ENV === 'staging';
 
 const nextConfig: NextConfig = {
+  distDir: isStagingBuild ? '.next-staging' : '.next',
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -66,16 +70,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://quge5.com https://*.quge5.com https://al5sm.com https://*.al5sm.com",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com data:",
-              "img-src 'self' data: blob: https:",
-              "connect-src 'self' https://sztdcptdaxsqbazfbvhh.supabase.co wss://sztdcptdaxsqbazfbvhh.supabase.co https://quge5.com https://*.quge5.com https://al5sm.com https://*.al5sm.com https://cdn.jsdelivr.net",
-              "worker-src 'self' blob:",
-              "frame-ancestors 'none'",
-            ].join('; '),
+            value: buildContentSecurityPolicy(process.env.NEXT_PUBLIC_SUPABASE_URL),
           },
         ],
       },
@@ -86,6 +81,20 @@ const nextConfig: NextConfig = {
       {
         source: '/admin/setup',
         destination: '/admin-setup',
+      },
+    ];
+  },
+  async redirects() {
+    return [
+      {
+        source: '/privacy',
+        destination: '/privacy-policy',
+        permanent: true,
+      },
+      {
+        source: '/terms',
+        destination: '/terms-of-service',
+        permanent: true,
       },
     ];
   },

@@ -7,7 +7,7 @@ export const dynamicParams = false;
 
 export async function generateStaticParams() {
   return ALL_TOOLS
-    .filter((t) => t.slug !== 'pdf-unit-cutter')
+    .filter((t) => t.slug !== 'pdf-unit-cutter' && !t.isHidden)
     .map((t) => ({ slug: t.slug }));
 }
 
@@ -19,7 +19,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const tool = getToolBySlug(slug);
 
-  if (!tool) {
+  if (!tool || tool.isHidden) {
     return {
       title: 'Tool Not Found | DocuNexa',
       description: 'The requested PDF tool was not found in the DocuNexa registry.',

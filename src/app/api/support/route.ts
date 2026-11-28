@@ -1,10 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getCurrentProfile } from '@/lib/supabase/server';
-import { validateSupportTicketInput, persistSupportTicket } from '@/lib/support';
+import { validateSupportTicketInput, persistSupportTicket, getCustomerTickets } from '@/lib/support';
 import { notifyOwnerOfWebsiteTicket } from '@/lib/telegram/bot';
 
 export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['GET'],
+    rateLimitAction: 'support-ticket-list',
+    maxRequests: 30,
+    windowSeconds: 60,
+  });
+
+  if (errorResponse) {
+    return errorResponse;
+  }
+
+  try {
+    const profile = await getCurrentProfile().catch(() => null);
+    if (!profile?.id) {
+      return secureJsonResponse(
+        { error: 'Authentication required to view support tickets.' },
+        { status: 401 },
+        requestId
+      );
+    }
+
+    const tickets = await getCustomerTickets(profile.id);
+
+    return secureJsonResponse(
+      {
+        success: true,
+        tickets,
+      },
+      { status: 200 },
+      requestId
+    );
+  } catch (err: any) {
+    return secureJsonResponse(
+      { error: err.message || 'Error fetching support tickets.' },
+      { status: 500 },
+      requestId
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   // 1. Guard against abuse & rate limit: max 5 requests per 5 minutes per IP
@@ -71,6 +112,7 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         ticketId: persistence.ticketId,
+        ticketRef: persistence.ticketRef,
         message: 'Your support ticket has been recorded. Our team will review your request and get back to you shortly.',
       },
       { status: 200 },

@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "datasetType": "docunexa-reviewed-unit-boundary-reference",
+  "pageIndexConvention": "1-based physical PDF page indexes. Do not confuse these with the printed textbook page numbers.",
+  "labelStatus": "assistant-reviewed-candidate; require owner approval before treating as final acceptance labels",
+  "use": "Seed local reference examples and regression tests for PDF Unit Cutter. This is deterministic test data, not model training.",
+  "privacy": "Only metadata, hashes, titles, and page ranges are included. The textbook PDFs themselves are not embedded.",
+  "documents": [
+    {
+      "id": "et-grade10-geography-reference-001",
+      "sourceFileName": "grade-10-geography.pdf",
+      "displayName": "Geography Grade 10",
+      "subject": "Geography",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Landforms of Africa",
+          "startPage": 7,
+          "endPage": 30
+        },
+        {
+          "unit": 2,
+          "title": "Climate of Africa",
+          "startPage": 31,
+          "endPage": 56
+        },
+        {
+          "unit": 3,
+          "title": "Natural Resource Base of Africa",
+          "startPage": 57,
+          "endPage": 92
+        },
+        {
+          "unit": 4,
+          "title": "Population of Africa",
+          "startPage": 93,
+          "endPage": 124
+        },
+        {
+          "unit": 5,
+          "title": "Major Economic and Cultural Activities of Africa",
+          "startPage": 125,
+          "endPage": 150
+        },
+        {
+          "unit": 6,
+          "title": "Human-Natural Environment Interactions",
+          "startPage": 151,
+          "endPage": 164
+        },
+        {
+          "unit": 7,
+          "title": "Geographic Issues and Public Concerns in Africa",
+          "startPage": 165,
+          "endPage": 180
+        },
+        {
+          "unit": 8,
+          "title": "Geospatial Information and Data Processing",
+          "startPage": 181,
+          "endPage": 211
+        }
+      ],
+      "frontMatterPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "trailingBlankPages": [
+        212,
+        213,
+        214
+      ],
+      "notes": [
+        "The supplied ranges match the inspected physical PDF page boundaries.",
+        "Pages 212-214 are blank and not assigned to a unit."
+      ],
+      "physicalPageCount": 214,
+      "sha256": "c0b8005a54f948f7917e497b749d34d38f4c53503a63e709010499c2b25df671"
+    },
+    {
+      "id": "et-grade10-english-reference-001",
+      "sourceFileName": "grade-10-english.pdf",
+      "displayName": "English for Ethiopia Grade 10",
+      "subject": "English",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Population Growth",
+          "startPage": 11,
+          "endPage": 46
+        },
+        {
+          "unit": 2,
+          "title": "Travel Behaviors",
+          "startPage": 47,
+          "endPage": 74
+        },
+        {
+          "unit": 3,
+          "title": "Punctuality",
+          "startPage": 75,
+          "endPage": 101
+        },
+        {
+          "unit": 4,
+          "title": "Tourist Attractions",
+          "startPage": 102,
+          "endPage": 128
+        },
+        {
+          "unit": 5,
+          "title": "Honey Processing",
+          "startPage": 129,
+          "endPage": 153
+        },
+        {
+          "unit": 6,
+          "title": "Migration",
+          "startPage": 154,
+          "endPage": 184
+        },
+        {
+          "unit": 7,
+          "title": "Branding Ethiopia and National Identity",
+          "startPage": 185,
+          "endPage": 226
+        },
+        {
+          "unit": 8,
+          "title": "The Healing Power of Plants",
+          "startPage": 227,
+          "endPage": 252
+        },
+        {
+          "unit": 9,
+          "title": "Multilingualism",
+          "startPage": 253,
+          "endPage": 282
+        },
+        {
+          "unit": 10,
+          "title": "Digital Vs Satellite Television",
+          "startPage": 283,
+          "endPage": 326
+        }
+      ],
+      "frontMatterPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "trailingBlankPages": [],
+      "notes": [
+        "These are 1-based physical PDF page indexes, not printed page labels.",
+        "Unit 2 starts on physical page 47 and continues through physical page 74; Unit 3 begins on physical page 75.",
+        "The ranges supplied in the message are incorrect from Unit 2's end onward because they mix/misalign printed textbook page labels with physical PDF page indexes. The boundaries here follow the actual unit-opening pages in this uploaded PDF."
+      ],
+      "physicalPageCount": 326,
+      "sha256": "8eba5323167f246e47213a1dc0ec8254431da143c4af533c2990a50a608c8174"
+    }
+  ]
+}

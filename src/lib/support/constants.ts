@@ -1,4 +1,5 @@
-import type { SupportCategory } from '@/lib/supabase/types';
+import type { SupportCategory, SupportPriority, SupportStatus } from '@/lib/supabase/types';
+export { SLA_REMINDER_DISCLAIMER } from './sla';
 
 export const SUPPORT_CATEGORIES: readonly SupportCategory[] = [
   'Account',
@@ -9,19 +10,51 @@ export const SUPPORT_CATEGORIES: readonly SupportCategory[] = [
   'Other',
 ] as const;
 
+export const SUPPORT_PRIORITIES: readonly SupportPriority[] = [
+  'normal',
+  'high',
+  'urgent',
+] as const;
+
+export const SUPPORT_STATUSES: readonly SupportStatus[] = [
+  'open',
+  'in_progress',
+  'waiting_customer',
+  'resolved',
+  'closed',
+] as const;
+
 export interface SupportTicketInput {
   name: string;
   email: string;
   category: SupportCategory;
   subject: string;
   message: string;
+  priority?: SupportPriority;
   userId?: string | null;
+  channel?: 'web' | 'widget' | 'telegram';
 }
 
 export interface SupportValidationResult {
   valid: boolean;
   error?: string;
   sanitized?: SupportTicketInput;
+}
+
+export interface SupportMessageInput {
+  messageText: string;
+  senderRole?: 'customer' | 'agent' | 'system';
+  senderChannel?: 'web' | 'widget' | 'telegram';
+}
+
+export interface SupportMessageValidationResult {
+  valid: boolean;
+  error?: string;
+  sanitized?: {
+    messageText: string;
+    senderRole: 'customer' | 'agent' | 'system';
+    senderChannel: 'web' | 'widget' | 'telegram';
+  };
 }
 
 export function isValidEmail(email: string): boolean {
@@ -42,6 +75,14 @@ export function validateSupportTicketInput(input: any): SupportValidationResult 
   const subject = typeof input.subject === 'string' ? input.subject.trim() : '';
   const message = typeof input.message === 'string' ? input.message.trim() : '';
   const userId = typeof input.userId === 'string' ? input.userId : null;
+  
+  let priority: SupportPriority = 'normal';
+  if (input.priority && SUPPORT_PRIORITIES.includes(input.priority)) {
+    priority = input.priority;
+  }
+
+  const channel: 'web' | 'widget' | 'telegram' =
+    input.channel === 'telegram' ? 'telegram' : input.channel === 'widget' ? 'widget' : 'web';
 
   if (!name || name.length < 2 || name.length > 100) {
     return { valid: false, error: 'Please enter a name between 2 and 100 characters.' };
@@ -74,7 +115,40 @@ export function validateSupportTicketInput(input: any): SupportValidationResult 
       category,
       subject,
       message,
+      priority,
       userId,
+      channel,
+    },
+  };
+}
+
+/**
+ * Validates and sanitizes a support chat message.
+ */
+export function validateSupportMessageInput(input: any): SupportMessageValidationResult {
+  if (!input || typeof input !== 'object') {
+    return { valid: false, error: 'Invalid message payload.' };
+  }
+
+  const text = typeof input.messageText === 'string'
+    ? input.messageText.trim()
+    : typeof input.message === 'string'
+    ? input.message.trim()
+    : '';
+
+  if (!text || text.length < 1 || text.length > 5000) {
+    return { valid: false, error: 'Message must be between 1 and 5,000 characters.' };
+  }
+
+  const role = input.senderRole === 'agent' ? 'agent' : input.senderRole === 'system' ? 'system' : 'customer';
+  const channel = input.senderChannel === 'telegram' ? 'telegram' : input.senderChannel === 'widget' ? 'widget' : 'web';
+
+  return {
+    valid: true,
+    sanitized: {
+      messageText: text,
+      senderRole: role,
+      senderChannel: channel,
     },
   };
 }

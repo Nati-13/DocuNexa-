@@ -1,0 +1,92 @@
+# DocuNexa — Third-Party Notices & Asset License Inventory
+
+**Document Version:** 1.0  
+**Last Updated:** November 25, 2026  
+**Scope:** Runtime npm dependencies (`package.json`), bundled fonts, third-party SDKs/CDNs, and static media/brand assets in `public/`.
+
+---
+
+## 1. Direct Runtime Dependencies (`package.json`)
+
+All license identifiers below were verified directly against `package.json`, `node_modules/<pkg>/package.json`, and bundled `LICENSE` files in the repository workspace. No dependency upgrades, removals, or lockfile modifications were performed during this audit.
+
+| Package | Version | SPDX License | License File Status | Role in DocuNexa |
+| :--- | :--- | :--- | :--- | :--- |
+| `@pdfsmaller/pdf-decrypt` | `1.0.1` | `MIT` | Verified (`LICENSE` present) | Client-side PDF decryption |
+| `@pdfsmaller/pdf-encrypt` | `1.2.0` | `MIT` | Verified (`LICENSE` present) | Client-side PDF encryption |
+| `@signpdf/placeholder-pdf-lib` | `4.0.0` | `MIT` | Verified (`package.json`; no separate `LICENSE` file bundled) | Server-side PDF signature placeholder embedding |
+| `@signpdf/signer-p12` | `4.0.0` | `MIT` | Verified (`package.json`; no separate `LICENSE` file bundled) | Server-side PKCS#12 PDF signer |
+| `@signpdf/signpdf` | `4.0.0` | `MIT` | Verified (`package.json`; no separate `LICENSE` file bundled) | Server-side PDF PKCS#7 signature embedding |
+| `@supabase/ssr` | `0.12.7` | `MIT` | Verified (`LICENSE` present) | Server/SSR Supabase auth & cookies |
+| `@supabase/supabase-js` | `2.117.2` | `MIT` | Verified (`LICENSE` present) | Supabase auth & database client |
+| `@types/qrcode` | `1.5.6` | `MIT` | Verified (`LICENSE` present) | TypeScript definitions for `qrcode` |
+| `docx` | `9.7.1` | `MIT` | Verified (`LICENSE` present) | Client-side DOCX generation |
+| `jszip` | `3.10.2` | `(MIT OR GPL-3.0-or-later)` | Verified (`LICENSE.markdown` present; MIT elected) | Client-side ZIP archive bundling |
+| `lucide-react` | `0.475.0` | `ISC` | Verified (`LICENSE` present) | UI icon components |
+| `mammoth` | `1.12.3` | `BSD-2-Clause` | Verified (`LICENSE` present) | Client-side DOCX-to-HTML/text conversion |
+| `next` | `15.5.29` | `MIT` | Verified (`LICENSE` present) | Web application framework |
+| `node-forge` | `1.4.4` | `(BSD-3-Clause OR GPL-2.0)` | Verified (`LICENSE` present; `BSD-3-Clause` elected) | Server-side PKCS#7 / X.509 certificate verification & test fixture generation |
+| `nodemailer` | `10.6.1` | `MIT-0` | Verified (`LICENSE` present) | Server-side SMTP transactional email |
+| `pdf-lib` | `1.17.1` | `MIT` | Verified (`LICENSE` present) | Client-side PDF creation & manipulation |
+| `pdfjs-dist` | `4.10.38` | `Apache-2.0` | Verified (`LICENSE` present) | Client-side PDF parsing & canvas rendering |
+| `pptxgenjs` | `4.0.1` | `MIT` | Verified (`LICENSE` present) | Client-side PPTX generation |
+| `qrcode` | `1.5.4` | `MIT` | Verified (`LICENSE` present) | Payment & share QR code generation |
+| `react` | `19.3.0` | `MIT` | Verified (`LICENSE` present) | UI rendering library |
+| `react-dom` | `19.3.0` | `MIT` | Verified (`LICENSE` present) | React DOM bindings |
+| `tesseract.js` | `7.0.0` | `Apache-2.0` | Verified (`LICENSE` present) | Client-side OCR engine |
+| `xlsx` | `0.20.3` | `Apache-2.0` | Verified (`node_modules/xlsx/LICENSE` present) | Client-side spreadsheet conversion |
+
+> **Dual-License Election Notice (`jszip`):** `jszip@3.10.2` is dual-licensed under `MIT OR GPL-3.0-or-later` (`node_modules/jszip/LICENSE.markdown`). DocuNexa elects the **MIT** license terms.  
+> **Dual-License Election Notice (`node-forge`):** `node-forge@1.4.4` is dual-licensed under `BSD-3-Clause OR GPL-2.0` (`node_modules/node-forge/LICENSE`). DocuNexa elects the **BSD-3-Clause** license terms.
+
+---
+
+## 2. Bundled Fonts & Standard PDF Font Data (`public/standard_fonts/`)
+
+| Asset / Directory | License | Copyright / Notice | Verification Status |
+| :--- | :--- | :--- | :--- |
+| `public/standard_fonts/Foxit*.pfb`, `Foxit*.afm` | `BSD-3-Clause` | `Copyright 2014 PDFium Authors` (`public/standard_fonts/LICENSE_FOXIT`) | Verified on disk |
+| `public/standard_fonts/Liberation*.ttf` | `SIL OFL 1.1` | `Copyright (c) 2010 Google Corporation` (Arimo/Tinos/Cousine) & `Copyright (c) 2012 Red Hat, Inc.` (`public/standard_fonts/LICENSE_LIBERATION`) | Verified on disk |
+| `Fraunces` & `Public Sans` (via `next/font/google` in `src/app/layout.tsx`) | `SIL OFL 1.1` (Google Fonts) | Loaded at build/runtime via `next/font/google` (`fonts.googleapis.com` / `fonts.gstatic.com`) | Verified in `src/app/layout.tsx` |
+
+---
+
+## 3. Static Media, Brand & Third-Party Payment Logos (`public/`) — Owner Verification List
+
+| Asset Filename & Location | Organization / Brand Represented | Repository Source / Permission Record | Required Owner Decision / Evidence | Verification Status |
+| :--- | :--- | :--- | :--- | :---: |
+| `public/images/docunexa-brandmark.png`, `public/images/docunexa-logo.png`, `public/images/docunexa-wordmark.png`, `public/icon.svg` | **DocuNexa** (First-party project identity) | No separate authorship, font-outline, or assignment record on disk | Confirm original project authorship/ownership and license terms for any embedded shapes | **PENDING OWNER VERIFICATION** |
+| `public/images/crypto/aptos.png`, `public/images/crypto/aptos.svg` | **Aptos** (Aptos Foundation / Aptos Labs) | None on disk | Verify compliance with official Aptos brand guidelines or obtain written permission, or replace with text badge | **PENDING OWNER VERIFICATION** |
+| `public/images/crypto/bybit.png`, `public/images/crypto/bybit.svg` | **Bybit** (Bybit Fintech Ltd) | None on disk | Verify compliance with official Bybit brand guidelines or obtain written permission, or replace with text badge | **PENDING OWNER VERIFICATION** |
+| `public/images/crypto/polygon.png`, `public/images/crypto/polygon.svg` | **Polygon** (Polygon Labs) | None on disk | Verify compliance with official Polygon brand guidelines or obtain written permission, or replace with text badge | **PENDING OWNER VERIFICATION** |
+| `public/images/crypto/tron.png`, `public/images/crypto/tron.svg` | **TRON** (TRON DAO / TRON Foundation) | None on disk | Verify compliance with official TRON brand guidelines or obtain written permission, or replace with text badge | **PENDING OWNER VERIFICATION** |
+| `public/images/crypto/usdc.png`, `public/images/crypto/usdc.svg` | **USD Coin (USDC)** (Circle Internet Financial) | None on disk | Verify compliance with official Circle/USDC brand guidelines or obtain written permission, or replace with text badge | **PENDING OWNER VERIFICATION** |
+| `public/images/crypto/usdt.png`, `public/images/crypto/usdt.svg` | **Tether (USDT)** (Tether Holdings) | None on disk | Verify compliance with official Tether brand guidelines or obtain written permission, or replace with text badge | **PENDING OWNER VERIFICATION** |
+
+---
+
+## 4. Third-Party External SDKs, Scripts & Endpoints
+
+| Provider / Endpoint | Trigger / Consent Gate | Data Sent | Operational & Privacy Notes |
+| :--- | :--- | :--- | :--- |
+| **Vercel** | Always active (hosting) | Standard HTTP request headers, IP (ephemeral routing) | Serves Next.js app & edge/serverless functions. |
+| **Supabase** | Account auth, payments, support tickets, consent log | Account email, auth session, order/subscription state, consent proof | Isolated non-prod vs production projects; no PDF documents stored. |
+| **Monetag** (`https://al5sm.com/tag.min.js`, `https://quge5.com/88/tag.min.js`) | Strictly gated: `advertising` cookie consent = true AND Free plan AND public non-excluded route AND `VERCEL_ENV === 'production'` | Standard browser ad-tag request headers & page URL | Blocked pre-consent; suppressed on `/admin`, `/auth`, `/login`, `/signup`, `/account`, `/choose-plan`, `/api`, and dev/preview. |
+| **jsDelivr CDN** (`https://cdn.jsdelivr.net`) | On-demand when user runs OCR PDF (`tesseract.js`) | HTTP GET for public `.traineddata.gz` model weights | Zero user document bytes or text transmitted. |
+| **Google Fonts** (`fonts.googleapis.com`, `fonts.gstatic.com`) | `next/font/google` (`Fraunces`, `Public Sans`) | Standard font asset requests (when not self-hosted by Next.js build) | Typography only. |
+| **Telegram** (`https://api.telegram.org`, `https://telegram.org/js/telegram-web-app.js`) | Server bot notifications/support; WebApp SDK loaded only on `/telegram-app` | Support ticket reference/message or Telegram Mini App initData | No PDF documents transmitted. |
+| **NVIDIA API Catalog** (`https://integrate.api.nvidia.com/v1`) | Disabled when AI kill switches (`DOCUNEXA_KILL_SWITCH_AI` / `DOCUNEXA_KILL_SWITCH_TOOL_AI`) are off or `NVIDIA_API_KEY` is unset. When enabled, called server-side by `/api/ai/support-chat`, Telegram AI, `/api/ai/tool-planner`, and `/api/ai/instruction-parser`. | User-entered support questions, natural-language tool instructions, and minimal structural metadata (e.g., page counts, image counts, detected unit counts). | **Never** receives PDF bytes, extracted document text, filenames, or page images. Secondary fallback (`secondaryAdapter.ts`) is **disabled by default** (`AI_FALLBACK_ENABLED=false`). **Unresolved production condition:** `nvidiaAdapter.ts` notes trial-only terms requiring a separate production commercial agreement before commercial production use. |
+| **Google Gmail SMTP** (`smtp.gmail.com` via `nodemailer`) | Production password recovery / welcome emails (`VERCEL_ENV === 'production'`) | Recipient email address, recovery code / welcome template | Uses `nodemailer`; Resend SDK is not installed or active. |
+| **Payment Verification APIs & Public RPCs** (`api.bybit.com`, `api.mainnet.aptoslabs.com`, `api.trongrid.io`, Polygon public RPCs) | Server-side payment verification on checkout/reconciliation | Transaction ID / deposit query parameters | Public read-only blockchain RPCs / Bybit v5 API; no document data. |
+
+---
+
+## 5. `npm audit` Vulnerability Snapshot (After Round 2 Remediation)
+
+`next` was updated to `15.5.29` (resolving `sharp` to `0.35.5`), `nodemailer` was updated to `10.6.1`, and `source-map-js` was updated to `1.2.4`, eliminating all critical advisories as well as `sharp`, `nodemailer`, and `source-map-js` findings:
+
+- **Production dependencies (`npm audit --omit=dev`):** `4` vulnerabilities (`1` moderate, `3` high, `0` critical):
+  - `image-size` (`0.6.3 - 2.0.2`, high) via `pptxgenjs@4.0.1` (`pptxgenjs` advisory high; fix requires breaking `pptxgenjs@4.0.0`)
+  - `postcss` (`<=8.5.22`, high) nested inside `next@15.5.29` (propagates moderate `next` advisory; fix requires breaking `next@16.4.6`)
+- **Full dependency tree (`npm audit`, including devDependencies):** `11` vulnerabilities (`8` moderate, `3` high, `0` critical), adding dev-only advisories in `minimatch` (via `@typescript-eslint/*`) and `postcss-selector-parser`.
+- **Remediation status:** All safely patchable production vulnerabilities (`next`, `sharp`, `nodemailer`, `source-map-js`) resolved; remaining `image-size`/`pptxgenjs` and nested `postcss` findings documented with technical reachability assessment.

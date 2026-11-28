@@ -168,18 +168,21 @@ async function runSecurityTests() {
 
   test('next.config.ts configures comprehensive security headers and compatible CSP', () => {
     const nextConfigContent = fs.readFileSync(path.join(process.cwd(), 'next.config.ts'), 'utf8');
-    assert.ok(nextConfigContent.includes('X-Content-Type-Options'), 'Must have X-Content-Type-Options: nosniff');
-    assert.ok(nextConfigContent.includes('X-Frame-Options'), 'Must have X-Frame-Options: DENY');
-    assert.ok(nextConfigContent.includes('Strict-Transport-Security'), 'Must have HSTS');
-    assert.ok(nextConfigContent.includes('Content-Security-Policy'), 'Must have Content-Security-Policy');
-    assert.ok(nextConfigContent.includes('quge5.com'), 'CSP must allow Monetag ad network');
-    assert.ok(nextConfigContent.includes('fonts.googleapis.com'), 'CSP must allow Google Fonts');
-    assert.ok(nextConfigContent.includes('worker-src'), 'CSP must allow PDF.js / OCR workers');
+    const cspContent = fs.readFileSync(path.join(process.cwd(), 'src', 'lib', 'security', 'csp.ts'), 'utf8');
+    const combinedContent = nextConfigContent + '\n' + cspContent;
+    assert.ok(combinedContent.includes('X-Content-Type-Options'), 'Must have X-Content-Type-Options: nosniff');
+    assert.ok(combinedContent.includes('X-Frame-Options'), 'Must have X-Frame-Options: DENY');
+    assert.ok(combinedContent.includes('Strict-Transport-Security'), 'Must have HSTS');
+    assert.ok(combinedContent.includes('Content-Security-Policy'), 'Must have Content-Security-Policy');
+    assert.ok(combinedContent.includes('quge5.com'), 'CSP must allow Monetag ad network');
+    assert.ok(combinedContent.includes('fonts.googleapis.com'), 'CSP must allow Google Fonts');
+    assert.ok(combinedContent.includes('worker-src'), 'CSP must allow PDF.js / OCR workers');
   });
 
   console.log('\n================================================================');
   console.log(`ALL ${passed} OF ${total} SECURITY AUDIT TESTS PASSED (100%)!`);
   console.log('================================================================\n');
+  process.exit(0);
 }
 
 runSecurityTests().catch((err) => {

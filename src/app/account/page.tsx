@@ -15,17 +15,26 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
   const profile = await getCurrentProfile();
 
+  const searchEntries = Object.entries(params || {}).filter(([_, v]) => typeof v === 'string');
+  const searchStr = new URLSearchParams(searchEntries as [string, string][]).toString();
+  const returnUrl = `/account${searchStr ? `?${searchStr}` : ''}`;
+
   if (!profile) {
-    redirect('/login');
+    redirect(`/login?redirect=${encodeURIComponent(returnUrl)}`);
   }
 
   // Authoritative consent check: redirect users without current acceptance in public.legal_acceptances
   const hasConsent = await hasUserAcceptedCurrentTerms(profile.id);
   if (!hasConsent) {
-    redirect('/accept-terms?redirect=/account');
+    redirect(`/accept-terms?redirect=${encodeURIComponent(returnUrl)}`);
   }
 
   const supabase = await createServerSupabaseClient();

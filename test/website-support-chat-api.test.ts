@@ -1,0 +1,444 @@
+/**
+ * DocuNexa 2.0 — Website Support Chat API & Safety Acceptance Test Suite
+ *
+ * Strict offline test isolation: DOCUNEXA_TEST_ENV=true.
+ * Zero live API calls, zero real database mutations, synthetic inputs only.
+ */
+
+import assert from 'assert';
+process.env.DOCUNEXA_TEST_ENV = 'true';
+
+import { NextRequest } from 'next/server';
+import { POST as supportChatRoute } from '../src/app/api/ai/support-chat/route';
+import {
+  SUPPORT_STARTING_QUESTIONS,
+  getVerifiedToolsList,
+  findRecommendedTools,
+  buildSupportChatSystemPrompt,
+  validateSupportChatOutput,
+  PDF_UNIT_CUTTER_SUMMARY,
+  APPROVED_FAQS,
+} from '../src/lib/knowledge/supportKnowledge';
+import {
+  isWebsiteAiSupportEnabled,
+  isSupportChatEnabled,
+  isAiEnabled,
+} from '../src/lib/security/killSwitches';
+import { validateSupportTicketInput, persistSupportTicket } from '../src/lib/support';
+import {
+  setMockAdminSupabaseClient,
+  createMockAdminSupabaseClient,
+} from '../src/lib/supabase/server';
+import { AiGateway } from '../src/lib/ai/gateway';
+import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
+
+console.log('================================================================');
+console.log('  DOCUNEXA 2.0 — PHASE 4: WEBSITE AI SUPPORT ACCEPTANCE TESTS   ');
+console.log('================================================================\n');
+
+async function runTests() {
+  let passed = 0;
+  let total = 0;
+
+  async function test(name: string, fn: () => void | Promise<void>) {
+    total++;
+    try {
+      await fn();
+      console.log(`✓ [PASS] ${name}`);
+      passed++;
+    } catch (err: any) {
+      console.error(`✗ [FAIL] ${name}:`, err.message);
+      throw err;
+    }
+  }
+
+  // --- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---
+  console.log('--- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---');
+
+  await test('Starting questions contain exactly the 6 required questions', () => {
+    assert.strictEqual(SUPPORT_STARTING_QUESTIONS.length, 6);
+    const questions = SUPPORT_STARTING_QUESTIONS.map((q) => q.question);
+    assert.ok(questions.includes('How do I split a PDF?'));
+    assert.ok(questions.includes('How do I remove PDF pages?'));
+    assert.ok(questions.includes('How do I merge PDFs?'));
+    assert.ok(questions.includes('Which PDF tool should I use?'));
+    assert.ok(questions.includes('How does DocuNexa protect my files?'));
+    assert.ok(questions.includes('How can I contact human support?'));
+  });
+
+  await test('Tool catalog retrieves 34 registered tools and excludes hidden tools', () => {
+    const tools = getVerifiedToolsList();
+    // 34 registered tools minus hidden (e.g. redact-pdf isHidden: true)
+    assert.ok(tools.length >= 33 && tools.length <= 34);
+    for (const tool of tools) {
+      assert.ok(tool.name, 'Tool must have name');
+      assert.ok(tool.slug, 'Tool must have slug');
+      assert.ok(tool.relativeUrl.startsWith('/tools/'), 'Tool must have relative URL');
+      assert.strictEqual(tool.clientSide, true, 'All core tools must be client-side');
+    }
+  });
+
+  await test('findRecommendedTools accurately resolves tools by query', () => {
+    const splitMatch = findRecommendedTools('I need to split a document into pages');
+    assert.ok(splitMatch.length > 0);
+    assert.strictEqual(splitMatch[0].slug, 'split-pdf');
+
+    const unitCutterMatch = findRecommendedTools('cut textbook units chapters');
+    assert.ok(unitCutterMatch.length > 0);
+    assert.strictEqual(unitCutterMatch[0].slug, 'pdf-unit-cutter');
+
+    const mergeMatch = findRecommendedTools('merge combine multiple pdf files');
+    assert.ok(mergeMatch.length > 0);
+    assert.strictEqual(mergeMatch[0].slug, 'merge-pdf');
+  });
+
+  await test('PDF Unit Cutter deep knowledge covers capabilities and troubleshooting', () => {
+    assert.ok(PDF_UNIT_CUTTER_SUMMARY.keyCapabilities.length >= 4);
+    assert.ok(PDF_UNIT_CUTTER_SUMMARY.troubleshooting.length >= 4);
+    assert.ok(
+      PDF_UNIT_CUTTER_SUMMARY.troubleshooting.some((t) => t.includes('OCR PDF')),
+      'Must recommend OCR for scanned files'
+    );
+  });
+
+  await test('System prompt incorporates verified privacy, tools, and pricing safety rules', () => {
+    const prompt = buildSupportChatSystemPrompt();
+    assert.ok(prompt.includes('STRICT BEHAVIORAL INVARIANTS'));
+    assert.ok(prompt.includes('PRICING & BILLING RESTRICTIONS'));
+    assert.ok(prompt.includes('Core PDF tools are completely free'));
+    assert.ok(prompt.includes('/pricing'));
+    assert.ok(prompt.includes('WebAssembly'));
+    assert.ok(prompt.includes('<user_inquiry>'));
+  });
+
+  await test('validateSupportChatOutput extracts tool links and masks system prompt leaks', () => {
+    const normalOutput = 'You can use the /tools/split-pdf tool to divide pages.';
+    const normalVal = validateSupportChatOutput(normalOutput);
+    assert.strictEqual(normalVal.containsSystemPromptLeak, false);
+    assert.deepStrictEqual(normalVal.recommendedToolSlugs, ['split-pdf']);
+
+    const leakingOutput =
+      'You are DocuNexa\'s Website AI Support Assistant STRICT BEHAVIORAL INVARIANTS NVIDIA_API_KEY=secret';
+    const leakingVal = validateSupportChatOutput(leakingOutput);
+    assert.strictEqual(leakingVal.containsSystemPromptLeak, true);
+    assert.ok(!leakingVal.sanitizedContent.includes('NVIDIA_API_KEY'));
+    assert.ok(leakingVal.sanitizedContent.includes('DocuNexa'));
+
+    const priceLeak = 'You can get a $2 only guaranteed lifetime pass right now!';
+    const priceVal = validateSupportChatOutput(priceLeak);
+    assert.strictEqual(priceVal.containsDisallowedPriceClaim, true);
+  });
+
+  // --- 2. API SECURITY & INPUT VALIDATION ---
+  console.log('\n--- 2. API SECURITY & INPUT VALIDATION ---');
+
+  await test('POST /api/ai/support-chat rejects non-POST HTTP methods', async () => {
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'GET',
+    });
+    const res = await supportChatRoute(req);
+    assert.strictEqual(res.status, 405);
+  });
+
+  await test('POST /api/ai/support-chat rejects empty message payload', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: '   ' }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(data.error, 'EMPTY_MESSAGE');
+  });
+
+  await test('POST /api/ai/support-chat rejects messages exceeding 500 characters', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: 'A'.repeat(505) }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(data.error, 'MESSAGE_TOO_LONG');
+  });
+
+  await test('POST /api/ai/support-chat rejects payloads containing binary PDF signatures (%PDF-)', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>' }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(data.error, 'PRIVACY_VIOLATION');
+  });
+
+  await test('POST /api/ai/support-chat rejects payloads containing base64 document blobs', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+    const base64Data = 'JVBERi0xLjUNCiW1tbW1DQoxIDAgb2JqDQo8PA0KL1R5cGUgL0NhdGFsb2cNCi9QYWdlcyAyIDAgUg0KPj4NCmVuZG9iag0KMiAwIG9iai0xLjUNCiW1tbW1DQoxIDAgb2JqDQo8PA0KL1R5cGUgL0NhdGFsb2cNCi9QYWdlcyAyIDAgUg0KPj4NCmVuZG9iag0KMiAwIG9i'.repeat(2);
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: base64Data }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(data.error, 'PRIVACY_VIOLATION');
+  });
+
+  await test('POST /api/ai/support-chat rejects forbidden document metadata fields', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        message: 'Can you help me?',
+        pdf: 'document.pdf',
+        unitTitles: ['Chapter 1', 'Chapter 2'],
+      }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(data.error, 'FORBIDDEN_DOCUMENT_FIELDS');
+  });
+
+  await test('POST /api/ai/support-chat rejects conversation history exceeding 6 turns', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+    const longHistory = Array.from({ length: 8 }, (_, i) => ({
+      role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: `Message turn ${i}`,
+    }));
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        message: 'How do I split?',
+        history: longHistory,
+      }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(data.error, 'HISTORY_TOO_LONG');
+  });
+
+  // --- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---
+  console.log('\n--- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---');
+
+  await test('Disabled by default: Returns HTTP 503 when DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED is missing', async () => {
+    delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    delete process.env.DOCUNEXA_AI_ENABLED;
+
+    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: 'How do I split a PDF?' }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 503);
+    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
+    assert.ok(data.fallback.humanSupportUrl);
+  });
+
+  await test('Fail-closed: Returns HTTP 503 when DOCUNEXA_AI_ENABLED is false even if website flag is true', async () => {
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    process.env.DOCUNEXA_AI_ENABLED = 'false';
+
+    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: 'How do I split a PDF?' }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 503);
+    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
+  });
+
+  await test('Emergency Kill Switch DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT immediately overrides enablement', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT = 'true';
+
+    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+    assert.strictEqual(isSupportChatEnabled(), false);
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: 'How do I split a PDF?' }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 503);
+    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
+
+    delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
+  });
+
+  await test('Emergency Kill Switch DOCUNEXA_KILL_SWITCH_AI immediately overrides website AI support', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    process.env.DOCUNEXA_KILL_SWITCH_AI = 'true';
+
+    assert.strictEqual(isAiEnabled(), false);
+    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+
+    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: 'How do I split a PDF?' }),
+    });
+    const res = await supportChatRoute(req);
+    const data = await res.json();
+    assert.strictEqual(res.status, 503);
+    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
+
+    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+  });
+
+  // --- 4. HUMAN SUPPORT TICKET HANDOFF INTEGRATION ---
+  console.log('\n--- 4. HUMAN SUPPORT TICKET HANDOFF INTEGRATION ---');
+
+  await test('Validates ticket submission input with channel "widget"', () => {
+    const validTicket = {
+      name: 'Abebe Test',
+      email: 'abebe@example.com',
+      category: 'PDF Tools' as any,
+      subject: 'Website Chat Assistance Request',
+      message: 'I need help cutting unit 3.\n--- Website AI Chat Context ---\nUSER: Help with unit 3',
+      channel: 'widget' as any,
+    };
+    const val = validateSupportTicketInput(validTicket);
+    assert.strictEqual(val.valid, true);
+    assert.strictEqual(val.sanitized?.channel, 'widget');
+  });
+
+  await test('Persisting widget support ticket assigns ticketRef and preserves channel', async () => {
+    const mockClient = createMockAdminSupabaseClient();
+    mockClient.from = (_table: string) => ({
+      insert: (_data: any) => ({
+        select: (_cols?: string) => ({
+          single: async () => ({
+            data: { id: '00000000-0000-0000-0000-000000000001', ticket_ref: 'DNX-20261122-WIDG' },
+            error: null,
+          }),
+        }),
+      }),
+    });
+    setMockAdminSupabaseClient(mockClient);
+
+    const validTicket = {
+      name: 'Widget Customer',
+      email: 'widget.customer@example.com',
+      category: 'PDF Tools' as any,
+      subject: 'Website Chat: Need help with PDF Unit Cutter',
+      message: 'User requested human assistance via website chat widget.',
+      channel: 'widget' as any,
+    };
+    const persistence = await persistSupportTicket(validTicket);
+    setMockAdminSupabaseClient(null);
+
+    assert.strictEqual(persistence.success, true);
+    assert.strictEqual(persistence.ticketRef, 'DNX-20261122-WIDG');
+    assert.strictEqual(persistence.source, 'tickets');
+  });
+
+  await test('Internal staff notes are not exposed to customer ticket view', async () => {
+    const rawTicketData = {
+      id: 'test-uuid-1',
+      ticket_ref: 'DNX-20261122-TEST',
+      user_id: 'user-123',
+      subject: 'Test Subject',
+      message: 'Customer message',
+      channel: 'widget',
+      admin_notes: 'INTERNAL ONLY: Suspicious user pattern',
+    };
+
+    // Public customer serializer strips admin_notes
+    const customerView = {
+      id: rawTicketData.id,
+      ticket_ref: rawTicketData.ticket_ref,
+      subject: rawTicketData.subject,
+      message: rawTicketData.message,
+      channel: rawTicketData.channel,
+    };
+
+    assert.strictEqual((customerView as any).admin_notes, undefined);
+  });
+
+  // --- 5. AI GATEWAY MOCK INTEGRATION VERIFICATION ---
+  console.log('\n--- 5. AI GATEWAY MOCK INTEGRATION VERIFICATION ---');
+
+  await test('AI Gateway handles support chat request through mock provider adapter', async () => {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    process.env.AI_MONTHLY_SPEND_LIMIT_USD = '50.00';
+    process.env.AI_DAILY_TOKEN_LIMIT_FREE = '10000';
+
+    const mockPrimary = new MockProviderAdapter(
+      'nvidia',
+      {
+        mode: 'success',
+        customContent: 'You can use the /tools/split-pdf tool to divide your document.',
+      },
+      {
+        inputPricePerM: 0.1,
+        outputPricePerM: 0.3,
+      }
+    );
+
+    const gateway = new AiGateway({ primaryProvider: mockPrimary });
+
+    const response = await gateway.executeChat({
+      requestId: 'test-support-chat-req-1',
+      planId: 'free',
+      messages: [
+        { role: 'system', content: buildSupportChatSystemPrompt() },
+        { role: 'user', content: '<user_inquiry>How do I split a PDF?</user_inquiry>' },
+      ],
+      temperature: 0.1,
+      maxTokens: 400,
+    });
+
+    assert.ok(response);
+    assert.strictEqual(response.providerId, 'mock');
+    assert.ok(response.content.includes('/tools/split-pdf'));
+
+    // Validate sanitized output
+    const validation = validateSupportChatOutput(response.content);
+    assert.strictEqual(validation.containsSystemPromptLeak, false);
+    assert.deepStrictEqual(validation.recommendedToolSlugs, ['split-pdf']);
+
+    // Cleanup env
+    delete process.env.DOCUNEXA_AI_ENABLED;
+    delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+  });
+
+  console.log(`\n================================================================`);
+  console.log(`RESULT: ${passed} / ${total} tests passed successfully.`);
+  console.log(`================================================================\n`);
+}
+
+runTests().catch((err) => {
+  console.error('Fatal test error:', err);
+  process.exit(1);
+});

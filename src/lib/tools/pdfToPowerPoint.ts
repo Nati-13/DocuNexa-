@@ -8,6 +8,11 @@ export interface PowerPointConversionResult {
   slideCount: number;
 }
 
+export interface PdfToPowerPointOptions {
+  pages?: number[];
+  signal?: AbortSignal;
+}
+
 /**
  * Converts PDF pages into a Microsoft PowerPoint (.pptx) presentation.
  * Prioritizes visual fidelity by rendering page layouts directly onto slides.
@@ -15,7 +20,8 @@ export interface PowerPointConversionResult {
 export async function convertPdfToPowerPoint(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  options?: PdfToPowerPointOptions
 ): Promise<PowerPointConversionResult> {
   onProgress?.(10, 'Initializing PDF slide renderer...');
 
@@ -23,6 +29,14 @@ export async function convertPdfToPowerPoint(
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
   const doc = await loadingTask.promise;
   const totalPages = doc.numPages;
+
+  // Filter targeted pages for selective conversion
+  const pagesToProcess =
+    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
+      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
+      : Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  const effectivePages = pagesToProcess.length > 0 ? pagesToProcess : Array.from({ length: totalPages }, (_, i) => i + 1);
 
   // Import pptxgenjs dynamically
   const pptxModule = await import('pptxgenjs');
@@ -33,45 +47,60 @@ export async function convertPdfToPowerPoint(
   pptx.title = baseName;
   pptx.author = 'DocuNexa Free PDF Suite';
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    const pct = Math.round(15 + (pageNum / totalPages) * 65);
-    onProgress?.(pct, `Rendering slide ${pageNum} of ${totalPages}...`);
-
-    const page = await doc.getPage(pageNum);
-    const viewport = page.getViewport({ scale: 1.5 });
-
-    let dataUrl = '';
-    if (typeof document !== 'undefined') {
-      const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  try {
+    for (let i = 0; i < effectivePages.length; i++) {
+      if (options?.signal?.aborted) {
+        throw new DOMException('Conversion cancelled', 'AbortError');
       }
-    }
+      const pageNum = effectivePages[i];
+      const pct = Math.round(15 + ((i + 1) / effectivePages.length) * 65);
+      onProgress?.(pct, `Rendering slide ${i + 1} of ${effectivePages.length} (Page ${pageNum})...`);
 
-    const slide = pptx.addSlide();
+      const page = await doc.getPage(pageNum);
+      try {
+        const viewport = page.getViewport({ scale: 1.5 });
 
-    if (dataUrl) {
-      // Embed high-res page render preserving full visual fidelity
-      slide.addImage({
-        data: dataUrl,
-        x: '5%',
-        y: '5%',
-        w: '90%',
-        h: '90%',
-        sizing: { type: 'contain', w: 9.0, h: 5.0 },
-      });
-    }
+        let dataUrl = '';
+        if (typeof document !== 'undefined') {
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          }
+          canvas.width = 0;
+          canvas.height = 0;
+        }
 
-    // Extract text and add as slide notes / accessible description
-    const textContent = await page.getTextContent();
-    const pageText = (textContent.items as any[]).map((i) => i.str || '').join(' ').trim();
-    if (pageText) {
-      slide.addNotes(pageText.slice(0, 1000));
+        const slide = pptx.addSlide();
+
+        if (dataUrl) {
+          // Embed high-res page render preserving full visual fidelity
+          slide.addImage({
+            data: dataUrl,
+            x: '5%',
+            y: '5%',
+            w: '90%',
+            h: '90%',
+            sizing: { type: 'contain', w: 9.0, h: 5.0 },
+          });
+        }
+
+        // Extract text and add as slide notes / accessible description
+        const textContent = await page.getTextContent();
+        const pageText = (textContent.items as any[]).map((item) => item.str || '').join(' ').trim();
+        if (pageText) {
+          slide.addNotes(pageText.slice(0, 1000));
+        }
+      } finally {
+        page.cleanup();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
+  } finally {
+    await doc.destroy();
   }
 
   onProgress?.(85, 'Packaging .pptx presentation...');
@@ -98,6 +127,6 @@ export async function convertPdfToPowerPoint(
   return {
     filename: sanitizeDownloadFilename(baseName, 'pptx'),
     bytes: outputBytes,
-    slideCount: totalPages,
+    slideCount: effectivePages.length,
   };
 }

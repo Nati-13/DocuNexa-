@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { useAuth } from '@/context/AuthContext';
+import { isUserAdFree } from '@/lib/planCatalog';
+import { hasConsentFor, onConsentChange } from '@/lib/consent/cookieConsent';
 
 /**
  * Route prefixes where advertisements must NEVER be loaded:
@@ -61,17 +63,27 @@ export function isLocalOrDevEnvironment(): boolean {
 
 interface MonetagZoneProps {
   isAdFree?: boolean;
+  zoneId?: string;
 }
 
 /**
- * Monetag Advertising Zone 12002632
+ * Monetag Advertising Zone 12217455 (default) & legacy zone 12002632
  * Loads https://al5sm.com/tag.min.js safely via next/script on public-facing pages only.
  * Suppressed for Ad-Free users, excluded routes, and dev/test environments.
  */
-export function MonetagZone({ isAdFree = false }: MonetagZoneProps) {
+export function MonetagZone({ isAdFree = false, zoneId = '12217455' }: MonetagZoneProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const [isClientLocal, setIsClientLocal] = useState(false);
+  const [hasAdConsent, setHasAdConsent] = useState(() => hasConsentFor('advertising'));
+
+  useEffect(() => {
+    setHasAdConsent(hasConsentFor('advertising'));
+    const unsubscribe = onConsentChange((consent) => {
+      setHasAdConsent(Boolean(consent?.categories.advertising));
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -87,6 +99,11 @@ export function MonetagZone({ isAdFree = false }: MonetagZoneProps) {
     }
   }, []);
 
+  // Strict Pre-Consent Blocking: Never load or render Monetag ad scripts unless explicit consent is granted
+  if (!hasAdConsent) {
+    return null;
+  }
+
   // Monetag must load ONLY on actual Vercel Production deployments.
   // Suppress on dev, test, local, and Vercel Preview environments.
   if (
@@ -97,14 +114,28 @@ export function MonetagZone({ isAdFree = false }: MonetagZoneProps) {
     return null;
   }
 
-  // Suppress ads for ad-free subscribers
-  if (isAdFree || user?.plan === 'ad_free') {
+  // Suppress ads for ad-free subscribers (active weekly, monthly, yearly, pro, or grandfathered lifetime)
+  if (isAdFree || user?.plan === 'ad_free' || isUserAdFree(user?.plan, user?.subscription_expires_at)) {
     return null;
   }
 
   // Suppress ads on admin, auth, account, payment, and API routes
   if (isRouteExcludedFromAds(pathname)) {
     return null;
+  }
+
+  // If a specific zoneId is passed (e.g. 12217455), use that; otherwise use default zone 12002632
+  if (zoneId && zoneId !== '12002632') {
+    return (
+      <Script
+        id={`monetag-zone-${zoneId}`}
+        src="https://al5sm.com/tag.min.js"
+        data-zone={zoneId}
+        data-cfasync="false"
+        async
+        strategy="afterInteractive"
+      />
+    );
   }
 
   return (
@@ -142,6 +173,15 @@ export function MonetagMainZone({
   const pathname = usePathname();
   const { user } = useAuth();
   const [isClientLocal, setIsClientLocal] = useState(false);
+  const [hasAdConsent, setHasAdConsent] = useState(() => hasConsentFor('advertising'));
+
+  useEffect(() => {
+    setHasAdConsent(hasConsentFor('advertising'));
+    const unsubscribe = onConsentChange((consent) => {
+      setHasAdConsent(Boolean(consent?.categories.advertising));
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -157,6 +197,11 @@ export function MonetagMainZone({
     }
   }, []);
 
+  // Strict Pre-Consent Blocking: Never load or render Monetag ad scripts unless explicit consent is granted
+  if (!hasAdConsent) {
+    return null;
+  }
+
   // Monetag must load ONLY on actual Vercel Production deployments.
   // Suppress on dev, test, local, and Vercel Preview environments.
   if (
@@ -167,8 +212,8 @@ export function MonetagMainZone({
     return null;
   }
 
-  // Suppress ads for ad-free subscribers
-  if (isAdFree || user?.plan === 'ad_free') {
+  // Suppress ads for ad-free subscribers (active weekly, monthly, yearly, pro, or grandfathered lifetime)
+  if (isAdFree || user?.plan === 'ad_free' || isUserAdFree(user?.plan, user?.subscription_expires_at)) {
     return null;
   }
 

@@ -18,6 +18,7 @@ import { downloadFile } from '@/lib/cutter';
 import { sanitizeBaseName, sanitizeDownloadFilename } from '@/lib/downloadContract';
 import {
   mergePdfs,
+  organizePdfPages,
   splitPdfByRanges,
   splitPdfEveryNPages,
   removePdfPages,
@@ -67,6 +68,9 @@ import { RotatePdfTool } from '@/components/tools/RotatePdfTool';
 import { PageNumbersTool } from '@/components/tools/PageNumbersTool';
 import { PdfFormsTool } from '@/components/tools/PdfFormsTool';
 import { EditPdfTool } from '@/components/tools/EditPdfTool';
+import { PdfToPdfaTool } from '@/components/tools/PdfToPdfaTool';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
+import { OrganizePageConfig } from '@/lib/ai/toolPlanner';
 
 // Modular Services
 import { convertPdfToExcel, ExcelConversionResult } from '@/lib/tools/pdfToExcel';
@@ -96,6 +100,7 @@ import {
 import { convertPdfToMarkdown, MarkdownResult } from '@/lib/tools/pdfToMarkdown';
 import { getToolDefinition } from '@/lib/tools/toolRegistry';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 
 export default function UniversalToolPage() {
   const params = useParams();
@@ -140,8 +145,23 @@ export default function UniversalToolPage() {
   const [targetLang, setTargetLang] = useState<string>('amh');
   const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null);
   const [excelResult, setExcelResult] = useState<ExcelConversionResult | null>(null);
+  const [organizeConfigs, setOrganizeConfigs] = useState<OrganizePageConfig[]>([]);
+  const [pdfToJpgScope, setPdfToJpgScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToJpgPages, setPdfToJpgPages] = useState<number[]>([]);
+  const [pdfToJpgPageInput, setPdfToJpgPageInput] = useState<string>('');
+  const [pdfToJpgScale, setPdfToJpgScale] = useState<1.0 | 1.5 | 2.0 | 3.0>(1.5);
+  const [pdfToJpgFormat, setPdfToJpgFormat] = useState<'jpeg' | 'png'>('jpeg');
+  const [pdfToWordScope, setPdfToWordScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToWordPages, setPdfToWordPages] = useState<number[]>([]);
+  const [pdfToWordPageInput, setPdfToWordPageInput] = useState<string>('');
+  const [pdfToExcelScope, setPdfToExcelScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToExcelPages, setPdfToExcelPages] = useState<number[]>([]);
+  const [pdfToExcelPageInput, setPdfToExcelPageInput] = useState<string>('');
+  const [pdfToPowerPointScope, setPdfToPowerPointScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
+  const [pdfToPowerPointPages, setPdfToPowerPointPages] = useState<number[]>([]);
+  const [pdfToPowerPointPageInput, setPdfToPowerPointPageInput] = useState<string>('');
 
-  if (!tool) {
+  if (!tool || tool.isHidden) {
     notFound();
   }
 
@@ -278,6 +298,18 @@ export default function UniversalToolPage() {
     );
   }
 
+  if (tool.id === 'pdf-to-pdfa') {
+    return (
+      <ToolLayout tool={tool}>
+        <div className="max-w-4xl mx-auto space-y-6">
+          <AdSlot placement="banner" className="mb-2" />
+          <PdfToPdfaTool />
+          <AdSlot placement="banner" className="mt-6" />
+        </div>
+      </ToolLayout>
+    );
+  }
+
   const toolDef = getToolDefinition(tool.id);
 
   // Handle file selection / drop
@@ -303,6 +335,9 @@ export default function UniversalToolPage() {
           const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(buffers[0].slice(0)));
           const pdfDoc = await loadingTask.promise;
           setTotalPages(pdfDoc.numPages);
+          if (tool.id === 'organize-pdf') {
+            setOrganizeConfigs(Array.from({ length: pdfDoc.numPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 })));
+          }
         } catch (previewErr) {
           // If the tool is repair-pdf or file is damaged, don't crash preview initialization
           if (tool.id !== 'repair-pdf') {
@@ -343,7 +378,7 @@ export default function UniversalToolPage() {
           const zip = await JSZip.loadAsync(buffers[0].slice(0));
           const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
           setTotalPages(slides.length);
-        } catch {}
+        } catch { }
       } else if (files[0] && tool.id === 'word-to-pdf' && files[0].name.toLowerCase().endsWith('.docx')) {
         try {
           const JSZip = (await import('jszip')).default;
@@ -353,7 +388,7 @@ export default function UniversalToolPage() {
             const pCount = (xml.match(/<w:p[\s>]/g) || []).length;
             setTotalPages(Math.max(1, Math.ceil(pCount / 35)));
           }
-        } catch {}
+        } catch { }
       } else if (
         files[0] &&
         (tool.id === 'scan-to-pdf' ||
@@ -426,6 +461,13 @@ export default function UniversalToolPage() {
   // ----------------------------------------------------
   const handleProcessTool = async () => {
     if (getDisabledReason()) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess(tool.id);
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setProgress(10);
@@ -546,9 +588,22 @@ export default function UniversalToolPage() {
         // 5. ORGANIZE PDF
         case 'organize-pdf': {
           setProgress(50);
-          setProcessingStatus('Reordering and compiling pages...');
-          const orderedPages = Array.from({ length: totalPages }, (_, i) => i + 1);
-          const organizedBytes = await extractPdfPages(primaryBuf, orderedPages);
+          setProcessingStatus('Reordering, rotating, and compiling pages...');
+          const configsToRun =
+            organizeConfigs.length > 0
+              ? organizeConfigs
+                .filter((cfg) => Number.isInteger(cfg.pageNumber) && cfg.pageNumber >= 1 && cfg.pageNumber <= totalPages)
+                .map((cfg) => ({
+                  pageIndex: cfg.pageNumber - 1,
+                  rotation: ((cfg.rotation % 360) + 360) % 360,
+                }))
+              : Array.from({ length: totalPages }, (_, i) => ({ pageIndex: i, rotation: 0 }));
+
+          if (configsToRun.length === 0) {
+            throw new Error('Organize PDF requires at least one page in the compiled document.');
+          }
+
+          const organizedBytes = await organizePdfPages(primaryBuf, configsToRun);
           setProgress(100);
           setResultFiles([
             {
@@ -654,10 +709,16 @@ export default function UniversalToolPage() {
 
         // 11. PDF TO EXCEL (Real SheetJS XLSX with Repeated Grid Evidence)
         case 'pdf-to-excel': {
-          const excelRes = await convertPdfToExcel(primaryBuf, baseName, (pct, msg) => {
-            setProgress(pct);
-            setProcessingStatus(msg);
-          });
+          const excelOptions = pdfToExcelPages.length > 0 ? { pages: pdfToExcelPages } : undefined;
+          const excelRes = await convertPdfToExcel(
+            primaryBuf,
+            baseName,
+            (pct, msg) => {
+              setProgress(pct);
+              setProcessingStatus(msg);
+            },
+            excelOptions
+          );
           setProgress(100);
           setExcelResult(excelRes);
           if (excelRes.canDownload && excelRes.bytes) {
@@ -675,10 +736,16 @@ export default function UniversalToolPage() {
 
         // 12. PDF TO WORD (Genuine .docx Open XML)
         case 'pdf-to-word': {
-          const wordRes = await convertPdfToWord(primaryBuf, baseName, (pct, msg) => {
-            setProgress(pct);
-            setProcessingStatus(msg);
-          });
+          const wordOptions = pdfToWordPages.length > 0 ? { pages: pdfToWordPages } : undefined;
+          const wordRes = await convertPdfToWord(
+            primaryBuf,
+            baseName,
+            (pct, msg) => {
+              setProgress(pct);
+              setProcessingStatus(msg);
+            },
+            wordOptions
+          );
           setProgress(100);
           setResultFiles([
             {
@@ -691,10 +758,16 @@ export default function UniversalToolPage() {
 
         // 13. PDF TO POWERPOINT (Real .pptx Slide Deck)
         case 'pdf-to-powerpoint': {
-          const pptRes = await convertPdfToPowerPoint(primaryBuf, baseName, (pct, msg) => {
-            setProgress(pct);
-            setProcessingStatus(msg);
-          });
+          const pptOptions = pdfToPowerPointPages.length > 0 ? { pages: pdfToPowerPointPages } : undefined;
+          const pptRes = await convertPdfToPowerPoint(
+            primaryBuf,
+            baseName,
+            (pct, msg) => {
+              setProgress(pct);
+              setProcessingStatus(msg);
+            },
+            pptOptions
+          );
           setProgress(100);
           setResultFiles([
             {
@@ -708,7 +781,7 @@ export default function UniversalToolPage() {
         // 14. PDF TO PDF/A (Experimental Metadata Preparation)
         case 'pdf-to-pdfa': {
           setProgress(50);
-          setProcessingStatus('Injecting ISO-19005 archiving metadata...');
+          setProcessingStatus('Injecting archival preservation metadata (Experimental)...');
           const pdfaRes = await preparePdfA(primaryBuf, baseName);
           setProgress(100);
           setResultFiles([
@@ -835,14 +908,27 @@ export default function UniversalToolPage() {
         // 22. PDF TO JPG
         case 'pdf-to-jpg': {
           setProgress(30);
-          setProcessingStatus('Rendering pages to high-resolution JPEG images...');
-          const images = await pdfToImages(primaryBuf, 1.5, (cur, tot) => {
-            setProgress(Math.round(30 + (cur / tot) * 60));
-          });
+          const formatMime = pdfToJpgFormat === 'png' ? 'image/png' : 'image/jpeg';
+          const ext = pdfToJpgFormat === 'png' ? 'png' : 'jpg';
+          setProcessingStatus(`Rendering pages to ${pdfToJpgScale}x ${pdfToJpgFormat.toUpperCase()} images...`);
+          const pagesToRender = pdfToJpgPages.length > 0 ? pdfToJpgPages : undefined;
+          const images = await pdfToImages(
+            primaryBuf,
+            {
+              pages: pagesToRender,
+              scale: pdfToJpgScale,
+              format: formatMime,
+              skipDataUrl: true,
+            },
+            (cur, tot) => {
+              setProgress(Math.round(30 + (cur / tot) * 60));
+              setProcessingStatus(`Rendering page ${cur} of ${tot} to ${pdfToJpgFormat.toUpperCase()}...`);
+            }
+          );
           setProgress(100);
           setResultFiles(
             images.map((img) => ({
-              name: `${baseName} - Page ${img.pageNumber}.jpg`,
+              name: `${baseName} - Page ${img.pageNumber}.${ext}`,
               bytes: img.blob,
             }))
           );
@@ -966,16 +1052,16 @@ export default function UniversalToolPage() {
           /* Step 2: Settings & Working Workspace */
           <div className="space-y-6">
             {/* Selected File Header Card */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="p-4 rounded-md bg-surface border border-border shadow-sm flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand flex items-center justify-center shrink-0">
                   <FileText size={20} />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                  <h4 className="font-bold text-sm text-ink truncate">
                     {selectedFiles.length === 1 ? selectedFiles[0].name : `${selectedFiles.length} files selected`}
                   </h4>
-                  <p className="text-xs text-slate-700 dark:text-slate-200 mt-0.5">
+                  <p className="text-xs text-ink mt-0.5">
                     {totalPages > 0 ? `${totalPages} pages • ` : ''}
                     {(selectedFiles.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024)).toFixed(2)} MB total
                   </p>
@@ -984,7 +1070,7 @@ export default function UniversalToolPage() {
 
               <button
                 onClick={handleReset}
-                className="text-xs font-semibold text-slate-600 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-1.5 rounded-xl transition-colors"
+                className="text-xs font-semibold text-slate-600 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-surface px-3 py-1.5 rounded-md transition-colors"
               >
                 Change Files
               </button>
@@ -992,7 +1078,7 @@ export default function UniversalToolPage() {
 
             {/* Honest Technical Notice Banner */}
             {toolDef?.limitations && (
-              <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
+              <div className="p-4 rounded-md bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
                 <Info size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">Technical Notice: </span>
@@ -1003,26 +1089,134 @@ export default function UniversalToolPage() {
 
             {/* A. MERGE PDF, SCAN TO PDF & JPG TO PDF File Reordering List */}
             {(tool.id === 'merge-pdf' || tool.id === 'scan-to-pdf' || tool.id === 'jpg-to-pdf') && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                  <h4 className="font-bold text-sm text-ink">
                     {tool.id === 'merge-pdf' ? 'Arrange Merge Order' : 'Arrange Page Sequence'}
                   </h4>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-muted">
                     {selectedFiles.length} {tool.id === 'merge-pdf' ? 'documents' : 'pages'}
                   </span>
                 </div>
+
+                {tool.id === 'merge-pdf' && selectedFiles.length >= 2 && (
+                  <ToolInstructionBar
+                    toolId="merge-pdf"
+                    files={selectedFiles.map((f, i) => ({
+                      fileIndex: i + 1,
+                      pageCount: 1,
+                      sizeBytes: f.size,
+                    }))}
+                    onApplyFileOrder={(order) => {
+                      if (!Array.isArray(order) || order.length === 0) return;
+                      // Pair file and buffer to ensure 100% synchronized atomic reordering
+                      const pairs = selectedFiles.map((file, i) => ({
+                        file,
+                        buffer: fileBuffers[i],
+                      }));
+                      const seen = new Set();
+                      const reorderedPairs = [];
+
+                      for (const idx of order) {
+                        const num = Number(idx);
+                        if (Number.isInteger(num) && num >= 1 && num <= pairs.length && !seen.has(num)) {
+                          seen.add(num);
+                          reorderedPairs.push(pairs[num - 1]);
+                        }
+                      }
+
+                      // Auto-append unmentioned files in original sequence
+                      pairs.forEach((p, i) => {
+                        if (!seen.has(i + 1)) {
+                          reorderedPairs.push(p);
+                        }
+                      });
+
+                      if (reorderedPairs.length === pairs.length) {
+                        setSelectedFiles(reorderedPairs.map((p) => p.file));
+                        setFileBuffers(reorderedPairs.map((p) => p.buffer));
+                      }
+                    }}
+                  />
+                )}
+
+                {(tool.id === 'jpg-to-pdf' || tool.id === 'scan-to-pdf') && selectedFiles.length >= 2 && (
+                  <ToolInstructionBar
+                    toolId={tool.id as 'jpg-to-pdf' | 'scan-to-pdf'}
+                    imageCount={selectedFiles.length}
+                    onApplyScanOrder={(order) => {
+                      if (!Array.isArray(order) || order.length === 0) return;
+                      // Pair file and buffer to ensure 100% synchronized atomic reordering
+                      const pairs = selectedFiles.map((file, i) => ({
+                        file,
+                        buffer: fileBuffers[i],
+                      }));
+                      const seen = new Set();
+                      const reorderedPairs = [];
+
+                      for (const idx of order) {
+                        const num = Number(idx);
+                        if (Number.isInteger(num) && num >= 1 && num <= pairs.length && !seen.has(num)) {
+                          seen.add(num);
+                          reorderedPairs.push(pairs[num - 1]);
+                        }
+                      }
+
+                      // Auto-append unmentioned files in original sequence
+                      pairs.forEach((p, i) => {
+                        if (!seen.has(i + 1)) {
+                          reorderedPairs.push(p);
+                        }
+                      });
+
+                      if (reorderedPairs.length === pairs.length) {
+                        setSelectedFiles(reorderedPairs.map((p) => p.file));
+                        setFileBuffers(reorderedPairs.map((p) => p.buffer));
+                      }
+                    }}
+                    onApplyFileOrder={(order) => {
+                      if (!Array.isArray(order) || order.length === 0) return;
+                      // Pair file and buffer to ensure 100% synchronized atomic reordering
+                      const pairs = selectedFiles.map((file, i) => ({
+                        file,
+                        buffer: fileBuffers[i],
+                      }));
+                      const seen = new Set();
+                      const reorderedPairs = [];
+
+                      for (const idx of order) {
+                        const num = Number(idx);
+                        if (Number.isInteger(num) && num >= 1 && num <= pairs.length && !seen.has(num)) {
+                          seen.add(num);
+                          reorderedPairs.push(pairs[num - 1]);
+                        }
+                      }
+
+                      // Auto-append unmentioned files in original sequence
+                      pairs.forEach((p, i) => {
+                        if (!seen.has(i + 1)) {
+                          reorderedPairs.push(p);
+                        }
+                      });
+
+                      if (reorderedPairs.length === pairs.length) {
+                        setSelectedFiles(reorderedPairs.map((p) => p.file));
+                        setFileBuffers(reorderedPairs.map((p) => p.buffer));
+                      }
+                    }}
+                  />
+                )}
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {selectedFiles.map((file, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-xs font-medium"
+                      className="flex items-center justify-between p-3 rounded-md bg-paper border border-border dark:border-slate-700/80 text-xs font-medium"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                        <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold text-muted">
                           {idx + 1}
                         </span>
-                        <span className="truncate text-slate-800 dark:text-slate-200 font-semibold">{file.name}</span>
+                        <span className="truncate text-ink font-semibold">{file.name}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         <button
@@ -1062,25 +1256,36 @@ export default function UniversalToolPage() {
 
             {/* B. SPLIT PDF Mode Selector */}
             {tool.id === 'split-pdf' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="split-pdf"
+                  totalPages={totalPages}
+                  onApplySplitRanges={(str, mode) => {
+                    setSplitMode(mode);
+                    setRangeInput(str);
+                  }}
+                  onApplySplitEveryN={(n, mode) => {
+                    setSplitMode(mode);
+                    setEveryN(n);
+                  }}
+                />
+
                 <div className="flex gap-2">
                   <button
                     onClick={() => setSplitMode('ranges')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
-                      splitMode === 'ranges'
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+                    className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${splitMode === 'ranges'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'bg-paper text-ink'
+                      }`}
                   >
                     Custom Ranges
                   </button>
                   <button
                     onClick={() => setSplitMode('every-n')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
-                      splitMode === 'every-n'
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+                    className={`flex-1 py-2 rounded-md text-xs font-bold transition-all ${splitMode === 'every-n'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'bg-paper text-ink'
+                      }`}
                   >
                     Every N Pages
                   </button>
@@ -1088,7 +1293,7 @@ export default function UniversalToolPage() {
 
                 {splitMode === 'ranges' ? (
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                    <label className="text-xs font-semibold text-ink block mb-1.5">
                       Page Ranges (Comma-separated)
                     </label>
                     <input
@@ -1096,15 +1301,15 @@ export default function UniversalToolPage() {
                       value={rangeInput}
                       onChange={(e) => setRangeInput(e.target.value)}
                       placeholder="e.g. 1-5, 6-10, 15"
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500"
+                      className="w-full px-4 py-2.5 rounded-md border border-border bg-surface text-sm font-semibold text-ink focus:ring-2 focus:ring-brand"
                     />
-                    <span className="text-[11px] text-slate-500 mt-1 block">
+                    <span className="text-[11px] text-muted mt-1 block">
                       Total pages in document: {totalPages}
                     </span>
                   </div>
                 ) : (
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                    <label className="text-xs font-semibold text-ink block mb-1.5">
                       Chunk Size (Pages per file)
                     </label>
                     <input
@@ -1113,7 +1318,7 @@ export default function UniversalToolPage() {
                       max={totalPages || 100}
                       value={everyN}
                       onChange={(e) => setEveryN(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                      className="w-32 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold"
+                      className="w-32 px-4 py-2 rounded-md border border-border bg-surface text-sm font-semibold"
                     />
                   </div>
                 )}
@@ -1122,16 +1327,109 @@ export default function UniversalToolPage() {
 
             {/* C. PAGE SELECTION (Remove / Extract Pages) */}
             {(tool.id === 'remove-pages' || tool.id === 'extract-pages' || tool.id === 'organize-pdf') && fileBuffers[0] && totalPages > 0 && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                {tool.id === 'remove-pages' && (
+                  <ToolInstructionBar
+                    toolId="remove-pages"
+                    totalPages={totalPages}
+                    onApplySelectedPages={(pages) => setSelectedPageNumbers(pages)}
+                  />
+                )}
+
+                {tool.id === 'extract-pages' && (
+                  <ToolInstructionBar
+                    toolId="extract-pages"
+                    totalPages={totalPages}
+                    onApplySelectedPages={(pages) => setSelectedPageNumbers(pages)}
+                  />
+                )}
+
+                {tool.id === 'organize-pdf' && (
+                  <div className="space-y-3">
+                    <ToolInstructionBar
+                      toolId="organize-pdf"
+                      totalPages={totalPages}
+                      onApplyOrganizeConfigs={(configs) => {
+                        const validConfigs = configs.filter(
+                          (cfg) => Number.isInteger(cfg.pageNumber) && cfg.pageNumber >= 1 && cfg.pageNumber <= totalPages
+                        );
+                        if (validConfigs.length > 0) {
+                          setOrganizeConfigs(validConfigs);
+                        }
+                      }}
+                    />
+
+                    {organizeConfigs.length > 0 && (
+                      <div className="p-3.5 rounded-md bg-paper border border-border text-xs space-y-2">
+                        <div className="font-semibold text-ink flex items-center justify-between">
+                          <span className="flex items-center gap-1.5 flex-wrap">
+                            <span>Target Page Sequence ({organizeConfigs.length} pages):</span>
+                            {organizeConfigs.length < totalPages && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-medium">
+                                {totalPages - organizeConfigs.length} page(s) removed
+                              </span>
+                            )}
+                            {organizeConfigs.length > totalPages && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium">
+                                {organizeConfigs.length - totalPages} duplicate(s)
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOrganizeConfigs(
+                                Array.from({ length: totalPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 }))
+                              )
+                            }
+                            className="text-[11px] text-brand hover:underline font-normal shrink-0"
+                          >
+                            Reset Sequence
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1 bg-surface rounded border border-border/60">
+                          {organizeConfigs.map((cfg, idx) => {
+                            const isDup = organizeConfigs.filter((c) => c.pageNumber === cfg.pageNumber).length > 1;
+                            return (
+                              <span
+                                key={idx}
+                                className={`px-2 py-1 rounded border text-[11px] font-mono flex items-center gap-1.5 ${isDup
+                                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200'
+                                  : 'bg-paper border-border text-ink'
+                                  }`}
+                              >
+                                <span className="font-bold">p.{cfg.pageNumber}</span>
+                                {cfg.rotation > 0 && (
+                                  <span className="text-amber-600 dark:text-amber-400 font-semibold text-[10px]">
+                                    ({cfg.rotation}°)
+                                  </span>
+                                )}
+                                {isDup && (
+                                  <span className="text-[9px] px-1 rounded bg-indigo-200/60 dark:bg-indigo-800/60 text-indigo-800 dark:text-indigo-100 font-sans">
+                                    copy
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px] text-muted">
+                          Review the sequence above. Click &quot;Process Document&quot; below to compile your organized PDF.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                  <h4 className="font-bold text-sm text-ink">
                     {tool.id === 'remove-pages'
                       ? 'Click pages to remove'
                       : tool.id === 'extract-pages'
-                      ? 'Click pages to extract'
-                      : 'Preview & Reorder Pages'}
+                        ? 'Click pages to extract'
+                        : 'Preview & Reorder Pages'}
                   </h4>
-                  <span className="text-xs font-semibold text-slate-500">
+                  <span className="text-xs font-semibold text-muted">
                     {selectedPageNumbers.length} of {totalPages} pages selected
                   </span>
                 </div>
@@ -1152,8 +1450,8 @@ export default function UniversalToolPage() {
 
             {/* D. ROTATE CONTROLS */}
             {tool.id === 'rotate-pdf' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Rotation Angle</label>
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
+                <label className="text-xs font-semibold text-ink">Rotation Angle</label>
                 <div className="flex gap-3">
                   {[
                     { angle: 90, label: '90° Clockwise' },
@@ -1163,11 +1461,10 @@ export default function UniversalToolPage() {
                     <button
                       key={btn.angle}
                       onClick={() => setRotateAngle(btn.angle)}
-                      className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                        rotateAngle === btn.angle
-                          ? 'bg-brand-600 text-white shadow-sm'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
+                      className={`px-4 py-2.5 rounded-md text-xs font-bold transition-all ${rotateAngle === btn.angle
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : 'bg-paper text-ink'
+                        }`}
                     >
                       {btn.label}
                     </button>
@@ -1178,9 +1475,9 @@ export default function UniversalToolPage() {
 
             {/* E. WATERMARK & ANNOTATION CONTROLS */}
             {(tool.id === 'add-watermark' || tool.id === 'edit-pdf') && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  <label className="text-xs font-semibold text-ink block mb-1.5">
                     {tool.id === 'edit-pdf' ? 'Annotation / Header Text' : 'Watermark Text'}
                   </label>
                   <input
@@ -1188,11 +1485,11 @@ export default function UniversalToolPage() {
                     value={watermarkText}
                     onChange={(e) => setWatermarkText(e.target.value)}
                     placeholder="Enter text to stamp on pages..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    className="w-full px-4 py-2.5 rounded-md border border-border text-sm font-semibold bg-surface text-ink"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  <label className="text-xs font-semibold text-ink block mb-1.5">
                     Opacity ({Math.round(watermarkOpacity * 100)}%)
                   </label>
                   <input
@@ -1210,12 +1507,12 @@ export default function UniversalToolPage() {
 
             {/* SCAN TO PDF Controls */}
             {tool.id === 'scan-to-pdf' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <label className="text-xs font-semibold text-ink">
                     Scanned Pages ({selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''})
                   </label>
-                  <label className="px-3 py-1.5 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 text-xs font-bold cursor-pointer hover:bg-brand-100 flex items-center gap-1.5">
+                  <label className="px-3 py-1.5 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand text-xs font-bold cursor-pointer hover:bg-brand-100 flex items-center gap-1.5">
                     <Camera size={14} />
                     <span>Add Scan / Photo</span>
                     <input
@@ -1233,43 +1530,532 @@ export default function UniversalToolPage() {
                     />
                   </label>
                 </div>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-muted">
                   Each scanned document photo or image will be neatly framed and compiled into a high-resolution PDF document.
                 </p>
+                <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                  <p className="font-semibold text-ink">Client-Side Privacy & Camera Safety:</p>
+                  <p>
+                    Scanned images and photos are compiled directly into a PDF inside your browser. Natural-language reordering runs locally on image count metadata only. Scanned images never leave your browser.
+                  </p>
+                </div>
               </div>
             )}
 
             {/* F. COMPRESS PDF Level */}
             {tool.id === 'compress-pdf' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Compression Preset</label>
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { id: 'low', label: 'Gentle', desc: 'Preserves max DPI, compacts streams' },
-                    { id: 'balanced', label: 'Balanced (Standard)', desc: 'Optimizes object tables & streams' },
-                    { id: 'strong', label: 'High Compaction', desc: 'Maximum object stream compaction' },
-                  ].map((lvl) => (
-                    <button
-                      key={lvl.id}
-                      onClick={() => setCompressLevel(lvl.id as any)}
-                      className={`p-4 rounded-xl border text-left transition-all ${
-                        compressLevel === lvl.id
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="compress-pdf"
+                  totalPages={totalPages}
+                  onApplyCompressConfig={(cfg) => setCompressLevel(cfg.level)}
+                />
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-ink">Compression Preset</label>
+                    <span className="text-[11px] text-muted">Client-side lossless compaction</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[
+                      { id: 'low', label: 'Gentle', desc: 'Preserves max DPI, compacts streams' },
+                      { id: 'balanced', label: 'Balanced (Standard)', desc: 'Optimizes object tables & streams' },
+                      { id: 'strong', label: 'High Compaction', desc: 'Maximum object stream compaction' },
+                    ].map((lvl) => (
+                      <button
+                        key={lvl.id}
+                        onClick={() => setCompressLevel(lvl.id as any)}
+                        className={`p-4 rounded-md border text-left transition-all ${compressLevel === lvl.id
                           ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100 shadow-sm'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <span className="font-bold text-xs block">{lvl.label}</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">{lvl.desc}</span>
-                    </button>
-                  ))}
+                          : 'border-border text-ink hover:bg-slate-50 dark:hover:bg-surface'
+                          }`}
+                      >
+                        <span className="font-bold text-xs block">{lvl.label}</span>
+                        <span className="text-[11px] text-muted mt-1 block">{lvl.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Engine Technical Capability Disclosure */}
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Engine Technical Capability Note:</p>
+                    <p>
+                      Compression performs structural object stream compaction and cross-reference table optimization. Balanced and High Compaction currently execute identical stream optimization. Raster image DPI is not downsampled.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO JPG Options & Viewport Scale Presets */}
+            {tool.id === 'pdf-to-jpg' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-jpg"
+                  totalPages={totalPages}
+                  onApplyPdfToImagesConfig={(cfg) => {
+                    setPdfToJpgScope(cfg.pageScope);
+                    setPdfToJpgPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToJpgPageInput('all');
+                    } else {
+                      setPdfToJpgPageInput(cfg.selectedPages.join(', '));
+                    }
+                    setPdfToJpgScale(cfg.scale);
+                    setPdfToJpgFormat(cfg.format);
+                  }}
+                />
+
+                <div className="space-y-4">
+                  {/* 1. Page Selection */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Pages to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                          ? `All ${totalPages} pages`
+                          : `${pdfToJpgPages.length} of ${totalPages} page(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToJpgScope('all');
+                          setPdfToJpgPages([]);
+                          setPdfToJpgPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Pages
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToJpgPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToJpgPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToJpgScope('all');
+                            setPdfToJpgPages([]);
+                          } else {
+                            setPdfToJpgScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToJpgPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 2. Viewport Scale / Resolution Presets */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Resolution Preset (Viewport Scale)</label>
+                      <span className="text-[11px] text-muted">Canvas rendering multiplier (not fixed print DPI)</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { scale: 1.0, label: '1.0x', desc: 'Baseline / Web' },
+                        { scale: 1.5, label: '1.5x', desc: 'Standard (Default)' },
+                        { scale: 2.0, label: '2.0x', desc: 'High Resolution' },
+                        { scale: 3.0, label: '3.0x', desc: 'Maximum Detail' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.scale}
+                          type="button"
+                          onClick={() => setPdfToJpgScale(preset.scale as any)}
+                          className={`p-2.5 rounded-md border text-center transition-all ${pdfToJpgScale === preset.scale
+                            ? 'border-brand bg-brand-50 dark:bg-brand-950/40 text-brand font-bold shadow-sm'
+                            : 'border-border text-ink hover:bg-slate-50 dark:hover:bg-surface'
+                            }`}
+                        >
+                          <span className="text-xs block">{preset.label}</span>
+                          <span className="text-[10px] text-muted block mt-0.5">{preset.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3. Output Format */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-ink">Image Format</label>
+                    <div className="flex gap-2">
+                      {[
+                        { id: 'jpeg', label: 'JPEG (.jpg)' },
+                        { id: 'png', label: 'PNG (.png)' },
+                      ].map((fmt) => (
+                        <button
+                          key={fmt.id}
+                          type="button"
+                          onClick={() => setPdfToJpgFormat(fmt.id as any)}
+                          className={`px-4 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgFormat === fmt.id
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'bg-paper text-ink border border-border'
+                            }`}
+                        >
+                          {fmt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO WORD Page Selection */}
+            {tool.id === 'pdf-to-word' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-word"
+                  totalPages={totalPages}
+                  onApplyPdfToWordConfig={(cfg) => {
+                    setPdfToWordScope(cfg.pageScope);
+                    setPdfToWordPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToWordPageInput('all');
+                    } else {
+                      setPdfToWordPageInput(cfg.selectedPages.join(', '));
+                    }
+                  }}
+                  onApplySelectedPages={(pages) => {
+                    setPdfToWordScope('custom');
+                    setPdfToWordPages(pages);
+                    setPdfToWordPageInput(pages.join(', '));
+                  }}
+                />
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Pages to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                          ? `All ${totalPages} pages`
+                          : `${pdfToWordPages.length} of ${totalPages} page(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToWordScope('all');
+                          setPdfToWordPages([]);
+                          setPdfToWordPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Pages
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToWordScope('single');
+                          setPdfToWordPages([1]);
+                          setPdfToWordPageInput('1');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'single' && pdfToWordPages.length === 1 && pdfToWordPages[0] === 1
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        First Page Only
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToWordPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToWordPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToWordScope('all');
+                            setPdfToWordPages([]);
+                          } else {
+                            setPdfToWordScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToWordPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Client-Side Privacy & Conversion Disclosure:</p>
+                    <p>
+                      DocuNexa converts document text, layout, and headings into an editable Microsoft Word (.docx) file locally in your browser. Document contents are never sent to external servers. Natural-language planning transmits only page numbers and user commands.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO EXCEL Page Selection */}
+            {tool.id === 'pdf-to-excel' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-excel"
+                  totalPages={totalPages}
+                  onApplyPdfToExcelConfig={(cfg) => {
+                    setPdfToExcelScope(cfg.pageScope);
+                    setPdfToExcelPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToExcelPageInput('all');
+                    } else {
+                      setPdfToExcelPageInput(cfg.selectedPages.join(', '));
+                    }
+                  }}
+                  onApplySelectedPages={(pages) => {
+                    setPdfToExcelScope('custom');
+                    setPdfToExcelPages(pages);
+                    setPdfToExcelPageInput(pages.join(', '));
+                  }}
+                />
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Pages to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                          ? `All ${totalPages} pages`
+                          : `${pdfToExcelPages.length} of ${totalPages} page(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToExcelScope('all');
+                          setPdfToExcelPages([]);
+                          setPdfToExcelPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Pages
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToExcelScope('single');
+                          setPdfToExcelPages([1]);
+                          setPdfToExcelPageInput('1');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'single' && pdfToExcelPages.length === 1 && pdfToExcelPages[0] === 1
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        First Page Only
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToExcelPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToExcelPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToExcelScope('all');
+                            setPdfToExcelPages([]);
+                          } else {
+                            setPdfToExcelScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToExcelPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Client-Side Privacy & Table Grid Analysis Note:</p>
+                    <p>
+                      DocuNexa parses table text and coordinate alignments into a Microsoft Excel (.xlsx) workbook directly in your browser. Document contents and cell values are never transmitted to external servers. Natural-language planning transmits only page numbers and user commands.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PDF TO POWERPOINT Slide Selection */}
+            {tool.id === 'pdf-to-powerpoint' && (
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
+                <ToolInstructionBar
+                  toolId="pdf-to-powerpoint"
+                  totalPages={totalPages}
+                  onApplyPdfToPowerPointConfig={(cfg) => {
+                    setPdfToPowerPointScope(cfg.pageScope);
+                    setPdfToPowerPointPages(cfg.selectedPages);
+                    if (cfg.pageScope === 'all') {
+                      setPdfToPowerPointPageInput('all');
+                    } else {
+                      setPdfToPowerPointPageInput(cfg.selectedPages.join(', '));
+                    }
+                  }}
+                  onApplySelectedPages={(pages) => {
+                    setPdfToPowerPointScope('custom');
+                    setPdfToPowerPointPages(pages);
+                    setPdfToPowerPointPageInput(pages.join(', '));
+                  }}
+                />
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-ink">Slides to Convert</label>
+                      <span className="text-[11px] text-muted">
+                        {pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                          ? `All ${totalPages} slides`
+                          : `${pdfToPowerPointPages.length} of ${totalPages} slide(s) selected`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToPowerPointScope('all');
+                          setPdfToPowerPointPages([]);
+                          setPdfToPowerPointPageInput('all');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        All Slides
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPdfToPowerPointScope('single');
+                          setPdfToPowerPointPages([1]);
+                          setPdfToPowerPointPageInput('1');
+                        }}
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'single' && pdfToPowerPointPages.length === 1 && pdfToPowerPointPages[0] === 1
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'bg-paper text-ink border border-border'
+                          }`}
+                      >
+                        First Slide Only
+                      </button>
+                      <input
+                        type="text"
+                        value={pdfToPowerPointPageInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPdfToPowerPointPageInput(val);
+                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
+                            setPdfToPowerPointScope('all');
+                            setPdfToPowerPointPages([]);
+                          } else {
+                            setPdfToPowerPointScope('custom');
+                            const nums: number[] = [];
+                            val.split(',').forEach((part) => {
+                              const trimmed = part.trim();
+                              if (trimmed.includes('-')) {
+                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
+                                if (!isNaN(s) && !isNaN(end) && s <= end) {
+                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
+                                    if (!nums.includes(p)) nums.push(p);
+                                  }
+                                }
+                              } else {
+                                const n = parseInt(trimmed, 10);
+                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
+                                  nums.push(n);
+                                }
+                              }
+                            });
+                            nums.sort((a, b) => a - b);
+                            setPdfToPowerPointPages(nums);
+                          }
+                        }}
+                        placeholder="e.g. 1, 3-5 or 'all'"
+                        className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
+                    <p className="font-semibold text-ink">Client-Side Privacy & PowerPoint Conversion Note:</p>
+                    <p>
+                      DocuNexa renders slides into a Microsoft PowerPoint (.pptx) presentation directly in your browser. Document contents, notes, and slide images are never transmitted to external servers. Natural-language planning transmits only slide count metadata and user commands.
+                    </p>
+                  </div>
                 </div>
               </div>
             )}
 
             {/* G. OCR LANGUAGE PICKER & TRANSPARENCY NOTICE */}
             {tool.id === 'ocr-pdf' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">OCR Recognition Language</label>
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
+                <label className="text-xs font-semibold text-ink">OCR Recognition Language</label>
                 <div className="flex gap-3">
                   {[
                     { id: 'eng', label: 'English' },
@@ -1278,26 +2064,25 @@ export default function UniversalToolPage() {
                     <button
                       key={l.id}
                       onClick={() => setOcrLanguage(l.id as any)}
-                      className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                        ocrLanguage === l.id
-                          ? 'bg-emerald-600 text-white shadow-sm'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
+                      className={`px-4 py-2.5 rounded-md text-xs font-bold transition-all ${ocrLanguage === l.id
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'bg-paper text-ink'
+                        }`}
                     >
                       {l.label}
                     </button>
                   ))}
                 </div>
-                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                <div className="p-3.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
                   <div className="font-semibold flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                     <ShieldCheck size={14} />
                     <span>Local WebAssembly OCR • Public Model Download Only</span>
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-muted leading-relaxed">
                     Character recognition executes locally in a browser Web Worker via Tesseract.js. On first use, the engine downloads public open-source language dictionary weights (.traineddata.gz) from jsDelivr CDN. Zero document bytes, images, or extracted text leave your browser.
                   </p>
                 </div>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-muted">
                   Preserves the complete OCR transcript as UTF-8 without silently removing Ethiopic/Amharic characters.
                 </p>
               </div>
@@ -1305,34 +2090,34 @@ export default function UniversalToolPage() {
 
             {/* H. PDF FORMS Interactive Field List */}
             {tool.id === 'pdf-forms' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">Interactive AcroForm Fields</h4>
-                  <span className="text-xs text-slate-500">
+                  <h4 className="font-bold text-sm text-ink">Interactive AcroForm Fields</h4>
+                  <span className="text-xs text-muted">
                     {formFields ? `${formFields.length} fields detected` : 'Scanning...'}
                   </span>
                 </div>
 
                 {xfaNotice ? (
-                  <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                  <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-1">
                     <p className="font-bold">Unsupported Form Technology (Adobe XFA)</p>
-                    <p className="text-slate-600 dark:text-slate-400">
+                    <p className="text-muted">
                       {xfaNotice}
                     </p>
                   </div>
                 ) : hasScannedFormNotice ? (
-                  <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                  <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-1">
                     <p className="font-bold">This document contains no interactive AcroForm fields.</p>
-                    <p className="text-slate-600 dark:text-slate-400">
+                    <p className="text-muted">
                       Standard visual form lines in scanned or flattened PDFs do not contain digital form widgets.
                     </p>
                   </div>
                 ) : formFields && formFields.length > 0 ? (
                   <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                     {formFields.map((f, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
-                        <label className="font-bold text-slate-800 dark:text-slate-200 block truncate">
-                          {f.name} <span className="font-normal text-slate-400">({f.type})</span>
+                      <div key={idx} className="p-3 rounded-md bg-paper border border-border text-xs space-y-1.5">
+                        <label className="font-bold text-ink block truncate">
+                          {f.name} <span className="font-normal text-muted">({f.type})</span>
                         </label>
                         {f.type === 'checkbox' ? (
                           <label className="flex items-center gap-2 cursor-pointer">
@@ -1340,15 +2125,15 @@ export default function UniversalToolPage() {
                               type="checkbox"
                               checked={Boolean(formValues[f.name])}
                               onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.checked })}
-                              className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4"
+                              className="rounded border-border text-brand focus:ring-brand w-4 h-4"
                             />
-                            <span className="text-xs text-slate-700 dark:text-slate-300">Checked</span>
+                            <span className="text-xs text-ink">Checked</span>
                           </label>
                         ) : f.type === 'dropdown' && f.options && f.options.length > 0 ? (
                           <select
                             value={String(formValues[f.name] || '')}
                             onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200"
+                            className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-xs font-medium text-ink"
                           >
                             {f.options.map((opt, oIdx) => (
                               <option key={oIdx} value={opt}>
@@ -1361,54 +2146,65 @@ export default function UniversalToolPage() {
                             type="text"
                             value={String(formValues[f.name] || '')}
                             onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200"
+                            className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-xs text-ink"
                           />
                         )}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">Scanning document for AcroForm fields...</p>
+                  <p className="text-xs text-muted">Scanning document for AcroForm fields...</p>
                 )}
               </div>
             )}
 
             {/* I. TRANSLATE PDF: 25-Language Selector & Strict Support Indicators */}
             {tool.id === 'translate-pdf' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                  Target Language (25 Languages Matrix)
-                </label>
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <label className="text-xs font-semibold text-ink block">
+                    Target Language (25 Languages Matrix)
+                  </label>
+                  <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                    Tiered: EN Primary • AMH Beta • ORM/TIR Experimental
+                  </span>
+                </div>
                 <select
                   value={targetLang}
                   onChange={(e) => setTargetLang(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500"
+                  className="w-full px-4 py-2.5 rounded-md border border-border bg-surface text-sm font-semibold text-ink focus:ring-2 focus:ring-brand"
                 >
                   {SUPPORTED_LANGUAGES_MATRIX.map((lang) => (
                     <option key={lang.code} value={lang.code}>
-                      {lang.name} — {lang.nativeName} {lang.isLocallySupported ? '✓ (Locally Supported)' : '• (Requires External Provider)'}
+                      {lang.name} — {lang.nativeName} [{lang.statusTier}] {lang.isLocallySupported ? '✓ (Locally Supported)' : '• (Requires External Provider)'}
                     </option>
                   ))}
                 </select>
 
                 {selectedLangObj?.isLocallySupported ? (
-                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                  <div className="p-3.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
                     <div className="font-semibold flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 size={14} />
-                      <span>Locally Supported via In-Memory Glossary</span>
+                      <span>Locally Supported via In-Memory Glossary (Beta Tier)</span>
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Vocabulary transformation executes 100% inside your browser RAM. Zero document text is transmitted to external translation APIs.
+                    <p className="text-[11px] text-muted">
+                      Vocabulary transformation executes 100% inside your browser RAM. Zero document text is transmitted to external translation APIs. Translation quality is not certified.
                     </p>
                   </div>
                 ) : (
-                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                  <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                     <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                       <Info size={14} />
-                      <span>Requires External Provider (Not Connected)</span>
+                      <span>
+                        {selectedLangObj?.statusTier === 'Experimental'
+                          ? 'Experimental Language Tier (In Development)'
+                          : 'Requires External Provider (Not Connected)'}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      The local engine does not have a verified in-browser translation model for {selectedLangObj?.name}. To safeguard document confidentiality and prevent unauthorized external text transmission, this language returns an honest availability notice without sending your document data anywhere.
+                    <p className="text-[11px] text-muted">
+                      {selectedLangObj?.statusTier === 'Experimental'
+                        ? `Afaan Oromo and Tigrinya are Experimental language tiers with in-browser glossaries in active development. Document text is not transmitted externally.`
+                        : `The local engine does not have a verified in-browser translation model for ${selectedLangObj?.name} [${selectedLangObj?.statusTier}]. To safeguard document confidentiality and prevent unauthorized external text transmission, this language returns an honest availability notice without sending your document data anywhere.`}
                     </p>
                   </div>
                 )}
@@ -1417,25 +2213,91 @@ export default function UniversalToolPage() {
 
             {/* J. DOCUMENT SUMMARIZER: Client-Side Engine & Zero External AI Notice */}
             {tool.id === 'ai-summarizer' && (
-              <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+              <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-md bg-brand/10 text-brand flex items-center justify-center shrink-0">
                     <Sparkles size={18} />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">Local Heuristic Summarizer</h4>
-                    <span className="text-[11px] text-slate-500">In-Browser Analysis • Zero External AI Data Transmission</span>
+                    <h4 className="text-xs font-bold text-ink">Local Heuristic Summarizer</h4>
+                    <span className="text-[11px] text-muted">In-Browser Analysis • Zero External AI Data Transmission</span>
                   </div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-900 dark:text-indigo-200 space-y-1.5">
-                  <p className="font-semibold flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300">
+                <div className="p-3.5 rounded-md bg-brand/10 border border-brand/20 text-xs text-ink space-y-1.5">
+                  <p className="font-semibold flex items-center gap-1.5 text-brand">
                     <ShieldCheck size={14} />
                     <span>100% Client-Side In-Memory Execution</span>
                   </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-muted leading-relaxed">
                     This tool analyzes structural patterns, section headings, and key sentences directly within your browser&apos;s volatile RAM. Your document file and extracted text are NEVER sent to external AI providers (such as OpenAI, Anthropic, or Google Gemini).
                   </p>
                 </div>
+              </div>
+            )}
+
+            {/* K. ARCHIVE-READY PDF (BETA): Limitations & Pre-Press Advisory */}
+            {tool.id === 'pdf-to-pdfa' && (
+              <div className="p-5 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>PDF to PDF/A (Beta) — Archival Metadata Notice</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  This tool injects basic archival XMP metadata dictionaries for long-term storage workflows.
+                  <strong> It does NOT certify formal ISO 19005 (PDF/A) conformance.</strong> Strict PDF/A validation requires pre-press checks (such as veraPDF) to verify 100% font subset embedding, ICC color profiles, and transparency elimination, which cannot be guaranteed in client-side browser processing.
+                </p>
+              </div>
+            )}
+
+            {/* L. WORD TO PDF (BETA): Layout Advisory */}
+            {tool.id === 'word-to-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>Word to PDF (Beta) — Layout & Formatting Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Converts Microsoft Word (.docx) OpenXML to PDF in browser. Reconstructs text, basic formatting, and paragraphs. Complex WordArt, multicolumn layouts, macros, and desktop typography may vary.
+                </p>
+              </div>
+            )}
+
+            {/* M. POWERPOINT TO PDF (BETA): Vector & Shape Advisory */}
+            {tool.id === 'powerpoint-to-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>PowerPoint to PDF (Beta) — Presentation Slides Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Converts PowerPoint (.pptx) slides to landscape PDF pages. Slide layouts and basic shapes are supported; complex vector graphics, 3D elements, and slide transition animations are not reproduced.
+                </p>
+              </div>
+            )}
+
+            {/* N. EXCEL TO PDF (BETA): Spreadsheet Grid Advisory */}
+            {tool.id === 'excel-to-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>Excel to PDF (Beta) — Table & Grid Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Transforms spreadsheets (.xlsx, .csv) into clean PDF tables. Large sheets with extensive columns or nested pivot grids may require layout adjustment or pagination across sheets.
+                </p>
+              </div>
+            )}
+
+            {/* O. REPAIR PDF (BETA): Structural Recovery Advisory */}
+            {tool.id === 'repair-pdf' && (
+              <div className="p-4 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={15} />
+                  <span>Repair PDF (Beta) — Structural Diagnostic Advisory</span>
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Diagnoses and repairs damaged PDF structures (cross-reference tables, trailers). Handles supported structural fixes; cannot restore completely destroyed or zero-byte streams.
+                </p>
               </div>
             )}
 
@@ -1445,16 +2307,15 @@ export default function UniversalToolPage() {
                 <button
                   disabled={Boolean(getDisabledReason()) || isProcessing}
                   onClick={handleProcessTool}
-                  className={`w-full py-4 rounded-2xl font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
-                    getDisabledReason() || isProcessing
-                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                      : 'bg-brand-600 hover:bg-brand-700 text-white hover:scale-[1.01]'
-                  }`}
+                  className={`w-full py-4 rounded-md font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 ${getDisabledReason() || isProcessing
+                    ? 'bg-border text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                    : 'bg-brand-600 hover:bg-brand-700 text-white hover:scale-[1.01]'
+                    }`}
                 >
                   {isProcessing ? 'Processing Document...' : `${tool.name} →`}
                 </button>
                 {getDisabledReason() && (
-                  <p className="text-xs text-center text-slate-600 dark:text-slate-400 font-medium mt-2">
+                  <p className="text-xs text-center text-muted font-medium mt-2">
                     {getDisabledReason()}
                   </p>
                 )}
@@ -1473,22 +2334,22 @@ export default function UniversalToolPage() {
 
             {/* 1. PDF TO EXCEL DEDICATED RESULT CARD WITH LIVE TABLE PREVIEW */}
             {excelResult && (excelResult.isScannedOnly || !excelResult.canDownload || !excelResult.bytes) && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/60 shadow-xl space-y-6 text-left animate-in fade-in duration-200">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-700/60 shadow-subtle space-y-6 text-left animate-in fade-in duration-200">
                 <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <AlertTriangle size={26} />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-lg font-bold text-ink">
                       Scanned / Image-Only Document Detected
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-sm text-muted leading-relaxed">
                       {excelResult.message || 'This document contains zero selectable text across all pages. A blank spreadsheet was not generated.'}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
                   <div className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                     <span>💡 Recommendation</span>
                   </div>
@@ -1500,14 +2361,14 @@ export default function UniversalToolPage() {
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link
                     href="/tools/ocr-pdf"
-                    className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-brand-600/20"
+                    className="px-5 py-2.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-brand-600/20"
                   >
                     <span>Run OCR PDF on This File</span>
                     <ArrowRight size={14} />
                   </Link>
                   <button
                     onClick={handleReset}
-                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold"
+                    className="px-4 py-2.5 rounded-md border border-border text-ink hover:bg-slate-50 dark:hover:bg-surface text-xs font-semibold"
                   >
                     ← Select another PDF
                   </button>
@@ -1516,15 +2377,15 @@ export default function UniversalToolPage() {
             )}
 
             {excelResult && excelResult.canDownload && excelResult.bytes && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 shadow-xl space-y-6 text-left animate-in fade-in duration-200">
-                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-emerald-200 dark:border-emerald-800 shadow-subtle space-y-6 text-left animate-in fade-in duration-200">
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <FileSpreadsheet size={22} />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">{excelResult.filename}</h3>
-                      <span className="text-xs text-slate-500 font-medium">
+                      <h3 className="text-base font-bold text-ink">{excelResult.filename}</h3>
+                      <span className="text-xs text-muted font-medium">
                         {((excelResult.bytes?.byteLength || 0) / 1024).toFixed(1)} KB • Open XML Workbook (.xlsx)
                       </span>
                     </div>
@@ -1532,7 +2393,7 @@ export default function UniversalToolPage() {
 
                   <button
                     onClick={() => excelResult.bytes && downloadFile(excelResult.bytes, excelResult.filename, 'xlsx')}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-emerald-600/20"
+                    className="px-5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-emerald-600/20"
                   >
                     <Download size={15} />
                     <span>Download .xlsx Workbook</span>
@@ -1541,32 +2402,31 @@ export default function UniversalToolPage() {
 
                 {/* Metrics Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Pages Processed</span>
-                    <span className="text-base font-bold text-slate-800 dark:text-slate-100">{excelResult.pagesProcessed}</span>
+                  <div className="p-3.5 rounded-md bg-paper border border-border">
+                    <span className="text-[10px] uppercase font-bold text-muted block">Pages Processed</span>
+                    <span className="text-base font-bold text-ink">{excelResult.pagesProcessed}</span>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Worksheets</span>
-                    <span className="text-base font-bold text-slate-800 dark:text-slate-100">{excelResult.sheetCount}</span>
+                  <div className="p-3.5 rounded-md bg-paper border border-border">
+                    <span className="text-[10px] uppercase font-bold text-muted block">Worksheets</span>
+                    <span className="text-base font-bold text-ink">{excelResult.sheetCount}</span>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Rows Detected</span>
-                    <span className="text-base font-bold text-slate-800 dark:text-slate-100">{excelResult.rowCount}</span>
+                  <div className="p-3.5 rounded-md bg-paper border border-border">
+                    <span className="text-[10px] uppercase font-bold text-muted block">Rows Detected</span>
+                    <span className="text-base font-bold text-ink">{excelResult.rowCount}</span>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Grid Confidence</span>
-                    <span className="text-base font-bold text-slate-800 dark:text-slate-100">{excelResult.confidence}%</span>
+                  <div className="p-3.5 rounded-md bg-paper border border-border">
+                    <span className="text-[10px] uppercase font-bold text-muted block">Grid Confidence</span>
+                    <span className="text-base font-bold text-ink">{excelResult.confidence}%</span>
                   </div>
                 </div>
 
                 {/* Structure Confidence Badge */}
                 <div className="flex items-center gap-2">
                   <span
-                    className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                      excelResult.isTableStructured
-                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                        : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                    }`}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold ${excelResult.isTableStructured
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                      }`}
                   >
                     {excelResult.isTableStructured ? '✓ Structured Table Grid Inferred' : '• Narrative Text Layout Preserved'}
                   </span>
@@ -1574,7 +2434,7 @@ export default function UniversalToolPage() {
 
                 {/* Warnings if any */}
                 {excelResult.warnings && excelResult.warnings.length > 0 && (
-                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+                  <div className="p-3 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 space-y-1">
                     {excelResult.warnings.map((w, idx) => (
                       <p key={idx}>• {w}</p>
                     ))}
@@ -1584,10 +2444,10 @@ export default function UniversalToolPage() {
                 {/* Interactive Table Preview */}
                 {excelResult.previewRows && excelResult.previewRows.length > 0 && (
                   <div className="space-y-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
                       Worksheet Table Preview (First {excelResult.previewRows.length} rows)
                     </h4>
-                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-x-auto max-h-64">
+                    <div className="border border-border rounded-md overflow-x-auto max-h-64">
                       <table className="w-full text-xs text-left border-collapse">
                         <tbody>
                           {excelResult.previewRows.map((row, rIdx) => (
@@ -1595,14 +2455,14 @@ export default function UniversalToolPage() {
                               key={rIdx}
                               className={
                                 rIdx === 0
-                                  ? 'bg-slate-100 dark:bg-slate-800 font-bold border-b border-slate-200 dark:border-slate-700'
+                                  ? 'bg-paper font-bold border-b border-border'
                                   : rIdx % 2 === 0
-                                  ? 'bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/60'
-                                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800/60'
+                                    ? 'bg-surface border-b border-border/60'
+                                    : 'bg-slate-50/60 dark:bg-slate-800/40 border-b border-border/60'
                               }
                             >
                               {row.map((cell, cIdx) => (
-                                <td key={cIdx} className="p-2.5 border-r border-slate-200/60 dark:border-slate-700/60 truncate max-w-xs">
+                                <td key={cIdx} className="p-2.5 border-r border-border dark:border-slate-700/60 truncate max-w-xs">
                                   {cell || <span className="text-slate-300 dark:text-slate-600">—</span>}
                                 </td>
                               ))}
@@ -1615,7 +2475,7 @@ export default function UniversalToolPage() {
                 )}
 
                 <div className="pt-2 flex justify-between items-center">
-                  <button onClick={handleReset} className="text-xs font-semibold text-slate-500 hover:text-emerald-600">
+                  <button onClick={handleReset} className="text-xs font-semibold text-muted hover:text-emerald-600">
                     ← Convert another document
                   </button>
                   <button
@@ -1631,37 +2491,36 @@ export default function UniversalToolPage() {
 
             {/* 2. REPAIR PDF DIAGNOSTIC CARD */}
             {repairDiagnostic && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl space-y-4 text-left animate-in fade-in duration-200">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-border shadow-subtle space-y-4 text-left animate-in fade-in duration-200">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      repairDiagnostic.status === 'Healthy' || repairDiagnostic.status === 'Repaired'
-                        ? 'bg-emerald-50 text-emerald-600'
-                        : repairDiagnostic.status === 'Partially Recovered'
+                    className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${repairDiagnostic.status === 'Healthy' || repairDiagnostic.status === 'Repaired'
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : repairDiagnostic.status === 'Partially Recovered'
                         ? 'bg-amber-50 text-amber-600'
                         : 'bg-rose-50 text-rose-600'
-                    }`}
+                      }`}
                   >
                     <Wrench size={20} />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-base font-bold text-ink">
                       Diagnostic Result: {repairDiagnostic.status}
                     </h3>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-muted">
                       {repairDiagnostic.recoveredPages} page(s) recovered • {repairDiagnostic.failedPages} failed
                     </span>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 space-y-2 text-xs font-mono text-slate-700 dark:text-slate-300">
-                  <h4 className="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Parser Diagnostics</h4>
+                <div className="p-4 rounded-md bg-paper space-y-2 text-xs font-mono text-ink">
+                  <h4 className="font-bold text-muted uppercase tracking-wider text-[10px]">Parser Diagnostics</h4>
                   {repairDiagnostic.diagnostics.map((d, i) => (
                     <p key={i}>• {d}</p>
                   ))}
                 </div>
 
-                <button onClick={handleReset} className="text-xs font-semibold text-slate-500 hover:text-brand-600">
+                <button onClick={handleReset} className="text-xs font-semibold text-muted hover:text-brand">
                   Analyze another file
                 </button>
               </div>
@@ -1669,22 +2528,22 @@ export default function UniversalToolPage() {
 
             {/* 3. OCR RESULT CARD WITH UTF-8 TRANSCRIPT EXPORT & ZERO-CHARACTER DIAGNOSTICS */}
             {ocrResult && (!ocrResult.hasReadableText || !ocrResult.bytes) && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/60 shadow-xl space-y-5 text-left animate-in fade-in duration-200">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-700/60 shadow-subtle space-y-5 text-left animate-in fade-in duration-200">
                 <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <AlertTriangle size={26} />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-lg font-bold text-ink">
                       No Readable Characters Detected
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-sm text-muted leading-relaxed">
                       {ocrResult.disclaimer}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
                   <div className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                     <span>💡 Scan Quality Recommendation</span>
                   </div>
@@ -1697,7 +2556,7 @@ export default function UniversalToolPage() {
                 <div className="pt-2">
                   <button
                     onClick={handleReset}
-                    className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold"
+                    className="px-5 py-2.5 rounded-md border border-border text-ink hover:bg-slate-50 dark:hover:bg-surface text-xs font-semibold"
                   >
                     ← Try another file or scan
                   </button>
@@ -1706,11 +2565,11 @@ export default function UniversalToolPage() {
             )}
 
             {ocrResult && ocrResult.hasReadableText && ocrResult.bytes && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 shadow-xl space-y-4 text-left animate-in fade-in duration-200">
-                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-emerald-200 dark:border-emerald-800 shadow-subtle space-y-4 text-left animate-in fade-in duration-200">
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Searchable PDF & Transcript Ready</h3>
-                    <span className="text-xs text-slate-500">
+                    <h3 className="text-base font-bold text-ink">Searchable PDF & Transcript Ready</h3>
+                    <span className="text-xs text-muted">
                       {ocrResult.totalPages} pages processed • {ocrResult.recognizedCharCount} characters recognized
                     </span>
                   </div>
@@ -1723,22 +2582,22 @@ export default function UniversalToolPage() {
                           'txt'
                         )
                       }
-                      className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center gap-1.5"
+                      className="px-3.5 py-2 rounded-md bg-paper hover:bg-paper text-ink font-semibold text-xs inline-flex items-center gap-1.5"
                     >
                       <Download size={14} />
                       <span>Download Transcript (.txt)</span>
                     </button>
                     <button
                       onClick={() => downloadFile(ocrResult.bytes!, sanitizeDownloadFilename(ocrResult.filename, 'pdf'), 'pdf')}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
+                      className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
                     >
                       <Download size={14} />
                       <span>Download Searchable PDF</span>
                     </button>
                   </div>
                 </div>
-                <p className="text-xs text-slate-500 italic">{ocrResult.disclaimer}</p>
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 max-h-48 overflow-y-auto font-mono text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+                <p className="text-xs text-muted italic">{ocrResult.disclaimer}</p>
+                <div className="p-3.5 rounded-md bg-paper max-h-48 overflow-y-auto font-mono text-xs text-ink whitespace-pre-wrap">
                   {ocrResult.transcriptText.slice(0, 1200)}...
                 </div>
               </div>
@@ -1756,22 +2615,22 @@ export default function UniversalToolPage() {
 
             {/* 5. LOCAL DOCUMENT SUMMARIZER RESULT VIEW WITH .MD AND .TXT EXPORTS */}
             {aiSummary && aiSummary.isScannedWarning && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/60 shadow-xl space-y-5 text-left animate-in fade-in duration-200">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-700/60 shadow-subtle space-y-5 text-left animate-in fade-in duration-200">
                 <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <AlertTriangle size={26} />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-lg font-bold text-ink">
                       Scanned / Image-Only Document Detected
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-sm text-muted leading-relaxed">
                       {aiSummary.summary.overview}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 space-y-2">
                   <div className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                     <span>💡 Recommendation</span>
                   </div>
@@ -1783,14 +2642,14 @@ export default function UniversalToolPage() {
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link
                     href="/tools/ocr-pdf"
-                    className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-brand-600/20"
+                    className="px-5 py-2.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-brand-600/20"
                   >
                     <span>Run OCR PDF on This File</span>
                     <ArrowRight size={14} />
                   </Link>
                   <button
                     onClick={handleReset}
-                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold"
+                    className="px-4 py-2.5 rounded-md border border-border text-ink hover:bg-slate-50 dark:hover:bg-surface text-xs font-semibold"
                   >
                     ← Select another PDF
                   </button>
@@ -1799,15 +2658,15 @@ export default function UniversalToolPage() {
             )}
 
             {aiSummary && !aiSummary.isScannedWarning && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 shadow-xl space-y-6 animate-in fade-in duration-200 text-left">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-indigo-200 dark:border-indigo-800 shadow-subtle space-y-6 animate-in fade-in duration-200 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-md bg-brand/10 text-brand flex items-center justify-center">
                       <Sparkles size={18} />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">Structured Document Overview</h3>
-                      <span className="text-[11px] text-slate-500 font-medium">{aiSummary.engineLabel}</span>
+                      <h3 className="text-base font-bold text-ink">Structured Document Overview</h3>
+                      <span className="text-[11px] text-muted font-medium">{aiSummary.engineLabel}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1821,7 +2680,7 @@ export default function UniversalToolPage() {
                           'md'
                         );
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-semibold text-xs inline-flex items-center gap-1 hover:bg-indigo-100"
+                      className="px-3 py-1.5 rounded-lg bg-brand/10 text-brand font-semibold text-xs inline-flex items-center gap-1 hover:bg-brand/20"
                     >
                       <Download size={13} />
                       <span>Download .md</span>
@@ -1836,7 +2695,7 @@ export default function UniversalToolPage() {
                           'txt'
                         );
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs inline-flex items-center gap-1 hover:bg-slate-200"
+                      className="px-3 py-1.5 rounded-lg bg-paper text-ink font-semibold text-xs inline-flex items-center gap-1 hover:bg-paper"
                     >
                       <Download size={13} />
                       <span>Download .txt</span>
@@ -1846,7 +2705,7 @@ export default function UniversalToolPage() {
                         navigator.clipboard.writeText(JSON.stringify(aiSummary.summary, null, 2));
                         alert('Copied summary to clipboard!');
                       }}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1"
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"
                     >
                       <Copy size={13} />
                       <span>Copy</span>
@@ -1856,17 +2715,17 @@ export default function UniversalToolPage() {
 
                 <div className="space-y-4">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Executive Overview</h4>
-                    <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{aiSummary.summary.overview}</p>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-1">Executive Overview</h4>
+                    <p className="text-sm text-ink leading-relaxed">{aiSummary.summary.overview}</p>
                   </div>
 
                   {aiSummary.summary.keyPoints && aiSummary.summary.keyPoints.length > 0 && (
                     <div>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Key Takeaways</h4>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">Key Takeaways</h4>
                       <ul className="space-y-1.5">
                         {aiSummary.summary.keyPoints.map((pt, idx) => (
-                          <li key={idx} className="text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-1.5 shrink-0" />
+                          <li key={idx} className="text-xs text-ink flex items-start gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-brand text-brand-fg mt-1.5 shrink-0" />
                             <span>{pt}</span>
                           </li>
                         ))}
@@ -1875,7 +2734,7 @@ export default function UniversalToolPage() {
                   )}
                 </div>
 
-                <button onClick={handleReset} className="text-xs font-semibold text-slate-500 hover:text-indigo-600">
+                <button onClick={handleReset} className="text-xs font-semibold text-muted hover:text-brand">
                   Analyze another document
                 </button>
               </div>
@@ -1883,16 +2742,16 @@ export default function UniversalToolPage() {
 
             {/* 6. TRANSLATION RESULT VIEW */}
             {translationResult && translationResult.isScannedWarning && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/60 shadow-xl space-y-5 text-left animate-in fade-in duration-200">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-700/60 shadow-subtle space-y-5 text-left animate-in fade-in duration-200">
                 <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <AlertTriangle size={26} />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-lg font-bold text-ink">
                       Scanned / Image-Only Document Detected
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-sm text-muted leading-relaxed">
                       {translationResult.unsupportedMessage ||
                         'This document contains zero selectable text across all analyzed pages. Please run OCR PDF first.'}
                     </p>
@@ -1902,14 +2761,14 @@ export default function UniversalToolPage() {
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link
                     href="/tools/ocr-pdf"
-                    className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-brand-600/20"
+                    className="px-5 py-2.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-brand-600/20"
                   >
                     <span>Run OCR PDF on This File</span>
                     <ArrowRight size={14} />
                   </Link>
                   <button
                     onClick={handleReset}
-                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold"
+                    className="px-4 py-2.5 rounded-md border border-border text-ink hover:bg-slate-50 dark:hover:bg-surface text-xs font-semibold"
                   >
                     ← Select another PDF
                   </button>
@@ -1918,13 +2777,13 @@ export default function UniversalToolPage() {
             )}
 
             {translationResult && !translationResult.isScannedWarning && (
-              <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 shadow-xl space-y-4 text-left animate-in fade-in duration-200">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="p-6 md:p-8 rounded-md bg-surface border border-indigo-200 dark:border-indigo-800 shadow-subtle space-y-4 text-left animate-in fade-in duration-200">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-base font-bold text-ink">
                       Document Translation ({translationResult.targetLang})
                     </h3>
-                    <span className="text-xs text-slate-500">{translationResult.engineLabel}</span>
+                    <span className="text-xs text-muted">{translationResult.engineLabel}</span>
                   </div>
                   {translationResult.isSupported && (
                     <div className="flex gap-2">
@@ -1937,7 +2796,7 @@ export default function UniversalToolPage() {
                             'txt'
                           );
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-semibold text-xs inline-flex items-center gap-1.5"
+                        className="px-3 py-1.5 rounded-lg bg-brand/10 text-brand font-semibold text-xs inline-flex items-center gap-1.5"
                       >
                         <Download size={13} />
                         <span>Download .txt</span>
@@ -1947,7 +2806,7 @@ export default function UniversalToolPage() {
                           navigator.clipboard.writeText(translationResult.translatedText);
                           alert('Translation copied to clipboard!');
                         }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"
                       >
                         <Copy size={13} />
                         <span>Copy</span>
@@ -1961,16 +2820,16 @@ export default function UniversalToolPage() {
                     readOnly
                     value={translationResult.translatedText}
                     rows={12}
-                    className="w-full p-4 rounded-xl bg-slate-50 dark:bg-slate-800 font-mono text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 resize-y"
+                    className="w-full p-4 rounded-md bg-paper font-mono text-xs text-ink border border-border resize-y"
                   />
                 ) : (
-                  <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                  <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-2">
                     <p className="font-bold">Notice: Translation Unavailable Locally</p>
                     <p>{translationResult.unsupportedMessage}</p>
                   </div>
                 )}
 
-                <button onClick={handleReset} className="text-xs font-semibold text-slate-500 hover:text-indigo-600">
+                <button onClick={handleReset} className="text-xs font-semibold text-muted hover:text-brand">
                   Translate another document
                 </button>
               </div>

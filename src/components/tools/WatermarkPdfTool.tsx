@@ -9,7 +9,10 @@ import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { screenToPdfCoordinates, ScreenPoint } from '@/lib/pdfCoordinates';
 import { PDFDocument } from 'pdf-lib';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { PdfWorkspace } from '@/components/pdf/PdfWorkspace';
+import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
+import { WatermarkConfig } from '@/lib/ai/toolPlanner';
 import {
   Stamp,
   Sliders,
@@ -74,6 +77,13 @@ export function WatermarkPdfTool() {
 
   const handleApplyWatermark = async () => {
     if (!file || !fileBuffer) return;
+
+    // Enforce signup-required setting before execution
+    const access = await assertToolExecutionAccess('add-watermark');
+    if (!access.allowed) {
+      setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
 
     setIsProcessing(true);
     setErrorMessage(null);
@@ -165,11 +175,37 @@ export function WatermarkPdfTool() {
     return (
       <div className="w-full space-y-4">
         {errorMessage && (
-          <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+          <div className="p-4 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
             <AlertCircle size={16} className="shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
+
+        <ToolInstructionBar
+          toolId="add-watermark"
+          totalPages={totalPages}
+          onApplyWatermarkConfig={(cfg: WatermarkConfig) => {
+            if (cfg.text) setWatermarkText(cfg.text);
+            if (typeof cfg.opacity === 'number') setOpacity(cfg.opacity);
+            if (typeof cfg.rotation === 'number') setRotation(cfg.rotation);
+            if (typeof cfg.fontSize === 'number') setFontSize(cfg.fontSize);
+            if (cfg.pageScope) setPageScope(cfg.pageScope);
+            if (cfg.colorHex) {
+              const matchedPreset = COLOR_PRESETS.find(
+                (p) => p.hex.toLowerCase() === cfg.colorHex!.toLowerCase()
+              );
+              if (matchedPreset) {
+                setSelectedColor(matchedPreset);
+              } else {
+                setSelectedColor({
+                  name: 'Custom',
+                  hex: cfg.colorHex,
+                  rgb: { r: 0.4, g: 0.4, b: 0.4 },
+                });
+              }
+            }
+          }}
+        />
 
         <PdfWorkspace
           title="Add Watermark — Interactive Visual Stamping"
@@ -199,7 +235,7 @@ export function WatermarkPdfTool() {
           <div className="space-y-4">
             {/* Watermark Text Input */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+              <label className="text-xs font-semibold text-ink block mb-1.5">
                 Watermark Text
               </label>
               <input
@@ -207,7 +243,7 @@ export function WatermarkPdfTool() {
                 value={watermarkText}
                 onChange={(e) => setWatermarkText(e.target.value)}
                 placeholder="e.g. CONFIDENTIAL, DRAFT, SAMPLE"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-brand-500 outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-md border border-border bg-surface text-ink text-xs font-semibold focus:ring-2 focus:ring-brand outline-hidden"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {['CONFIDENTIAL', 'DRAFT', 'DO NOT COPY', 'SAMPLE'].map((preset) => (
@@ -215,7 +251,7 @@ export function WatermarkPdfTool() {
                     key={preset}
                     type="button"
                     onClick={() => setWatermarkText(preset)}
-                    className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                    className="text-[10px] px-2 py-0.5 rounded-md bg-paper text-muted hover:bg-paper"
                   >
                     {preset}
                   </button>
@@ -226,7 +262,7 @@ export function WatermarkPdfTool() {
             {/* Position Preset / Drag Notice */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="text-xs font-semibold text-ink">
                   Position
                 </label>
                 {isCustomDragged && (
@@ -236,7 +272,7 @@ export function WatermarkPdfTool() {
                       setPosition({ x: 200, y: 350 });
                       setIsCustomDragged(false);
                     }}
-                    className="text-[11px] text-brand-600 dark:text-brand-400 hover:underline font-semibold"
+                    className="text-[11px] text-brand hover:underline font-semibold"
                   >
                     Center Reset
                   </button>
@@ -249,10 +285,10 @@ export function WatermarkPdfTool() {
                     setPosition({ x: 200, y: 350 });
                     setIsCustomDragged(false);
                   }}
-                  className={`py-1.5 px-2.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`py-1.5 px-2.5 rounded-md text-xs font-bold transition-all ${
                     !isCustomDragged
                       ? 'bg-brand-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      : 'bg-paper text-ink'
                   }`}
                 >
                   Page Center
@@ -263,7 +299,7 @@ export function WatermarkPdfTool() {
                     setPosition({ x: 40, y: 60 });
                     setIsCustomDragged(true);
                   }}
-                  className="py-1.5 px-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200"
+                  className="py-1.5 px-2.5 rounded-md text-xs font-bold bg-paper text-ink hover:bg-paper"
                 >
                   Top Left
                 </button>
@@ -273,7 +309,7 @@ export function WatermarkPdfTool() {
                     setPosition({ x: 200, y: 680 });
                     setIsCustomDragged(true);
                   }}
-                  className="py-1.5 px-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200"
+                  className="py-1.5 px-2.5 rounded-md text-xs font-bold bg-paper text-ink hover:bg-paper"
                 >
                   Bottom Footer
                 </button>
@@ -283,12 +319,12 @@ export function WatermarkPdfTool() {
                     setPosition({ x: 300, y: 60 });
                     setIsCustomDragged(true);
                   }}
-                  className="py-1.5 px-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200"
+                  className="py-1.5 px-2.5 rounded-md text-xs font-bold bg-paper text-ink hover:bg-paper"
                 >
                   Top Right
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
+              <p className="text-[11px] text-muted mt-1 flex items-center gap-1">
                 <Move size={12} /> Drag the watermark directly on the document preview!
               </p>
             </div>
@@ -296,10 +332,10 @@ export function WatermarkPdfTool() {
             {/* Opacity Slider */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="text-xs font-semibold text-ink">
                   Opacity
                 </label>
-                <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
+                <span className="text-xs font-mono font-bold text-muted">
                   {Math.round(opacity * 100)}%
                 </span>
               </div>
@@ -317,10 +353,10 @@ export function WatermarkPdfTool() {
             {/* Rotation Slider */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="text-xs font-semibold text-ink">
                   Rotation Angle
                 </label>
-                <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
+                <span className="text-xs font-mono font-bold text-muted">
                   {rotation}°
                 </span>
               </div>
@@ -339,7 +375,7 @@ export function WatermarkPdfTool() {
                     key={ang}
                     type="button"
                     onClick={() => setRotation(ang)}
-                    className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    className="text-[10px] px-2 py-0.5 rounded-md bg-paper text-muted"
                   >
                     {ang === 0 ? 'Horizontal (0°)' : `${ang}°`}
                   </button>
@@ -350,10 +386,10 @@ export function WatermarkPdfTool() {
             {/* Font Size */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="text-xs font-semibold text-ink">
                   Font Size
                 </label>
-                <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
+                <span className="text-xs font-mono font-bold text-muted">
                   {fontSize} pt
                 </span>
               </div>
@@ -370,7 +406,7 @@ export function WatermarkPdfTool() {
 
             {/* Color Palette */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+              <label className="text-xs font-semibold text-ink block mb-1.5">
                 Stamp Color
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -379,17 +415,17 @@ export function WatermarkPdfTool() {
                     key={col.name}
                     type="button"
                     onClick={() => setSelectedColor(col)}
-                    className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-all ${
+                    className={`p-2 rounded-md border text-left flex items-center gap-2 transition-all ${
                       selectedColor.name === col.name
                         ? 'border-brand-600 bg-brand-50 dark:bg-brand-950/40 shadow-xs'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        : 'border-border hover:bg-slate-50 dark:hover:bg-surface'
                     }`}
                   >
                     <span
                       className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/20"
                       style={{ backgroundColor: col.hex }}
                     />
-                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    <span className="text-[11px] font-semibold text-ink truncate">
                       {col.name.split(' ')[0]}
                     </span>
                   </button>
@@ -399,7 +435,7 @@ export function WatermarkPdfTool() {
 
             {/* Target Pages */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+              <label className="text-xs font-semibold text-ink block mb-1.5">
                 Target Pages
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -413,10 +449,10 @@ export function WatermarkPdfTool() {
                     key={opt.id}
                     type="button"
                     onClick={() => setPageScope(opt.id as any)}
-                    className={`py-1.5 px-2 rounded-xl text-xs font-bold transition-all ${
+                    className={`py-1.5 px-2 rounded-md text-xs font-bold transition-all ${
                       pageScope === opt.id
                         ? 'bg-brand-600 text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        : 'bg-paper text-ink'
                     }`}
                   >
                     {opt.label}
@@ -433,10 +469,10 @@ export function WatermarkPdfTool() {
   return (
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Add Watermark to PDF
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+        <p className="text-sm text-muted leading-relaxed">
           Position, rotate, and style a custom watermark stamp directly onto your PDF pages with real-time interactive preview.
         </p>
       </div>

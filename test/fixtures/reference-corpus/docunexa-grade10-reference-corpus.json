@@ -1,0 +1,816 @@
+{
+  "schemaVersion": 1,
+  "datasetType": "docunexa-reviewed-unit-boundary-reference",
+  "pageIndexConvention": "1-based physical PDF page indexes. Do not confuse these with the printed textbook page numbers.",
+  "labelStatus": "assistant-reviewed-candidate; require owner approval before treating as final acceptance labels",
+  "use": "Seed local reference examples and regression tests for PDF Unit Cutter. This is deterministic test data, not model training.",
+  "privacy": "Only metadata, hashes, titles, and page ranges are included. The textbook PDFs themselves are not embedded.",
+  "documents": [
+    {
+      "id": "et-grade10-geography-reference-001",
+      "sourceFileName": "grade-10-geography.pdf",
+      "displayName": "Geography Grade 10",
+      "subject": "Geography",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Landforms of Africa",
+          "startPage": 7,
+          "endPage": 30
+        },
+        {
+          "unit": 2,
+          "title": "Climate of Africa",
+          "startPage": 31,
+          "endPage": 56
+        },
+        {
+          "unit": 3,
+          "title": "Natural Resource Base of Africa",
+          "startPage": 57,
+          "endPage": 92
+        },
+        {
+          "unit": 4,
+          "title": "Population of Africa",
+          "startPage": 93,
+          "endPage": 124
+        },
+        {
+          "unit": 5,
+          "title": "Major Economic and Cultural Activities of Africa",
+          "startPage": 125,
+          "endPage": 150
+        },
+        {
+          "unit": 6,
+          "title": "Human-Natural Environment Interactions",
+          "startPage": 151,
+          "endPage": 164
+        },
+        {
+          "unit": 7,
+          "title": "Geographic Issues and Public Concerns in Africa",
+          "startPage": 165,
+          "endPage": 180
+        },
+        {
+          "unit": 8,
+          "title": "Geospatial Information and Data Processing",
+          "startPage": 181,
+          "endPage": 211
+        }
+      ],
+      "frontMatterPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "trailingBlankPages": [
+        212,
+        213,
+        214
+      ],
+      "notes": [
+        "The supplied ranges match the inspected physical PDF page boundaries.",
+        "Pages 212-214 are blank and not assigned to a unit."
+      ],
+      "physicalPageCount": 214,
+      "sha256": "c0b8005a54f948f7917e497b749d34d38f4c53503a63e709010499c2b25df671",
+      "validationStatus": "pdf_inspected",
+      "boundarySource": "uploaded_pdf_inspection_and_owner_supplied_ranges",
+      "ownerApproval": "pending"
+    },
+    {
+      "id": "et-grade10-english-reference-001",
+      "sourceFileName": "grade-10-english.pdf",
+      "displayName": "English for Ethiopia Grade 10",
+      "subject": "English",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Population Growth",
+          "startPage": 11,
+          "endPage": 46
+        },
+        {
+          "unit": 2,
+          "title": "Travel Behaviors",
+          "startPage": 47,
+          "endPage": 74
+        },
+        {
+          "unit": 3,
+          "title": "Punctuality",
+          "startPage": 75,
+          "endPage": 101
+        },
+        {
+          "unit": 4,
+          "title": "Tourist Attractions",
+          "startPage": 102,
+          "endPage": 128
+        },
+        {
+          "unit": 5,
+          "title": "Honey Processing",
+          "startPage": 129,
+          "endPage": 153
+        },
+        {
+          "unit": 6,
+          "title": "Migration",
+          "startPage": 154,
+          "endPage": 184
+        },
+        {
+          "unit": 7,
+          "title": "Branding Ethiopia and National Identity",
+          "startPage": 185,
+          "endPage": 226
+        },
+        {
+          "unit": 8,
+          "title": "The Healing Power of Plants",
+          "startPage": 227,
+          "endPage": 252
+        },
+        {
+          "unit": 9,
+          "title": "Multilingualism",
+          "startPage": 253,
+          "endPage": 282
+        },
+        {
+          "unit": 10,
+          "title": "Digital Vs Satellite Television",
+          "startPage": 283,
+          "endPage": 326
+        }
+      ],
+      "frontMatterPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "trailingBlankPages": [],
+      "notes": [
+        "These are 1-based physical PDF page indexes, not printed page labels.",
+        "Unit 2 starts on physical page 47 and continues through physical page 74; Unit 3 begins on physical page 75.",
+        "The ranges supplied in the message are incorrect from Unit 2's end onward because they mix/misalign printed textbook page labels with physical PDF page indexes. The boundaries here follow the actual unit-opening pages in this uploaded PDF."
+      ],
+      "physicalPageCount": 326,
+      "sha256": "8eba5323167f246e47213a1dc0ec8254431da143c4af533c2990a50a608c8174",
+      "validationStatus": "pdf_inspected",
+      "boundarySource": "uploaded_pdf_inspection_and_owner_supplied_ranges",
+      "ownerApproval": "pending"
+    },
+    {
+      "id": "et-grade10-citizenship-education-reference-001",
+      "sourceFileName": null,
+      "displayName": "Citizenship Education Grade 10",
+      "subject": "Citizenship Education",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Unit 1 (title not supplied)",
+          "startPage": 9,
+          "endPage": 31
+        },
+        {
+          "unit": 2,
+          "title": "Unit 2 (title not supplied)",
+          "startPage": 32,
+          "endPage": 64
+        },
+        {
+          "unit": 3,
+          "title": "Unit 3 (title not supplied)",
+          "startPage": 65,
+          "endPage": 87
+        },
+        {
+          "unit": 4,
+          "title": "Unit 4 (title not supplied)",
+          "startPage": 88,
+          "endPage": 108
+        },
+        {
+          "unit": 5,
+          "title": "Unit 5 (title not supplied)",
+          "startPage": 109,
+          "endPage": 132
+        },
+        {
+          "unit": 6,
+          "title": "Unit 6 (title not supplied)",
+          "startPage": 133,
+          "endPage": 147
+        },
+        {
+          "unit": 7,
+          "title": "Unit 7 (title not supplied)",
+          "startPage": 148,
+          "endPage": 172
+        },
+        {
+          "unit": 8,
+          "title": "Unit 8 (title not supplied)",
+          "startPage": 173,
+          "endPage": 201
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 201,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Unit titles were not supplied; generic Unit N labels are placeholders, not extracted textbook titles."
+      ]
+    },
+    {
+      "id": "et-grade10-economics-reference-001",
+      "sourceFileName": null,
+      "displayName": "Economics Grade 10",
+      "subject": "Economics",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Unit 1 (title not supplied)",
+          "startPage": 9,
+          "endPage": 24
+        },
+        {
+          "unit": 2,
+          "title": "Unit 2 (title not supplied)",
+          "startPage": 25,
+          "endPage": 55
+        },
+        {
+          "unit": 3,
+          "title": "Unit 3 (title not supplied)",
+          "startPage": 56,
+          "endPage": 76
+        },
+        {
+          "unit": 4,
+          "title": "Unit 4 (title not supplied)",
+          "startPage": 77,
+          "endPage": 96
+        },
+        {
+          "unit": 5,
+          "title": "Unit 5 (title not supplied)",
+          "startPage": 97,
+          "endPage": 120
+        },
+        {
+          "unit": 6,
+          "title": "Unit 6 (title not supplied)",
+          "startPage": 121,
+          "endPage": 136
+        },
+        {
+          "unit": 7,
+          "title": "Unit 7 (title not supplied)",
+          "startPage": 137,
+          "endPage": 162
+        },
+        {
+          "unit": 8,
+          "title": "Unit 8 (title not supplied)",
+          "startPage": 163,
+          "endPage": 186
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 186,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Unit titles were not supplied; generic Unit N labels are placeholders, not extracted textbook titles."
+      ]
+    },
+    {
+      "id": "et-grade10-chemistry-reference-001",
+      "sourceFileName": null,
+      "displayName": "Chemistry Grade 10",
+      "subject": "Chemistry",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Unit 1 (title not supplied)",
+          "startPage": 8,
+          "endPage": 56
+        },
+        {
+          "unit": 2,
+          "title": "Unit 2 (title not supplied)",
+          "startPage": 57,
+          "endPage": 114
+        },
+        {
+          "unit": 3,
+          "title": "Unit 3 (title not supplied)",
+          "startPage": 115,
+          "endPage": 171
+        },
+        {
+          "unit": 4,
+          "title": "Unit 4 (title not supplied)",
+          "startPage": 172,
+          "endPage": 203
+        },
+        {
+          "unit": 5,
+          "title": "Unit 5 (title not supplied)",
+          "startPage": 204,
+          "endPage": 239
+        },
+        {
+          "unit": 6,
+          "title": "Unit 6 (title not supplied)",
+          "startPage": 240,
+          "endPage": 303
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 303,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Unit titles were not supplied; generic Unit N labels are placeholders, not extracted textbook titles."
+      ]
+    },
+    {
+      "id": "et-grade10-information-technology-reference-001",
+      "sourceFileName": null,
+      "displayName": "Information Technology Grade 10",
+      "subject": "Information Technology",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Organization of Files",
+          "startPage": 8,
+          "endPage": 42
+        },
+        {
+          "unit": 2,
+          "title": "Computer Network",
+          "startPage": 43,
+          "endPage": 87
+        },
+        {
+          "unit": 3,
+          "title": "Application Software",
+          "startPage": 88,
+          "endPage": 145
+        },
+        {
+          "unit": 4,
+          "title": "Image Processing and Multimedia",
+          "startPage": 146,
+          "endPage": 188
+        },
+        {
+          "unit": 5,
+          "title": "Information and Computer Security",
+          "startPage": 189,
+          "endPage": 210
+        },
+        {
+          "unit": 6,
+          "title": "Fundamentals of Programming",
+          "startPage": 211,
+          "endPage": 234
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 234,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified."
+      ]
+    },
+    {
+      "id": "et-grade10-mathematics-reference-001",
+      "sourceFileName": null,
+      "displayName": "Mathematics Grade 10",
+      "subject": "Mathematics",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Relations and Functions",
+          "startPage": 10,
+          "endPage": 75
+        },
+        {
+          "unit": 2,
+          "title": "Polynomial Functions",
+          "startPage": 76,
+          "endPage": 129
+        },
+        {
+          "unit": 3,
+          "title": "Exponential and Logarithmic Functions",
+          "startPage": 130,
+          "endPage": 207
+        },
+        {
+          "unit": 4,
+          "title": "Trigonometric Functions",
+          "startPage": 208,
+          "endPage": 259
+        },
+        {
+          "unit": 5,
+          "title": "Circles",
+          "startPage": 260,
+          "endPage": 295
+        },
+        {
+          "unit": 6,
+          "title": "Solid Figures",
+          "startPage": 296,
+          "endPage": 353
+        },
+        {
+          "unit": 7,
+          "title": "Coordinate Geometry",
+          "startPage": 354,
+          "endPage": 389
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [
+        {
+          "title": "Appendices/tables",
+          "startPage": 390,
+          "endPage": 394
+        }
+      ],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 394,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Appendices are separate non-unit sections and must not be merged into the final unit unless the owner explicitly requests it."
+      ]
+    },
+    {
+      "id": "et-grade10-physics-reference-001",
+      "sourceFileName": null,
+      "displayName": "Physics Grade 10",
+      "subject": "Physics",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Vector Quantities",
+          "startPage": 7,
+          "endPage": 26
+        },
+        {
+          "unit": 2,
+          "title": "Uniformly Accelerated Motion",
+          "startPage": 27,
+          "endPage": 64
+        },
+        {
+          "unit": 3,
+          "title": "Elasticity and Static Equilibrium of Rigid Body",
+          "startPage": 65,
+          "endPage": 96
+        },
+        {
+          "unit": 4,
+          "title": "Static and Current Electricity",
+          "startPage": 97,
+          "endPage": 156
+        },
+        {
+          "unit": 5,
+          "title": "Magnetism",
+          "startPage": 157,
+          "endPage": 182
+        },
+        {
+          "unit": 6,
+          "title": "Electromagnetic Waves and Geometrical Optics",
+          "startPage": 183,
+          "endPage": 255
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [
+        256,
+        257,
+        258
+      ],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 258,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Trailing blank pages were reported by the owner; confirm them visually against the uploaded PDF."
+      ]
+    },
+    {
+      "id": "et-grade10-health-physical-education-reference-001",
+      "sourceFileName": null,
+      "displayName": "Health and Physical Education Grade 10",
+      "subject": "Health and Physical Education",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Sport and Society",
+          "startPage": 10,
+          "endPage": 25
+        },
+        {
+          "unit": 2,
+          "title": "Health and Physical Fitness",
+          "startPage": 26,
+          "endPage": 51
+        },
+        {
+          "unit": 3,
+          "title": "Athletics",
+          "startPage": 52,
+          "endPage": 74
+        },
+        {
+          "unit": 4,
+          "title": "Football",
+          "startPage": 75,
+          "endPage": 93
+        },
+        {
+          "unit": 5,
+          "title": "Volleyball",
+          "startPage": 94,
+          "endPage": 107
+        },
+        {
+          "unit": 6,
+          "title": "Basketball",
+          "startPage": 108,
+          "endPage": 120
+        },
+        {
+          "unit": 7,
+          "title": "Handball",
+          "startPage": 121,
+          "endPage": 135
+        },
+        {
+          "unit": 8,
+          "title": "Self-Defence and Sport Ethics",
+          "startPage": 136,
+          "endPage": 158
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 158,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified."
+      ]
+    },
+    {
+      "id": "et-grade10-amharic-reference-001",
+      "sourceFileName": null,
+      "displayName": "Amharic Grade 10",
+      "subject": "Amharic",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "ቋንቋና ማህበረሰብ",
+          "startPage": 6,
+          "endPage": 18
+        },
+        {
+          "unit": 2,
+          "title": "ባህላዊ ጋብቻ",
+          "startPage": 19,
+          "endPage": 35
+        },
+        {
+          "unit": 3,
+          "title": "ሴቶች እና እድገት",
+          "startPage": 36,
+          "endPage": 52
+        },
+        {
+          "unit": 4,
+          "title": "በልዩነት ውስጥ ያለ አንድነት",
+          "startPage": 53,
+          "endPage": 70
+        },
+        {
+          "unit": 5,
+          "title": "የቋንቋ ለዛ",
+          "startPage": 71,
+          "endPage": 89
+        },
+        {
+          "unit": 6,
+          "title": "የታላላቶች ሚና",
+          "startPage": 90,
+          "endPage": 105
+        },
+        {
+          "unit": 7,
+          "title": "ረጅም ልቦለድ",
+          "startPage": 106,
+          "endPage": 122
+        },
+        {
+          "unit": 8,
+          "title": "ማህበራዊ መገናኛ ብዙኀን",
+          "startPage": 123,
+          "endPage": 141
+        },
+        {
+          "unit": 9,
+          "title": "ሥራ ፈጠራ",
+          "startPage": 142,
+          "endPage": 156
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [],
+      "appendices": [
+        {
+          "title": "Appendices",
+          "startPage": 157,
+          "endPage": 164
+        }
+      ],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 164,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Appendices are separate non-unit sections and must not be merged into the final unit unless the owner explicitly requests it."
+      ]
+    },
+    {
+      "id": "et-grade10-biology-reference-001",
+      "sourceFileName": null,
+      "displayName": "Biology Grade 10",
+      "subject": "Biology",
+      "grade": 10,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Sub-fields of Biology",
+          "startPage": 7,
+          "endPage": 22
+        },
+        {
+          "unit": 2,
+          "title": "Plants",
+          "startPage": 23,
+          "endPage": 55
+        },
+        {
+          "unit": 3,
+          "title": "Biochemical Molecules",
+          "startPage": 56,
+          "endPage": 86
+        },
+        {
+          "unit": 4,
+          "title": "Cell Reproduction",
+          "startPage": 87,
+          "endPage": 99
+        },
+        {
+          "unit": 5,
+          "title": "Human Biology",
+          "startPage": 100,
+          "endPage": 158
+        },
+        {
+          "unit": 6,
+          "title": "Ecological Interaction",
+          "startPage": 159,
+          "endPage": 180
+        }
+      ],
+      "frontMatterPages": null,
+      "trailingBlankPages": [
+        181,
+        182
+      ],
+      "appendices": [],
+      "physicalPageCount": null,
+      "maximumReferencedPage": 182,
+      "sha256": null,
+      "validationStatus": "awaiting_pdf_upload",
+      "boundarySource": "owner_supplied_page_ranges_not_yet_checked_against_pdf",
+      "ownerApproval": "pending",
+      "notes": [
+        "Page ranges were supplied by the owner and are recorded as 1-based physical PDF page indexes.",
+        "The original PDF has not yet been uploaded and inspected in this conversation.",
+        "Do not invent a filename, physical page count, front matter range, or SHA-256 fingerprint.",
+        "Verify all unit openings and actual page boundaries against the original PDF before marking this reference physically verified.",
+        "Trailing blank pages were reported by the owner; confirm them visually against the uploaded PDF."
+      ]
+    }
+  ],
+  "datasetRevision": 2,
+  "documentCount": 11,
+  "referenceUnitCount": 82,
+  "appendixSectionsAreUnits": false,
+  "validationPolicy": {
+    "pdfInspected": "The source PDF was available and its physical page structure was inspected.",
+    "awaitingPdfUpload": "Ranges were supplied by the owner but the corresponding PDF file has not yet been uploaded/inspected. Do not treat them as physically verified or generate a file hash.",
+    "ownerApproval": "The owner must still review and mark detector output Correct before it becomes an accepted golden example."
+  }
+}

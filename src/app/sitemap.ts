@@ -115,19 +115,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.5,
     },
-    // Backwards-compatible aliases
-    {
-      url: `${CANONICAL_BASE}/terms`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.5,
-    },
-    {
-      url: `${CANONICAL_BASE}/privacy`,
-      lastModified,
-      changeFrequency: 'monthly',
-      priority: 0.5,
-    },
     {
       url: `${CANONICAL_BASE}/security`,
       lastModified,
@@ -136,7 +123,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.map((tool) => ({
+  const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden).map((tool) => ({
     url: `${CANONICAL_BASE}/tools/${tool.slug}`,
     lastModified,
     changeFrequency: 'weekly',

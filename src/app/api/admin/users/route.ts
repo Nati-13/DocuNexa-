@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { UserPlan } from '@/lib/supabase/types';
 import { parseExactUsdt } from '@/lib/payments/bybit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 
@@ -38,8 +39,8 @@ export async function GET(req: NextRequest) {
       query = query.ilike('email', `%${search}%`);
     }
 
-    if (plan && (plan === 'free' || plan === 'ad_free')) {
-      query = query.eq('plan', plan);
+    if (plan && plan !== 'all') {
+      query = query.eq('plan', plan as UserPlan);
     }
 
     if (status === 'suspended') {

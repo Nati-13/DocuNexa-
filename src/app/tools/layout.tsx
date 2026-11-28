@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: 'https://docunexa.pro.et/icon.svg',
+        url: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
         width: 512,
         height: 512,
         alt: 'DocuNexa PDF Tools Directory',
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
     description:
       'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
-    images: ['https://docunexa.pro.et/icon.svg'],
+    images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
 };
 

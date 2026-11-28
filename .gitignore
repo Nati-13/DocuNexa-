@@ -3,8 +3,9 @@ node_modules/
 /.pnp
 .pnp.js
 
-# Production build artifacts
+# Production & isolated staging build artifacts
 .next/
+.next-staging/
 out/
 build/
 dist/
@@ -35,9 +36,11 @@ Thumbs.db
 test-output/
 *.zip
 *.pdf
+*.traineddata
 scratch/
 tmp/
 temp/
+backups/
 *.tsbuildinfo
 .data/
 supabase/.temp/
