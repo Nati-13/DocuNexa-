@@ -20,12 +20,12 @@ Production `public.coupons` also lacks `applicable_plan_ids`, while current coup
 
 `Could not find the 'applicable_plan_ids' column of 'coupons' in the schema cache`
 
-The Production database also does not yet contain the newer unified support-chat conversation tables or `public.ai_usage_ledger`.
+The Production database also does not yet contain the newer unified support-chat conversation tables or `public.ai_usage_ledger`. Read-only function inspection confirmed that `public.redeem_zero_cost_coupon_atomic` exists only with the legacy signature `(p_user_id uuid, p_coupon_id uuid, p_order_id text)`, while the current application supplies the additional `p_plan_id` argument; 100%-coupon activation can therefore fail even after the coupon column is added. Production does have `public.check_rate_limit(p_key text, p_max_requests integer, p_window_seconds integer)`, so the new hashed-IP daily support limit can use the existing persistent limiter after its code is deployed.
 
 ### Migration history drift
 
 - Production records **14** applied migrations.
-- Staging records **36** applied migrations after the AI RPC privilege-hardening migration.
+- Staging records **37** applied migrations, including the two AI ledger privilege/concurrency migrations applied during this remediation.
 - The first 14 Production migration version identifiers differ from the current repository migration filenames. The corresponding historical changes must be matched by schema/function evidence and reconciled in migration history before any CLI push. Do not blindly rerun the repository's baseline migrations.
 - Production is missing the newer payment/coupon/support/AI/receipt migrations that are present on staging.
 
@@ -47,7 +47,7 @@ Read-only checks on 2026-11-28 returned:
 
 Preflight also found:
 - Two duplicate Telegram `update_id` groups: update IDs `123999` (4 rows) and `888123` (3 rows). Rows within each group have the same message hash and customer chat ID. The upcoming unique-idempotency migration explicitly blocks on duplicate IDs. Preserve every support-ticket record when reconciling; do not delete ticket history.
-- 13 expired pending payment orders; none had detected/confirmed transaction evidence in the preflight query. Do not expire or rewrite order rows outside the reviewed migration/transaction.
+- 13 expired pending payment orders; a follow-up evidence check found **0** with detected, confirmed, transaction, block, deposit, or received-amount evidence. Do not expire or rewrite order rows outside the reviewed migration/transaction.
 - Coupon code, coupon/user redemption, and coupon/payment-order duplicate checks returned zero duplicates.
 
 These are point-in-time counts, not a substitute for a backup.
