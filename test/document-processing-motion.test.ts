@@ -7,6 +7,8 @@ const modal=read('../src/components/ProgressModal.tsx');
 const home=read('../src/app/page.tsx');
 const css=read('../src/app/globals.css');
 assert.match(drop,/Preparing your files/);
+assert.match(drop,/isPreparing \? 'Preparing your files/);
+assert.match(drop,/Checking file details locally in your browser/);
 assert.match(drop,/selectFiles/);
 assert.match(progress,/dnx-progress-fill/);
 assert.match(modal,/dnx-progress-fill/);

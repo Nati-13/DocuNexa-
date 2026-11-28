@@ -110,10 +110,10 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
         {/* Text */}
         <div>
           <h3 className="text-lg md:text-xl font-bold text-ink group-hover:text-brand transition-colors">
-            {title}
+            {isPreparing ? 'Preparing your files...' : title}
           </h3>
           <p className="text-xs md:text-sm text-muted mt-1">
-            {subtitle}
+            {isPreparing ? 'Checking file details locally in your browser...' : subtitle}
           </p>
         </div>
 
