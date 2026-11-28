@@ -9,7 +9,8 @@ import assert from 'assert';
 process.env.DOCUNEXA_TEST_ENV = 'true';
 
 import { NextRequest } from 'next/server';
-import { POST as supportChatRoute, SUPPORT_CHAT_RATE_LIMITS } from '../src/app/api/ai/support-chat/route';
+import { POST as supportChatRoute } from '../src/app/api/ai/support-chat/route';
+import { SUPPORT_CHAT_RATE_LIMITS } from '../src/lib/support/aiChatRateLimits';
 import {
   SUPPORT_STARTING_QUESTIONS,
   getVerifiedToolsList,
