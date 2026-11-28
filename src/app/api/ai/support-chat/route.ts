@@ -4,6 +4,7 @@ import { isWebsiteAiSupportEnabled } from '@/lib/security/killSwitches';
 import { getCurrentProfile } from '@/lib/supabase/server';
 import { AiGateway } from '@/lib/ai/gateway';
 import { AiGatewayError } from '@/lib/ai/types';
+import { SUPPORT_CHAT_RATE_LIMITS } from '@/lib/support/aiChatRateLimits';
 import {
   buildSupportChatSystemPrompt,
   validateSupportChatOutput,
@@ -11,10 +12,6 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export const SUPPORT_CHAT_RATE_LIMITS = {
-  perMinute: 10,
-  perDay: 100,
-} as const;
 
 interface HistoryMessage {
   role: 'user' | 'assistant';
