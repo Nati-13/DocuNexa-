@@ -172,6 +172,32 @@ async function runTests() {
       assert.equal((sql.match(/TO service_role/g) || []).length, 4);
     });
 
+    await test('All ledger mutations serialize shared quota and spend checks with one transaction lock', () => {
+      const sql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261128114004_serialize_ai_usage_budget_ledger.sql'),
+        'utf8'
+      );
+      const functionNames = [
+        'reserve_ai_tokens',
+        'settle_ai_tokens',
+        'cancel_ai_tokens',
+        'increase_ai_reservation',
+      ];
+      for (const fn of functionNames) {
+        const start = sql.indexOf(`CREATE OR REPLACE FUNCTION public.${fn}`);
+        assert.ok(start >= 0, `Missing serialized function ${fn}`);
+        const nextFunction = sql.indexOf('CREATE OR REPLACE FUNCTION public.', start + 1);
+        const body = sql.slice(start, nextFunction < 0 ? sql.length : nextFunction);
+        const lock = body.indexOf('pg_advisory_xact_lock(741209, 1)');
+        assert.ok(lock >= 0, `${fn} must acquire the shared transaction lock`);
+        if (fn === 'reserve_ai_tokens' || fn === 'increase_ai_reservation') {
+          const spendRead = body.indexOf('SUM(estimated_cost_usd)');
+          assert.ok(spendRead > lock, `${fn} must acquire the lock before reading monthly spend`);
+        }
+      }
+      assert.equal((sql.match(/pg_advisory_xact_lock\(741209, 1\)/g) || []).length, 4);
+    });
+
     console.log(`\nAI persistent ledger: ${passed}/${total} passed.`);
   } finally {
     setMockAdminSupabaseClient(null);
