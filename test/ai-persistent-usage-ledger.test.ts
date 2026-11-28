@@ -1,0 +1,189 @@
+/**
+ * DocuNexa 2.0 — Persistent AI usage ledger and RPC privilege regression tests.
+ *
+ * All Supabase calls are mocked. No live database or provider request is made.
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+process.env.DOCUNEXA_TEST_ENV = 'true';
+process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED = 'true';
+process.env.VERCEL_ENV = 'production';
+process.env.AI_DAILY_TOKEN_LIMIT_FREE = '10000';
+process.env.AI_MONTHLY_SPEND_LIMIT_USD = '25';
+
+import {
+  AiBudgetExceededError,
+  AiQuotaExceededError,
+} from '../src/lib/ai/types';
+import { AiUsageLedger } from '../src/lib/ai/usageLedger';
+import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
+
+type RpcCall = { name: string; args: Record<string, unknown> };
+
+async function runTests() {
+  let passed = 0;
+  let total = 0;
+  const calls: RpcCall[] = [];
+  let rpcData: any = { success: true };
+  let rpcError: any = null;
+
+  const mockAdmin = {
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      calls.push({ name, args });
+      return { data: rpcData, error: rpcError };
+    },
+  };
+
+  async function test(name: string, fn: () => void | Promise<void>) {
+    total += 1;
+    try {
+      await fn();
+      passed += 1;
+      console.log(`✓ [PASS] ${name}`);
+    } catch (error: any) {
+      console.error(`✗ [FAIL] ${name}: ${error?.message || error}`);
+      throw error;
+    }
+  }
+
+  setMockAdminSupabaseClient(mockAdmin as any);
+
+  try {
+    const ledger = AiUsageLedger.resetInstance();
+
+    await test('Production mode uses the persistent database ledger', async () => {
+      const result = await ledger.reserve({
+        userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        requestId: 'ai-request-001',
+        tier: 'free',
+        estimatedTokens: 1200,
+        estimatedCostUsd: 0.0025,
+      });
+
+      assert.deepEqual(result, { reservationId: 'ai-request-001', allowed: true });
+      assert.equal(calls[0].name, 'reserve_ai_tokens');
+      assert.deepEqual(calls[0].args, {
+        p_request_id: 'ai-request-001',
+        p_user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        p_tier: 'free',
+        p_estimated_tokens: 1200,
+        p_daily_limit: 10000,
+        p_monthly_spend_limit: 25,
+        p_estimated_cost_usd: 0.0025,
+      });
+    });
+
+    await test('Anonymous requests do not send a non-UUID user identifier to PostgreSQL', async () => {
+      await ledger.reserve({
+        requestId: 'ai-request-anonymous',
+        tier: 'free',
+        estimatedTokens: 50,
+        estimatedCostUsd: 0.0001,
+      });
+      assert.equal(calls.at(-1)?.args.p_user_id, null);
+    });
+
+    await test('Usage settlement records the actual provider and selected model', async () => {
+      await ledger.settle(
+        'ai-request-001',
+        {
+          promptTokens: 1000,
+          completionTokens: 250,
+          totalTokens: 1250,
+          estimatedCostUsd: 0.003,
+        },
+        'nvidia',
+        'deepseek-ai/deepseek-v4.1-flash'
+      );
+
+      const call = calls.at(-1)!;
+      assert.equal(call.name, 'settle_ai_tokens');
+      assert.deepEqual(call.args, {
+        p_request_id: 'ai-request-001',
+        p_provider: 'nvidia',
+        p_model: 'deepseek-ai/deepseek-v4.1-flash',
+        p_prompt_tokens: 1000,
+        p_completion_tokens: 250,
+        p_estimated_cost_usd: 0.003,
+      });
+    });
+
+    await test('Cancellation uses the durable request ID', async () => {
+      await ledger.cancel('ai-request-001');
+      assert.equal(calls.at(-1)?.name, 'cancel_ai_tokens');
+      assert.deepEqual(calls.at(-1)?.args, { p_request_id: 'ai-request-001' });
+    });
+
+    await test('Fallback cost increases remain subject to the configured monthly cap', async () => {
+      await ledger.increaseReservation('ai-request-001', 0.001);
+      assert.equal(calls.at(-1)?.name, 'increase_ai_reservation');
+      assert.deepEqual(calls.at(-1)?.args, {
+        p_request_id: 'ai-request-001',
+        p_additional_cost_usd: 0.001,
+        p_monthly_spend_limit: 25,
+      });
+    });
+
+    await test('Daily quota rejection fails closed', async () => {
+      rpcData = { success: false, error: 'QUOTA_EXCEEDED', message: 'Daily quota reached' };
+      await assert.rejects(
+        () => ledger.reserve({ requestId: 'ai-request-quota', tier: 'free' }),
+        (error: any) => error instanceof AiQuotaExceededError && error.message === 'Daily quota reached'
+      );
+      rpcData = { success: true };
+    });
+
+    await test('Monthly budget rejection fails closed', async () => {
+      rpcData = { success: false, error: 'MONTHLY_BUDGET_EXCEEDED', message: 'Monthly budget reached' };
+      await assert.rejects(
+        () => ledger.reserve({ requestId: 'ai-request-budget', tier: 'free' }),
+        (error: any) => error instanceof AiBudgetExceededError && error.message === 'Monthly budget reached'
+      );
+      rpcData = { success: true };
+    });
+
+    await test('Missing production RPC fails closed without using in-memory fallback', async () => {
+      rpcError = { code: 'PGRST202', message: 'function not found' };
+      await assert.rejects(
+        () => ledger.reserve({ requestId: 'ai-request-no-rpc', tier: 'free' }),
+        (error: any) => error instanceof AiBudgetExceededError && error.message.includes('database synchronization')
+      );
+      rpcError = null;
+    });
+
+    await test('Migration revokes public/anon/authenticated access and grants service_role only', () => {
+      const sql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261128150000_harden_ai_usage_ledger_rpc_execute.sql'),
+        'utf8'
+      );
+      for (const fn of [
+        'reserve_ai_tokens',
+        'settle_ai_tokens',
+        'cancel_ai_tokens',
+        'increase_ai_reservation',
+      ]) {
+        const section = sql.split(`FUNCTION public.${fn}`)[1];
+        assert.ok(section, `Missing privilege statement for ${fn}`);
+      }
+      assert.equal((sql.match(/FROM PUBLIC, anon, authenticated/g) || []).length, 4);
+      assert.equal((sql.match(/TO service_role/g) || []).length, 4);
+    });
+
+    console.log(`\nAI persistent ledger: ${passed}/${total} passed.`);
+  } finally {
+    setMockAdminSupabaseClient(null);
+    delete process.env.DOCUNEXA_TEST_ENV;
+    delete process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED;
+    delete process.env.VERCEL_ENV;
+    delete process.env.AI_DAILY_TOKEN_LIMIT_FREE;
+    delete process.env.AI_MONTHLY_SPEND_LIMIT_USD;
+  }
+}
+
+runTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
