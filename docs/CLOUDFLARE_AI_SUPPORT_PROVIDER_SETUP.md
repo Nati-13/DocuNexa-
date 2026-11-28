@@ -25,8 +25,11 @@ To keep this deployment no-charge:
 - Keep the Cloudflare account on the Workers Free plan.
 - Do not enable Workers Paid, add prepaid AI Gateway credits, or route to a
   third-party model.
-- Treat HTTP 429 as a temporary AI-support outage and preserve human support.
-- Review Cloudflare usage before considering a plan change.
+- Treat HTTP 429 / error 3036 as a temporary AI-support outage and preserve human support.
+- Never upgrade to Workers Paid and never buy or attach prepaid AI Gateway credits for DocuNexa.
+- Keep the account on Workers Free; do not attach a billing method solely to unlock AI models.
+- Cloudflare mode does not invoke the secondary provider, even when it is configured. Quota exhaustion cannot trigger paid fallback.
+- Review Cloudflare usage, but never authorize spending to restore service.
 
 Workers Paid currently starts at $5/month and bills usage above the free
 allocation at the published Neuron rate. Do not upgrade without a separate
@@ -46,6 +49,9 @@ provider value in its usage ledger; this is not a Cloudflare invoice.
 
 The adapter builds the API URL from a fixed Cloudflare hostname and validates
 the Account ID shape. It does not permit a caller-controlled endpoint or model.
+The AI Gateway explicitly disables secondary-provider failover whenever the
+primary provider is Cloudflare, so a rate-limit/quota error cannot trigger
+billing with OpenAI or another configured fallback.
 
 ## Deployment order — do not skip
 
@@ -81,7 +87,9 @@ the Account ID shape. It does not permit a caller-controlled endpoint or model.
 - The endpoint keeps its existing 10/minute IP rate limit and the persistent
   100/day hashed-IP cap from the ledger remediation.
 - Cloudflare quota exhaustion or service unavailability must never bypass
-  human support or disable the PDF tools.
+  human support, invoke another paid provider, or disable the PDF tools.
+- Strict spending boundary: $0. Keep the Cloudflare account on Workers Free;
+  never upgrade, enable prepaid inference credits, or configure a paid fallback.
 - No production flags, Vercel variables, payment settings, or database objects
   are changed by this code change.
 

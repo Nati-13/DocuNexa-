@@ -128,7 +128,38 @@ async function main() {
     else process.env.DOCUNEXA_AI_PROVIDER = originalProvider;
   }
 
-  console.log('PASS: Cloudflare adapter fail-closed config, fixed model, cost, API payload, auth, quota, and gateway selection');
+  // Free-plan quota exhaustion must not fall through to a configured secondary provider.
+  const secondary = new (await import('../src/lib/ai/providers/mockAdapter')).MockProviderAdapter(
+    'Potentially paid secondary',
+    { mode: 'success' }
+  );
+  let cancelled = false;
+  const fakeLedger = {
+    reserve: async () => ({ reservationId: 'synthetic-free-reservation' }),
+    cancel: async () => { cancelled = true; },
+    settle: async () => { throw new Error('Free quota failure must not settle'); },
+  } as any;
+  const quotaGateway = new AiGateway({
+    primaryProvider: adapter,
+    secondaryProvider: secondary,
+    usageLedger: fakeLedger,
+  });
+  await withFetch(async () => new Response(
+    JSON.stringify({ errors: [{ code: 3036, message: 'You have used up your daily free allocation' }] }),
+    { status: 429, headers: { 'Content-Type': 'application/json' } }
+  ) as typeof fetch, async () => {
+    await assert.rejects(
+      () => quotaGateway.executeChat({
+        requestId: 'req_cloudflare_no_paid_fallback',
+        messages: [{ role: 'user', content: 'Hello' }],
+      }),
+      AiRateLimitError
+    );
+  });
+  assert.equal(secondary.callCount, 0, 'Cloudflare Free quota exhaustion must never invoke a secondary provider');
+  assert.equal(cancelled, true, 'The reserved usage must be cancelled after free quota exhaustion');
+
+    console.log('PASS: Cloudflare adapter fail-closed config, fixed model, cost, API payload, auth, quota, and gateway selection');
 }
 
 main().catch((error) => {

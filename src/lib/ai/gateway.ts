@@ -148,6 +148,13 @@ export class AiGateway {
       const response = await this.executeWithPrimary(request, reservationId, signal);
       return response;
     } catch (primaryErr: any) {
+      // Strict free mode: never route a Cloudflare request to a secondary provider.
+      // Exhausted free Neurons or Cloudflare outages must stop here, not incur a paid fallback.
+      if (this.primaryProvider.id === 'cloudflare') {
+        await this.usageLedger.cancel(reservationId);
+        throw primaryErr;
+      }
+
       // Determine if error is eligible for fallback failover
       const isEligibleForFailover =
         primaryErr instanceof AiGatewayError ? primaryErr.isFailoverEligible : false;
