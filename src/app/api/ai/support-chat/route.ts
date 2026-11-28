@@ -11,6 +11,11 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+export const SUPPORT_CHAT_RATE_LIMITS = {
+  perMinute: 10,
+  perDay: 100,
+} as const;
+
 interface HistoryMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -43,12 +48,29 @@ export async function POST(req: NextRequest) {
     allowedMethods: ['POST'],
     maxBodyBytes: 16 * 1024, // 16 KB max payload
     rateLimitAction: 'ai-support-chat',
-    maxRequests: 10,
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perMinute,
     windowSeconds: 60,
+    failClosedOnUnavailable: true,
   });
 
   if (errorResponse) {
     return errorResponse;
+  }
+
+  // A separate persistent daily allowance protects anonymous visitors as well
+  // as authenticated users. The rate-limit key hashes the trusted client IP;
+  // raw IP addresses are not stored in the rate_limits key.
+  const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'ai-support-chat-daily',
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+    windowSeconds: 24 * 60 * 60,
+    failClosedOnUnavailable: true,
+  });
+
+  if (dailyRateLimitError) {
+    return dailyRateLimitError;
   }
 
   // 2. Operational Feature Flag & Kill Switch Check (Fail-closed)
