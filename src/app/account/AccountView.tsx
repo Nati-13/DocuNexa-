@@ -19,7 +19,6 @@ import {
   RefreshCw,
   Trash2,
   FileText,
-  Download,
 } from 'lucide-react';
 import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
 import { formatPaymentAmount } from '@/lib/payments/format';

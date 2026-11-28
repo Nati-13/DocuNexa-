@@ -10,6 +10,7 @@ import {
 import { CutProgressItem } from '@/types';
 import { downloadFile } from '@/lib/cutter';
 import { useAccessibleDialog } from '@/lib/a11y/useAccessibleDialog';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 
 interface CompletionModalProps {
   completedItems: CutProgressItem[] | null;

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { downloadFile, isFileSystemAccessSupported, createZipBundle } from '@/lib/cutter';
 import { CANONICAL_FORMATS, resolveFormat } from '@/lib/downloadContract';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 
 export interface ResultFileItem {
   name: string;
