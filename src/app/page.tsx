@@ -688,6 +688,19 @@ export default function HomePage() {
               </div>
             </article>
           ))}
+          {filteredTools.length === 0 && filteredComingSoonTools.length === 0 && (
+            <div className="col-span-full p-10 text-center rounded-xl bg-surface border border-border space-y-3">
+              <p className="text-base font-bold text-ink">No matching tools found</p>
+              <p className="text-xs text-muted">Try another keyword or reset the category filter.</p>
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setActiveCategory('all'); }}
+                className="px-4 py-2 rounded-md bg-brand text-brand-fg text-xs font-semibold"
+              >
+                Reset Filters
+              </button>
+            </div>
+          )}
         </div>
       </Reveal>
 

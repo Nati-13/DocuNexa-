@@ -77,10 +77,10 @@ export default function ToolsDirectoryPage() {
             <span>DocuNexa Toolbox</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-serif font-bold tracking-tight text-ink">
-            All PDF Tools in One Workspace
+            All PDF Tools & Upcoming Features
           </h1>
           <p className="text-muted text-sm sm:text-base leading-relaxed">
-            Document processing runs locally in your browser. Split, merge, convert, compress, edit, secure, and understand your documents with zero document uploads to remote servers.
+            Use today’s available tools or browse upcoming features. Document processing runs locally in your browser, with zero document uploads to remote servers.
           </p>
 
           {/* Search Bar */}
@@ -110,7 +110,7 @@ export default function ToolsDirectoryPage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
+            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length} available + {COMING_SOON_TOOLS.length} soon)
           </button>
           {TOOL_CATEGORIES.map((cat) => (
             <button

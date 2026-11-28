@@ -17,7 +17,7 @@ export const COMING_SOON_TOOLS: ComingSoonToolInfo[] = [
     description: 'Improve writing clarity, tone, flow, and natural readability in supported document text.',
     category: 'intelligence',
     categoryName: 'PDF Intelligence',
-    iconName: 'WandSparkles',
+    iconName: 'Sparkles',
     keywords: ['humanizer', 'rewrite', 'writing', 'tone', 'clarity'],
   },
   {
@@ -26,7 +26,7 @@ export const COMING_SOON_TOOLS: ComingSoonToolInfo[] = [
     description: 'Review writing patterns for indicative AI-generated signals. Results will be probabilistic and will not prove authorship.',
     category: 'intelligence',
     categoryName: 'PDF Intelligence',
-    iconName: 'ScanSearch',
+    iconName: 'Search',
     keywords: ['detector', 'ai writing', 'authorship', 'writing analysis'],
   },
   {
@@ -35,7 +35,7 @@ export const COMING_SOON_TOOLS: ComingSoonToolInfo[] = [
     description: 'Ask questions about a document and explore summaries, key passages, and page references without losing sight of file privacy.',
     category: 'intelligence',
     categoryName: 'PDF Intelligence',
-    iconName: 'MessageCircle',
+    iconName: 'MessageSquare',
     keywords: ['chat', 'ask pdf', 'questions', 'document assistant'],
   },
   {
