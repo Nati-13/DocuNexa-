@@ -26,6 +26,7 @@ import {
   Zap,
   Loader2
 } from 'lucide-react';
+import { COMING_SOON_TOOLS } from '@/config/comingSoonTools';
 import { 
   ALL_TOOLS, 
   TOOL_CATEGORIES, 
@@ -115,6 +116,16 @@ export default function HomePage() {
       tool.name.toLowerCase().includes(q) ||
       tool.description.toLowerCase().includes(q) ||
       tool.keywords.some((k) => k.toLowerCase().includes(q));
+    return matchesCat && matchesSearch;
+  });
+
+  const filteredComingSoonTools = COMING_SOON_TOOLS.filter((tool) => {
+    const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
+    const q = searchQuery.toLowerCase().trim();
+    const matchesSearch = !q ||
+      tool.name.toLowerCase().includes(q) ||
+      tool.description.toLowerCase().includes(q) ||
+      tool.keywords.some((keyword) => keyword.toLowerCase().includes(q));
     return matchesCat && matchesSearch;
   });
 
@@ -526,10 +537,10 @@ export default function HomePage() {
             Complete Toolbox
           </span>
           <h2 className="text-3xl sm:text-4xl font-serif font-bold text-ink">
-            All 34 PDF Tools
+            Explore the DocuNexa Toolbox
           </h2>
           <p className="text-xs sm:text-sm text-muted">
-            Find the exact tool you need by keyword, category, or workflow.
+            34 tools are ready to use today. Upcoming features appear alongside them with a clear Coming Soon label.
           </p>
 
           {/* Search Input */}
@@ -538,7 +549,7 @@ export default function HomePage() {
             <input
               type="text"
               id="search-tools-input"
-              aria-label="Search all 34 PDF tools"
+              aria-label="Search available and upcoming PDF tools"
               placeholder="Search PDF tools... (e.g. split, word, unit, compress)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -559,7 +570,7 @@ export default function HomePage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
+            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length} available + {COMING_SOON_TOOLS.length} soon)
           </button>
           {TOOL_CATEGORIES.map((c) => (
             <button
@@ -652,6 +663,31 @@ export default function HomePage() {
               </Link>
             );
           })}
+          {filteredComingSoonTools.map((tool) => (
+            <article
+              key={tool.id}
+              aria-label={`${tool.name} — Coming Soon`}
+              aria-disabled="true"
+              className="dnx-tool-card relative p-5 rounded-md border border-dashed border-accent/50 bg-surface/75 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-10 h-10 rounded-md bg-accent/10 border border-accent/20 text-accent flex items-center justify-center">
+                  <DynamicIcon name={tool.iconName} size={18} />
+                </div>
+                <span className="px-2 py-1 rounded-full bg-accent/10 border border-accent/25 text-accent text-[9px] font-bold uppercase tracking-wider">
+                  Coming Soon
+                </span>
+              </div>
+              <div className="space-y-2">
+                <h3 className="font-semibold text-sm text-ink">{tool.name}</h3>
+                <p className="text-xs text-muted leading-relaxed line-clamp-3">{tool.description}</p>
+              </div>
+              <div className="mt-1 pt-3 border-t border-border flex items-center justify-between text-[11px] font-semibold">
+                <span className="text-muted">{tool.categoryName}</span>
+                <span className="text-accent">In development</span>
+              </div>
+            </article>
+          ))}
         </div>
       </Reveal>
 

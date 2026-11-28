@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
+const config=read('../src/config/comingSoonTools.ts');
+const home=read('../src/app/page.tsx');
+const directory=read('../src/app/tools/page.tsx');
+assert.match(config,/export const COMING_SOON_TOOLS/);
+assert.match(home,/filteredComingSoonTools\.map/);
+assert.match(directory,/filteredComingSoonTools\.map/);
+assert.match(home,/COMING_SOON_TOOLS\.filter/);
+assert.match(directory,/COMING_SOON_TOOLS\.filter/);
+assert.match(home,/filteredTools\.length === 0 && filteredComingSoonTools\.length === 0/);
+assert.match(directory,/filteredTools\.length === 0 && filteredComingSoonTools\.length === 0/);
+assert.doesNotMatch(config,/OCR & Scan to Text|Compare PDFs/,'Already available OCR and Compare tools must not be duplicated as Coming Soon');
+assert.equal((config.match(/id: '/g)||[]).length,5,'Keep the five unique upcoming roadmap cards');
+console.log('PASS: upcoming tools share the searchable, categorized live tools grid and do not duplicate shipped tools.');

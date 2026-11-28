@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { COMING_SOON_TOOLS } from '@/config/comingSoonTools';
 import { 
   ALL_TOOLS, 
   TOOL_CATEGORIES 
@@ -57,6 +58,16 @@ export default function ToolsDirectoryPage() {
     return matchesCat && matchesSearch;
   });
 
+  const filteredComingSoonTools = COMING_SOON_TOOLS.filter((tool) => {
+    const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
+    const q = searchQuery.toLowerCase().trim();
+    const matchesSearch = !q ||
+      tool.name.toLowerCase().includes(q) ||
+      tool.description.toLowerCase().includes(q) ||
+      tool.keywords.some((keyword) => keyword.toLowerCase().includes(q));
+    return matchesCat && matchesSearch;
+  });
+
   return (
     <main className="min-h-screen bg-paper text-ink transition-colors py-10 md:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
@@ -78,8 +89,8 @@ export default function ToolsDirectoryPage() {
             <input
               type="text"
               id="tools-directory-search"
-              aria-label="Search all 34 PDF tools"
-              placeholder="Search 34 PDF tools... (e.g. split, word, compress, unit, ocr)"
+              aria-label="Search available and upcoming PDF tools"
+              placeholder="Search PDF tools... including upcoming features"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-11 pr-4 py-3 rounded-md bg-surface border border-border text-sm text-ink placeholder:text-muted focus:outline-hidden focus:ring-2 focus:ring-brand transition-colors"
@@ -198,6 +209,31 @@ export default function ToolsDirectoryPage() {
                 </Link>
               );
             })}
+            {filteredComingSoonTools.map((tool) => (
+              <article
+                key={tool.id}
+                aria-label={`${tool.name} — Coming Soon`}
+                aria-disabled="true"
+                className="dnx-tool-card relative p-5 rounded-md border border-dashed border-accent/50 bg-surface/75 flex flex-col justify-between gap-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-10 h-10 rounded-md bg-accent/10 border border-accent/20 text-accent flex items-center justify-center">
+                    <DynamicIcon name={tool.iconName} size={18} />
+                  </div>
+                  <span className="px-2 py-1 rounded-full bg-accent/10 border border-accent/25 text-accent text-[9px] font-bold uppercase tracking-wider">
+                    Coming Soon
+                  </span>
+                </div>
+                <div className="mt-4 space-y-2">
+                  <h3 className="font-semibold text-sm text-ink">{tool.name}</h3>
+                  <p className="text-xs text-muted leading-relaxed line-clamp-3">{tool.description}</p>
+                </div>
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-[11px] font-semibold">
+                  <span className="text-muted">{tool.categoryName}</span>
+                  <span className="text-accent">In development</span>
+                </div>
+              </article>
+            ))}
           </div>
 
           {/* First-Party House Promotion / Ad Placement */}
@@ -205,107 +241,11 @@ export default function ToolsDirectoryPage() {
             <AdSlot slotId="tools-directory-bottom" format="horizontal" />
           </div>
 
-          {/* Coming Soon: AI-Powered Tools */}
-          <section aria-labelledby="coming-soon-ai-heading" className="pt-10 space-y-5">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 id="coming-soon-ai-heading" className="text-xl sm:text-2xl font-serif font-bold text-ink">
-                AI-Powered Tools — Coming Soon
-              </h2>
-              <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wider">
-                Coming Soon
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                {
-                  name: 'AI PDF Translator',
-                  description: 'Translate PDF documents into selected target languages, preserving structure and layout where supported.',
-                },
-                {
-                  name: 'AI Humanizer',
-                  description: 'Improve writing clarity, tone, flow, and natural readability.',
-                },
-                {
-                  name: 'AI Writing Detector',
-                  description: 'Analyze writing patterns and provide indicative assessments of possible AI-generated text. AI detection is probabilistic and cannot conclusively prove authorship.',
-                },
-                {
-                  name: 'Chat with PDF',
-                  description: 'Ask questions about PDF documents, generate summaries, and find information with page references where available.',
-                },
-              ].map((item) => (
-                <article
-                  key={item.name}
-                  aria-label={`${item.name} — Coming Soon`}
-                  className="p-5 rounded-lg bg-surface/60 border border-dashed border-border flex flex-col justify-between gap-3 opacity-90"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold text-ink">{item.name}</h3>
-                      <span className="shrink-0 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider">
-                        COMING SOON
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted leading-relaxed">{item.description}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          {/* Coming Soon: Advanced PDF Tools */}
-          <section aria-labelledby="coming-soon-advanced-heading" className="pt-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 id="coming-soon-advanced-heading" className="text-xl sm:text-2xl font-serif font-bold text-ink">
-                Advanced PDF Tools — Coming Soon
-              </h2>
-              <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[11px] font-bold uppercase tracking-wider">
-                Coming Soon
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                {
-                  name: 'OCR & Scan to Text',
-                  description: 'Extract text from scanned PDFs and make documents searchable or editable.',
-                },
-                {
-                  name: 'Compare PDFs',
-                  description: 'Compare document versions and identify changed, removed, or added content.',
-                },
-                {
-                  name: 'Secure PDF Redaction',
-                  description: 'Permanently remove confidential content and verify that redacted information cannot be recovered.',
-                },
-                {
-                  name: 'Batch PDF Processing',
-                  description: 'Convert, organize, and process multiple PDFs in one workflow.',
-                },
-              ].map((item) => (
-                <article
-                  key={item.name}
-                  aria-label={`${item.name} — Coming Soon`}
-                  className="p-5 rounded-lg bg-surface/60 border border-dashed border-border flex flex-col justify-between gap-3 opacity-90"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold text-ink">{item.name}</h3>
-                      <span className="shrink-0 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider">
-                        COMING SOON
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted leading-relaxed">{item.description}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          {filteredTools.length === 0 && (
+          {filteredTools.length === 0 && filteredComingSoonTools.length === 0 && (
             <div className="p-12 text-center rounded-md bg-surface border border-border max-w-md mx-auto space-y-3">
               <p className="text-base font-bold text-ink">No tools found</p>
               <p className="text-xs text-muted">
-                No matching PDF tools found for &ldquo;{searchQuery}&rdquo;. Try clearing your search query.
+                No matching available or upcoming tools found for &ldquo;{searchQuery}&rdquo;. Try another keyword or clear your filters.
               </p>
               <button
                 onClick={() => {
