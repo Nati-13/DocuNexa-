@@ -140,11 +140,14 @@ Do not set those flags until a production-permitted model endpoint, pricing, quo
 
 The NVIDIA adapter previously ignored the configured `NVIDIA_MODEL` and always used its hard-coded Nemotron default. Draft PR #2 makes model selection configurable, validates model IDs, and ensures usage cost is calculated against the chosen model.
 
-NVIDIA model documentation distinguishes:
-- API Catalog model ID: `deepseek-ai/deepseek-v4.1-flash`
-- NIM 2.1.4 local recipe served model ID: `deepseek-ai/DeepSeek-V4.1-Flash-1017`
+NVIDIA's current model page lists:
+- NVIDIA Build / API Catalog model ID: `deepseek-ai/deepseek-v4.1-flash`.
+- The model page currently marks the Free Endpoint as deprecated and Partner Endpoint as unavailable; downloadable deployment is available.
+- The current NIM 2.1.6 experimental SGLang Model-Free NIM recipe uses the served model ID `deepseek-ai/DeepSeek-V4.1-Flash-1017`, container and recipe version `2.1.6-variant-deepseek-v4.1-flash-1017`, with weights supplied separately.
 
-The hosted `integrate.api.nvidia.com` endpoint is governed by NVIDIA API Trial Terms and remains blocked by DocuNexa's existing Production restriction. Production customer traffic must use a commercially approved partner endpoint or a separately provisioned NVIDIA NIM deployment. Vercel hosts the DocuNexa app/API; it is not the GPU inference host.
+The current NIM support matrix lists high-end multi-GPU configurations (for example, 4 B200/GB200 GPUs or 8 H200 GPUs for the FP8 path). The model-specific deployment documentation describes very large model-weight downloads. This is a separate Linux/Docker GPU inference host, not a Vercel function; it has significant infrastructure and operating costs.
+
+The hosted `integrate.api.nvidia.com` endpoint is governed by NVIDIA API Trial Terms, which limit access to trial/internal evaluation and prohibit production use without a separate applicable subscription. DocuNexa's Production code restriction must remain in place. For production customer traffic, obtain an explicitly production-authorized commercial service arrangement or provision and operate a supported NIM host. Do not point Production at the trial endpoint or enable AI just because an API key exists.
 
 ### Persistent AI usage accounting
 
