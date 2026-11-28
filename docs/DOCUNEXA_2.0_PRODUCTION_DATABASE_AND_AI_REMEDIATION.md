@@ -159,6 +159,8 @@ That privilege migration was applied to staging and verified:
 
 No Production database changes were made.
 
+The support endpoint also enforces two persistent hashed-IP limits: 10 requests per minute and 100 requests per 24 hours. Both rate-limit checks fail closed when the database-backed rate-limit RPC is unavailable. The raw client IP is not stored in the rate-limit key. This daily IP control provides a practical allowance for anonymous visitors, who do not have a `user_id` row for the database AI per-user quota.
+
 ## 5. Current owner/release decisions
 
 - Production checkout remains unavailable until the Production migration chain is safely reconciled and applied.
