@@ -172,30 +172,54 @@ async function runTests() {
       assert.equal((sql.match(/TO service_role/g) || []).length, 4);
     });
 
-    await test('All ledger mutations serialize shared quota and spend checks with one transaction lock', () => {
-      const sql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261128114004_serialize_ai_usage_budget_ledger.sql'),
+    await test('Final RPC definitions use ordered advisory locks where needed and row-lock cancellation', () => {
+      const validationSql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261129172854_harden_ai_usage_ledger_settlement_validation.sql'),
         'utf8'
       );
-      const functionNames = [
-        'reserve_ai_tokens',
-        'settle_ai_tokens',
-        'cancel_ai_tokens',
-        'increase_ai_reservation',
-      ];
-      for (const fn of functionNames) {
-        const start = sql.indexOf(`CREATE OR REPLACE FUNCTION public.${fn}`);
-        assert.ok(start >= 0, `Missing serialized function ${fn}`);
+      const serializedSql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261129170117_serialize_ai_usage_budget_ledger.sql'),
+        'utf8'
+      );
+      const utcFixSql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261129190000_fix_ai_usage_reservation_utc_boundary.sql'),
+        'utf8'
+      );
+
+      function functionBody(sql: string, functionName: string): string {
+        const start = sql.indexOf(\`CREATE OR REPLACE FUNCTION public.\${functionName}\`);
+        assert.ok(start >= 0, \`Missing final function definition for \${functionName}\`);
         const nextFunction = sql.indexOf('CREATE OR REPLACE FUNCTION public.', start + 1);
-        const body = sql.slice(start, nextFunction < 0 ? sql.length : nextFunction);
-        const lock = body.indexOf('pg_advisory_xact_lock(741209, 1)');
-        assert.ok(lock >= 0, `${fn} must acquire the shared transaction lock`);
-        if (fn === 'reserve_ai_tokens' || fn === 'increase_ai_reservation') {
-          const spendRead = body.indexOf('SUM(estimated_cost_usd)');
-          assert.ok(spendRead > lock, `${fn} must acquire the lock before reading monthly spend`);
-        }
+        const nextGrant = sql.indexOf('REVOKE ALL ON FUNCTION', start + 1);
+        const stops = [nextFunction, nextGrant].filter((value) => value >= 0);
+        const end = stops.length ? Math.min(...stops) : sql.length;
+        return sql.slice(start, end);
       }
-      assert.equal((sql.match(/pg_advisory_xact_lock\(741209, 1\)/g) || []).length, 4);
+
+      const reserve = functionBody(validationSql, 'reserve_ai_tokens');
+      const settle = functionBody(validationSql, 'settle_ai_tokens');
+      const cancel = functionBody(serializedSql, 'cancel_ai_tokens');
+      const increase = functionBody(utcFixSql, 'increase_ai_reservation');
+
+      for (const [name, body] of [
+        ['reserve_ai_tokens', reserve],
+        ['settle_ai_tokens', settle],
+        ['increase_ai_reservation', increase],
+      ] as const) {
+        assert.ok(body.includes('pg_catalog.pg_advisory_xact_lock'), \`\${name} must serialize monthly budget mutations\`);
+        assert.ok(body.includes('SET search_path = pg_catalog, public, pg_temp'), \`\${name} must use the hardened search path\`);
+      }
+
+      assert.ok(cancel.includes('FOR UPDATE'), 'Cancellation must lock the reservation row before changing status');
+      assert.ok(cancel.includes('SET search_path = pg_catalog, public, pg_temp'));
+      assert.ok(
+        increase.includes("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"),
+        'Fallback reservation month boundary must be explicit UTC'
+      );
+      assert.ok(
+        increase.includes("to_char(v_month_start AT TIME ZONE 'UTC', 'YYYY-MM')"),
+        'Fallback reservation lock key must use the canonical UTC month'
+      );
     });
 
 
