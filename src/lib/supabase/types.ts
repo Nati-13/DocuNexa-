@@ -1175,6 +1175,41 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      reserve_ai_tokens: {
+        Args: {
+          p_request_id: string;
+          p_user_id: string | null;
+          p_tier: string;
+          p_estimated_tokens: number;
+          p_daily_limit: number;
+          p_monthly_spend_limit: number;
+          p_estimated_cost_usd?: number;
+        };
+        Returns: Json;
+      };
+      settle_ai_tokens: {
+        Args: {
+          p_request_id: string;
+          p_provider: string;
+          p_model: string;
+          p_prompt_tokens: number;
+          p_completion_tokens: number;
+          p_estimated_cost_usd: number;
+        };
+        Returns: Json;
+      };
+      cancel_ai_tokens: {
+        Args: { p_request_id: string };
+        Returns: Json;
+      };
+      increase_ai_reservation: {
+        Args: {
+          p_request_id: string;
+          p_additional_cost_usd: number;
+          p_monthly_spend_limit: number;
+        };
+        Returns: Json;
+      };
       admin_update_tool_access_atomic: {
         Args: {
           p_tool_id: string;

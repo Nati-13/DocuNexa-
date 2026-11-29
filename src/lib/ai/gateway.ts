@@ -246,7 +246,7 @@ export class AiGateway {
       this.primaryBreaker.recordSuccess();
 
       // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
+      await this.usageLedger.settle(reservationId, response.usage, response.providerId, response.model);
 
       this.emitEvent({
         type: 'PRIMARY_SUCCESS',
@@ -287,7 +287,7 @@ export class AiGateway {
       this.secondaryBreaker.recordSuccess();
 
       // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
+      await this.usageLedger.settle(reservationId, response.usage, response.providerId, response.model);
 
       this.emitEvent({
         type: 'FALLBACK_SUCCESS',

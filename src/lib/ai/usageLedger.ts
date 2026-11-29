@@ -14,6 +14,7 @@ import {
   AiQuotaExceededError,
   AiBudgetExceededError,
 } from './types';
+import { createAdminSupabaseClient } from '@/lib/supabase/server';
 
 export interface UsageReservation {
   reservationId: string;
@@ -57,6 +58,64 @@ export class AiUsageLedger {
   private configuredMonthlySpendCeiling: number | null = null;
 
   private constructor() {}
+
+  /**
+   * Production AI usage must be tracked in PostgreSQL so quota and platform
+   * spend ceilings are shared across independent Vercel serverless instances.
+   * Preview/local use can opt in explicitly with DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED.
+   * Offline unit tests opt in explicitly while injecting a mocked admin client.
+   */
+  private usePersistentDatabaseLedger(): boolean {
+    if (process.env.DOCUNEXA_TEST_ENV === 'true') {
+      return process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED === 'true';
+    }
+    return (
+      process.env.VERCEL_ENV === 'production' ||
+      process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED === 'true'
+    );
+  }
+
+  private async callPersistentLedgerRpc(
+    functionName: string,
+    args: Record<string, unknown>
+  ): Promise<Record<string, any>> {
+    try {
+      const admin = createAdminSupabaseClient();
+      const { data, error } = await admin.rpc(functionName as any, args as any);
+      if (error) {
+        throw new AiBudgetExceededError(
+          `Persistent AI usage ledger is unavailable during database synchronization (${error.code || 'RPC_ERROR'}). AI requests are blocked until the database is ready.`
+        );
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new AiBudgetExceededError(
+          'Persistent AI usage ledger returned an invalid response. The AI request was blocked.'
+        );
+      }
+      return data as Record<string, any>;
+    } catch (error: any) {
+      if (error instanceof AiBudgetExceededError) throw error;
+      throw new AiBudgetExceededError(
+        `Persistent AI usage ledger could not be reached. AI requests are blocked (${error?.message || 'database unavailable'}).`
+      );
+    }
+  }
+
+  private throwPersistentLedgerRejection(result: Record<string, any>, operation: string): never {
+    const code = typeof result.error === 'string' ? result.error : 'LEDGER_OPERATION_REJECTED';
+    const message =
+      typeof result.message === 'string'
+        ? result.message
+        : `Persistent AI usage ledger rejected the ${operation} operation.`;
+
+    if (code === 'QUOTA_EXCEEDED' || code === 'QUOTA_NOT_CONFIGURED') {
+      throw new AiQuotaExceededError(message);
+    }
+    if (code === 'MONTHLY_BUDGET_EXCEEDED' || code === 'MONTHLY_BUDGET_NOT_CONFIGURED') {
+      throw new AiBudgetExceededError(message);
+    }
+    throw new AiBudgetExceededError(`${message} (${code})`);
+  }
 
   public static getInstance(): AiUsageLedger {
     if (!AiUsageLedger.instance) {
@@ -189,6 +248,29 @@ export class AiUsageLedger {
     const estimatedTokens = params.estimatedTokens ?? 1000;
     const estimatedCostUsd = params.estimatedCostUsd ?? 0.001;
 
+    if (this.usePersistentDatabaseLedger()) {
+      const dailyLimit = this.getDailyQuotaForTier(tier);
+      const monthlySpendLimit = this.getMonthlySpendCeiling();
+      const normalizedUserId =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
+          ? userId
+          : null;
+      const result = await this.callPersistentLedgerRpc('reserve_ai_tokens', {
+        p_request_id: requestId,
+        p_user_id: normalizedUserId,
+        p_tier: tier,
+        p_estimated_tokens: estimatedTokens,
+        p_daily_limit: dailyLimit,
+        p_monthly_spend_limit: monthlySpendLimit,
+        p_estimated_cost_usd: estimatedCostUsd,
+      });
+      if (result.success !== true) {
+        this.throwPersistentLedgerRejection(result, 'reservation');
+      }
+      // The database uses request_id as the durable idempotency key.
+      return { reservationId: requestId, allowed: true };
+    }
+
     // Idempotency check: if this requestId was already reserved or settled, return existing
     const existing = Array.from(this.reservations.values()).find((r) => r.requestId === requestId);
     if (existing && existing.status === 'reserved') {
@@ -255,7 +337,27 @@ export class AiUsageLedger {
    * Phase 2: Actual Usage Settlement
    * Reconciles estimated reservation with verified provider usage tokens and costs.
    */
-  public async settle(reservationId: string, actualUsage: AiUsage): Promise<void> {
+  public async settle(
+    reservationId: string,
+    actualUsage: AiUsage,
+    provider = 'unknown',
+    model = 'unknown'
+  ): Promise<void> {
+    if (this.usePersistentDatabaseLedger()) {
+      const result = await this.callPersistentLedgerRpc('settle_ai_tokens', {
+        p_request_id: reservationId,
+        p_provider: provider,
+        p_model: model,
+        p_prompt_tokens: actualUsage.promptTokens,
+        p_completion_tokens: actualUsage.completionTokens,
+        p_estimated_cost_usd: actualUsage.estimatedCostUsd,
+      });
+      if (result.success !== true) {
+        this.throwPersistentLedgerRejection(result, 'usage settlement');
+      }
+      return;
+    }
+
     const reservation = this.reservations.get(reservationId);
     if (!reservation) {
       // If reservation not found, track usage directly to prevent unrecorded spend
@@ -297,6 +399,16 @@ export class AiUsageLedger {
    * Cancels a pending reservation on provider failure without consuming quota.
    */
   public async cancel(reservationId: string): Promise<void> {
+    if (this.usePersistentDatabaseLedger()) {
+      const result = await this.callPersistentLedgerRpc('cancel_ai_tokens', {
+        p_request_id: reservationId,
+      });
+      if (result.success !== true) {
+        this.throwPersistentLedgerRejection(result, 'reservation cancellation');
+      }
+      return;
+    }
+
     const reservation = this.reservations.get(reservationId);
     if (reservation && reservation.status === 'reserved') {
       reservation.status = 'cancelled';
@@ -310,6 +422,18 @@ export class AiUsageLedger {
    */
   public async increaseReservation(reservationId: string, additionalCostUsd: number): Promise<void> {
     if (additionalCostUsd <= 0) {
+      return;
+    }
+
+    if (this.usePersistentDatabaseLedger()) {
+      const result = await this.callPersistentLedgerRpc('increase_ai_reservation', {
+        p_request_id: reservationId,
+        p_additional_cost_usd: additionalCostUsd,
+        p_monthly_spend_limit: this.getMonthlySpendCeiling(),
+      });
+      if (result.success !== true) {
+        this.throwPersistentLedgerRejection(result, 'fallback cost reservation');
+      }
       return;
     }
 
