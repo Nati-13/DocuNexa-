@@ -454,11 +454,20 @@ function __OriginkitBase_Globe({
         const loadWorldData = async () => {
             try {
                 setIsLoading(true);
-                const response = await fetch(
-                    "https://cdn.jsdelivr.net/gh/martynafford/natural-earth-geojson@0b9a6ceb0a7032713abd9460ac1e995a9c60cd1e/50m/physical/ne_50m_land.json"
-                );
-                if (!response.ok) throw new Error("Failed to load land data");
+                // Load the bundled Natural Earth 1:50m dataset from this deployment.
+                // The CC0 source data is kept locally so the Globe has no runtime CDN dependency.
+                const response = await fetch("/data/ne_50m_land.json", { cache: "force-cache" });
+                if (!response.ok) {
+                    throw new Error(`Land data request failed: HTTP ${response.status}`);
+                }
                 const landFeatures = await response.json();
+                if (
+                    landFeatures?.type !== "FeatureCollection" ||
+                    !Array.isArray(landFeatures.features) ||
+                    landFeatures.features.length === 0
+                ) {
+                    throw new Error("Land data response is not a valid GeoJSON FeatureCollection");
+                }
 
                 while (continentOutlineGroup.children.length > 0) {
                     continentOutlineGroup.remove(
@@ -721,6 +730,7 @@ function __OriginkitBase_Globe({
                 canvas.style.visibility = "visible";
                 setIsLoading(false);
             } catch (err) {
+                console.error("[Globe] Failed to load local land map data:", err);
                 setError("Failed to load land map data");
                 setIsLoading(false);
             }
