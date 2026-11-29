@@ -71,6 +71,7 @@ export class AiUsageLedger {
     }
     return (
       process.env.VERCEL_ENV === 'production' ||
+      process.env.VERCEL_ENV === 'preview' ||
       process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED === 'true'
     );
   }
@@ -108,7 +109,7 @@ export class AiUsageLedger {
         ? result.message
         : `Persistent AI usage ledger rejected the ${operation} operation.`;
 
-    if (code === 'QUOTA_EXCEEDED' || code === 'QUOTA_NOT_CONFIGURED') {
+    if (code === 'DAILY_QUOTA_EXCEEDED' || code === 'QUOTA_EXCEEDED' || code === 'QUOTA_NOT_CONFIGURED') {
       throw new AiQuotaExceededError(message);
     }
     if (code === 'MONTHLY_BUDGET_EXCEEDED' || code === 'MONTHLY_BUDGET_NOT_CONFIGURED') {
