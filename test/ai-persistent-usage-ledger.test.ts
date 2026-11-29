@@ -54,26 +54,46 @@ async function runTests() {
   try {
     const ledger = AiUsageLedger.resetInstance();
 
-    await test('Production mode uses the persistent database ledger', async () => {
-      const result = await ledger.reserve({
-        userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        requestId: 'ai-request-001',
-        tier: 'free',
-        estimatedTokens: 1200,
-        estimatedCostUsd: 0.0025,
-      });
+    await test('Vercel Production deployment uses the persistent database ledger without test overrides', async () => {
+      const saved = {
+        testEnv: process.env.DOCUNEXA_TEST_ENV,
+        dbEnabled: process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED,
+        vercelEnv: process.env.VERCEL_ENV,
+      };
+      try {
+        delete process.env.DOCUNEXA_TEST_ENV;
+        delete process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED;
+        process.env.VERCEL_ENV = 'production';
 
-      assert.deepEqual(result, { reservationId: 'ai-request-001', allowed: true });
-      assert.equal(calls[0].name, 'reserve_ai_tokens');
-      assert.deepEqual(calls[0].args, {
-        p_request_id: 'ai-request-001',
-        p_user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        p_tier: 'free',
-        p_estimated_tokens: 1200,
-        p_daily_limit: 10000,
-        p_monthly_spend_limit: 25,
-        p_estimated_cost_usd: 0.0025,
-      });
+        const before = calls.length;
+        const result = await ledger.reserve({
+          userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          requestId: 'ai-request-001',
+          tier: 'free',
+          estimatedTokens: 1200,
+          estimatedCostUsd: 0.0025,
+        });
+
+        assert.deepEqual(result, { reservationId: 'ai-request-001', allowed: true });
+        assert.equal(calls.length, before + 1);
+        assert.equal(calls.at(-1)?.name, 'reserve_ai_tokens');
+        assert.deepEqual(calls.at(-1)?.args, {
+          p_request_id: 'ai-request-001',
+          p_user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          p_tier: 'free',
+          p_estimated_tokens: 1200,
+          p_daily_limit: 10000,
+          p_monthly_spend_limit: 25,
+          p_estimated_cost_usd: 0.0025,
+        });
+      } finally {
+        if (saved.testEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
+        else process.env.DOCUNEXA_TEST_ENV = saved.testEnv;
+        if (saved.dbEnabled === undefined) delete process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED;
+        else process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED = saved.dbEnabled;
+        if (saved.vercelEnv === undefined) delete process.env.VERCEL_ENV;
+        else process.env.VERCEL_ENV = saved.vercelEnv;
+      }
     });
 
     await test('Anonymous requests do not send a non-UUID user identifier to PostgreSQL', async () => {
