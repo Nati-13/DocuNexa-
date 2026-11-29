@@ -256,7 +256,17 @@ function __OriginkitBase_Globe({
         camera.position.set(0, 0, cameraDistance);
         camera.lookAt(0, 0, 0);
 
-        const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+        // WebGL may be unavailable or blocked by browser/device policy.
+        // Keep this failure local to the visualization instead of crashing Analytics.
+        let renderer: WebGLRenderer;
+        try {
+            renderer = new WebGLRenderer({ antialias: true, alpha: true });
+        } catch (initializationError) {
+            console.error("[Globe] WebGL initialization failed:", initializationError);
+            setError("WebGL is unavailable in this browser or device");
+            setIsLoading(false);
+            return;
+        }
         renderer.setSize(containerWidth, containerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.outputColorSpace = "srgb";
@@ -896,7 +906,7 @@ function __OriginkitBase_Globe({
         };
         canvas.addEventListener("mousemove", handleMouseMove);
 
-        const resizeObserver = new ResizeObserver(() => {
+        const handleResize = () => {
             const newWidth =
                 container.clientWidth || container.offsetWidth || 800;
             const newHeight =
@@ -908,8 +918,17 @@ function __OriginkitBase_Globe({
             camera.position.set(0, 0, newCameraDistance);
             camera.lookAt(0, 0, 0);
             renderer.render(scene, camera);
-        });
-        resizeObserver.observe(container);
+        };
+
+        const resizeObserver =
+            typeof ResizeObserver !== "undefined"
+                ? new ResizeObserver(handleResize)
+                : null;
+        if (resizeObserver) {
+            resizeObserver.observe(container);
+        } else {
+            window.addEventListener("resize", handleResize);
+        }
 
         loadWorldData();
 
@@ -918,9 +937,14 @@ function __OriginkitBase_Globe({
                 cancelAnimationFrame(animationFrameId);
             canvas.removeEventListener("mousedown", handleMouseDown);
             canvas.removeEventListener("mousemove", handleMouseMove);
-            resizeObserver.disconnect();
+            resizeObserver?.disconnect();
+            if (!resizeObserver) {
+                window.removeEventListener("resize", handleResize);
+            }
             renderer.dispose();
-            container.removeChild(canvas);
+            if (canvas.parentElement === container) {
+                container.removeChild(canvas);
+            }
         };
     }, [
         speed,

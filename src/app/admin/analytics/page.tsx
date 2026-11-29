@@ -18,6 +18,44 @@ import {
   MapPin,
 } from 'lucide-react';
 
+
+class AnalyticsGlobeErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[Admin Analytics Globe] Visualization failed:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="status"
+          className="flex min-h-[220px] flex-col items-center justify-center gap-2 px-5 py-8 text-center"
+        >
+          <AlertTriangle className="text-amber-500" size={24} />
+          <p className="text-sm font-semibold text-ink">3D globe unavailable</p>
+          <p className="max-w-lg text-xs text-muted">
+            This browser or device could not initialize the 3D visualization. Your analytics dashboard and country-level reports are still available below.
+          </p>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 export default function AdminAnalyticsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -46,43 +84,20 @@ export default function AdminAnalyticsPage() {
     fetchAnalytics();
   }, [fetchAnalytics]);
 
-  if (loading && !data) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] space-y-3">
-        <Loader2 className="animate-spin text-brand" size={32} />
-        <p className="text-xs text-muted">Aggregating privacy-preserving analytics...</p>
-      </div>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <div className="p-6 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-center space-y-3">
-        <AlertTriangle className="mx-auto text-rose-500" size={32} />
-        <h3 className="font-bold text-ink text-base">Error Loading Analytics</h3>
-        <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
-        <button
-          onClick={fetchAnalytics}
-          className="px-4 py-2 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-colors cursor-pointer"
-        >
-          Try Again
-        </button>
-      </div>
-    );
-  }
-
+  // Derive stable, validated arrays before rendering and before any early return.
+  // Every hook must run in the same order on the loading, error, and data renders.
   const {
     totalPageViews = 0,
     uniqueVisitors = 0,
     activeVisitorsLast15m = 0,
     successfulLogins = 0,
     signups = 0,
-    countries = [],
-    popularPages = [],
-    dailyTrends = [],
+    countries: rawCountries,
+    popularPages: rawPopularPages,
   } = data || {};
 
-  const maxViewsInTrend = Math.max(1, ...dailyTrends.map((t: any) => t.pageViews));
+  const countries = Array.isArray(rawCountries) ? rawCountries : [];
+  const popularPages = Array.isArray(rawPopularPages) ? rawPopularPages : [];
 
   // Approximate country centroids used only to visualize aggregated country totals.
   // These are not visitor coordinates or individual-user locations.
@@ -122,6 +137,31 @@ export default function AdminAnalyticsPage() {
     () => ({ color: '#dbeafe', size: 4, density: 7, allDots: false }),
     []
   );
+
+  if (loading && !data) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] space-y-3">
+        <Loader2 className="animate-spin text-brand" size={32} />
+        <p className="text-xs text-muted">Aggregating privacy-preserving analytics...</p>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="p-6 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-center space-y-3">
+        <AlertTriangle className="mx-auto text-rose-500" size={32} />
+        <h3 className="font-bold text-ink text-base">Error Loading Analytics</h3>
+        <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
+        <button
+          onClick={fetchAnalytics}
+          className="px-4 py-2 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-colors cursor-pointer"
+        >
+          Try Again
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -243,7 +283,8 @@ export default function AdminAnalyticsPage() {
           </span>
         </div>
         <div className="relative h-[300px] sm:h-[390px] w-full overflow-hidden">
-          <GlobeVisualization
+          <AnalyticsGlobeErrorBoundary>
+            <GlobeVisualization
             speed={1.2}
             smoothing={7}
             dots={globeDots}
@@ -263,7 +304,8 @@ export default function AdminAnalyticsPage() {
             dragSpeed={5}
             detail={5}
             style={{ width: '100%', height: '100%' }}
-          />
+            />
+          </AnalyticsGlobeErrorBoundary>
         </div>
         <div className="px-5 pb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted">
           <span className="inline-flex items-center gap-1.5">
