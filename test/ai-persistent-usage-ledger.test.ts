@@ -182,7 +182,7 @@ async function runTests() {
         'utf8'
       );
       const utcFixSql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261129190000_fix_ai_usage_reservation_utc_boundary.sql'),
+        join(process.cwd(), 'supabase/migrations/20261129183627_fix_ai_usage_reservation_utc_boundary.sql'),
         'utf8'
       );
 
@@ -225,7 +225,7 @@ async function runTests() {
 
     await test('Fallback reservation uses an explicit UTC month boundary and matching advisory lock', () => {
       const sql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261129190000_fix_ai_usage_reservation_utc_boundary.sql'),
+        join(process.cwd(), 'supabase/migrations/20261129183627_fix_ai_usage_reservation_utc_boundary.sql'),
         'utf8'
       );
       assert.ok(
