@@ -18,6 +18,44 @@ import {
   MapPin,
 } from 'lucide-react';
 
+
+class AnalyticsGlobeErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[Admin Analytics Globe] Visualization failed:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="status"
+          className="flex min-h-[220px] flex-col items-center justify-center gap-2 px-5 py-8 text-center"
+        >
+          <AlertTriangle className="text-amber-500" size={24} />
+          <p className="text-sm font-semibold text-ink">3D globe unavailable</p>
+          <p className="max-w-lg text-xs text-muted">
+            This browser or device could not initialize the 3D visualization. Your analytics dashboard and country-level reports are still available below.
+          </p>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 export default function AdminAnalyticsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -243,7 +281,8 @@ export default function AdminAnalyticsPage() {
           </span>
         </div>
         <div className="relative h-[300px] sm:h-[390px] w-full overflow-hidden">
-          <GlobeVisualization
+          <AnalyticsGlobeErrorBoundary>
+            <GlobeVisualization
             speed={1.2}
             smoothing={7}
             dots={globeDots}
@@ -263,7 +302,8 @@ export default function AdminAnalyticsPage() {
             dragSpeed={5}
             detail={5}
             style={{ width: '100%', height: '100%' }}
-          />
+            />
+          </AnalyticsGlobeErrorBoundary>
         </div>
         <div className="px-5 pb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted">
           <span className="inline-flex items-center gap-1.5">
