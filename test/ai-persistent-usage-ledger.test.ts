@@ -198,6 +198,70 @@ async function runTests() {
       assert.equal((sql.match(/pg_advisory_xact_lock\(741209, 1\)/g) || []).length, 4);
     });
 
+
+    await test('Fallback reservation uses an explicit UTC month boundary and matching advisory lock', () => {
+      const sql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261129190000_fix_ai_usage_reservation_utc_boundary.sql'),
+        'utf8'
+      );
+      assert.ok(
+        sql.includes("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"),
+        'Month boundary must be converted explicitly from UTC to TIMESTAMPTZ'
+      );
+      assert.ok(
+        sql.includes("to_char(v_month_start AT TIME ZONE 'UTC', 'YYYY-MM')"),
+        'Fallback reservation must use the canonical UTC month advisory-lock key'
+      );
+      assert.ok(sql.includes('created_at >= v_month_start'));
+      assert.ok(sql.includes('FROM PUBLIC, anon, authenticated'));
+      assert.ok(sql.includes('TO service_role'));
+    });
+
+    await test('Preview deployment selects persistent PostgreSQL ledger and fails closed when its RPC is unavailable', async () => {
+      const saved = {
+        testEnv: process.env.DOCUNEXA_TEST_ENV,
+        dbEnabled: process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED,
+        vercelEnv: process.env.VERCEL_ENV,
+      };
+      try {
+        delete process.env.DOCUNEXA_TEST_ENV;
+        delete process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED;
+        process.env.VERCEL_ENV = 'preview';
+
+        const before = calls.length;
+        await ledger.reserve({
+          requestId: 'ai-request-preview-persistent',
+          tier: 'free',
+          estimatedTokens: 25,
+          estimatedCostUsd: 0.0001,
+        });
+        assert.equal(calls.length, before + 1);
+        assert.equal(calls.at(-1)?.name, 'reserve_ai_tokens');
+
+        rpcError = { code: 'PGRST202', message: 'function not found' };
+        const failureStart = calls.length;
+        await assert.rejects(
+          () => ledger.reserve({
+            requestId: 'ai-request-preview-no-rpc',
+            tier: 'free',
+            estimatedTokens: 25,
+            estimatedCostUsd: 0.0001,
+          }),
+          (error: any) => error instanceof AiBudgetExceededError
+        );
+        assert.equal(calls.length, failureStart + 1);
+        assert.equal(calls.at(-1)?.name, 'reserve_ai_tokens');
+      } finally {
+        rpcError = null;
+        if (saved.testEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
+        else process.env.DOCUNEXA_TEST_ENV = saved.testEnv;
+        if (saved.dbEnabled === undefined) delete process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED;
+        else process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED = saved.dbEnabled;
+        if (saved.vercelEnv === undefined) delete process.env.VERCEL_ENV;
+        else process.env.VERCEL_ENV = saved.vercelEnv;
+      }
+    });
+
     console.log(`\nAI persistent ledger: ${passed}/${total} passed.`);
   } finally {
     setMockAdminSupabaseClient(null);
