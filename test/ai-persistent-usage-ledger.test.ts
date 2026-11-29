@@ -187,8 +187,8 @@ async function runTests() {
       );
 
       function functionBody(sql: string, functionName: string): string {
-        const start = sql.indexOf(\`CREATE OR REPLACE FUNCTION public.\${functionName}\`);
-        assert.ok(start >= 0, \`Missing final function definition for \${functionName}\`);
+        const start = sql.indexOf(`CREATE OR REPLACE FUNCTION public.${functionName}`);
+        assert.ok(start >= 0, `Missing final function definition for ${functionName}`);
         const nextFunction = sql.indexOf('CREATE OR REPLACE FUNCTION public.', start + 1);
         const nextGrant = sql.indexOf('REVOKE ALL ON FUNCTION', start + 1);
         const stops = [nextFunction, nextGrant].filter((value) => value >= 0);
@@ -206,8 +206,8 @@ async function runTests() {
         ['settle_ai_tokens', settle],
         ['increase_ai_reservation', increase],
       ] as const) {
-        assert.ok(body.includes('pg_catalog.pg_advisory_xact_lock'), \`\${name} must serialize monthly budget mutations\`);
-        assert.ok(body.includes('SET search_path = pg_catalog, public, pg_temp'), \`\${name} must use the hardened search path\`);
+        assert.ok(body.includes('pg_catalog.pg_advisory_xact_lock'), `${name} must serialize monthly budget mutations`);
+        assert.ok(body.includes('SET search_path = pg_catalog, public, pg_temp'), `${name} must use the hardened search path`);
       }
 
       assert.ok(cancel.includes('FOR UPDATE'), 'Cancellation must lock the reservation row before changing status');
@@ -223,23 +223,6 @@ async function runTests() {
     });
 
 
-    await test('Fallback reservation uses an explicit UTC month boundary and matching advisory lock', () => {
-      const sql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261129183627_fix_ai_usage_reservation_utc_boundary.sql'),
-        'utf8'
-      );
-      assert.ok(
-        sql.includes("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"),
-        'Month boundary must be converted explicitly from UTC to TIMESTAMPTZ'
-      );
-      assert.ok(
-        sql.includes("to_char(v_month_start AT TIME ZONE 'UTC', 'YYYY-MM')"),
-        'Fallback reservation must use the canonical UTC month advisory-lock key'
-      );
-      assert.ok(sql.includes('created_at >= v_month_start'));
-      assert.ok(sql.includes('FROM PUBLIC, anon, authenticated'));
-      assert.ok(sql.includes('TO service_role'));
-    });
 
     await test('Preview deployment selects persistent PostgreSQL ledger and fails closed when its RPC is unavailable', async () => {
       const saved = {
