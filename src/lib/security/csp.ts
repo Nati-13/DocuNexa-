@@ -109,6 +109,9 @@ export function buildContentSecurityPolicy(
     'https://al5sm.com',
     'https://*.al5sm.com',
     'https://cdn.jsdelivr.net',
+    // Exact Natural Earth land-data file fetched by the Admin Analytics Globe.
+    // Keep this path-scoped; do not allow all of raw.githubusercontent.com.
+    'https://raw.githubusercontent.com/martynafford/natural-earth-geojson/refs/heads/master/50m/physical/ne_50m_land.json',
   ];
 
   return [
@@ -122,4 +125,3 @@ export function buildContentSecurityPolicy(
     "frame-ancestors 'none'",
   ].join('; ');
 }
-
