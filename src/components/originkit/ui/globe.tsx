@@ -455,7 +455,7 @@ function __OriginkitBase_Globe({
             try {
                 setIsLoading(true);
                 const response = await fetch(
-                    "https://raw.githubusercontent.com/martynafford/natural-earth-geojson/refs/heads/master/50m/physical/ne_50m_land.json"
+                    "https://cdn.jsdelivr.net/gh/martynafford/natural-earth-geojson@0b9a6ceb0a7032713abd9460ac1e995a9c60cd1e/50m/physical/ne_50m_land.json"
                 );
                 if (!response.ok) throw new Error("Failed to load land data");
                 const landFeatures = await response.json();
