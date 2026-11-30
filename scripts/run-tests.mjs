@@ -75,6 +75,7 @@ export const TEST_SUITES = [
   'test/jpg-pdf-converter-ai-planner.test.ts',
   'test/office-converter-ai-planner.test.ts',
   'test/powerpoint-scan-ai-planner.test.ts',
+  'test/consent-api-redaction.test.ts',
 ];
 
 // OS passthrough variables needed for Node.js and tsx to run
