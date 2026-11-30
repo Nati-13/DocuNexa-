@@ -2,8 +2,8 @@
 -- DocuNexa 2.0 — Keep settlement and fallback adjustments in the reservation's
 -- original UTC accounting month, including requests that cross month-end.
 --
--- This migration is intentionally additive and has NOT been applied to any
--- Supabase environment as part of this PR update.
+-- Applied to Staging project geohojaknkovgecxgroa only on 2026-11-30.
+-- Production has not been modified.
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.settle_ai_tokens(

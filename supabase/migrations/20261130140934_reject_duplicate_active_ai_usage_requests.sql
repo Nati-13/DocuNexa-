@@ -2,8 +2,8 @@
 -- Prevent replaying active, billable AI requests after reservation/settlement
 -- failures. Keep the original reservation intact for reconciliation.
 --
--- This migration is additive and has NOT been applied to any Supabase project
--- as part of this PR update.
+-- Applied to Staging project geohojaknkovgecxgroa only on 2026-11-30.
+-- Production has not been modified.
 -- ============================================================================
 CREATE OR REPLACE FUNCTION public.reserve_ai_tokens(
     p_request_id TEXT,

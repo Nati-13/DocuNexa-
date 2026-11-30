@@ -227,7 +227,7 @@ async function runTests() {
         'utf8'
       );
       const accountingMonthSql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261130080000_fix_ai_usage_reservation_accounting_month.sql'),
+        join(process.cwd(), 'supabase/migrations/20261130140918_fix_ai_usage_reservation_accounting_month.sql'),
         'utf8'
       );
 
@@ -407,7 +407,7 @@ async function runTests() {
 
     await test('Final reservation RPC rejects active request IDs without resetting the reservation', () => {
       const sql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261130090000_reject_duplicate_active_ai_usage_requests.sql'),
+        join(process.cwd(), 'supabase/migrations/20261130140934_reject_duplicate_active_ai_usage_requests.sql'),
         'utf8'
       );
       assert.ok(sql.includes('REQUEST_ALREADY_IN_PROGRESS'));
