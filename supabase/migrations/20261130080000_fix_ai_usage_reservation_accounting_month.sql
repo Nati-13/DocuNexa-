@@ -54,9 +54,6 @@ BEGIN
     v_month_start := (
         date_trunc('month', v_reservation_created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
     );
-    v_month_end := (
-        ((v_month_start AT TIME ZONE 'UTC') + INTERVAL '1 month') AT TIME ZONE 'UTC'
-    );
 
     PERFORM pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtext('ai_usage_global:' || to_char(v_month_start AT TIME ZONE 'UTC', 'YYYY-MM'))
@@ -137,6 +134,9 @@ BEGIN
 
     v_month_start := (
         date_trunc('month', v_reservation_created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+    );
+    v_month_end := (
+        ((v_month_start AT TIME ZONE 'UTC') + INTERVAL '1 month') AT TIME ZONE 'UTC'
     );
 
     PERFORM pg_catalog.pg_advisory_xact_lock(
