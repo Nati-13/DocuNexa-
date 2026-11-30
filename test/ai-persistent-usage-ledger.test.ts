@@ -263,7 +263,7 @@ async function runTests() {
         ['increase_ai_reservation', increase],
       ] as const) {
         assert.ok(
-          body.replace(/\\s+/g, ' ').includes('SELECT created_at INTO v_reservation_created_at'),
+          body.replace(/\s+/g, ' ').includes('SELECT created_at INTO v_reservation_created_at'),
           name + ' must retrieve the reservation timestamp before acquiring the accounting-month lock'
         );
         assert.ok(
@@ -277,7 +277,7 @@ async function runTests() {
       }
 
       assert.ok(
-        increase.includes("created_at < (v_month_start + INTERVAL '1 month')"),
+        increase.includes("created_at < v_month_end") && increase.includes("AT TIME ZONE 'UTC') + INTERVAL '1 month'"),
         'Fallback spend aggregation must exclude rows from later months'
       );
       assert.ok(
