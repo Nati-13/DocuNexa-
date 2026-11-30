@@ -246,7 +246,7 @@ export class AiBudgetExceededError extends AiGatewayError {
 export class AiUsageSettlementError extends AiGatewayError {
   constructor(providerId: AiProviderId) {
     super(
-      'The AI provider returned a response, but usage could not be durably recorded. The reservation was retained; do not retry this request until usage is reconciled.',
+      'The AI provider returned a response, but usage could not be durably recorded. Its reservation remains active for reconciliation; the gateway will not retry through another provider.',
       {
         code: 'GATEWAY_ERROR',
         isRetryable: false,

@@ -37,7 +37,8 @@ export interface GatewayEvent {
     | 'FALLBACK_TRIGGERED'
     | 'FALLBACK_SUCCESS'
     | 'FALLBACK_FAILURE'
-    | 'CIRCUIT_OPEN';
+    | 'CIRCUIT_OPEN'
+    | 'USAGE_SETTLEMENT_FAILURE';
   requestId: string;
   providerId?: string;
   model?: string;
@@ -114,6 +115,14 @@ export class AiGateway {
     try {
       await this.usageLedger.settle(reservationId, response.usage, response.providerId, response.model);
     } catch {
+      this.emitEvent({
+        type: 'USAGE_SETTLEMENT_FAILURE',
+        requestId: response.requestId,
+        providerId,
+        model: response.model,
+        error: 'Persistent usage settlement failed; reservation retained for reconciliation',
+        timestamp: Date.now(),
+      });
       throw new AiUsageSettlementError(providerId);
     }
   }

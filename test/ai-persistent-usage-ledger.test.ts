@@ -244,7 +244,7 @@ async function runTests() {
         ['increase_ai_reservation', increase],
       ] as const) {
         assert.ok(
-          body.includes('SELECT created_at INTO v_reservation_created_at'),
+          body.replace(/\\s+/g, ' ').includes('SELECT created_at INTO v_reservation_created_at'),
           name + ' must retrieve the reservation timestamp before acquiring the accounting-month lock'
         );
         assert.ok(
