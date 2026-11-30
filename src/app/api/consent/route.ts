@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'node:crypto';
 import {
   replaceConsentToken,
   revokeConsentToken,
@@ -14,6 +15,7 @@ import { CookiePreferences, DEFAULT_PREFERENCES } from '@/lib/consent/cookieCons
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const requestId = crypto.randomUUID();
   // 1. Origin validation & anti-CSRF guard
   if (!isAllowedConsentOrigin(req)) {
     return NextResponse.json(
@@ -107,13 +109,27 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     if (err instanceof ConsentPreferenceConflictError || err?.statusCode === 409) {
       return NextResponse.json(
-        { error: err.message, conflict: true },
-        { status: 409 }
+        {
+          error: 'Consent preference conflict detected. Please refresh and try again.',
+          errorCode: 'CONSENT_PREFERENCE_CONFLICT',
+          conflict: true,
+          requestId,
+        },
+        { status: 409, headers: { 'X-Request-Id': requestId } }
       );
     }
+    const errorCode =
+      typeof err?.message === 'string' && err.message.includes('CONSENT_SIGNING_SECRET')
+        ? 'CONSENT_SIGNING_UNAVAILABLE'
+        : 'CONSENT_SERVICE_UNAVAILABLE';
+    console.error('[api/consent] Failed to issue consent token', { requestId, action, errorCode });
     return NextResponse.json(
-      { error: err.message || 'Failed to issue signed consent token.' },
-      { status: 500 }
+      {
+        error: 'Consent service is temporarily unavailable.',
+        errorCode,
+        requestId,
+      },
+      { status: 503, headers: { 'X-Request-Id': requestId } }
     );
   }
 }
