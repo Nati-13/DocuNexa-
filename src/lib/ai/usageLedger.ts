@@ -13,6 +13,7 @@ import {
   AiUsage,
   AiQuotaExceededError,
   AiBudgetExceededError,
+  AiRequestInProgressError,
 } from './types';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 
@@ -104,6 +105,9 @@ export class AiUsageLedger {
 
   private throwPersistentLedgerRejection(result: Record<string, any>, operation: string): never {
     const code = typeof result.error === 'string' ? result.error : 'LEDGER_OPERATION_REJECTED';
+    if (code === 'REQUEST_ALREADY_IN_PROGRESS') {
+      throw new AiRequestInProgressError();
+    }
     const message =
       typeof result.message === 'string'
         ? result.message

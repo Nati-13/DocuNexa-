@@ -18,6 +18,7 @@ import {
   AiBudgetExceededError,
   AiQuotaExceededError,
   AiUsageSettlementError,
+  AiRequestInProgressError,
 } from '../src/lib/ai/types';
 import { AiGateway } from '../src/lib/ai/gateway';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
@@ -158,6 +159,24 @@ async function runTests() {
       await assert.rejects(
         () => ledger.reserve({ requestId: 'ai-request-quota', tier: 'free' }),
         (error: any) => error instanceof AiQuotaExceededError && error.message === 'Daily quota reached'
+      );
+      rpcData = { success: true };
+    });
+
+    await test('An active request ID is rejected instead of replaying a billable provider call', async () => {
+      rpcData = {
+        success: false,
+        error: 'REQUEST_ALREADY_IN_PROGRESS',
+        message: 'This request already has an active usage reservation',
+      };
+      await assert.rejects(
+        () => ledger.reserve({
+          requestId: 'ai-request-already-active',
+          tier: 'free',
+          estimatedTokens: 50,
+          estimatedCostUsd: 0.0001,
+        }),
+        (error: any) => error instanceof AiRequestInProgressError && error.statusCode === 409
       );
       rpcData = { success: true };
     });
@@ -384,6 +403,17 @@ async function runTests() {
         if (previousKillSwitch === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
         else process.env.DOCUNEXA_KILL_SWITCH_AI = previousKillSwitch;
       }
+    });
+
+    await test('Final reservation RPC rejects active request IDs without resetting the reservation', () => {
+      const sql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261130090000_reject_duplicate_active_ai_usage_requests.sql'),
+        'utf8'
+      );
+      assert.ok(sql.includes('REQUEST_ALREADY_IN_PROGRESS'));
+      assert.ok(sql.includes('status = \'reserved\''));
+      assert.ok(!sql.includes('Existing reservation active'));
+      assert.ok(sql.includes('TO service_role'));
     });
 
     console.log(`\nAI persistent ledger: ${passed}/${total} passed.`);

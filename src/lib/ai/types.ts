@@ -259,6 +259,24 @@ export class AiUsageSettlementError extends AiGatewayError {
   }
 }
 
+/**
+ * An existing active reservation must not be replayed to a billable provider.
+ */
+export class AiRequestInProgressError extends AiGatewayError {
+  constructor() {
+    super(
+      'This request already has an active usage reservation. It will not be executed again until the reservation is reconciled.',
+      {
+        code: 'GATEWAY_ERROR',
+        isRetryable: false,
+        isFailoverEligible: false,
+        statusCode: 409,
+      }
+    );
+    this.name = 'AiRequestInProgressError';
+  }
+}
+
 export class AiKillSwitchError extends AiGatewayError {
   constructor(message = 'AI assistant is temporarily paused by administrator policy') {
     super(message, {
