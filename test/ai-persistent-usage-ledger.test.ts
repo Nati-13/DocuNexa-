@@ -17,7 +17,10 @@ process.env.AI_MONTHLY_SPEND_LIMIT_USD = '25';
 import {
   AiBudgetExceededError,
   AiQuotaExceededError,
+  AiUsageSettlementError,
 } from '../src/lib/ai/types';
+import { AiGateway } from '../src/lib/ai/gateway';
+import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
 
@@ -29,11 +32,14 @@ async function runTests() {
   const calls: RpcCall[] = [];
   let rpcData: any = { success: true };
   let rpcError: any = null;
+  let failingRpcName: string | null = null;
 
   const mockAdmin = {
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.push({ name, args });
-      return { data: rpcData, error: rpcError };
+      const scopedError =
+        failingRpcName === name ? { code: 'PGRST_TEST', message: 'synthetic RPC failure' } : null;
+      return { data: rpcData, error: rpcError || scopedError };
     },
   };
 
@@ -201,8 +207,8 @@ async function runTests() {
         join(process.cwd(), 'supabase/migrations/20261129170117_serialize_ai_usage_budget_ledger.sql'),
         'utf8'
       );
-      const utcFixSql = readFileSync(
-        join(process.cwd(), 'supabase/migrations/20261129183627_fix_ai_usage_reservation_utc_boundary.sql'),
+      const accountingMonthSql = readFileSync(
+        join(process.cwd(), 'supabase/migrations/20261130080000_fix_ai_usage_reservation_accounting_month.sql'),
         'utf8'
       );
 
@@ -217,28 +223,47 @@ async function runTests() {
       }
 
       const reserve = functionBody(validationSql, 'reserve_ai_tokens');
-      const settle = functionBody(validationSql, 'settle_ai_tokens');
       const cancel = functionBody(serializedSql, 'cancel_ai_tokens');
-      const increase = functionBody(utcFixSql, 'increase_ai_reservation');
+      const settle = functionBody(accountingMonthSql, 'settle_ai_tokens');
+      const increase = functionBody(accountingMonthSql, 'increase_ai_reservation');
 
       for (const [name, body] of [
         ['reserve_ai_tokens', reserve],
         ['settle_ai_tokens', settle],
         ['increase_ai_reservation', increase],
       ] as const) {
-        assert.ok(body.includes('pg_catalog.pg_advisory_xact_lock'), `${name} must serialize monthly budget mutations`);
-        assert.ok(body.includes('SET search_path = pg_catalog, public, pg_temp'), `${name} must use the hardened search path`);
+        assert.ok(body.includes('pg_catalog.pg_advisory_xact_lock'), name + ' must serialize monthly budget mutations');
+        assert.ok(body.includes('SET search_path = pg_catalog, public, pg_temp'), name + ' must use the hardened search path');
       }
 
       assert.ok(cancel.includes('FOR UPDATE'), 'Cancellation must lock the reservation row before changing status');
       assert.ok(cancel.includes('SET search_path = pg_catalog, public, pg_temp'));
+
+      for (const [name, body] of [
+        ['settle_ai_tokens', settle],
+        ['increase_ai_reservation', increase],
+      ] as const) {
+        assert.ok(
+          body.includes('SELECT created_at INTO v_reservation_created_at'),
+          name + ' must retrieve the reservation timestamp before acquiring the accounting-month lock'
+        );
+        assert.ok(
+          body.includes("date_trunc('month', v_reservation_created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"),
+          name + ' must derive the accounting month from the reservation creation timestamp in UTC'
+        );
+        assert.ok(
+          body.includes("to_char(v_month_start AT TIME ZONE 'UTC', 'YYYY-MM')"),
+          name + ' must use the canonical UTC accounting-month lock key'
+        );
+      }
+
       assert.ok(
-        increase.includes("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"),
-        'Fallback reservation month boundary must be explicit UTC'
+        increase.includes("created_at < (v_month_start + INTERVAL '1 month')"),
+        'Fallback spend aggregation must exclude rows from later months'
       );
       assert.ok(
-        increase.includes("to_char(v_month_start AT TIME ZONE 'UTC', 'YYYY-MM')"),
-        'Fallback reservation lock key must use the canonical UTC month'
+        !increase.includes("date_trunc('month', now() AT TIME ZONE 'UTC')"),
+        'Fallback adjustment must not use the execution month'
       );
     });
 
@@ -286,6 +311,78 @@ async function runTests() {
         else process.env.DOCUNEXA_AI_USAGE_LEDGER_DB_ENABLED = saved.dbEnabled;
         if (saved.vercelEnv === undefined) delete process.env.VERCEL_ENV;
         else process.env.VERCEL_ENV = saved.vercelEnv;
+      }
+    });
+
+    await test('Primary provider usage settlement failure retains reservation and never calls fallback', async () => {
+      const primary = new MockProviderAdapter('Synthetic primary', { mode: 'success' });
+      const secondary = new MockProviderAdapter('Synthetic secondary', { mode: 'success' });
+      const gateway = new AiGateway({ primaryProvider: primary, secondaryProvider: secondary, usageLedger: ledger });
+      const previousAiEnabled = process.env.DOCUNEXA_AI_ENABLED;
+      const previousKillSwitch = process.env.DOCUNEXA_KILL_SWITCH_AI;
+      const before = calls.length;
+
+      try {
+        process.env.DOCUNEXA_AI_ENABLED = 'true';
+        delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+        failingRpcName = 'settle_ai_tokens';
+        rpcError = null;
+        rpcData = { success: true };
+
+        await assert.rejects(
+          () => gateway.executeChat({
+            requestId: 'ai-request-primary-settlement-failure',
+            planId: 'free',
+            messages: [{ role: 'user', content: 'Synthetic test request' }],
+          }),
+          (error: any) => error instanceof AiUsageSettlementError && error.isFailoverEligible === false
+        );
+
+        assert.deepEqual(calls.slice(before).map((call) => call.name), ['reserve_ai_tokens', 'settle_ai_tokens']);
+        assert.equal(primary.callCount, 1);
+        assert.equal(secondary.callCount, 0);
+      } finally {
+        failingRpcName = null;
+        if (previousAiEnabled === undefined) delete process.env.DOCUNEXA_AI_ENABLED;
+        else process.env.DOCUNEXA_AI_ENABLED = previousAiEnabled;
+        if (previousKillSwitch === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+        else process.env.DOCUNEXA_KILL_SWITCH_AI = previousKillSwitch;
+      }
+    });
+
+    await test('Secondary provider usage settlement failure retains reservation without cancellation', async () => {
+      const primary = new MockProviderAdapter('Synthetic primary', { mode: 'server_error' });
+      const secondary = new MockProviderAdapter('Synthetic secondary', { mode: 'success' });
+      const gateway = new AiGateway({ primaryProvider: primary, secondaryProvider: secondary, usageLedger: ledger });
+      const previousAiEnabled = process.env.DOCUNEXA_AI_ENABLED;
+      const previousKillSwitch = process.env.DOCUNEXA_KILL_SWITCH_AI;
+      const before = calls.length;
+
+      try {
+        process.env.DOCUNEXA_AI_ENABLED = 'true';
+        delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+        failingRpcName = 'settle_ai_tokens';
+        rpcError = null;
+        rpcData = { success: true };
+
+        await assert.rejects(
+          () => gateway.executeChat({
+            requestId: 'ai-request-secondary-settlement-failure',
+            planId: 'free',
+            messages: [{ role: 'user', content: 'Synthetic fallback test request' }],
+          }),
+          (error: any) => error instanceof AiUsageSettlementError && error.isFailoverEligible === false
+        );
+
+        assert.deepEqual(calls.slice(before).map((call) => call.name), ['reserve_ai_tokens', 'settle_ai_tokens']);
+        assert.equal(primary.callCount, 1);
+        assert.equal(secondary.callCount, 1);
+      } finally {
+        failingRpcName = null;
+        if (previousAiEnabled === undefined) delete process.env.DOCUNEXA_AI_ENABLED;
+        else process.env.DOCUNEXA_AI_ENABLED = previousAiEnabled;
+        if (previousKillSwitch === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+        else process.env.DOCUNEXA_KILL_SWITCH_AI = previousKillSwitch;
       }
     });
 

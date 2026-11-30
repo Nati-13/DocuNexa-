@@ -239,6 +239,26 @@ export class AiBudgetExceededError extends AiGatewayError {
   }
 }
 
+/**
+ * Provider execution succeeded, but durable usage settlement failed.
+ * This error is non-retryable and must never release the reservation.
+ */
+export class AiUsageSettlementError extends AiGatewayError {
+  constructor(providerId: AiProviderId) {
+    super(
+      'The AI provider returned a response, but usage could not be durably recorded. The reservation was retained; do not retry this request until usage is reconciled.',
+      {
+        code: 'GATEWAY_ERROR',
+        isRetryable: false,
+        isFailoverEligible: false,
+        providerId,
+        statusCode: 503,
+      }
+    );
+    this.name = 'AiUsageSettlementError';
+  }
+}
+
 export class AiKillSwitchError extends AiGatewayError {
   constructor(message = 'AI assistant is temporarily paused by administrator policy') {
     super(message, {
