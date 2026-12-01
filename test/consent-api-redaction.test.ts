@@ -88,6 +88,8 @@ async function run() {
     const successData = await successRes.json();
     assert.equal(successData.success, true);
     assert.equal(successData.requestId, successRes.headers.get('x-request-id'));
+    // The signed credential must be delivered only via the HttpOnly cookie, never JSON.
+    assert.equal(Object.hasOwn(successData, 'token'), false);
     const setCookie = successRes.headers.get('set-cookie') || '';
     assert.match(setCookie, new RegExp(VERIFIED_CONSENT_COOKIE + '='));
     assert.match(setCookie, /HttpOnly/i);
