@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   evaluateIpAccessDryRun,
   getTrustedClientIp,
@@ -80,5 +81,46 @@ assert.equal(evaluateIpAccessDryRun('203.0.113.5', rules, '/').status, 'no_match
 assert.equal(evaluateIpAccessDryRun(null, rules, '/').status, 'unknown_client');
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/api/admin/security/ip-access').status, 'exempt');
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/security').status, 'exempt');
+
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const migration = read('../supabase/migrations/20261201190000_add_ip_access_monitoring.sql');
+const monitor = read('../src/lib/security/ipAccessMonitor.ts');
+const middleware = read('../src/middleware.ts');
+const adminApi = read('../src/app/api/admin/security/ip-access/route.ts');
+const retention = read('../src/app/api/cron/ip-access-retention/route.ts');
+const vercel = JSON.parse(read('../vercel.json')) as { crons: Array<{ path: string; schedule: string }> };
+const securityPage = read('../src/app/admin/security/page.tsx');
+const adminLayout = read('../src/app/admin/layout.tsx');
+const glassCss = read('../src/app/globals.css');
+
+assert.match(migration, /client_ip_hash text not null/);
+assert.doesNotMatch(migration, /(?:^|\s)(?:client_ip|raw_ip|ip_address)\s+(?:inet|text)/i,
+  'The observation table must not persist raw client IP values');
+assert.match(migration, /enable row level security/);
+assert.match(migration, /to service_role/);
+assert.match(migration, /check \(mode in \('off', 'dry_run'\)\)/);
+assert.match(migration, /p_client_ip_hash text/);
+assert.match(monitor, /p_client_ip_hash: clientIpHash/);
+assert.doesNotMatch(monitor, /p_client_hash:/, 'RPC payload must match the SQL function parameter');
+assert.match(monitor, /crypto\.subtle\.importKey[\s\S]*?HMAC[\s\S]*?SHA-256/);
+assert.doesNotMatch(monitor, /cf-connecting-ip|x-forwarded-for/i,
+  'The monitor must not infer a client IP from untrusted proxy headers');
+assert.match(monitor, /decision\.status !== 'would_block'/);
+assert.match(middleware, /event\.waitUntil/);
+assert.match(middleware, /return response/);
+assert.doesNotMatch(middleware, /NextResponse\.json|status:\s*403/,
+  'IP monitoring must not alter or reject the current request response');
+assert.match(adminApi, /await requireAdmin\(\)/);
+assert.match(adminApi, /mode !== 'off' && mode !== 'dry_run'/);
+assert.doesNotMatch(adminApi, /mode === 'enforce'|mode: 'enforce'/,
+  'The admin API must not expose an enforcement mode');
+assert.match(retention, /30 \* 24 \* 60 \* 60 \* 1000/);
+assert.match(retention, /90 \* 24 \* 60 \* 60 \* 1000/);
+assert.equal(vercel.crons.find((cron) => cron.path === '/api/cron/ip-access-retention')?.schedule, '0 4 * * *');
+assert.match(securityPage, /<IpAccessConsole \/>/);
+assert.match(adminLayout, /admin-glass-surface/);
+assert.match(glassCss, /@supports \(\(backdrop-filter:/);
+assert.match(glassCss, /prefers-reduced-transparency:\s*reduce/);
 
 console.log('PASS: IPv4/IPv6 CIDR parsing, trusted Vercel IP resolution, allowlist precedence, expiry, admin recovery bypass and dry-run-only decisions.');
