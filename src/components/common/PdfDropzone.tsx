@@ -26,9 +26,11 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
   const [isPreparing, setIsPreparing] = useState(false);
   const [hasPreparationError, setHasPreparationError] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const preparationInFlightRef = React.useRef(false);
 
   const selectFiles = async (files: File[]) => {
-    if (files.length === 0 || isPreparing) return;
+    if (files.length === 0 || preparationInFlightRef.current) return;
+    preparationInFlightRef.current = true;
     setHasPreparationError(false);
     setIsPreparing(true);
     try {
@@ -36,6 +38,7 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
     } catch {
       setHasPreparationError(true);
     } finally {
+      preparationInFlightRef.current = false;
       setIsPreparing(false);
     }
   };
