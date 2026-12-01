@@ -326,6 +326,12 @@ export async function PATCH(req: NextRequest) {
     }
 
     const admin = createAdminSupabaseClient() as any;
+    const { data: previousSettings } = await admin
+      .from('ip_access_settings')
+      .select('mode')
+      .eq('singleton', true)
+      .maybeSingle();
+    const previousMode = previousSettings?.mode === 'dry_run' ? 'dry_run' : 'off';
     const now = new Date().toISOString();
     const { error: settingsError } = await admin
       .from('ip_access_settings')
@@ -355,8 +361,14 @@ export async function PATCH(req: NextRequest) {
     });
 
     if (!audit.success) {
+      await admin.from('ip_access_settings').upsert({
+        singleton: true,
+        mode: previousMode,
+        updated_by: adminUserId,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'singleton' });
       return secureJsonResponse(
-        { error: 'IP_ACCESS_AUDIT_FAILED', message: 'The setting changed but its audit entry could not be recorded. Restore the prior mode after reviewing the audit log.' },
+        { error: 'IP_ACCESS_AUDIT_FAILED', message: 'The monitoring mode was restored because its audit event could not be recorded.' },
         { status: 503 },
         requestId,
       );
