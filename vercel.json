@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/receipts",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/ip-access-retention",
+      "schedule": "0 4 * * *"
     }
   ]
 }
