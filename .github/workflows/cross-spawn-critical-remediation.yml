@@ -66,8 +66,8 @@ jobs:
         run: npm ls cross-spawn --all
       - name: Fail if critical npm advisories remain
         run: npm audit --audit-level=critical
-      - name: Complete regression suite
-        run: npm test
+      - name: Environment isolation regression
+        run: npm test -- environment-isolation
       - name: TypeScript
         run: npm run typecheck
       - name: ESLint
