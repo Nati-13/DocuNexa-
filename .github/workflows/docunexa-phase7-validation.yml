@@ -8,6 +8,16 @@ on:
     branches:
       - feat/admin-analytics-globe
     paths:
+      - "src/lib/security/ipAccessMonitor.ts"
+      - "src/middleware.ts"
+      - "src/app/api/admin/security/ip-access/route.ts"
+      - "src/app/api/cron/ip-access-retention/route.ts"
+      - "src/components/admin/IpAccessConsole.tsx"
+      - "src/app/admin/security/page.tsx"
+      - "src/app/admin/layout.tsx"
+      - "src/app/globals.css"
+      - "supabase/migrations/20261201190000_add_ip_access_monitoring.sql"
+      - "vercel.json"
       - "src/lib/security/ipNetwork.ts"
       - "test/admin-ip-access.test.ts"
       - "scripts/run-tests.mjs"
