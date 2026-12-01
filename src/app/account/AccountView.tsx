@@ -542,7 +542,7 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
                                 throw new Error('The receipt download was blocked by the browser.');
                               }
                               openedWindow.opener = null;
-                              openedWindow.location.href = \`/api/account/receipts/\${encodeURIComponent(r.id)}/download\`;
+                              openedWindow.location.href = `/api/account/receipts/${encodeURIComponent(r.id)}/download`;
                             }}
                           />
                           <Link
