@@ -83,6 +83,16 @@ begin
   if p_surface not in ('public_page', 'public_api') then
     raise exception 'Invalid observation surface';
   end if;
+  if not exists (
+    select 1
+    from public.ip_access_rules
+    where id = p_rule_id
+      and enabled = true
+      and effect = 'deny'
+      and (expires_at is null or expires_at > timezone('utc'::text, now()))
+  ) then
+    raise exception 'IP access rule is not active for dry-run observation';
+  end if;
 
   insert into public.ip_access_match_observations as existing (
     rule_id,
