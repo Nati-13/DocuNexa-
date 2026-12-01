@@ -15,17 +15,21 @@ assert.match(css, /dnx-action-sweep/);
 assert.match(css, /button\[class\*="bg-brand"\]:hover[\s\S]*?animation:\s*dnx-action-sweep/);
 assert.match(css, /\.dnx-tool-card:hover/);
 
-const reducedMotion = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/);
-assert.ok(reducedMotion?.[1], 'Reduced-motion media query must exist');
+// Multiple reduced-motion blocks exist because the base design system also
+// includes a global opt-out. Inspect the final motion-specific block, not the
+// first nested rule matched by a non-greedy brace regex.
+const reducedMotionStart = css.lastIndexOf('@media (prefers-reduced-motion: reduce)');
+assert.ok(reducedMotionStart >= 0, 'Reduced-motion media query must exist');
+const reducedMotion = css.slice(reducedMotionStart);
 for (const selector of [
   'body::before',
   '.dnx-logo-mark::before',
   'button[class*="bg-brand"]',
   '.dnx-tool-card',
 ]) {
-  assert.ok(reducedMotion[1].includes(selector), 'Reduced-motion rules must cover ' + selector);
+  assert.ok(reducedMotion.includes(selector), 'Reduced-motion rules must cover ' + selector);
 }
-assert.match(reducedMotion[1], /animation:\s*none\s*!important/);
+assert.match(reducedMotion, /animation:\s*none\s*!important/);
 assert.match(logo, /dnx-logo-mark/);
 assert.match(home, /dnx-tool-card/);
 assert.match(tools, /dnx-tool-card/);
