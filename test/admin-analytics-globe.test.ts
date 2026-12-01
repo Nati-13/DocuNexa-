@@ -79,7 +79,7 @@ assert.match(component, /aria-label="Rotate globe center longitude"/, 'Globe rot
 assert.match(component, /role="img"/, 'The SVG globe must have accessible image semantics');
 assert.match(page, /Country Traffic Ranking/, 'The accessible country ranking must remain as the metrics fallback');
 assert.match(component, /approximate country centers/i, 'The UI must identify the country-center approximation');
-assert.match(component, /not individual visitors/i, 'The UI must distinguish aggregate metrics from individual locations');
+assert.match(component, /not individual visitor locations/i, 'The UI must distinguish aggregate metrics from individual locations');
 assert.doesNotMatch(component, /visitorIdHash|userId|clientIp|rawIp/i, 'The globe must not consume visitor identifiers or IP values');
 assert.doesNotMatch(component, /https?:\/\//, 'The globe must not call external map or analytics services');
 
