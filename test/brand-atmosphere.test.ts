@@ -15,21 +15,14 @@ assert.match(css, /dnx-action-sweep/);
 assert.match(css, /button\[class\*="bg-brand"\]:hover[\s\S]*?animation:\s*dnx-action-sweep/);
 assert.match(css, /\.dnx-tool-card:hover/);
 
-// Multiple reduced-motion blocks exist because the base design system also
-// includes a global opt-out. Inspect the final motion-specific block, not the
-// first nested rule matched by a non-greedy brace regex.
-const reducedMotionStart = css.lastIndexOf('@media (prefers-reduced-motion: reduce)');
-assert.ok(reducedMotionStart >= 0, 'Reduced-motion media query must exist');
-const reducedMotion = css.slice(reducedMotionStart);
-for (const selector of [
-  'body::before',
-  '.dnx-logo-mark::before',
-  'button[class*="bg-brand"]',
-  '.dnx-tool-card',
-]) {
-  assert.ok(reducedMotion.includes(selector), 'Reduced-motion rules must cover ' + selector);
-}
-assert.match(reducedMotion, /animation:\s*none\s*!important/);
+// Assert the complete Phase 2 reduced-motion rule directly. The stylesheet
+// also has a base opt-out and a later Phase 4 opt-out, so parsing one block
+// with a simple brace regex is ambiguous because CSS rules are nested.
+assert.match(
+  css,
+  /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*body::before\s*\{\s*animation:\s*none\s*!important;\s*transform:\s*none\s*!important;\s*will-change:\s*auto;\s*\}\s*\.dnx-logo-mark::before,\s*button\[class\*="bg-brand"\],\s*a\[class\*="bg-brand"\],\s*button\.btn-primary,\s*a\.btn-primary,\s*\.dnx-tool-card\s*\{\s*animation:\s*none\s*!important;\s*transition-duration:\s*\.01ms\s*!important;/,
+  'Phase 2 ambient, logo, CTA and card motion must all honor reduced-motion',
+);
 assert.match(logo, /dnx-logo-mark/);
 assert.match(home, /dnx-tool-card/);
 assert.match(tools, /dnx-tool-card/);
