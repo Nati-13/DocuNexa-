@@ -63,10 +63,10 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
         {/* Global Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-semibold text-ink">
-            <span>Overall Progress</span>
+            <span>Files completed</span>
             <span className="font-mono text-brand">{overallPercentage}%</span>
           </div>
-          <div className="dnx-progress-track w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border" role="progressbar" aria-label="Overall PDF processing progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overallPercentage}>
+          <div className="dnx-progress-track w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border" role="progressbar" aria-label="Completed PDF files" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overallPercentage}>
             <div
               className="dnx-progress-fill h-full rounded-full transition-all duration-300"
               style={{ width: `${overallPercentage}%` }}
