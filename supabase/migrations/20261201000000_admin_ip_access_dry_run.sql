@@ -35,7 +35,7 @@ create index if not exists idx_admin_ip_access_rules_active
   where revoked_at is null;
 
 create index if not exists idx_admin_ip_access_rules_network
-  on public.admin_ip_access_rules using gist (network_cidr inet_ops);
+  on public.admin_ip_access_rules (network_cidr);
 
 create table if not exists public.admin_ip_access_events (
   id uuid primary key default gen_random_uuid(),
