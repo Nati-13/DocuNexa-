@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - fix/cross-spawn-critical-advisory
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cross-spawn-critical-remediation.yml"
 
 permissions:
   contents: write
@@ -42,6 +49,7 @@ jobs:
           }
           NODE
       - name: Commit targeted lockfile update
+        if: github.event_name == 'push'
         run: |
           if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
