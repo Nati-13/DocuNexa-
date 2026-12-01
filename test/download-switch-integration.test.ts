@@ -32,7 +32,7 @@ assert.match(css, /prefers-reduced-motion:\s*reduce/);
 assert.ok(resultPanel.includes('<AnimatedDownloadButton'), 'Result download actions use the reusable switch');
 assert.ok(completion.includes('<AnimatedDownloadButton'), 'PDF Unit Cutter download actions use the switch');
 assert.ok(account.includes('<AnimatedDownloadButton'), 'Account receipt download uses the switch');
-assert.match(account,/if \(!openedWindow\)[\s\S]*?throw new Error/);
+assert.match(account,/if \(!openedWindow\)[\s\S]*?throw new Error/);\nassert.match(account,/openedWindow\.opener = null/);\nassert.match(account,/openedWindow\.location\.href/);
 assert.ok(compare.includes('<AnimatedDownloadButton'), 'Comparison report download uses the switch');
 assert.ok(pdfa.includes('<AnimatedDownloadButton'), 'PDF/A audit report download uses the switch');
 assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin payments CSV export uses the switch');
