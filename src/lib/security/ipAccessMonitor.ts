@@ -151,7 +151,7 @@ export async function monitorIpAccessDryRun(request: Request): Promise<void> {
         },
         body: JSON.stringify({
           p_rule_id: decision.ruleId,
-          p_client_hash: clientIpHash,
+          p_client_ip_hash: clientIpHash,
           p_surface: surface,
         }),
         cache: 'no-store',
