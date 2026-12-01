@@ -12,6 +12,7 @@ assert.match(drop,/await onFilesSelected\(files\)/);
 assert.match(drop,/finally \{[\s\S]*?setIsPreparing\(false\)/);
 assert.doesNotMatch(drop,/setTimeout|preparationTimer/, 'Dropzone must not simulate preparation with an arbitrary timer');
 assert.match(drop,/selectFiles/);
+assert.match(drop,/role="status" aria-live="polite"/);
 assert.match(progress,/dnx-progress-fill/);
 assert.match(progress,/safeProgress/);
 assert.match(progress,/Math\.min\(100, Math\.max\(0/);
