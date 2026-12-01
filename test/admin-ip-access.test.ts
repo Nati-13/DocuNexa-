@@ -101,6 +101,7 @@ assert.match(migration, /enable row level security/);
 assert.match(migration, /to service_role/);
 assert.match(migration, /check \(mode in \('off', 'dry_run'\)\)/);
 assert.match(migration, /p_client_ip_hash text/);
+assert.match(migration, /effect = 'deny'[\\s\\S]*?expires_at is null or expires_at > timezone/i, 'Only active, unexpired deny rules may record observations');
 assert.match(monitor, /p_client_ip_hash: clientIpHash/);
 assert.doesNotMatch(monitor, /p_client_hash:/, 'RPC payload must match the SQL function parameter');
 assert.match(monitor, /crypto\.subtle\.importKey[\s\S]*?HMAC[\s\S]*?SHA-256/);
