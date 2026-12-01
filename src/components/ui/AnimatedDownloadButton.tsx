@@ -16,6 +16,9 @@ interface AnimatedDownloadButtonProps {
   ariaLabel?: string;
 }
 
+const MINIMUM_FEEDBACK_DURATION_MS = 3500;
+const SUCCESS_DISPLAY_DURATION_MS = 4100;
+
 export function AnimatedDownloadButton({
   onDownload,
   label = 'Download',
@@ -25,7 +28,9 @@ export function AnimatedDownloadButton({
   disabled = false,
   ariaLabel,
 }: AnimatedDownloadButtonProps) {
-  const [isDownloaded, setIsDownloaded] = useState(false);
+  const [isActive, setIsActive] = useState(false);
+  const [hasSucceeded, setHasSucceeded] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -33,32 +38,53 @@ export function AnimatedDownloadButton({
   }, []);
 
   const handleChange = async (checked: boolean) => {
-    if (!checked || disabled || isDownloaded) return;
+    if (!checked || disabled || isActive || hasSucceeded) return;
 
-    setIsDownloaded(true);
+    setHasError(false);
+    setIsActive(true);
+    const startedAt = Date.now();
+
     try {
       await onDownload();
     } catch {
-      setIsDownloaded(false);
+      setIsActive(false);
+      setHasError(true);
       return;
     }
 
+    // Keep the Uiverse animation's minimum duration, but never expose "Open"
+    // until the actual download handler has completed successfully.
+    const remainingFeedbackTime = Math.max(
+      0,
+      MINIMUM_FEEDBACK_DURATION_MS - (Date.now() - startedAt),
+    );
+
     if (resetTimer.current) clearTimeout(resetTimer.current);
-    resetTimer.current = setTimeout(() => setIsDownloaded(false), 4100);
+    resetTimer.current = setTimeout(() => {
+      setIsActive(false);
+      setHasSucceeded(true);
+      resetTimer.current = setTimeout(() => {
+        setHasSucceeded(false);
+        resetTimer.current = null;
+      }, SUCCESS_DISPLAY_DURATION_MS);
+    }, remainingFeedbackTime);
   };
+
+  const isChecked = isActive || hasSucceeded;
 
   return (
     <label
-      className={`dnx-download-switch ${compact ? 'dnx-download-switch--compact' : ''} ${isDownloaded ? 'is-downloading' : ''} ${disabled ? 'is-disabled' : ''} ${className}`}
+      className={`dnx-download-switch ${compact ? 'dnx-download-switch--compact' : ''} ${isActive ? 'is-downloading' : ''} ${hasSucceeded ? 'is-success' : ''} ${hasError ? 'has-error' : ''} ${disabled ? 'is-disabled' : ''} ${className}`}
     >
       <input
         type="checkbox"
         role="switch"
         className="dnx-download-switch__input"
-        checked={isDownloaded}
-        disabled={disabled || isDownloaded}
+        checked={isChecked}
+        disabled={disabled || isChecked}
         aria-label={ariaLabel || label}
-        aria-checked={isDownloaded}
+        aria-checked={isChecked}
+        aria-busy={isActive}
         onChange={(event) => void handleChange(event.target.checked)}
       />
       <span className="dnx-download-switch__circle" aria-hidden="true">
@@ -69,6 +95,9 @@ export function AnimatedDownloadButton({
       </span>
       <span className="dnx-download-switch__title">{label}</span>
       <span className="dnx-download-switch__title dnx-download-switch__title--success">{successLabel}</span>
+      <span className="dnx-download-switch__status" role="status" aria-live="polite">
+        {hasError ? 'Download failed. Please try again.' : isActive ? 'Download in progress.' : hasSucceeded ? 'Download started successfully.' : ''}
+      </span>
     </label>
   );
 }
