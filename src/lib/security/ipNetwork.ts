@@ -219,15 +219,19 @@ export function ipMatchesNetwork(
  * The Cloudflare header is intentionally not accepted in this first release.
  */
 export function getTrustedClientIp(headers: Headers, isProduction: boolean): string | null {
-  const realIp = headers.get('x-real-ip');
-  const parsedRealIp = parseIpAddress(realIp);
-  if (parsedRealIp) return parsedRealIp.normalized;
+  if (isProduction) {
+    // Vercel rewrites this header at its edge; do not use caller-provided XFF/CF headers.
+    return parseIpAddress(headers.get('x-real-ip'))?.normalized ?? null;
+  }
 
-  if (isProduction) return null;
-
+  // Development is not an enforcement environment; prefer the conventional local proxy chain.
   const forwardedFor = headers.get('x-forwarded-for');
   const firstForwarded = forwardedFor?.split(',')[0]?.trim();
-  return parseIpAddress(firstForwarded)?.normalized ?? null;
+  return (
+    parseIpAddress(firstForwarded)?.normalized ??
+    parseIpAddress(headers.get('x-real-ip'))?.normalized ??
+    null
+  );
 }
 
 export function evaluateIpAccessDryRun(
