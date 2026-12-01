@@ -32,14 +32,16 @@ export function AnimatedDownloadButton({
   const [hasSucceeded, setHasSucceeded] = useState(false);
   const [hasError, setHasError] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightRef = useRef(false);
 
   useEffect(() => () => {
     if (resetTimer.current) clearTimeout(resetTimer.current);
   }, []);
 
   const handleChange = async (checked: boolean) => {
-    if (!checked || disabled || isActive || hasSucceeded) return;
+    if (!checked || disabled || inFlightRef.current || isActive || hasSucceeded) return;
 
+    inFlightRef.current = true;
     setHasError(false);
     setIsActive(true);
     const startedAt = Date.now();
@@ -49,6 +51,7 @@ export function AnimatedDownloadButton({
     } catch {
       setIsActive(false);
       setHasError(true);
+      inFlightRef.current = false;
       return;
     }
 
@@ -65,6 +68,7 @@ export function AnimatedDownloadButton({
       setHasSucceeded(true);
       resetTimer.current = setTimeout(() => {
         setHasSucceeded(false);
+        inFlightRef.current = false;
         resetTimer.current = null;
       }, SUCCESS_DISPLAY_DURATION_MS);
     }, remainingFeedbackTime);
@@ -93,7 +97,7 @@ export function AnimatedDownloadButton({
         </svg>
         <span className="dnx-download-switch__square" />
       </span>
-      <span className="dnx-download-switch__title">{label}</span>
+      <span className="dnx-download-switch__title">{hasError ? 'Try again' : label}</span>
       <span className="dnx-download-switch__title dnx-download-switch__title--success">{successLabel}</span>
       <span className="dnx-download-switch__status" role="status" aria-live="polite">
         {hasError ? 'Download failed. Please try again.' : isActive ? 'Download in progress.' : hasSucceeded ? 'Download started successfully.' : ''}
