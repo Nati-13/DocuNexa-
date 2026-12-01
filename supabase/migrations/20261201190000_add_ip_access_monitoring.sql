@@ -84,7 +84,7 @@ begin
     raise exception 'Invalid observation surface';
   end if;
 
-  insert into public.ip_access_match_observations (
+  insert into public.ip_access_match_observations as existing (
     rule_id,
     client_ip_hash,
     surface,
@@ -104,7 +104,7 @@ begin
   )
   on conflict (rule_id, client_ip_hash, surface, observation_day)
   do update set
-    match_count = public.ip_access_match_observations.match_count + 1,
+    match_count = existing.match_count + 1,
     last_seen_at = timezone('utc'::text, now());
 end;
 $$;
