@@ -26,7 +26,9 @@ export interface AuditLogParams {
     | 'support_ticket_priority_updated'
     | 'support_ticket_assigned'
     | 'support_agent_reply_sent'
-    | 'support_ticket_note_added';
+    | 'support_ticket_note_added'
+    | 'ip_access_rule_created'
+    | 'ip_access_rule_revoked';
   targetUserId?: string | null;
   targetPaymentId?: string | null;
   targetCouponId?: string | null;
