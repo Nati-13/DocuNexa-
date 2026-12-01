@@ -57,9 +57,8 @@ export async function GET(req: NextRequest) {
   try {
     const { data, error } = await admin
       .from('ip_access_match_observations')
-      .delete()
-      .lt('observation_day', observationsCutoff)
-      .select('rule_id');
+      .delete({ count: 'exact' })
+      .lt('observation_day', observationsCutoff);
     if (error) {
       if (isMissingMigration(error)) {
         return secureJsonResponse({
@@ -71,23 +70,21 @@ export async function GET(req: NextRequest) {
       }
       throw error;
     }
-    observationsDeleted = Array.isArray(data) ? data.length : 0;
+    observationsDeleted = Number(data?.length ?? 0);
 
     const [disabledResult, expiredResult] = await Promise.all([
       admin
         .from('ip_access_rules')
-        .delete()
+        .delete({ count: 'exact' })
         .eq('enabled', false)
         .not('disabled_at', 'is', null)
-        .lt('disabled_at', rulesCutoff)
-        .select('id'),
+        .lt('disabled_at', rulesCutoff),
       admin
         .from('ip_access_rules')
-        .delete()
+        .delete({ count: 'exact' })
         .eq('enabled', true)
         .not('expires_at', 'is', null)
-        .lt('expires_at', rulesCutoff)
-        .select('id'),
+        .lt('expires_at', rulesCutoff),
     ]);
 
     if (disabledResult.error || expiredResult.error) {
@@ -103,8 +100,8 @@ export async function GET(req: NextRequest) {
       throw error;
     }
 
-    disabledRulesDeleted = Array.isArray(disabledResult.data) ? disabledResult.data.length : 0;
-    expiredRulesDeleted = Array.isArray(expiredResult.data) ? expiredResult.data.length : 0;
+    disabledRulesDeleted = Number(disabledResult.count) || 0;
+    expiredRulesDeleted = Number(expiredResult.count) || 0;
 
     return secureJsonResponse({
       success: true,
