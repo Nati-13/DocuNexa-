@@ -204,6 +204,13 @@ export function IpAccessConsole() {
         </div>
       </div>
 
+      <div className="rounded-md border border-amber-300/70 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+        <p className="font-semibold">Client IP source</p>
+        <p className="mt-1">
+          Production monitoring reads Vercel&apos;s x-real-ip header. If another CDN or reverse proxy sits in front of Vercel, this may identify that proxy rather than the visitor. Cloudflare headers are not trusted in this release. Verify your actual origin path before adding network rules.
+        </p>
+      </div>
+
       <div className="rounded-md border border-brand/20 bg-brand/5 p-4 text-xs leading-relaxed text-ink">
         <p className="font-semibold">Safety boundary</p>
         <p className="mt-1 text-muted">
