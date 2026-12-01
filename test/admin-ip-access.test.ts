@@ -120,6 +120,8 @@ assert.doesNotMatch(adminApi, /mode === 'enforce'|mode: 'enforce'/,
 assert.match(retention, /30 \* 24 \* 60 \* 60 \* 1000/);
 assert.match(retention, /90 \* 24 \* 60 \* 60 \* 1000/);
 assert.equal(vercel.crons.find((cron) => cron.path === '/api/cron/ip-access-retention')?.schedule, '0 4 * * *');
+assert.match(retention, /count: 'exact'/);
+assert.match(retention, /observationsCount/);
 assert.match(securityPage, /<IpAccessConsole \/>/);
 assert.match(adminLayout, /admin-glass-surface/);
 assert.match(glassCss, /@supports \(\(backdrop-filter:/);
