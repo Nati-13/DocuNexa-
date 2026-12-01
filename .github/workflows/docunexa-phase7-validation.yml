@@ -42,6 +42,20 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Report dependency audit advisories (non-blocking)
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          node <<'NODE'
+          const report = require('./npm-audit-report.json');
+          const entries = Object.entries(report.vulnerabilities || {});
+          console.log('npm audit vulnerability summary:', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of entries) {
+            const advisories = (item.via || []).map((entry) =>
+              typeof entry === 'string' ? entry : `${entry.title || entry.name || 'advisory'} (${entry.url || 'no URL'})`,
+            );
+            console.log(`PACKAGE ${name} | severity=${item.severity} | range=${item.range || 'unknown'} | fix=${JSON.stringify(item.fixAvailable)} | via=${advisories.join('; ')}`);
+          }
+          NODE
       - name: IP address and CIDR regression
         run: npm test -- admin-ip-access
       - name: Admin analytics globe regression
