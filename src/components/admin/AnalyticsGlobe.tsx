@@ -286,10 +286,7 @@ export function AnalyticsGlobe({ countries }: AnalyticsGlobeProps) {
                   <g
                     key={marker.countryCode}
                     transform={`translate(${marker.x} ${marker.y})`}
-                    tabIndex={0}
-                    role="img"
-                    aria-label={`${marker.countryName}: ${marker.uniqueVisitors} unique visitors, ${marker.pageViews} page views, ${marker.percentage}% of page views`}
-                    className="cursor-help outline-none"
+                    className="cursor-help"
                   >
                     <title>
                       {marker.flag} {marker.countryName}: {marker.uniqueVisitors} unique visitors · {marker.pageViews} page views
@@ -331,7 +328,8 @@ export function AnalyticsGlobe({ countries }: AnalyticsGlobeProps) {
                 onChange={(event) => setCenterLongitude(Number(event.target.value))}
                 aria-label="Rotate globe center longitude"
                 aria-valuetext={`${centerLongitude} degrees longitude`}
-                className="mt-2 w-full accent-[rgb(var(--brand))]"
+                className="mt-2 w-full"
+                style={{ accentColor: 'rgb(var(--brand))' }}
               />
               <div className="flex justify-between font-mono text-[10px] text-muted">
                 <span>-180°</span>
