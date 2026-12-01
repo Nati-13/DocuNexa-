@@ -87,8 +87,8 @@ export function IpAccessConsole() {
       setReason('');
       setNotes('');
       setExpiresAt('');
-      setFeedback({ type: 'success', text: 'IP access rule saved and written to the admin audit log.' });
       await load();
+      setFeedback({ type: 'success', text: 'IP access rule saved and written to the admin audit log.' });
     } catch (error) {
       setFeedback({
         type: 'error',
@@ -112,13 +112,13 @@ export function IpAccessConsole() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.error || 'Unable to update monitoring mode.');
       setMode(data.mode === 'dry_run' ? 'dry_run' : 'off');
+      await load();
       setFeedback({
         type: 'success',
         text: nextMode === 'dry_run'
           ? 'Dry-run monitoring enabled. Matching requests will be observed but never blocked.'
           : 'IP access monitoring paused.',
       });
-      await load();
     } catch (error) {
       setFeedback({
         type: 'error',
@@ -138,8 +138,8 @@ export function IpAccessConsole() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.error || 'Unable to disable the rule.');
-      setFeedback({ type: 'success', text: 'Rule disabled. The change was added to the admin audit log.' });
       await load();
+      setFeedback({ type: 'success', text: 'Rule disabled. The change was added to the admin audit log.' });
     } catch (error) {
       setFeedback({
         type: 'error',
@@ -200,7 +200,7 @@ export function IpAccessConsole() {
         </div>
         <div className="rounded-md border border-border bg-paper/75 p-3">
           <p className="font-mono text-xl font-bold tabular-nums text-ink">{observationsToday}</p>
-          <p className="text-[10px] text-muted">Hashed match observations today</p>
+          <p className="text-[10px] text-muted">Hashed client buckets today</p>
         </div>
       </div>
 
@@ -362,7 +362,7 @@ export function IpAccessConsole() {
                         {rule.expires_at && <p className="mt-1">{new Date(rule.expires_at).toLocaleString()}</p>}
                       </td>
                       <td className="px-3 py-3 text-right">
-                        {rule.enabled && status !== 'Expired' ? (
+                        {rule.enabled ? (
                           <button
                             type="button"
                             onClick={() => void handleDisable(rule.id)}
