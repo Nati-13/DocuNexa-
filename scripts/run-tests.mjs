@@ -26,6 +26,7 @@ export const TEST_SUITES = [
   'test/document-processing-motion.test.ts',
   'test/coming-soon-tools.test.ts',
   'test/admin-analytics-globe.test.ts',
+  'test/admin-ip-access.test.ts',
   'test/environment-isolation.test.ts',
   'test/test-encrypt-decrypt.ts',
   'test/unit-detector.test.ts',
