@@ -1,8 +1,16 @@
 import { type NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
+import { monitorIpAccessDryRun } from '@/lib/security/ipAccessMonitor';
 
 export async function middleware(request: NextRequest) {
-  return await updateSession(request);
+  const response = await updateSession(request);
+  try {
+    // Monitor-only: never block, redirect, or alter the session response.
+    await monitorIpAccessDryRun(request);
+  } catch {
+    // Telemetry must not affect the availability of the application.
+  }
+  return response;
 }
 
 export const config = {
