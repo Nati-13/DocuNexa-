@@ -1,0 +1,49 @@
+name: DocuNexa Phase 5 Tools Validation
+
+on:
+  push:
+    branches:
+      - feat/unified-coming-soon-tools
+  pull_request:
+    branches:
+      - feat/document-upload-processing-motion
+    paths:
+      - "src/app/page.tsx"
+      - "src/app/tools/page.tsx"
+      - "src/config/comingSoonTools.ts"
+      - "test/coming-soon-tools.test.ts"
+      - "test/document-processing-motion.test.ts"
+      - "test/brand-atmosphere.test.ts"
+      - "scripts/run-tests.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase5-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Brand motion regression
+        run: npm test -- brand-atmosphere
+      - name: Document processing regression
+        run: npm test -- document-processing-motion
+      - name: Coming-soon tools regression
+        run: npm test -- coming-soon-tools
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
