@@ -1,0 +1,44 @@
+name: DocuNexa Phase 7 IP Access Safety Validation
+
+on:
+  push:
+    branches:
+      - feat/admin-ip-access-dry-run-glass
+  pull_request:
+    branches:
+      - feat/admin-analytics-globe
+    paths:
+      - "src/lib/security/ipNetwork.ts"
+      - "test/admin-ip-access.test.ts"
+      - "scripts/run-tests.mjs"
+      - ".github/workflows/docunexa-phase7-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase7-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: IP address and CIDR regression
+        run: npm test -- admin-ip-access
+      - name: Admin analytics globe regression
+        run: npm test -- admin-analytics-globe
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
