@@ -1,0 +1,137 @@
+-- ==============================================================================
+-- DocuNexa Phase 7 — IP access rules (monitor-only foundation)
+-- No request enforcement is enabled by this migration.
+-- ==============================================================================
+create table if not exists public.ip_access_rules (
+  id uuid primary key default gen_random_uuid(),
+  network text not null,
+  address_family smallint not null check (address_family in (4, 6)),
+  prefix_length smallint not null check (
+    (address_family = 4 and prefix_length between 16 and 32)
+    or (address_family = 6 and prefix_length between 32 and 128)
+  ),
+  effect text not null check (effect in ('deny', 'allow')),
+  reason text not null check (char_length(reason) between 5 and 240),
+  notes text null check (notes is null or char_length(notes) <= 500),
+  enabled boolean not null default true,
+  created_by uuid null references auth.users(id) on delete set null,
+  created_at timestamptz not null default timezone('utc'::text, now()),
+  expires_at timestamptz null,
+  disabled_by uuid null references auth.users(id) on delete set null,
+  disabled_at timestamptz null,
+  updated_at timestamptz not null default timezone('utc'::text, now()),
+  constraint ip_access_rules_network_not_blank check (char_length(network) between 3 and 64),
+  constraint ip_access_rules_expiry_after_creation check (
+    expires_at is null or expires_at > created_at
+  )
+);
+
+create unique index if not exists idx_ip_access_rules_active_network_effect
+  on public.ip_access_rules (network, effect)
+  where enabled = true;
+
+create index if not exists idx_ip_access_rules_enabled_expiry
+  on public.ip_access_rules (enabled, expires_at);
+
+alter table public.ip_access_rules enable row level security;
+drop policy if exists "Service role manages IP access rules" on public.ip_access_rules;
+create policy "Service role manages IP access rules"
+  on public.ip_access_rules
+  for all
+  to service_role
+  using (true)
+  with check (true);
+
+-- Store only a keyed hash of the observed client IP, never the raw address.
+create table if not exists public.ip_access_match_observations (
+  rule_id uuid not null references public.ip_access_rules(id) on delete cascade,
+  client_ip_hash text not null check (client_ip_hash ~ '^[0-9a-f]{32}$'),
+  surface text not null check (surface in ('public_page', 'public_api')),
+  observation_day date not null default (timezone('utc'::text, now()))::date,
+  match_count bigint not null default 1 check (match_count > 0),
+  first_seen_at timestamptz not null default timezone('utc'::text, now()),
+  last_seen_at timestamptz not null default timezone('utc'::text, now()),
+  primary key (rule_id, client_ip_hash, surface, observation_day)
+);
+
+create index if not exists idx_ip_access_observations_day
+  on public.ip_access_match_observations (observation_day desc);
+
+alter table public.ip_access_match_observations enable row level security;
+drop policy if exists "Service role manages IP access observations" on public.ip_access_match_observations;
+create policy "Service role manages IP access observations"
+  on public.ip_access_match_observations
+  for all
+  to service_role
+  using (true)
+  with check (true);
+
+create or replace function public.record_ip_access_observation(
+  p_rule_id uuid,
+  p_client_ip_hash text,
+  p_surface text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if p_client_ip_hash !~ '^[0-9a-f]{32}$' then
+    raise exception 'Invalid client hash';
+  end if;
+  if p_surface not in ('public_page', 'public_api') then
+    raise exception 'Invalid observation surface';
+  end if;
+
+  insert into public.ip_access_match_observations (
+    rule_id,
+    client_ip_hash,
+    surface,
+    observation_day,
+    match_count,
+    first_seen_at,
+    last_seen_at
+  )
+  values (
+    p_rule_id,
+    p_client_ip_hash,
+    p_surface,
+    (timezone('utc'::text, now()))::date,
+    1,
+    timezone('utc'::text, now()),
+    timezone('utc'::text, now())
+  )
+  on conflict (rule_id, client_ip_hash, surface, observation_day)
+  do update set
+    match_count = public.ip_access_match_observations.match_count + 1,
+    last_seen_at = timezone('utc'::text, now());
+end;
+$$;
+
+revoke all on function public.record_ip_access_observation(uuid, text, text) from public;
+revoke all on function public.record_ip_access_observation(uuid, text, text) from anon;
+revoke all on function public.record_ip_access_observation(uuid, text, text) from authenticated;
+grant execute on function public.record_ip_access_observation(uuid, text, text) to service_role;
+
+-- Singleton setting intentionally supports only off and dry_run.
+-- An enforcement mode cannot be enabled via this schema or admin API.
+create table if not exists public.ip_access_settings (
+  singleton boolean primary key default true check (singleton = true),
+  mode text not null default 'dry_run' check (mode in ('off', 'dry_run')),
+  updated_by uuid null references auth.users(id) on delete set null,
+  updated_at timestamptz not null default timezone('utc'::text, now())
+);
+
+insert into public.ip_access_settings (singleton, mode)
+values (true, 'dry_run')
+on conflict (singleton) do nothing;
+
+alter table public.ip_access_settings enable row level security;
+drop policy if exists "Service role manages IP access settings" on public.ip_access_settings;
+create policy "Service role manages IP access settings"
+  on public.ip_access_settings
+  for all
+  to service_role
+  using (true)
+  with check (true);
