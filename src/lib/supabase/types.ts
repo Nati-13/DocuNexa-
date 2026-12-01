@@ -199,6 +199,33 @@ export type DbAdminAuditLog = {
   created_at: string;
 };
 
+export type DbAdminIpAccessRule = {
+  id: string;
+  rule_type: 'allow' | 'block';
+  network_cidr: string;
+  address_family: 4 | 6;
+  prefix_length: number;
+  reason: string;
+  mode: 'dry_run';
+  created_by: string | null;
+  created_at: string;
+  expires_at: string | null;
+  revoked_by: string | null;
+  revoked_at: string | null;
+  revocation_reason: string | null;
+};
+
+export type DbAdminIpAccessEvent = {
+  id: string;
+  event_type: 'rule_created' | 'rule_revoked';
+  rule_id: string | null;
+  rule_type: 'allow' | 'block';
+  network_cidr: string;
+  actor_user_id: string | null;
+  reason: string;
+  occurred_at: string;
+};
+
 export type DbAccountLoginAttempt = {
   email: string;
   failed_attempts: number;
@@ -602,6 +629,52 @@ export type Database = {
           reason?: string | null;
           created_at?: string;
         };
+        Relationships: [];
+      };
+      admin_ip_access_rules: {
+        Row: DbAdminIpAccessRule;
+        Insert: {
+          id?: string;
+          rule_type: 'allow' | 'block';
+          network_cidr: string;
+          address_family: 4 | 6;
+          prefix_length: number;
+          reason: string;
+          mode?: 'dry_run';
+          created_by?: string | null;
+          created_at?: string;
+          expires_at?: string | null;
+          revoked_by?: string | null;
+          revoked_at?: string | null;
+          revocation_reason?: string | null;
+        };
+        Update: {
+          rule_type?: 'allow' | 'block';
+          network_cidr?: string;
+          address_family?: 4 | 6;
+          prefix_length?: number;
+          reason?: string;
+          mode?: 'dry_run';
+          expires_at?: string | null;
+          revoked_by?: string | null;
+          revoked_at?: string | null;
+          revocation_reason?: string | null;
+        };
+        Relationships: [];
+      };
+      admin_ip_access_events: {
+        Row: DbAdminIpAccessEvent;
+        Insert: {
+          id?: string;
+          event_type: 'rule_created' | 'rule_revoked';
+          rule_id?: string | null;
+          rule_type: 'allow' | 'block';
+          network_cidr: string;
+          actor_user_id?: string | null;
+          reason: string;
+          occurred_at?: string;
+        };
+        Update: never;
         Relationships: [];
       };
       password_resets: {
