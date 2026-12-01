@@ -1,0 +1,48 @@
+name: DocuNexa Phase 4 Processing Validation
+
+on:
+  push:
+    branches:
+      - feat/document-upload-processing-motion
+  pull_request:
+    branches:
+      - feat/brand-atmosphere-motion
+    paths:
+      - "src/components/common/PdfDropzone.tsx"
+      - "src/components/common/ProcessingProgress.tsx"
+      - "src/components/ProgressModal.tsx"
+      - "src/app/page.tsx"
+      - "src/app/globals.css"
+      - "test/document-processing-motion.test.ts"
+      - "test/brand-atmosphere.test.ts"
+      - "scripts/run-tests.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase4-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Brand motion regression
+        run: npm test -- brand-atmosphere
+      - name: Document processing regression
+        run: npm test -- document-processing-motion
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build

@@ -23,7 +23,7 @@ import {
   GraduationCap, 
   Gift, 
   Plus, 
-  Zap 
+  Zap,
 } from 'lucide-react';
 import { 
   ALL_TOOLS, 
@@ -259,7 +259,7 @@ export default function HomePage() {
           </div>
         ) : (
           /* When a file is dropped in Hero: Smart Recommended Actions */
-          <div className="p-6 md:p-8 rounded-md bg-surface border border-border space-y-6">
+          <div className="dnx-upload-card-enter p-6 md:p-8 rounded-md bg-surface border border-border space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-md bg-paper border border-border text-brand flex items-center justify-center shrink-0">
