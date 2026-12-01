@@ -62,7 +62,7 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const filesArray = Array.from(e.target.files);
-      selectFiles(filesArray);
+      void selectFiles(filesArray);
     }
     // Reset so same file can be chosen again if needed
     if (fileInputRef.current) {
@@ -124,6 +124,10 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
           {isPreparing ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
           <span>{isPreparing ? 'Preparing...' : hasPreparationError ? 'Try again' : `Choose ${multiple ? 'Files' : 'File'}`}</span>
         </div>
+
+        <span className="sr-only" role="status" aria-live="polite">
+          {hasPreparationError ? 'File preparation failed. Please select the files again.' : isPreparing ? 'Preparing files in your browser.' : ''}
+        </span>
 
         {/* Formats & Privacy Guarantee */}
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 text-[11px] text-muted">
