@@ -33,7 +33,8 @@ assert.ok(resultPanel.includes('<AnimatedDownloadButton'), 'Result download acti
 assert.ok(completion.includes('<AnimatedDownloadButton'), 'PDF Unit Cutter download actions use the switch');
 assert.ok(account.includes('<AnimatedDownloadButton'), 'Account receipt download uses the switch');
 assert.match(account,/if \(!openedWindow\)[\s\S]*?throw new Error/);
-assert.match(account,/openedWindow\.opener = null/);\nassert.match(account,/openedWindow\.location\.href/);
+assert.match(account,/openedWindow\.opener = null/);
+assert.match(account,/openedWindow\.location\.href/);
 assert.ok(account.includes('openedWindow.location.href = `/api/account/receipts/${encodeURIComponent(r.id)}/download`;'));
 assert.ok(!account.includes('openedWindow.location.href = ' + String.fromCharCode(92) + '`'), 'Receipt URL must use a valid template literal');
 assert.ok(compare.includes('<AnimatedDownloadButton'), 'Comparison report download uses the switch');
