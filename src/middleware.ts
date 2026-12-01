@@ -1,15 +1,16 @@
-import { type NextRequest } from 'next/server';
+import { type NextFetchEvent, type NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 import { monitorIpAccessDryRun } from '@/lib/security/ipAccessMonitor';
 
-export async function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest, event: NextFetchEvent) {
   const response = await updateSession(request);
-  try {
-    // Monitor-only: never block, redirect, or alter the session response.
-    await monitorIpAccessDryRun(request);
-  } catch {
-    // Telemetry must not affect the availability of the application.
-  }
+
+  // Run optional telemetry after the response path has completed. The monitor
+  // has its own fail-open handling and can never change the response.
+  event.waitUntil(
+    monitorIpAccessDryRun(request).catch(() => undefined),
+  );
+
   return response;
 }
 
