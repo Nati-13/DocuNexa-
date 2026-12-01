@@ -229,6 +229,14 @@ export function parseIpCidr(input: string): ParsedIpCidr | null {
   };
 }
 
+export function ipMatchesCidr(ip: string, cidrInput: string): boolean {
+  const address = parseIpAddress(ip);
+  const network = parseIpCidr(cidrInput);
+  if (!address || !network || address.family !== network.family) return false;
+  const host = parseIpCidr(address.canonical + '/' + address.bits);
+  return host ? overlaps(host, network) : false;
+}
+
 function overlaps(left: ParsedIpCidr, right: ParsedIpCidr): boolean {
   return left.family === right.family &&
     left.networkValue <= right.endValue &&
