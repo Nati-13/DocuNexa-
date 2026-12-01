@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { AnalyticsGlobe } from '@/components/admin/AnalyticsGlobe';
 import {
   Globe,
   Users,
@@ -188,6 +189,8 @@ export default function AdminAnalyticsPage() {
           </div>
         </div>
       </div>
+
+      <AnalyticsGlobe countries={countries} />
 
       {/* Visual Top Country Cards Grid */}
       {countries.length > 0 && (

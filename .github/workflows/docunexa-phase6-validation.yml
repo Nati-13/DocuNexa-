@@ -1,0 +1,46 @@
+name: DocuNexa Phase 6 Admin Analytics Globe Validation
+
+on:
+  push:
+    branches:
+      - feat/admin-analytics-globe
+  pull_request:
+    branches:
+      - feat/unified-coming-soon-tools
+    paths:
+      - "src/app/admin/analytics/page.tsx"
+      - "src/components/admin/AnalyticsGlobe.tsx"
+      - "src/app/api/admin/analytics/route.ts"
+      - "test/admin-analytics-globe.test.ts"
+      - "scripts/run-tests.mjs"
+      - ".github/workflows/docunexa-phase6-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase6-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Admin analytics globe regression
+        run: npm test -- admin-analytics-globe
+      - name: Unified tools directory regression
+        run: npm test -- coming-soon-tools
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
