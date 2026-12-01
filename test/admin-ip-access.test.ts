@@ -123,6 +123,8 @@ assert.equal(vercel.crons.find((cron) => cron.path === '/api/cron/ip-access-rete
 assert.match(retention, /count: 'exact'/);
 assert.match(retention, /observationsCount/);
 assert.match(securityPage, /<IpAccessConsole \/>/);
+assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /Client IP source/);
+assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /another CDN or reverse proxy/);
 assert.match(adminLayout, /admin-glass-surface/);
 assert.match(glassCss, /@supports \(\(backdrop-filter:/);
 assert.match(glassCss, /prefers-reduced-transparency:\s*reduce/);
