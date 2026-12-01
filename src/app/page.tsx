@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -24,7 +24,6 @@ import {
   Gift, 
   Plus, 
   Zap,
-  Loader2
 } from 'lucide-react';
 import { 
   ALL_TOOLS, 
@@ -49,16 +48,9 @@ export default function HomePage() {
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [droppedFileInfo, setDroppedFileInfo] = useState<{ name: string; size: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [isPreparingUpload, setIsPreparingUpload] = useState(false);
-  const uploadPreparationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // FAQ Accordion State
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
-
-  // Clean up the short local upload-preparation indicator.
-  useEffect(() => () => {
-    if (uploadPreparationTimer.current) clearTimeout(uploadPreparationTimer.current);
-  }, []);
 
   // Load favorites
   useEffect(() => {
@@ -86,9 +78,6 @@ export default function HomePage() {
 
   // Handle file drop on Quick Upload
   const handleFileDrop = (file: File) => {
-    setIsPreparingUpload(true);
-    if (uploadPreparationTimer.current) clearTimeout(uploadPreparationTimer.current);
-    uploadPreparationTimer.current = setTimeout(() => setIsPreparingUpload(false), 1100);
     setDroppedFile(file);
     setDroppedFileInfo({
       name: file.name,
@@ -279,8 +268,7 @@ export default function HomePage() {
                 <div>
                   <h4 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h4>
                   <p className="text-xs text-muted">
-                    {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • {isPreparingUpload ? 'Preparing locally...' : 'Ready to process'}
-                    {isPreparingUpload && <Loader2 size={12} className="inline-block ml-1 animate-spin text-brand" aria-label="Preparing file" />}
+                    {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • Ready to process
                   </p>
                 </div>
               </div>
