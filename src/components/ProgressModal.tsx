@@ -22,7 +22,8 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
   if (!progressState.isCutting) return null;
 
   const total = progressState.total || 1;
-  const overallPercentage = Math.round((progressState.completedCount / total) * 100);
+  const overallPercentage = Math.min(100, Math.max(0, Math.round((progressState.completedCount / total) * 100)));
+  const normalizeProgress = (value: number) => Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 0;
 
   return (
     <div
@@ -62,10 +63,10 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
         {/* Global Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-semibold text-ink">
-            <span>Overall Progress</span>
+            <span>Files completed</span>
             <span className="font-mono text-brand">{overallPercentage}%</span>
           </div>
-          <div className="dnx-progress-track w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border" role="progressbar" aria-label="Overall PDF processing progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overallPercentage}>
+          <div className="dnx-progress-track w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border" role="progressbar" aria-label="Completed PDF files" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overallPercentage}>
             <div
               className="dnx-progress-fill h-full rounded-full transition-all duration-300"
               style={{ width: `${overallPercentage}%` }}
@@ -107,7 +108,14 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
               </div>
 
               {/* Individual Bar */}
-              <div className="dnx-progress-track w-full h-1.5 bg-paper rounded-full overflow-hidden border border-border">
+              <div
+                className="dnx-progress-track w-full h-1.5 bg-paper rounded-full overflow-hidden border border-border"
+                role="progressbar"
+                aria-label={`${item.filename} processing progress`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={normalizeProgress(item.progress)}
+              >
                 <div
                   className={`h-full transition-all duration-200 ${
                     item.status === 'done'
@@ -118,7 +126,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
                       ? 'bg-accent'
                       : 'bg-transparent'
                   }`}
-                  style={{ width: `${item.progress}%` }}
+                  style={{ width: `${normalizeProgress(item.progress)}%` }}
                 />
               </div>
             </div>

@@ -23,6 +23,7 @@ export const ProcessingProgress: React.FC<ProcessingProgressProps> = ({
   if (!isProcessing) return null;
 
   const displayTitle = statusText || title;
+  const safeProgress = Number.isFinite(progress) ? Math.min(100, Math.max(0, Math.round(progress))) : 0;
 
   return (
     <div className="w-full p-6 rounded-md bg-surface border border-border shadow-subtle space-y-4 animate-in fade-in duration-150">
@@ -50,15 +51,15 @@ export const ProcessingProgress: React.FC<ProcessingProgressProps> = ({
 
       {/* Progress Bar */}
       <div className="space-y-1.5">
-        <div className="dnx-progress-track w-full h-2.5 rounded-full bg-paper overflow-hidden" role="progressbar" aria-label="Document processing" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+        <div className="dnx-progress-track w-full h-2.5 rounded-full bg-paper overflow-hidden" role="progressbar" aria-label="Document processing" aria-valuemin={0} aria-valuemax={100} aria-valuenow={safeProgress}>
           <div
             className="dnx-progress-fill h-full rounded-full transition-all duration-300 ease-out"
-            style={{ width: `${Math.max(5, Math.min(100, progress))}%` }}
+            style={{ width: `${safeProgress}%` }}
           />
         </div>
         <div className="flex justify-between text-[11px] font-medium text-muted">
           <span>Processing client-side</span>
-          <span>{Math.round(progress)}%</span>
+          <span>{safeProgress}%</span>
         </div>
       </div>
     </div>

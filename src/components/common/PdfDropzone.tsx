@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { UploadCloud, FileText, AlertCircle, Plus, Sparkles, Loader2 } from 'lucide-react';
 
 interface PdfDropzoneProps {
-  onFilesSelected: (files: File[]) => void;
+  onFilesSelected: (files: File[]) => void | Promise<void>;
   accept?: string;
   multiple?: boolean;
   title?: string;
@@ -24,19 +24,23 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isPreparing, setIsPreparing] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const preparationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [hasPreparationError, setHasPreparationError] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const preparationInFlightRef = React.useRef(false);
 
-  useEffect(() => () => {
-    if (preparationTimer.current) clearTimeout(preparationTimer.current);
-  }, []);
-
-  const selectFiles = (files: File[]) => {
-    if (files.length === 0) return;
+  const selectFiles = async (files: File[]) => {
+    if (files.length === 0 || preparationInFlightRef.current) return;
+    preparationInFlightRef.current = true;
+    setHasPreparationError(false);
     setIsPreparing(true);
-    if (preparationTimer.current) clearTimeout(preparationTimer.current);
-    preparationTimer.current = setTimeout(() => setIsPreparing(false), 1100);
-    onFilesSelected(files);
+    try {
+      await onFilesSelected(files);
+    } catch {
+      setHasPreparationError(true);
+    } finally {
+      preparationInFlightRef.current = false;
+      setIsPreparing(false);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -54,14 +58,14 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
     setIsDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const filesArray = Array.from(e.dataTransfer.files);
-      selectFiles(filesArray);
+      void selectFiles(filesArray);
     }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const filesArray = Array.from(e.target.files);
-      selectFiles(filesArray);
+      void selectFiles(filesArray);
     }
     // Reset so same file can be chosen again if needed
     if (fileInputRef.current) {
@@ -73,7 +77,8 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
     <div
       tabIndex={0}
       role="button"
-      aria-label={`${isPreparing ? 'Preparing your files...' : title}. ${isPreparing ? 'Checking file details locally in your browser...' : subtitle}`}
+      aria-label={`${isPreparing ? 'Preparing your files...' : hasPreparationError ? 'File preparation failed.' : title}. ${isPreparing ? 'Preparing files in your browser...' : hasPreparationError ? 'Please select the files again.' : subtitle}`}
+      aria-busy={isPreparing}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -113,15 +118,19 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
             {isPreparing ? 'Preparing your files...' : title}
           </h3>
           <p className="text-xs md:text-sm text-muted mt-1">
-            {isPreparing ? 'Checking file details locally in your browser...' : subtitle}
+            {isPreparing ? 'Preparing files in your browser...' : hasPreparationError ? 'Please select the files again.' : subtitle}
           </p>
         </div>
 
         {/* Action Button Indicator */}
         <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand group-hover:bg-brand/90 text-brand-fg text-xs md:text-sm font-semibold shadow-subtle transition-colors">
           {isPreparing ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
-          <span>{isPreparing ? 'Preparing...' : `Choose ${multiple ? 'Files' : 'File'}`}</span>
+          <span>{isPreparing ? 'Preparing...' : hasPreparationError ? 'Try again' : `Choose ${multiple ? 'Files' : 'File'}`}</span>
         </div>
+
+        <span className="sr-only" role="status" aria-live="polite">
+          {hasPreparationError ? 'File preparation failed. Please select the files again.' : isPreparing ? 'Preparing files in your browser.' : ''}
+        </span>
 
         {/* Formats & Privacy Guarantee */}
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 text-[11px] text-muted">
