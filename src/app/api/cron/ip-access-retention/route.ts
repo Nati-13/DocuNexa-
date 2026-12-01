@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
   let expiredRulesDeleted = 0;
 
   try {
-    const { data, error } = await admin
+    const { count: observationsCount, error } = await admin
       .from('ip_access_match_observations')
       .delete({ count: 'exact' })
       .lt('observation_day', observationsCutoff);
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
       }
       throw error;
     }
-    observationsDeleted = Number(data?.length ?? 0);
+    observationsDeleted = Number(observationsCount) || 0;
 
     const [disabledResult, expiredResult] = await Promise.all([
       admin
