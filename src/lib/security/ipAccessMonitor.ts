@@ -38,28 +38,28 @@ async function fetchMonitorConfig(): Promise<MonitorConfig | null> {
     Accept: 'application/json',
   };
 
-  const [settingsResponse, rulesResponse] = await Promise.all([
-    fetch(
-      supabaseUrl + '/rest/v1/ip_access_settings?select=mode&singleton=eq.true&limit=1',
-      { method: 'GET', headers, cache: 'no-store' },
-    ),
-    fetch(
-      supabaseUrl + '/rest/v1/ip_access_rules?select=id,network,effect,enabled,expires_at&enabled=eq.true&limit=500',
-      { method: 'GET', headers, cache: 'no-store' },
-    ),
-  ]);
+  const settingsResponse = await fetch(
+    supabaseUrl + '/rest/v1/ip_access_settings?select=mode&singleton=eq.true&limit=1',
+    { method: 'GET', headers, cache: 'no-store' },
+  );
+  if (!settingsResponse.ok) return null;
 
-  if (!settingsResponse.ok || !rulesResponse.ok) return null;
-
-  const [settings, rules] = await Promise.all([
-    settingsResponse.json(),
-    rulesResponse.json(),
-  ]);
-
+  const settings = await settingsResponse.json();
   const mode = Array.isArray(settings) && settings[0]?.mode === 'dry_run'
     ? 'dry_run'
     : 'off';
 
+  if (mode !== 'dry_run') {
+    return { mode: 'off', rules: [], supabaseUrl, serviceRoleKey };
+  }
+
+  const rulesResponse = await fetch(
+    supabaseUrl + '/rest/v1/ip_access_rules?select=id,network,effect,enabled,expires_at&enabled=eq.true&limit=500',
+    { method: 'GET', headers, cache: 'no-store' },
+  );
+  if (!rulesResponse.ok) return null;
+
+  const rules = await rulesResponse.json();
   return {
     mode,
     rules: Array.isArray(rules) ? rules : [],
