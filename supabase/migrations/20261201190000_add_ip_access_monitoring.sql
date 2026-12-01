@@ -128,13 +128,13 @@ grant execute on function public.record_ip_access_observation(uuid, text, text) 
 -- An enforcement mode cannot be enabled via this schema or admin API.
 create table if not exists public.ip_access_settings (
   singleton boolean primary key default true check (singleton = true),
-  mode text not null default 'dry_run' check (mode in ('off', 'dry_run')),
+  mode text not null default 'off' check (mode in ('off', 'dry_run')),
   updated_by uuid null references auth.users(id) on delete set null,
   updated_at timestamptz not null default timezone('utc'::text, now())
 );
 
 insert into public.ip_access_settings (singleton, mode)
-values (true, 'dry_run')
+values (true, 'off')
 on conflict (singleton) do nothing;
 
 alter table public.ip_access_settings enable row level security;
