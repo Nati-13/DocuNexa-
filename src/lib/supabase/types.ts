@@ -1248,6 +1248,26 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      admin_ip_access_create_rule: {
+        Args: {
+          p_admin_user_id: string;
+          p_rule_type: string;
+          p_network_cidr: string;
+          p_address_family: number;
+          p_prefix_length: number;
+          p_reason: string;
+          p_expires_at?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_ip_access_revoke_rule: {
+        Args: {
+          p_admin_user_id: string;
+          p_rule_id: string;
+          p_reason: string;
+        };
+        Returns: Json;
+      };
       admin_update_tool_access_atomic: {
         Args: {
           p_tool_id: string;
