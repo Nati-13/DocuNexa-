@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import {
+  evaluateIpAccessDryRun,
+  getTrustedClientIp,
+  ipMatchesNetwork,
+  isSafeIpAccessNetwork,
+  parseIpAddress,
+  parseIpNetwork,
+} from '../src/lib/security/ipNetwork';
+
+const v4 = parseIpAddress('192.0.2.17');
+assert.equal(v4?.family, 4);
+assert.equal(v4?.normalized, '192.0.2.17');
+
+const compressed = parseIpAddress('2001:db8::1');
+const expanded = parseIpAddress('2001:0db8:0000:0000:0000:0000:0000:0001');
+assert.equal(compressed?.family, 6);
+assert.equal(compressed?.value, expanded?.value, 'IPv6 compressed and expanded forms must normalize to the same address');
+assert.equal(compressed?.normalized, '2001:db8::1');
+
+assert.equal(parseIpAddress('192.0.2.999'), null);
+assert.equal(parseIpAddress('2001:db8:::1'), null);
+assert.equal(parseIpAddress('2001:db8::1%eth0'), null);
+assert.equal(parseIpAddress('[2001:db8::1]'), null);
+assert.equal(parseIpAddress('192.0.02.1'), null);
+
+assert.equal(ipMatchesNetwork('192.0.2.17', '192.0.2.0/24'), true);
+assert.equal(ipMatchesNetwork('192.0.3.17', '192.0.2.0/24'), false);
+assert.equal(ipMatchesNetwork('192.0.2.17', '192.0.2.17/32'), true);
+assert.equal(ipMatchesNetwork('2001:db8:abcd::5', '2001:db8::/32'), true);
+assert.equal(ipMatchesNetwork('2001:db9::5', '2001:db8::/32'), false);
+assert.equal(ipMatchesNetwork('192.0.2.17', '2001:db8::/32'), false);
+
+assert.equal(parseIpNetwork('192.0.2.17/24')?.network, '192.0.2.0/24');
+assert.equal(parseIpNetwork('2001:db8:0:1::1/64')?.network, '2001:db8:0:1::/64');
+assert.equal(parseIpNetwork('192.0.2.0/33'), null);
+assert.equal(parseIpNetwork('192.0.2.0/-1'), null);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('0.0.0.0/0')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.0.2.0/24')!), true);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/32')!), true);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/24')!), false);
+
+const productionHeaders = new Headers({
+  'x-forwarded-for': '203.0.113.88',
+  'cf-connecting-ip': '198.51.100.17',
+});
+assert.equal(
+  getTrustedClientIp(productionHeaders, true),
+  null,
+  'Production must not trust X-Forwarded-For or Cloudflare headers without an origin trust configuration',
+);
+productionHeaders.set('x-real-ip', '192.0.2.23');
+assert.equal(
+  getTrustedClientIp(productionHeaders, true),
+  '192.0.2.23',
+  'Vercel-supplied x-real-ip is the production source for this deployment',
+);
+
+const localHeaders = new Headers({ 'x-forwarded-for': '127.0.0.1, 203.0.113.4' });
+assert.equal(getTrustedClientIp(localHeaders, false), '127.0.0.1');
+
+const rules = [
+  { id: 'deny-wide', network: '192.0.2.0/24', effect: 'deny' as const, enabled: true },
+  { id: 'allow-host', network: '192.0.2.17/32', effect: 'allow' as const, enabled: true },
+  { id: 'expired-deny', network: '2001:db8::/32', effect: 'deny' as const, enabled: true, expiresAt: '2020-01-01T00:00:00.000Z' },
+  { id: 'disabled-deny', network: '203.0.113.5/32', effect: 'deny' as const, enabled: false },
+];
+
+assert.equal(
+  evaluateIpAccessDryRun('192.0.2.17', rules, '/tools/split-pdf').status,
+  'allowlisted',
+  'An allowlist exception must take precedence over a broader deny rule',
+);
+const denyDecision = evaluateIpAccessDryRun('192.0.2.18', rules, '/api/tools/split-pdf');
+assert.equal(denyDecision.status, 'would_block');
+assert.equal(denyDecision.ruleId, 'deny-wide');
+assert.match(denyDecision.reason, /not blocked/i);
+assert.equal(evaluateIpAccessDryRun('2001:db8::1', rules, '/').status, 'no_match');
+assert.equal(evaluateIpAccessDryRun('203.0.113.5', rules, '/').status, 'no_match');
+assert.equal(evaluateIpAccessDryRun(null, rules, '/').status, 'unknown_client');
+assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/api/admin/security/ip-access').status, 'exempt');
+assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/security').status, 'exempt');
+
+console.log('PASS: IPv4/IPv6 CIDR parsing, trusted Vercel IP resolution, allowlist precedence, expiry, admin recovery bypass and dry-run-only decisions.');
