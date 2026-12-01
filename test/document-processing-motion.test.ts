@@ -17,7 +17,7 @@ assert.match(progress,/dnx-progress-fill/);
 assert.match(progress,/safeProgress/);
 assert.match(progress,/Math\.min\(100, Math\.max\(0/);
 assert.match(modal,/dnx-progress-fill/);
-assert.match(modal,/<span>Files completed<\\/span>/);
+assert.ok(modal.includes('<span>Files completed</span>'));
 assert.match(modal,/Completed PDF files/);
 assert.match(modal,/aria-label=\{\`\$\{item\.filename\} processing progress\`\}/);
 assert.match(modal,/normalizeProgress\(item\.progress\)/);
