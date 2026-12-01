@@ -77,6 +77,7 @@ assert.match(api, /await requireAdmin\(\)/, 'The existing analytics endpoint mus
 assert.match(api, /getAnalyticsSummary\(rangeDays\)/, 'The globe must use the existing aggregated analytics summary');
 assert.match(component, /aria-label="Rotate globe center longitude"/, 'Globe rotation must be keyboard-accessible');
 assert.match(component, /role="img"/, 'The SVG globe must have accessible image semantics');
+assert.match(page, /Country Traffic Ranking/, 'The accessible country ranking must remain as the metrics fallback');
 assert.match(component, /approximate country centers/i, 'The UI must identify the country-center approximation');
 assert.match(component, /not individual visitors/i, 'The UI must distinguish aggregate metrics from individual locations');
 assert.doesNotMatch(component, /visitorIdHash|userId|clientIp|rawIp/i, 'The globe must not consume visitor identifiers or IP values');
