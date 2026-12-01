@@ -100,6 +100,7 @@ assert.doesNotMatch(migration, /(?:^|\s)(?:client_ip|raw_ip|ip_address)\s+(?:ine
 assert.match(migration, /enable row level security/);
 assert.match(migration, /to service_role/);
 assert.match(migration, /check \(mode in \('off', 'dry_run'\)\)/);
+assert.match(migration, /mode text not null default 'off'/, 'Monitoring must start off until an admin explicitly enables dry-run');
 assert.match(migration, /p_client_ip_hash text/);
 assert.match(migration, /effect = 'deny'[\\s\\S]*?expires_at is null or expires_at > timezone/i, 'Only active, unexpired deny rules may record observations');
 assert.match(monitor, /p_client_ip_hash: clientIpHash/);
