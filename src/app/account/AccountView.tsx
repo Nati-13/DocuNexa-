@@ -537,11 +537,14 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
                             successLabel="Open"
                             ariaLabel={`Download PDF receipt ${r.receipt_number}`}
                             onDownload={() => {
-                              window.open(
+                              const openedWindow = window.open(
                                 `/api/account/receipts/${encodeURIComponent(r.id)}/download`,
                                 '_blank',
                                 'noopener,noreferrer'
                               );
+                              if (!openedWindow) {
+                                throw new Error('The receipt download was blocked by the browser.');
+                              }
                             }}
                           />
                           <Link
