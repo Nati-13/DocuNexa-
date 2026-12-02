@@ -7,7 +7,7 @@ import { convertPdfToWord } from '../src/lib/tools/pdfToWord';
 import { convertPdfToExcel } from '../src/lib/tools/pdfToExcel';
 import { detectPdfFormFields, fillPdfForm } from '../src/lib/tools/pdfForms';
 import { normalizePdfInput } from '../src/lib/pdfInputNormalizer';
-import { createFinancialTablePdf, createScannedImageOnlyPdf } from './sample-pdf-fixtures';
+import { createFinancialTablePdf, createRegistrationFormPdf, createScannedImageOnlyPdf } from './sample-pdf-fixtures';
 
 async function runBrowserHandoffAudit() {
   console.log('================================================================');
@@ -267,7 +267,7 @@ async function runBrowserHandoffAudit() {
   // 5. PDF FORMS BROWSER PIPELINE
   // ----------------------------------------------------
   console.log('\n--- 5. Testing PDF Forms Browser Pipeline ---');
-  const formPdfBuffer = fs.readFileSync(path.join(samplesDir, 'registration-form.pdf'));
+  const formPdfBuffer = await createRegistrationFormPdf();
   const formAb = formPdfBuffer.buffer.slice(
     formPdfBuffer.byteOffset,
     formPdfBuffer.byteOffset + formPdfBuffer.byteLength
