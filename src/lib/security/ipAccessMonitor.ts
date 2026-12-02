@@ -27,6 +27,37 @@ function platformBaseUrl(): string | null {
   return value.replace(/\/+$/, '');
 }
 
+/**
+ * Convert PostgREST's snake_case row shape to the camelCase evaluator model.
+ * Invalid rows are ignored rather than being treated as permanent rules.
+ */
+export function normalizeIpAccessRules(rows: unknown): IpAccessRuleForEvaluation[] {
+  if (!Array.isArray(rows)) return [];
+
+  return rows.flatMap((candidate: unknown) => {
+    if (!candidate || typeof candidate !== 'object') return [];
+    const row = candidate as Record<string, unknown>;
+
+    if (
+      typeof row.id !== 'string' ||
+      typeof row.network !== 'string' ||
+      (row.effect !== 'allow' && row.effect !== 'deny') ||
+      typeof row.enabled !== 'boolean' ||
+      (row.expires_at !== null && typeof row.expires_at !== 'string')
+    ) {
+      return [];
+    }
+
+    return [{
+      id: row.id,
+      network: row.network,
+      effect: row.effect,
+      enabled: row.enabled,
+      expiresAt: row.expires_at,
+    }];
+  });
+}
+
 async function fetchMonitorConfig(): Promise<MonitorConfig | null> {
   const supabaseUrl = platformBaseUrl();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -62,7 +93,7 @@ async function fetchMonitorConfig(): Promise<MonitorConfig | null> {
   const rules = await rulesResponse.json();
   return {
     mode,
-    rules: Array.isArray(rules) ? rules : [],
+    rules: normalizeIpAccessRules(rules),
     supabaseUrl,
     serviceRoleKey,
   };
