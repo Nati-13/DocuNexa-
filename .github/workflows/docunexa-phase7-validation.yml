@@ -1,0 +1,68 @@
+name: DocuNexa Phase 7 IP Access Safety Validation
+
+on:
+  push:
+    branches:
+      - feat/admin-ip-access-dry-run-glass
+  pull_request:
+    branches:
+      - feat/admin-analytics-globe
+    paths:
+      - "src/lib/security/ipAccessMonitor.ts"
+      - "src/middleware.ts"
+      - "src/app/api/admin/security/ip-access/route.ts"
+      - "src/app/api/cron/ip-access-retention/route.ts"
+      - "src/components/admin/IpAccessConsole.tsx"
+      - "src/app/admin/security/page.tsx"
+      - "src/app/admin/layout.tsx"
+      - "src/app/globals.css"
+      - "supabase/migrations/20261201190000_add_ip_access_monitoring.sql"
+      - "vercel.json"
+      - "src/lib/security/ipNetwork.ts"
+      - "test/admin-ip-access.test.ts"
+      - "scripts/run-tests.mjs"
+      - ".github/workflows/docunexa-phase7-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase7-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Report dependency audit advisories (non-blocking)
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          node <<'NODE'
+          const report = require('./npm-audit-report.json');
+          const entries = Object.entries(report.vulnerabilities || {});
+          console.log('npm audit vulnerability summary:', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of entries) {
+            const advisories = (item.via || []).map((entry) =>
+              typeof entry === 'string' ? entry : `${entry.title || entry.name || 'advisory'} (${entry.url || 'no URL'})`,
+            );
+            console.log(`PACKAGE ${name} | severity=${item.severity} | range=${item.range || 'unknown'} | fix=${JSON.stringify(item.fixAvailable)} | via=${advisories.join('; ')}`);
+          }
+          NODE
+      - name: IP address and CIDR regression
+        run: npm test -- admin-ip-access
+      - name: Admin analytics globe regression
+        run: npm test -- admin-analytics-globe
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build

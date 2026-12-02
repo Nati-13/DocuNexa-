@@ -68,7 +68,7 @@ export default async function AdminLayout({
   return (
     <div className="min-h-screen bg-paper text-ink flex flex-col">
       {/* Admin Top Banner */}
-      <header className="sticky top-0 z-40 bg-surface  border-b border-border">
+      <header className="admin-glass-surface sticky top-0 z-40 border-b border-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link

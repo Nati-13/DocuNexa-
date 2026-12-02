@@ -244,6 +244,38 @@
 }
 
 
+
+/* Restrained Liquid Glass for selected admin surfaces only.
+   The solid surface above remains the fallback when backdrop-filter is unavailable. */
+.admin-glass-surface {
+  background-color: rgb(var(--surface));
+  border-color: rgb(var(--border));
+  box-shadow: 0 12px 30px rgb(var(--ink) / 0.055);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .admin-glass-surface {
+    background-color: rgb(var(--surface) / 0.88);
+    -webkit-backdrop-filter: saturate(130%) blur(12px);
+    backdrop-filter: saturate(130%) blur(12px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .admin-glass-surface {
+    background-color: rgb(var(--surface));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 6px 18px rgb(var(--ink) / 0.045);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-glass-surface {
+    transition: none !important;
+  }
+}
+
 /* DocuNexa brand atmosphere: subtle navy/cream/coral motion.
    A separate fixed layer lets the browser animate transforms instead of
    repainting the whole page's background-position on every frame. */

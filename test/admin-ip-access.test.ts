@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  evaluateIpAccessDryRun,
+  getTrustedClientIp,
+  ipMatchesNetwork,
+  isSafeIpAccessNetwork,
+  parseIpAddress,
+  parseIpNetwork,
+} from '../src/lib/security/ipNetwork';
+import { normalizeIpAccessRules } from '../src/lib/security/ipAccessMonitor';
+
+const v4 = parseIpAddress('192.0.2.17');
+assert.equal(v4?.family, 4);
+assert.equal(v4?.normalized, '192.0.2.17');
+
+const compressed = parseIpAddress('2001:db8::1');
+const expanded = parseIpAddress('2001:0db8:0000:0000:0000:0000:0000:0001');
+assert.equal(compressed?.family, 6);
+assert.equal(compressed?.value, expanded?.value, 'IPv6 compressed and expanded forms must normalize to the same address');
+assert.equal(compressed?.normalized, '2001:db8::1');
+
+assert.equal(parseIpAddress('192.0.2.999'), null);
+assert.equal(parseIpAddress('2001:db8:::1'), null);
+assert.equal(parseIpAddress('2001:db8::1%eth0'), null);
+assert.equal(parseIpAddress('[2001:db8::1]'), null);
+assert.equal(parseIpAddress('192.0.02.1'), null);
+
+assert.equal(ipMatchesNetwork('192.0.2.17', '192.0.2.0/24'), true);
+assert.equal(ipMatchesNetwork('192.0.3.17', '192.0.2.0/24'), false);
+assert.equal(ipMatchesNetwork('192.0.2.17', '192.0.2.17/32'), true);
+assert.equal(ipMatchesNetwork('2001:db8:abcd::5', '2001:db8::/32'), true);
+assert.equal(ipMatchesNetwork('2001:db9::5', '2001:db8::/32'), false);
+assert.equal(ipMatchesNetwork('192.0.2.17', '2001:db8::/32'), false);
+
+assert.equal(parseIpNetwork('192.0.2.17/24')?.network, '192.0.2.0/24');
+assert.equal(parseIpNetwork('2001:db8:0:1::1/64')?.network, '2001:db8:0:1::/64');
+assert.equal(parseIpNetwork('192.0.2.0/33'), null);
+assert.equal(parseIpNetwork('192.0.2.0/-1'), null);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('0.0.0.0/0')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.0.2.0/24')!), true);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/32')!), true);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/24')!), false);
+
+const productionHeaders = new Headers({
+  'x-forwarded-for': '203.0.113.88',
+  'cf-connecting-ip': '198.51.100.17',
+});
+assert.equal(
+  getTrustedClientIp(productionHeaders, true),
+  null,
+  'Production must not trust X-Forwarded-For or Cloudflare headers without an origin trust configuration',
+);
+productionHeaders.set('x-real-ip', '192.0.2.23');
+assert.equal(
+  getTrustedClientIp(productionHeaders, true),
+  '192.0.2.23',
+  'Vercel-supplied x-real-ip is the production source for this deployment',
+);
+
+const localHeaders = new Headers({ 'x-forwarded-for': '127.0.0.1, 203.0.113.4' });
+assert.equal(getTrustedClientIp(localHeaders, false), '127.0.0.1');
+
+const rules = [
+  { id: 'deny-wide', network: '192.0.2.0/24', effect: 'deny' as const, enabled: true },
+  { id: 'allow-host', network: '192.0.2.17/32', effect: 'allow' as const, enabled: true },
+  { id: 'expired-deny', network: '2001:db8::/32', effect: 'deny' as const, enabled: true, expiresAt: '2020-01-01T00:00:00.000Z' },
+  { id: 'disabled-deny', network: '203.0.113.5/32', effect: 'deny' as const, enabled: false },
+];
+
+assert.equal(
+  evaluateIpAccessDryRun('192.0.2.17', rules, '/tools/split-pdf').status,
+  'allowlisted',
+  'An allowlist exception must take precedence over a broader deny rule',
+);
+const denyDecision = evaluateIpAccessDryRun('192.0.2.18', rules, '/api/tools/split-pdf');
+assert.equal(denyDecision.status, 'would_block');
+assert.equal(denyDecision.ruleId, 'deny-wide');
+assert.match(denyDecision.reason, /not blocked/i);
+assert.equal(evaluateIpAccessDryRun('2001:db8::1', rules, '/').status, 'no_match');
+assert.equal(evaluateIpAccessDryRun('203.0.113.5', rules, '/').status, 'no_match');
+assert.equal(evaluateIpAccessDryRun(null, rules, '/').status, 'unknown_client');
+assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/api/admin/security/ip-access').status, 'exempt');
+assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/security').status, 'exempt');
+
+// Supabase PostgREST returns snake_case; map expires_at before dry-run evaluation.
+// The expired /32 would otherwise win over the still-active /24 and suppress its observation.
+const postgrestRules = normalizeIpAccessRules([
+  {
+    id: 'expired-host',
+    network: '192.0.2.17/32',
+    effect: 'deny',
+    enabled: true,
+    expires_at: '2020-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'active-range',
+    network: '192.0.2.0/24',
+    effect: 'deny',
+    enabled: true,
+    expires_at: null,
+  },
+  {
+    id: 'malformed-row',
+    network: '192.0.2.0/24',
+    effect: 'deny',
+    enabled: true,
+  },
+]);
+assert.equal(postgrestRules.length, 2, 'Malformed database rows must be ignored');
+assert.equal(postgrestRules[0].expiresAt, '2020-01-01T00:00:00.000Z');
+assert.equal(postgrestRules[1].expiresAt, null);
+const expiryDecision = evaluateIpAccessDryRun(
+  '192.0.2.17',
+  postgrestRules,
+  '/',
+  Date.parse('2021-01-01T00:00:00.000Z'),
+);
+assert.equal(expiryDecision.status, 'would_block');
+assert.equal(expiryDecision.ruleId, 'active-range', 'Expired specific rules must not shadow active broader rules');
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const migration = read('../supabase/migrations/20261201190000_add_ip_access_monitoring.sql');
+const monitor = read('../src/lib/security/ipAccessMonitor.ts');
+const middleware = read('../src/middleware.ts');
+const adminApi = read('../src/app/api/admin/security/ip-access/route.ts');
+const retention = read('../src/app/api/cron/ip-access-retention/route.ts');
+const vercel = JSON.parse(read('../vercel.json')) as { crons: Array<{ path: string; schedule: string }> };
+const securityPage = read('../src/app/admin/security/page.tsx');
+const adminLayout = read('../src/app/admin/layout.tsx');
+const glassCss = read('../src/app/globals.css');
+
+assert.match(migration, /client_ip_hash text not null/);
+assert.doesNotMatch(migration, /(?:^|\s)(?:client_ip|raw_ip|ip_address)\s+(?:inet|text)/i,
+  'The observation table must not persist raw client IP values');
+assert.match(migration, /enable row level security/);
+assert.match(migration, /to service_role/);
+assert.match(migration, /check \(mode in \('off', 'dry_run'\)\)/);
+assert.match(migration, /mode text not null default 'off'/, 'Monitoring must start off until an admin explicitly enables dry-run');
+assert.match(migration, /p_client_ip_hash text/);
+assert.ok(migration.includes("and effect = 'deny'") && migration.includes("and (expires_at is null or expires_at > timezone"), 'Only active, unexpired deny rules may record observations');
+assert.match(monitor, /p_client_ip_hash: clientIpHash/);
+assert.doesNotMatch(monitor, /p_client_hash:/, 'RPC payload must match the SQL function parameter');
+assert.match(monitor, /crypto\.subtle\.importKey[\s\S]*?HMAC[\s\S]*?SHA-256/);
+assert.doesNotMatch(monitor, /cf-connecting-ip|x-forwarded-for/i,
+  'The monitor must not infer a client IP from untrusted proxy headers');
+assert.match(monitor, /decision\.status !== 'would_block'/);
+assert.match(middleware, /event\.waitUntil/);
+assert.match(middleware, /return response/);
+assert.doesNotMatch(middleware, /NextResponse\.json|status:\s*403/,
+  'IP monitoring must not alter or reject the current request response');
+assert.match(adminApi, /await requireAdmin\(\)/);
+assert.match(adminApi, /mode !== 'off' && mode !== 'dry_run'/);
+assert.doesNotMatch(adminApi, /mode === 'enforce'|mode: 'enforce'/,
+  'The admin API must not expose an enforcement mode');
+assert.match(retention, /30 \* 24 \* 60 \* 60 \* 1000/);
+assert.match(retention, /90 \* 24 \* 60 \* 60 \* 1000/);
+assert.equal(vercel.crons.find((cron) => cron.path === '/api/cron/ip-access-retention')?.schedule, '0 4 * * *');
+assert.match(retention, /count: 'exact'/);
+assert.match(retention, /observationsCount/);
+assert.match(securityPage, /<IpAccessConsole \/>/);
+assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /Client IP source/);
+assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /another CDN or reverse proxy/);
+assert.match(adminLayout, /admin-glass-surface/);
+assert.match(glassCss, /@supports \(\(backdrop-filter:/);
+assert.match(glassCss, /prefers-reduced-transparency:\s*reduce/);
+
+console.log('PASS: IPv4/IPv6 CIDR parsing, Vercel IP resolution, PostgREST expiry mapping, allowlist precedence, expiry, admin recovery bypass and dry-run-only decisions.');
