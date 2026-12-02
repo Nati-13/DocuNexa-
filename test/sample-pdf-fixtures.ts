@@ -18,6 +18,27 @@ export async function createScannedImageOnlyPdf(): Promise<Buffer> {
   return Buffer.from(await document.save());
 }
 
+export async function createRegistrationFormPdf(): Promise<Buffer> {
+  const document = await PDFDocument.create();
+  const page = document.addPage([612, 792]);
+  const form = document.getForm();
+
+  const fullName = form.createTextField('fullName');
+  fullName.setText('Sample User');
+  fullName.addToPage(page, { x: 50, y: 690, width: 240, height: 24 });
+
+  const department = form.createDropdown('department');
+  department.addOptions(['Operations', 'Finance', 'Sales']);
+  department.select('Operations');
+  department.addToPage(page, { x: 50, y: 630, width: 240, height: 24 });
+
+  const agreeTerms = form.createCheckBox('agreeTerms');
+  agreeTerms.check();
+  agreeTerms.addToPage(page, { x: 50, y: 570, width: 18, height: 18 });
+
+  return Buffer.from(await document.save());
+}
+
 export async function createFinancialTablePdf(): Promise<Buffer> {
   const document = await PDFDocument.create();
   const page = document.addPage([612, 792]);
