@@ -7,6 +7,7 @@ import { convertPdfToWord } from '../src/lib/tools/pdfToWord';
 import { convertPdfToExcel } from '../src/lib/tools/pdfToExcel';
 import { detectPdfFormFields, fillPdfForm } from '../src/lib/tools/pdfForms';
 import { normalizePdfInput } from '../src/lib/pdfInputNormalizer';
+import { createFinancialTablePdf, createScannedImageOnlyPdf } from './sample-pdf-fixtures';
 
 async function runBrowserHandoffAudit() {
   console.log('================================================================');
@@ -138,7 +139,7 @@ async function runBrowserHandoffAudit() {
   // 3. PDF TO WORD BROWSER PIPELINE
   // ----------------------------------------------------
   console.log('\n--- 3. Testing PDF to Word Browser Pipeline ---');
-  const pdfTableBuffer = fs.readFileSync(path.join(samplesDir, 'financial-table.pdf'));
+  const pdfTableBuffer = await createFinancialTablePdf();
   const pdfTableAb = pdfTableBuffer.buffer.slice(
     pdfTableBuffer.byteOffset,
     pdfTableBuffer.byteOffset + pdfTableBuffer.byteLength
@@ -218,7 +219,7 @@ async function runBrowserHandoffAudit() {
   );
 
   // Category D: Entirely Scanned / Image-Only Document
-  const scannedPdfBuffer = fs.readFileSync(path.join(samplesDir, 'scanned-document.pdf'));
+  const scannedPdfBuffer = await createScannedImageOnlyPdf();
   const scannedAb = scannedPdfBuffer.buffer.slice(
     scannedPdfBuffer.byteOffset,
     scannedPdfBuffer.byteOffset + scannedPdfBuffer.byteLength
