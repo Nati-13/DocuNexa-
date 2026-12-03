@@ -219,7 +219,7 @@ export default function AdminPaymentsPage() {
           <AnimatedDownloadButton
             compact
             label="Export CSV"
-            successLabel="Open"
+            successLabel="Started"
             ariaLabel="Download filtered payment report as CSV"
             onDownload={handleExportCsv}
             disabled={loading}
