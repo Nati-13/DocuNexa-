@@ -41,6 +41,9 @@ assert.ok(completion.includes('<AnimatedDownloadButton'), 'PDF Unit Cutter resul
 assert.ok(account.includes('<AnimatedDownloadButton'), 'Account receipt download uses the reusable button');
 assert.ok(compare.includes('<AnimatedDownloadButton'), 'Comparison report download uses the reusable button');
 assert.ok(pdfa.includes('<AnimatedDownloadButton'), 'PDF/A audit download uses the reusable button');
+assert.ok(pdfa.includes("downloadFile(new TextEncoder().encode(text), filename, 'txt')"), 'PDF/A audit uses the centralized TXT download pipeline');
+assert.ok(!pdfa.includes('URL.createObjectURL'), 'PDF/A audit must not maintain a separate Blob URL lifecycle');
+assert.ok(!pdfa.includes('URL.revokeObjectURL'), 'PDF/A audit must delegate Blob URL lifecycle to the shared downloader');
 assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin CSV download uses the reusable button');
 
 const consumers = [resultPanel, completion, account, compare, pdfa, adminPayments];
