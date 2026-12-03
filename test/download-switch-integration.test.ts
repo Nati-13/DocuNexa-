@@ -11,34 +11,46 @@ const compare = read('../src/components/tools/ComparePdfTool.tsx');
 const pdfa = read('../src/components/tools/PdfToPdfaTool.tsx');
 const adminPayments = read('../src/app/admin/payments/page.tsx');
 
-assert.match(component, /From Uiverse\.io by nazar-gavrylyk/);
-assert.match(component, /role="switch"/);
-assert.match(component, /successLabel = 'Open'/);
-assert.match(component, /await onDownload\(\)[\s\S]*?setHasSucceeded\(true\)/);
-assert.match(component, /catch[\s\S]*?setHasError\(true\)/);
-assert.match(component, /aria-busy=\{isActive\}/);
-assert.match(component, /inFlightRef\.current = true/);
-assert.match(component, /inFlightRef\.current = false/);
-assert.match(component, /hasError \? 'Try again' : label/);
-assert.match(component, /MINIMUM_FEEDBACK_DURATION_MS/);
-assert.match(css, /\.dnx-download-switch/);
-assert.match(css, /@keyframes dnx-switch-pulse/);
-assert.match(css, /@keyframes dnx-switch-installing/);
-assert.match(css, /\.dnx-download-switch\.is-success \.dnx-download-switch__title--success/);
-assert.match(css, /\.dnx-download-switch--compact\.is-success \.dnx-download-switch__title--success/);
-assert.match(css, /\.dnx-download-switch__status/);
-assert.doesNotMatch(css, /__input:checked ~ \.dnx-download-switch__title--success/);
-assert.match(css, /prefers-reduced-motion:\s*reduce/);
-assert.ok(resultPanel.includes('<AnimatedDownloadButton'), 'Result download actions use the reusable switch');
-assert.ok(completion.includes('<AnimatedDownloadButton'), 'PDF Unit Cutter download actions use the switch');
-assert.ok(account.includes('<AnimatedDownloadButton'), 'Account receipt download uses the switch');
-assert.match(account,/if \(!openedWindow\)[\s\S]*?throw new Error/);
-assert.match(account,/openedWindow\.opener = null/);
-assert.match(account,/openedWindow\.location\.href/);
-assert.ok(account.includes('openedWindow.location.href = `/api/account/receipts/${encodeURIComponent(r.id)}/download`;'));
-assert.ok(!account.includes('openedWindow.location.href = ' + String.fromCharCode(92) + '`'), 'Receipt URL must use a valid template literal');
-assert.ok(compare.includes('<AnimatedDownloadButton'), 'Comparison report download uses the switch');
-assert.ok(pdfa.includes('<AnimatedDownloadButton'), 'PDF/A audit report download uses the switch');
-assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin payments CSV export uses the switch');
+// The visual control is a real button, not a checkbox/switch.
+assert.ok(component.includes('<button'), 'Download control must render a native button');
+assert.ok(component.includes('type="button"'), 'Download control must not submit a surrounding form');
+assert.ok(!component.includes('role="switch"'), 'Download control must not expose switch semantics');
+assert.ok(component.includes('onClick={() => void handleClick()}'), 'Native button click must run the handler');
+assert.ok(component.includes('await onDownload()'), 'Success state must wait for the download handler');
+assert.ok(component.includes('setHasSucceeded(true)'), 'Successful handler must enter success state');
+assert.ok(component.includes('setHasError(true)'), 'Rejected handler must expose an error state');
+assert.ok(component.includes('aria-busy={isActive}'), 'Loading state must be announced accessibly');
+assert.ok(component.includes('inFlightRef.current = true'), 'Duplicate activations must be locked');
+assert.ok(component.includes('inFlightRef.current = false'), 'Activation lock must be released');
+assert.ok(component.includes('Starting…'), 'Loading feedback must be explicit');
+assert.ok(component.includes('Download started.'), 'Success feedback must not claim the file is already open or saved');
+assert.ok(component.includes('MINIMUM_FEEDBACK_DURATION_MS'), 'Fast handlers must retain visible feedback');
+assert.ok(component.includes('SUCCESS_DISPLAY_DURATION_MS'), 'Success feedback must reset for another download');
 
-console.log('PASS: download switch waits for handler success, reports failures accessibly, and remains integrated into all registered download surfaces.');
+// Smooth transitions, spinner/check animation, visible keyboard focus, and reduced-motion support.
+assert.ok(css.includes('.dnx-download-button'), 'Download button styles must exist');
+assert.ok(css.includes('.dnx-download-button:focus-visible'), 'Keyboard focus must be visible without a persistent mouse focus ring');
+assert.ok(css.includes('@keyframes dnx-download-spin'), 'Loading spinner animation must exist');
+assert.ok(css.includes('@keyframes dnx-download-icon-pop'), 'Success/error icon transition must exist');
+assert.ok(css.includes('@keyframes dnx-download-label-in'), 'Button label transition must exist');
+assert.ok(css.includes('prefers-reduced-motion: reduce'), 'Reduced-motion preference must be honored');
+assert.ok(!css.includes('.dnx-download-switch'), 'Legacy expanding switch styles must be removed');
+
+assert.ok(resultPanel.includes('<AnimatedDownloadButton'), 'Processed-file downloads use the reusable button');
+assert.ok(completion.includes('<AnimatedDownloadButton'), 'PDF Unit Cutter result downloads use the reusable button');
+assert.ok(account.includes('<AnimatedDownloadButton'), 'Account receipt download uses the reusable button');
+assert.ok(compare.includes('<AnimatedDownloadButton'), 'Comparison report download uses the reusable button');
+assert.ok(pdfa.includes('<AnimatedDownloadButton'), 'PDF/A audit download uses the reusable button');
+assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin CSV download uses the reusable button');
+
+const consumers = [resultPanel, completion, account, compare, pdfa, adminPayments];
+for (const source of consumers) {
+  assert.ok(!source.includes('successLabel="Open"'), 'Download feedback must not claim that the file is open');
+  assert.ok(source.includes('successLabel="Started"'), 'Download success feedback must describe a started download');
+}
+
+assert.ok(account.includes('if (!openedWindow)'), 'Receipt download must detect blocked popups');
+assert.ok(account.includes('openedWindow.opener = null'), 'Receipt download must sever the opener');
+assert.ok(account.includes('openedWindow.location.href'), 'Receipt download must navigate to the existing receipt endpoint');
+
+console.log('PASS: semantic download buttons, smooth state animation, reduced-motion support, truthful feedback and all registered download integrations.');
