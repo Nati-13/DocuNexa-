@@ -102,7 +102,7 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
                   <AnimatedDownloadButton
                     compact
                     label="Download"
-                    successLabel="Open"
+                    successLabel="Started"
                     ariaLabel={`Download ${item.filename}`}
                     onDownload={() => { if (item.bytes) downloadFile(item.bytes, item.filename); }}
                   />
@@ -117,7 +117,7 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
           {/* Download ZIP */}
           <AnimatedDownloadButton
             label="Download ZIP"
-            successLabel="Open"
+            successLabel="Started"
             ariaLabel="Download all completed PDF files as a ZIP archive"
             onDownload={onDownloadZip}
           />
@@ -135,7 +135,7 @@ export const CompletionModal: React.FC<CompletionModalProps> = ({
           ) : (
             <AnimatedDownloadButton
               label="Download All"
-              successLabel="Open"
+              successLabel="Started"
               ariaLabel="Download all completed PDF files"
               onDownload={onDownloadAll}
             />
