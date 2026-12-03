@@ -63,11 +63,11 @@ assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin CSV download
 
 // Every standalone download in the multi-tool workspace uses the same animated control.
 assert.equal(
-  (toolsWorkspace.match(/<AnimatedDownloadButton\\b/g) || []).length,
+  (toolsWorkspace.match(/<AnimatedDownloadButton\b/g) || []).length,
   7,
   'Excel, OCR, AI-summary and translation downloads must all use the shared animated control',
 );
-const rawDownloadButtons = [...toolsWorkspace.matchAll(/<button\\b(?:(?!<\\/button>)[\\s\\S])*?downloadFile\\(/g)];
+const rawDownloadButtons = [...toolsWorkspace.matchAll(/<button\b(?:(?!<\/button>)[\s\S])*?downloadFile\(/g)];
 assert.equal(rawDownloadButtons.length, 0, 'The multi-tool workspace must not contain raw buttons that call downloadFile directly');
 
 // Dedicated tool pages either expose the animated control directly or delegate their output to ResultPanel.
