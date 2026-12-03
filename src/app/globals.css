@@ -375,3 +375,56 @@
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Accessible upload preparation and measured processing feedback */
+.dnx-upload-icon {
+  transition: transform .28s ease, background-color .28s ease, box-shadow .28s ease;
+}
+.dnx-upload-icon--active {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 7px rgb(var(--accent) / .11);
+  animation: dnx-upload-orbit 1.2s ease-in-out infinite alternate;
+}
+@keyframes dnx-upload-orbit {
+  from { box-shadow: 0 0 0 2px rgb(var(--accent) / .12); }
+  to { box-shadow: 0 0 0 8px rgb(var(--accent) / .04); }
+}
+.dnx-progress-track {
+  background-color: rgb(var(--border) / .65);
+}
+.dnx-progress-fill {
+  background-image: linear-gradient(100deg, rgb(var(--brand)), rgb(var(--accent)), rgb(var(--brand)));
+  background-size: 220% 100%;
+  animation: dnx-progress-flow 1.8s linear infinite;
+}
+@keyframes dnx-progress-flow {
+  from { background-position: 100% 0; }
+  to { background-position: -120% 0; }
+}
+.dnx-progress-indeterminate {
+  width: 35%;
+  animation: dnx-progress-indeterminate 1.25s ease-in-out infinite alternate;
+}
+@keyframes dnx-progress-indeterminate {
+  from { transform: translateX(0); }
+  to { transform: translateX(185%); }
+}
+.dnx-upload-card-enter {
+  animation: dnx-upload-enter .32s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes dnx-upload-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dnx-upload-icon,
+  .dnx-upload-icon--active,
+  .dnx-progress-fill,
+  .dnx-progress-indeterminate,
+  .dnx-upload-card-enter {
+    animation: none !important;
+    transition-duration: .01ms !important;
+    will-change: auto !important;
+  }
+}
