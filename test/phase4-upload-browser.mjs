@@ -64,17 +64,18 @@ try {
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('not a supported document'),
   });
-  const homeAlert = home.locator('[role="alert"]').filter({ hasText: /Unsupported file type|empty|larger than/i });
-  await homeAlert.waitFor({ state: 'visible' });
-  assert.match(await homeAlert.innerText(), /Unsupported file type/);
+  const unsupportedAlert = home.locator('[role="alert"]').filter({ hasText: /Unsupported file type/i });
+  await unsupportedAlert.waitFor({ state: 'visible' });
+  assert.match(await unsupportedAlert.innerText(), /Unsupported file type/);
 
   await heroInput.setInputFiles({
     name: 'empty.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.alloc(0),
   });
-  await homeAlert.waitFor({ state: 'visible' });
-  assert.match(await homeAlert.innerText(), /empty/);
+  const emptyAlert = home.locator('[role="alert"]').filter({ hasText: /selected file is empty/i });
+  await emptyAlert.waitFor({ state: 'visible' });
+  assert.match(await emptyAlert.innerText(), /empty/);
 
   await heroInput.setInputFiles({
     name: 'browser-fixture.pdf',
