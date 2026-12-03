@@ -9,6 +9,7 @@ import { convertToPdfA } from '@/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport, PdfARuleResult } from '@/lib/pdfa/pdfaValidator';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { sanitizeBaseName } from '@/lib/downloadContract';
+import { downloadFile } from '@/lib/cutter';
 import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 import {
   ShieldCheck,
@@ -215,15 +216,8 @@ export function PdfToPdfaTool() {
       text += `\n`;
     });
 
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${sanitizeBaseName(originalName)} - (PDF-A-2b Validation Report).txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const filename = `${sanitizeBaseName(originalName)} - (PDF-A-2b Validation Report).txt`;
+    downloadFile(new TextEncoder().encode(text), filename, 'txt');
   };
 
   const resetAll = () => {
