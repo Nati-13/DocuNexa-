@@ -158,7 +158,7 @@ export function ComparePdfTool() {
                 <AnimatedDownloadButton
                   compact
                   label="Download Report"
-                  successLabel="Open"
+                  successLabel="Started"
                   ariaLabel="Download PDF comparison report in Markdown format"
                   onDownload={downloadReport}
                 />
