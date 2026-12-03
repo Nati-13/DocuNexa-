@@ -264,7 +264,7 @@ export default function HomePage() {
 
               <div>
                 <h3 className="text-xl md:text-2xl font-serif font-bold text-ink">
-                  Drop your PDF here
+                  Drop your document here
                 </h3>
                 <p className="text-xs md:text-sm text-muted mt-1">
                   or click to choose a file from your device
