@@ -40,6 +40,7 @@ assert.match(modal, /aria-busy="true"/);
 
 // Homepage accepts only advertised types and clearly handles empty, invalid and oversized files.
 assert.match(home, /Unsupported file type/);
+assert.ok(home.includes(String.raw`if (!/\\.(pdf|jpe?g|png|docx|xlsx|pptx)$/i.test(file.name)`), 'Quick upload must match a literal filename-extension dot so valid files are accepted');
 assert.match(home, /file\.size === 0/);
 assert.match(home, /file\.size > maxQuickUploadBytes/);
 assert.match(home, /This file is larger than the 250 MB limit/);
