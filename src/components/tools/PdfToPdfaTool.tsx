@@ -316,7 +316,7 @@ export function PdfToPdfaTool() {
               <AnimatedDownloadButton
                 compact
                 label="Download Audit"
-                successLabel="Open"
+                successLabel="Started"
                 ariaLabel="Download full PDF/A validation audit report"
                 onDownload={() => downloadValidationAuditReport(validationReport, file?.name || 'document.pdf')}
               />
