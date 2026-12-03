@@ -64,7 +64,7 @@ try {
     mimeType: 'application/octet-stream',
     buffer: Buffer.from('not a supported document'),
   });
-  const homeAlert = home.getByRole('alert');
+  const homeAlert = home.locator('[role="alert"]').filter({ hasText: /Unsupported file type|empty|larger than/i });
   await homeAlert.waitFor({ state: 'visible' });
   assert.match(await homeAlert.innerText(), /Unsupported file type/);
 
@@ -107,7 +107,7 @@ try {
     mimeType: 'text/plain',
     buffer: Buffer.from('not a pdf'),
   });
-  const toolAlert = tool.getByRole('alert');
+  const toolAlert = tool.locator('[role="alert"]').filter({ hasText: /not a supported file type/i });
   await toolAlert.waitFor({ state: 'visible' });
   assert.match(await toolAlert.innerText(), /not a supported file type/i);
 
