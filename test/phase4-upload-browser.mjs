@@ -68,10 +68,15 @@ try {
   await unsupportedAlert.waitFor({ state: 'visible' });
   assert.match(await unsupportedAlert.innerText(), /Unsupported file type/);
 
-  await heroInput.setInputFiles({
-    name: 'empty.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.alloc(0),
+  await home.evaluate(() => {
+    const input = document.querySelector('#hero-file-picker');
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error('Homepage quick-upload file input was not found.');
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([], 'empty.pdf', { type: 'application/pdf' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   const emptyAlert = home.locator('[role="alert"]').filter({ hasText: /selected file is empty/i });
   await emptyAlert.waitFor({ state: 'visible' });
