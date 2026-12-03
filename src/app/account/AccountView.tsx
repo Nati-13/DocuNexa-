@@ -534,7 +534,7 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
                           <AnimatedDownloadButton
                             compact
                             label="Download"
-                            successLabel="Open"
+                            successLabel="Started"
                             ariaLabel={`Download PDF receipt ${r.receipt_number}`}
                             onDownload={() => {
                               const openedWindow = window.open('about:blank', '_blank');
