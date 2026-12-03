@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Profile as User, DbPaymentOrder as PaymentOrder } from '@/lib/supabase/types';
@@ -18,7 +19,6 @@ import {
   RefreshCw,
   Trash2,
   FileText,
-  Download,
 } from 'lucide-react';
 import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
 import { formatPaymentAmount } from '@/lib/payments/format';
@@ -531,13 +531,20 @@ export function AccountView({ user: initialUser, payments: initialPayments }: Ac
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-3">
-                          <a
-                            href={`/api/account/receipts/${encodeURIComponent(r.id)}/download`}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                            aria-label={`Download PDF receipt ${r.receipt_number}`}
-                          >
-                            <Download size={12} aria-hidden="true" /> PDF
-                          </a>
+                          <AnimatedDownloadButton
+                            compact
+                            label="Download"
+                            successLabel="Started"
+                            ariaLabel={`Download PDF receipt ${r.receipt_number}`}
+                            onDownload={() => {
+                              const openedWindow = window.open('about:blank', '_blank');
+                              if (!openedWindow) {
+                                throw new Error('The receipt download was blocked by the browser.');
+                              }
+                              openedWindow.opener = null;
+                              openedWindow.location.href = `/api/account/receipts/${encodeURIComponent(r.id)}/download`;
+                            }}
+                          />
                           <Link
                             href={`/verify-receipt?id=${encodeURIComponent(r.receipt_number)}`}
                             target="_blank"

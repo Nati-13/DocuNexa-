@@ -9,6 +9,8 @@ import { convertToPdfA } from '@/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport, PdfARuleResult } from '@/lib/pdfa/pdfaValidator';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { sanitizeBaseName } from '@/lib/downloadContract';
+import { downloadFile } from '@/lib/cutter';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -16,7 +18,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
-  Download,
   Info,
   Check,
   X,
@@ -215,15 +216,8 @@ export function PdfToPdfaTool() {
       text += `\n`;
     });
 
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${sanitizeBaseName(originalName)} - (PDF-A-2b Validation Report).txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const filename = `${sanitizeBaseName(originalName)} - (PDF-A-2b Validation Report).txt`;
+    downloadFile(new TextEncoder().encode(text), filename, 'txt');
   };
 
   const resetAll = () => {
@@ -313,14 +307,13 @@ export function PdfToPdfaTool() {
               DocuNexa inspected this exported document directly against 12 core structural clauses of ISO 19005-2:2011 (PDF/A-2b) client-side. Zero bytes left your device. For formal legal, court, or institutional regulatory filings requiring certified compliance, offline validation using <strong>veraPDF CLI</strong> is recommended.
             </p>
             <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => downloadValidationAuditReport(validationReport, file?.name || 'document.pdf')}
-                className="px-3 py-1.5 rounded border border-border bg-paper hover:bg-slate-100 dark:hover:bg-slate-800 text-ink text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              >
-                <Download size={13} />
-                Download Full Validation Audit Report (.txt)
-              </button>
+              <AnimatedDownloadButton
+                compact
+                label="Download Audit"
+                successLabel="Started"
+                ariaLabel="Download full PDF/A validation audit report"
+                onDownload={() => downloadValidationAuditReport(validationReport, file?.name || 'document.pdf')}
+              />
             </div>
           </div>
 

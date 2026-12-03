@@ -1,0 +1,47 @@
+name: DocuNexa Phase 3 Download Validation
+
+on:
+  push:
+    branches:
+      - feat/uiverse-download-switch
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/components/ui/AnimatedDownloadButton.tsx"
+      - "src/app/account/AccountView.tsx"
+      - "src/components/CompletionModal.tsx"
+      - "src/components/common/ResultPanel.tsx"
+      - "src/components/tools/**"
+      - "src/app/admin/payments/page.tsx"
+      - "src/app/globals.css"
+      - "test/download-switch-integration.test.ts"
+      - "scripts/run-tests.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Focused download regression
+        run: npm test -- download-switch-integration
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build

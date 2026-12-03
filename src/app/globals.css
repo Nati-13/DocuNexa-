@@ -242,3 +242,136 @@
 .shimmer-card::after {
   display: none !important;
 }
+
+/* DocuNexa animated download action button */
+.dnx-download-button {
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 17px;
+  border: 1px solid rgb(var(--brand));
+  border-radius: 12px;
+  background: rgb(var(--brand));
+  color: rgb(var(--brand-fg));
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12);
+  transition:
+    background-color .18s ease,
+    border-color .18s ease,
+    box-shadow .2s ease,
+    transform .18s cubic-bezier(.2, .8, .2, 1),
+    opacity .18s ease;
+}
+
+.dnx-download-button:hover:not(:disabled) {
+  background: rgb(var(--brand) / .92);
+  border-color: rgb(var(--brand));
+  box-shadow: 0 5px 14px rgb(0 0 0 / .16);
+  transform: translateY(-1px);
+}
+
+.dnx-download-button:active:not(:disabled) {
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12);
+  transform: translateY(0) scale(.985);
+}
+
+.dnx-download-button:focus-visible {
+  outline: 3px solid rgb(var(--accent) / .4);
+  outline-offset: 3px;
+}
+
+.dnx-download-button:disabled {
+  cursor: default;
+  opacity: .88;
+}
+
+.dnx-download-button.is-loading {
+  cursor: progress;
+}
+
+.dnx-download-button.is-success,
+.dnx-download-button.is-error {
+  border-color: rgb(var(--accent));
+}
+
+.dnx-download-button--compact {
+  min-height: 40px;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.dnx-download-button__icon-wrap {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.dnx-download-button__icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.dnx-download-button__icon--spin {
+  animation: dnx-download-spin .78s linear infinite;
+}
+
+.dnx-download-button__icon--pop {
+  animation: dnx-download-icon-pop .22s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.dnx-download-button__label {
+  display: inline-block;
+  animation: dnx-download-label-in .18s ease both;
+}
+
+.dnx-download-button__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes dnx-download-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dnx-download-icon-pop {
+  0% { opacity: 0; transform: scale(.72); }
+  72% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes dnx-download-label-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dnx-download-button,
+  .dnx-download-button * {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
