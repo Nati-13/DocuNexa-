@@ -21,14 +21,23 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
 
   if (!progressState.isCutting) return null;
 
-  const total = progressState.total || 1;
-  const overallPercentage = Math.round((progressState.completedCount / total) * 100);
+  const total = Number.isFinite(progressState.total) && progressState.total > 0
+    ? Math.floor(progressState.total)
+    : 1;
+  const completedCount = Number.isFinite(progressState.completedCount)
+    ? Math.min(total, Math.max(0, Math.floor(progressState.completedCount)))
+    : 0;
+  const normalizeProgress = (value: number) => Number.isFinite(value)
+    ? Math.min(100, Math.max(0, Math.round(value)))
+    : 0;
+  const overallPercentage = normalizeProgress((completedCount / total) * 100);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="progress-modal-title"
+      aria-busy="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-in fade-in duration-150"
     >
       <div
@@ -44,7 +53,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
             <div>
               <h3 id="progress-modal-title" className="font-semibold text-ink text-base">Preparing Lossless PDFs...</h3>
               <p className="text-xs text-muted">
-                {progressState.completedCount} of {progressState.total} files completed
+                <span aria-live="polite" aria-atomic="true">{completedCount} of {total} files completed</span>
               </p>
             </div>
           </div>
@@ -62,12 +71,20 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
         {/* Global Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-semibold text-ink">
-            <span>Overall Progress</span>
+            <span>Files completed</span>
             <span className="font-mono text-brand">{overallPercentage}%</span>
           </div>
-          <div className="w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border">
+          <div
+            className="dnx-progress-track w-full h-2.5 bg-paper rounded-full overflow-hidden p-0.5 border border-border"
+            role="progressbar"
+            aria-label="Completed PDF files"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={overallPercentage}
+            aria-valuetext={`${completedCount} of ${total} files completed`}
+          >
             <div
-              className="h-full bg-brand rounded-full transition-all duration-300"
+              className="dnx-progress-fill h-full rounded-full transition-all duration-300"
               style={{ width: `${overallPercentage}%` }}
             />
           </div>
@@ -75,7 +92,9 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
 
         {/* Items List */}
         <div className="max-h-60 overflow-y-auto space-y-3 pr-1 divide-y divide-border">
-          {progressState.items.map((item) => (
+          {progressState.items.map((item) => {
+            const itemProgress = normalizeProgress(item.progress);
+            return (
             <div key={item.id} className="pt-2 first:pt-0">
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="font-medium text-ink truncate max-w-[260px]">
@@ -90,7 +109,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
                   )}
                   {item.status === 'processing' && (
                     <span className="text-brand font-mono font-semibold text-[11px]">
-                      {item.progress}%
+                      {itemProgress}%
                     </span>
                   )}
                   {item.status === 'waiting' && (
@@ -107,22 +126,31 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
               </div>
 
               {/* Individual Bar */}
-              <div className="w-full h-1.5 bg-paper rounded-full overflow-hidden border border-border">
+              <div
+                className="dnx-progress-track w-full h-1.5 bg-paper rounded-full overflow-hidden border border-border"
+                role="progressbar"
+                aria-label={`${item.filename} processing progress`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={itemProgress}
+                aria-valuetext={`${itemProgress}%`}
+              >
                 <div
                   className={`h-full transition-all duration-200 ${
                     item.status === 'done'
                       ? 'bg-brand'
                       : item.status === 'processing'
-                      ? 'bg-brand animate-pulse'
+                      ? 'dnx-progress-fill'
                       : item.status === 'error'
                       ? 'bg-accent'
                       : 'bg-transparent'
                   }`}
-                  style={{ width: `${item.progress}%` }}
+                  style={{ width: `${itemProgress}%` }}
                 />
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <p className="text-[11px] text-muted text-center">
