@@ -1,10 +1,7 @@
-/*
- * From Uiverse.io by nazar-gavrylyk - https://uiverse.io/nazar-gavrylyk/evil-dragon-24
- * MIT License, Copyright (c) nazar-gavrylyk (Nazar)
- */
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Check, Download, LoaderCircle } from 'lucide-react';
 
 interface AnimatedDownloadButtonProps {
   onDownload: () => void | Promise<void>;
@@ -16,13 +13,13 @@ interface AnimatedDownloadButtonProps {
   ariaLabel?: string;
 }
 
-const MINIMUM_FEEDBACK_DURATION_MS = 3500;
-const SUCCESS_DISPLAY_DURATION_MS = 4100;
+const MINIMUM_FEEDBACK_DURATION_MS = 480;
+const SUCCESS_DISPLAY_DURATION_MS = 1500;
 
 export function AnimatedDownloadButton({
   onDownload,
   label = 'Download',
-  successLabel = 'Open',
+  successLabel = 'Started',
   className = '',
   compact = false,
   disabled = false,
@@ -38,8 +35,8 @@ export function AnimatedDownloadButton({
     if (resetTimer.current) clearTimeout(resetTimer.current);
   }, []);
 
-  const handleChange = async (checked: boolean) => {
-    if (!checked || disabled || inFlightRef.current || isActive || hasSucceeded) return;
+  const handleClick = async () => {
+    if (disabled || inFlightRef.current) return;
 
     inFlightRef.current = true;
     setHasError(false);
@@ -55,8 +52,8 @@ export function AnimatedDownloadButton({
       return;
     }
 
-    // Keep the Uiverse animation's minimum duration, but never expose "Open"
-    // until the actual download handler has completed successfully.
+    // A completed handler means the browser download was requested, not that
+    // the browser has confirmed that the file was saved.
     const remainingFeedbackTime = Math.max(
       0,
       MINIMUM_FEEDBACK_DURATION_MS - (Date.now() - startedAt),
@@ -74,34 +71,49 @@ export function AnimatedDownloadButton({
     }, remainingFeedbackTime);
   };
 
-  const isChecked = isActive || hasSucceeded;
+  const visualState = hasError ? 'error' : isActive ? 'loading' : hasSucceeded ? 'success' : 'idle';
+  const visualLabel = hasError ? 'Try again' : isActive ? 'Starting…' : hasSucceeded ? successLabel : label;
+  const statusMessage = hasError
+    ? 'Download failed. Please try again.'
+    : isActive
+      ? 'Starting download.'
+      : hasSucceeded
+        ? 'Download started.'
+        : '';
+  const buttonClasses = [
+    'dnx-download-button',
+    compact ? 'dnx-download-button--compact' : '',
+    'is-' + visualState,
+    disabled ? 'is-disabled' : '',
+    className,
+  ].filter(Boolean).join(' ');
 
   return (
-    <label
-      className={`dnx-download-switch ${compact ? 'dnx-download-switch--compact' : ''} ${isActive ? 'is-downloading' : ''} ${hasSucceeded ? 'is-success' : ''} ${hasError ? 'has-error' : ''} ${disabled ? 'is-disabled' : ''} ${className}`}
+    <button
+      type="button"
+      className={buttonClasses}
+      disabled={disabled || isActive || hasSucceeded}
+      aria-label={ariaLabel || label}
+      aria-busy={isActive}
+      onClick={() => void handleClick()}
     >
-      <input
-        type="checkbox"
-        role="switch"
-        className="dnx-download-switch__input"
-        checked={isChecked}
-        disabled={disabled || isChecked}
-        aria-label={ariaLabel || label}
-        aria-checked={isChecked}
-        aria-busy={isActive}
-        onChange={(event) => void handleChange(event.target.checked)}
-      />
-      <span className="dnx-download-switch__circle" aria-hidden="true">
-        <svg className="dnx-download-switch__icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-          <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 19V5m0 14-4-4m4 4 4-4" />
-        </svg>
-        <span className="dnx-download-switch__square" />
+      <span className="dnx-download-button__icon-wrap" aria-hidden="true">
+        {hasError ? (
+          <AlertCircle className="dnx-download-button__icon dnx-download-button__icon--pop" />
+        ) : isActive ? (
+          <LoaderCircle className="dnx-download-button__icon dnx-download-button__icon--spin" />
+        ) : hasSucceeded ? (
+          <Check className="dnx-download-button__icon dnx-download-button__icon--pop" />
+        ) : (
+          <Download className="dnx-download-button__icon" />
+        )}
       </span>
-      <span className="dnx-download-switch__title">{hasError ? 'Try again' : label}</span>
-      <span className="dnx-download-switch__title dnx-download-switch__title--success">{successLabel}</span>
-      <span className="dnx-download-switch__status" role="status" aria-live="polite">
-        {hasError ? 'Download failed. Please try again.' : isActive ? 'Download in progress.' : hasSucceeded ? 'Download started successfully.' : ''}
+      <span className="dnx-download-button__label" key={visualState}>
+        {visualLabel}
       </span>
-    </label>
+      <span className="dnx-download-button__status" role="status" aria-live="polite">
+        {statusMessage}
+      </span>
+    </button>
   );
 }
