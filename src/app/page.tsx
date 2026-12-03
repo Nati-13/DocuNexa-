@@ -84,7 +84,7 @@ export default function HomePage() {
   const handleFileDrop = (file: File) => {
     setQuickUploadError(null);
 
-    if (!/\\.(pdf|jpe?g|png|docx|xlsx|pptx)$/i.test(file.name)) {
+    if (!/\.(pdf|jpe?g|png|docx|xlsx|pptx)$/i.test(file.name)) {
       setQuickUploadError('Unsupported file type. Choose PDF, JPG, PNG, DOCX, XLSX or PPTX.');
       return;
     }
