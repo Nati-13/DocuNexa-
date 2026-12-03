@@ -104,9 +104,11 @@ try {
   const toolResponse = await tool.goto(`${baseUrl}/tools/rotate-pdf`, { waitUntil: 'domcontentloaded' });
   assert.equal(toolResponse?.status(), 200, 'Rotate PDF tool should load');
 
-  const dropzone = tool.locator('[role="button"][aria-label^="Drop a PDF to Rotate"]');
-  await dropzone.waitFor({ state: 'visible' });
   const fileInput = tool.locator('[data-testid="file-input"]');
+  // The dropzone's accessible name changes after validation errors, so anchor
+  // the keyboard target to its stable wrapper containing the native file input.
+  const dropzone = tool.locator('[role="button"]').filter({ has: fileInput });
+  await dropzone.waitFor({ state: 'visible' });
 
   await fileInput.setInputFiles({
     name: 'wrong-type.txt',
