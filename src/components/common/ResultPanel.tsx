@@ -148,7 +148,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
             <AnimatedDownloadButton
               compact
               label="Download"
-              successLabel="Open"
+              successLabel="Started"
               ariaLabel={`Download ${file.name}`}
               onDownload={() => handleDownloadSingle(file)}
             />
@@ -162,7 +162,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           <>
             <AnimatedDownloadButton
               label={isZipping ? 'Generating ZIP...' : 'Download ZIP'}
-              successLabel="Open"
+              successLabel="Started"
               ariaLabel="Download all files as a ZIP archive"
               onDownload={handleDownloadZip}
               disabled={isZipping}
@@ -170,7 +170,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
             <AnimatedDownloadButton
               label="Download All"
-              successLabel="Open"
+              successLabel="Started"
               ariaLabel="Download files individually"
               onDownload={handleDownloadAll}
             />
@@ -178,7 +178,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
         ) : (
           <AnimatedDownloadButton
             label="Download"
-            successLabel="Open"
+            successLabel="Started"
             ariaLabel={`Download ${files[0]?.name || 'processed file'}`}
             onDownload={() => handleDownloadSingle(files[0])}
           />
