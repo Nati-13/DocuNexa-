@@ -10,6 +10,21 @@ const account = read('../src/app/account/AccountView.tsx');
 const compare = read('../src/components/tools/ComparePdfTool.tsx');
 const pdfa = read('../src/components/tools/PdfToPdfaTool.tsx');
 const adminPayments = read('../src/app/admin/payments/page.tsx');
+const toolsWorkspace = read('../src/app/tools/[slug]/page.tsx');
+const dedicatedToolOutputs = [
+  ['Compare PDF', read('../src/components/tools/ComparePdfTool.tsx')],
+  ['Crop PDF', read('../src/components/tools/CropPdfTool.tsx')],
+  ['Edit PDF', read('../src/components/tools/EditPdfTool.tsx')],
+  ['Page Numbers', read('../src/components/tools/PageNumbersTool.tsx')],
+  ['PDF Forms', read('../src/components/tools/PdfFormsTool.tsx')],
+  ['PDF/A', read('../src/components/tools/PdfToPdfaTool.tsx')],
+  ['Protect PDF', read('../src/components/tools/ProtectPdfTool.tsx')],
+  ['Redact PDF', read('../src/components/tools/RedactPdfTool.tsx')],
+  ['Rotate PDF', read('../src/components/tools/RotatePdfTool.tsx')],
+  ['Sign PDF', read('../src/components/tools/SignPdfTool.tsx')],
+  ['Unlock PDF', read('../src/components/tools/UnlockPdfTool.tsx')],
+  ['Watermark PDF', read('../src/components/tools/WatermarkPdfTool.tsx')],
+];
 
 // The visual control is a real button, not a checkbox/switch.
 assert.ok(component.includes('<button'), 'Download control must render a native button');
@@ -46,7 +61,24 @@ assert.ok(!pdfa.includes('URL.createObjectURL'), 'PDF/A audit must not maintain 
 assert.ok(!pdfa.includes('URL.revokeObjectURL'), 'PDF/A audit must delegate Blob URL lifecycle to the shared downloader');
 assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin CSV download uses the reusable button');
 
-const consumers = [resultPanel, completion, account, compare, pdfa, adminPayments];
+// Every standalone download in the multi-tool workspace uses the same animated control.
+assert.equal(
+  (toolsWorkspace.match(/<AnimatedDownloadButton\b/g) || []).length,
+  7,
+  'Excel, OCR, AI-summary and translation downloads must all use the shared animated control',
+);
+const rawDownloadButtons = [...toolsWorkspace.matchAll(/<button\b(?:(?!<\/button>)[\s\S])*?downloadFile\(/g)];
+assert.equal(rawDownloadButtons.length, 0, 'The multi-tool workspace must not contain raw buttons that call downloadFile directly');
+
+// Dedicated tool pages either expose the animated control directly or delegate their output to ResultPanel.
+for (const [toolName, source] of dedicatedToolOutputs) {
+  assert.ok(
+    source.includes('<AnimatedDownloadButton') || source.includes('<ResultPanel'),
+    `${toolName} must use the shared animated download path for generated files`,
+  );
+}
+
+const consumers = [resultPanel, completion, account, compare, pdfa, adminPayments, toolsWorkspace];
 for (const source of consumers) {
   assert.ok(!source.includes('successLabel="Open"'), 'Download feedback must not claim that the file is open');
   assert.ok(source.includes('successLabel="Started"'), 'Download success feedback must describe a started download');

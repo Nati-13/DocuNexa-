@@ -11,6 +11,7 @@ import { ToolLayout } from '@/components/tools/ToolLayout';
 import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
+import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 import { PdfThumbnailGrid } from '@/components/common/PdfThumbnailGrid';
 import { AdSlot } from '@/components/ads/AdSlot';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
@@ -39,7 +40,6 @@ import {
   Check,
   Sparkles,
   Copy,
-  Download,
   Camera,
   Sliders,
   Layers,
@@ -2391,13 +2391,15 @@ export default function UniversalToolPage() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => excelResult.bytes && downloadFile(excelResult.bytes, excelResult.filename, 'xlsx')}
-                    className="px-5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-emerald-600/20"
-                  >
-                    <Download size={15} />
-                    <span>Download .xlsx Workbook</span>
-                  </button>
+                  <AnimatedDownloadButton
+                    compact
+                    label="Download .xlsx Workbook"
+                    successLabel="Started"
+                    ariaLabel={`Download Excel workbook ${excelResult.filename}`}
+                    onDownload={() => {
+                      if (excelResult.bytes) downloadFile(excelResult.bytes, excelResult.filename, 'xlsx');
+                    }}
+                  />
                 </div>
 
                 {/* Metrics Grid */}
@@ -2478,13 +2480,15 @@ export default function UniversalToolPage() {
                   <button onClick={handleReset} className="text-xs font-semibold text-muted hover:text-emerald-600">
                     ← Convert another document
                   </button>
-                  <button
-                    onClick={() => excelResult.bytes && downloadFile(excelResult.bytes, excelResult.filename, 'xlsx')}
-                    className="text-xs font-bold text-emerald-600 hover:underline inline-flex items-center gap-1"
-                  >
-                    <Download size={13} />
-                    <span>Download {excelResult.filename}</span>
-                  </button>
+                  <AnimatedDownloadButton
+                    compact
+                    label={`Download ${excelResult.filename}`}
+                    successLabel="Started"
+                    ariaLabel={`Download Excel workbook ${excelResult.filename}`}
+                    onDownload={() => {
+                      if (excelResult.bytes) downloadFile(excelResult.bytes, excelResult.filename, 'xlsx');
+                    }}
+                  />
                 </div>
               </div>
             )}
@@ -2574,26 +2578,31 @@ export default function UniversalToolPage() {
                     </span>
                   </div>
                   <div className="flex gap-2">
-                    <button
-                      onClick={() =>
+                    <AnimatedDownloadButton
+                      compact
+                      label="Download Transcript (.txt)"
+                      successLabel="Started"
+                      ariaLabel="Download OCR transcript as a text file"
+                      onDownload={() => {
                         downloadFile(
                           new TextEncoder().encode(ocrResult.transcriptText),
                           sanitizeDownloadFilename(ocrResult.transcriptFilename, 'txt'),
                           'txt'
-                        )
-                      }
-                      className="px-3.5 py-2 rounded-md bg-paper hover:bg-paper text-ink font-semibold text-xs inline-flex items-center gap-1.5"
-                    >
-                      <Download size={14} />
-                      <span>Download Transcript (.txt)</span>
-                    </button>
-                    <button
-                      onClick={() => downloadFile(ocrResult.bytes!, sanitizeDownloadFilename(ocrResult.filename, 'pdf'), 'pdf')}
-                      className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
-                    >
-                      <Download size={14} />
-                      <span>Download Searchable PDF</span>
-                    </button>
+                        );
+                      }}
+                    />
+                    <AnimatedDownloadButton
+                      compact
+                      label="Download Searchable PDF"
+                      successLabel="Started"
+                      ariaLabel={`Download searchable OCR PDF ${ocrResult.filename}`}
+                      disabled={!ocrResult.bytes}
+                      onDownload={() => {
+                        if (ocrResult.bytes) {
+                          downloadFile(ocrResult.bytes, sanitizeDownloadFilename(ocrResult.filename, 'pdf'), 'pdf');
+                        }
+                      }}
+                    />
                   </div>
                 </div>
                 <p className="text-xs text-muted italic">{ocrResult.disclaimer}</p>
@@ -2670,8 +2679,12 @@ export default function UniversalToolPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
+                    <AnimatedDownloadButton
+                      compact
+                      label="Download .md"
+                      successLabel="Started"
+                      ariaLabel="Download AI document summary as Markdown"
+                      onDownload={() => {
                         const cleanBase = sanitizeBaseName(selectedFiles[0]?.name || 'Document');
                         const mdContent = formatSummaryAsMarkdown(aiSummary, cleanBase);
                         downloadFile(
@@ -2680,13 +2693,13 @@ export default function UniversalToolPage() {
                           'md'
                         );
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-brand/10 text-brand font-semibold text-xs inline-flex items-center gap-1 hover:bg-brand/20"
-                    >
-                      <Download size={13} />
-                      <span>Download .md</span>
-                    </button>
-                    <button
-                      onClick={() => {
+                    />
+                    <AnimatedDownloadButton
+                      compact
+                      label="Download .txt"
+                      successLabel="Started"
+                      ariaLabel="Download AI document summary as plain text"
+                      onDownload={() => {
                         const cleanBase = sanitizeBaseName(selectedFiles[0]?.name || 'Document');
                         const txtContent = formatSummaryAsPlainText(aiSummary, cleanBase);
                         downloadFile(
@@ -2695,11 +2708,7 @@ export default function UniversalToolPage() {
                           'txt'
                         );
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-paper text-ink font-semibold text-xs inline-flex items-center gap-1 hover:bg-paper"
-                    >
-                      <Download size={13} />
-                      <span>Download .txt</span>
-                    </button>
+                    />
                     <button
                       onClick={() => {
                         navigator.clipboard.writeText(JSON.stringify(aiSummary.summary, null, 2));
@@ -2787,8 +2796,12 @@ export default function UniversalToolPage() {
                   </div>
                   {translationResult.isSupported && (
                     <div className="flex gap-2">
-                      <button
-                        onClick={() => {
+                      <AnimatedDownloadButton
+                        compact
+                        label="Download .txt"
+                        successLabel="Started"
+                        ariaLabel={`Download translated ${translationResult.targetLang} text`}
+                        onDownload={() => {
                           const cleanBase = sanitizeBaseName(selectedFiles[0]?.name || 'Document');
                           downloadFile(
                             new TextEncoder().encode(translationResult.translatedText),
@@ -2796,11 +2809,7 @@ export default function UniversalToolPage() {
                             'txt'
                           );
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-brand/10 text-brand font-semibold text-xs inline-flex items-center gap-1.5"
-                      >
-                        <Download size={13} />
-                        <span>Download .txt</span>
-                      </button>
+                      />
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(translationResult.translatedText);
