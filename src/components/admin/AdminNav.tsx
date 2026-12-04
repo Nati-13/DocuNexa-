@@ -23,7 +23,7 @@ export const AdminNav: React.FC = () => {
   const pathname = usePathname();
 
   return (
-    <nav className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2 -mx-2 px-2 scrollbar-none">
+    <nav className="admin-glass-nav flex items-center gap-1 sm:gap-2 overflow-x-auto py-2 -mx-2 px-2 scrollbar-none">
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         const isActive = item.exact
@@ -34,7 +34,7 @@ export const AdminNav: React.FC = () => {
           <Link
             key={item.href}
             href={item.href}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`admin-glass-nav-link inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
               isActive
                 ? 'bg-brand-50 dark:bg-brand-950/60 text-brand font-bold border border-brand-200/60 dark:border-brand-800/60 shadow-xs'
                 : 'text-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-surface/60'
