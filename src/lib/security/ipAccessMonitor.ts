@@ -68,6 +68,8 @@ async function createClientHash(ip: string, secret: string): Promise<string> {
   return Array.from(new Uint8Array(signature)).map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 export async function monitorIpAccessDryRun(request: Request): Promise<void> {
+  // Browser/CI test servers must never contact a real or staging Supabase project.
+  if (process.env.DOCUNEXA_TEST_ENV === 'true') return;
   const url = new URL(request.url);
   if (isAdminArea(url.pathname) || isIpAccessRecoveryPath(url.pathname)) return;
   const config = await getMonitorConfig();

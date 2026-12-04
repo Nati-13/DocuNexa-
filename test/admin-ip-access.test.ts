@@ -219,6 +219,7 @@ assert.match(monitor, /crypto\.subtle\.importKey[\s\S]*?HMAC[\s\S]*?SHA-256/);
 assert.doesNotMatch(monitor, /cf-connecting-ip|x-forwarded-for/i,
   'The monitor must not infer a client IP from untrusted proxy headers');
 assert.match(monitor, /decision\.status !== 'would_block'/);
+assert.match(monitor, /DOCUNEXA_TEST_ENV === 'true'\) return/);
 assert.match(middleware, /return response/);
 assert.match(middleware, /enforceIpAccess/);
 assert.ok(middleware.includes('event.waitUntil'), 'Middleware schedules telemetry without blocking the response');
