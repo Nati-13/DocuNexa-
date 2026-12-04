@@ -59,7 +59,7 @@ export function ThemeToggle({ className = '', showLabel = false }: ThemeTogglePr
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={isDark ? 'Switch to light mode (paper)' : 'Switch to dark mode (espresso)'}
+      aria-label={isDark ? 'Switch to light mode (cream)' : 'Switch to dark mode (navy night)'}
       title={isDark ? 'Switch to light mode (paper)' : 'Switch to dark mode (espresso)'}
       className={`inline-flex items-center justify-center gap-2 p-2 rounded-md border border-border bg-paper hover:bg-paper/80 dark:bg-surface dark:hover:bg-paper text-ink hover:border-ink/40 dark:hover:border-border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 active:scale-95 cursor-pointer shadow-xs ${className}`}
     >
