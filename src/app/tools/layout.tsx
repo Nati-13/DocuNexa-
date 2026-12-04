@@ -3,16 +3,16 @@ import type { Metadata } from 'next';
 const CANONICAL_URL = 'https://docunexa.pro.et/tools';
 
 export const metadata: Metadata = {
-  title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
+  title: 'All 43 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
   description:
-    'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
+    'Explore all 43 available PDF tools in DocuNexa, including new open-beta workspaces. Split textbooks, merge, compress, convert, edit, inspect, and secure PDFs directly in your browser.',
   alternates: {
     canonical: CANONICAL_URL,
   },
   openGraph: {
-    title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
+    title: 'All 43 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
     description:
-      'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
+      'Explore all 43 available PDF tools in DocuNexa, including new open-beta workspaces. Split textbooks, merge, compress, convert, edit, inspect, and secure PDFs directly in your browser.',
     url: CANONICAL_URL,
     siteName: 'DocuNexa',
     type: 'website',
@@ -27,9 +27,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
+    title: 'All 43 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
     description:
-      'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
+      'Explore all 43 available PDF tools in DocuNexa, including new open-beta workspaces. Split textbooks, merge, compress, convert, edit, inspect, and secure PDFs directly in your browser.',
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
 };
