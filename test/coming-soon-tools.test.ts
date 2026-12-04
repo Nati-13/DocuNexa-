@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ALL_TOOLS } from '../src/config/tools';
+import { ALL_TOOLS, getToolBySlug } from '../src/config/tools';
 import { COMING_SOON_TOOLS } from '../src/config/comingSoonTools';
 import { filterToolDiscovery, getToolCatalogIssues } from '../src/lib/toolDiscovery';
 
@@ -8,17 +8,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const all = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '', 'all');
 const expectedAvailable = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden');
 
-assert.equal(all.available.length, expectedAvailable.length, 'All visible live tools should be present');
-assert.deepEqual(all.available.map((tool) => tool.id), expectedAvailable.map((tool) => tool.id));
-assert.equal(all.upcoming.length, 9);
-assert.equal(getToolCatalogIssues(ALL_TOOLS, COMING_SOON_TOOLS).length, 0, 'Live/upcoming ids and names must be unique');
-
-for (const tool of COMING_SOON_TOOLS) {
-  assert.equal(tool.availability, 'coming-soon');
-  assert.equal('slug' in tool, false, 'Upcoming entries must not define a route slug');
-}
-
-const expectedUpcomingIds = [
+const openBetaIds = [
   'ai-pdf-translator',
   'ai-humanizer',
   'ai-writing-detector',
@@ -29,44 +19,62 @@ const expectedUpcomingIds = [
   'pdf-accessibility-checker',
   'extract-images-from-pdf',
 ];
-assert.deepEqual(all.upcoming.map((tool) => tool.id), expectedUpcomingIds);
+
+assert.equal(all.available.length, expectedAvailable.length, 'All visible tools should be present');
+assert.deepEqual(all.available.map((tool) => tool.id), expectedAvailable.map((tool) => tool.id));
+assert.equal(COMING_SOON_TOOLS.length, 0, 'No tool may remain in a non-openable Coming Soon state');
+assert.equal(all.upcoming.length, 0);
+assert.equal(getToolCatalogIssues(ALL_TOOLS, COMING_SOON_TOOLS).length, 0, 'Tool ids and names must be unique');
+
+for (const id of openBetaIds) {
+  const tool = ALL_TOOLS.find((candidate) => candidate.id === id);
+  assert.ok(tool, id + ' must be in the live tool catalogue');
+  assert.equal(tool.status, 'beta', id + ' must be visibly labelled as beta');
+  assert.equal(tool.badge, 'Beta', id + ' must show a Beta badge');
+  assert.equal(getToolBySlug(id)?.id, id, id + ' must resolve to an openable tool route');
+  assert.ok(all.available.some((candidate) => candidate.id === id), id + ' must appear in available discovery results');
+}
+
 assert.ok(all.available.some((tool) => tool.id === 'batch-pdf-processing'));
-assert.equal(all.upcoming.some((tool) => tool.id === 'batch-pdf-processing'), false);
 
 const translator = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '  AI PDF TRANSLATOR  ', 'all');
-assert.equal(translator.available.length, 0);
-assert.deepEqual(translator.upcoming.map((tool) => tool.id), ['ai-pdf-translator']);
+assert.deepEqual(translator.available.map((tool) => tool.id), ['ai-pdf-translator']);
+assert.equal(translator.upcoming.length, 0);
 
 const bulkSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'bulk', 'all');
 assert.deepEqual(bulkSearch.available.map((tool) => tool.id), ['batch-pdf-processing']);
-assert.equal(bulkSearch.upcoming.length, 0, 'Live Batch PDF Processing must not appear as upcoming');
+assert.equal(bulkSearch.upcoming.length, 0);
 
 for (const [query, id] of [
   ['metadata', 'pdf-metadata-editor'],
   ['flatten', 'flatten-pdf'],
   ['accessibility', 'pdf-accessibility-checker'],
   ['extract images', 'extract-images-from-pdf'],
+  ['chat', 'chat-with-pdf'],
+  ['humanizer', 'ai-humanizer'],
+  ['detector', 'ai-writing-detector'],
+  ['redaction', 'secure-pdf-redaction'],
 ] as const) {
   const result = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, query, 'all');
-  assert.deepEqual(result.upcoming.map((tool) => tool.id), [id]);
+  assert.ok(result.available.some((tool) => tool.id === id), id + ' must be searchable and openable');
+  assert.equal(result.upcoming.length, 0);
 }
 
 const compareSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'compare', 'all');
 assert.ok(compareSearch.available.some((tool) => tool.name === 'Compare PDF'));
-assert.equal(compareSearch.upcoming.length, 0, 'Live Compare must not be duplicated as upcoming');
+assert.equal(compareSearch.upcoming.length, 0);
 
 const ocrSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'OCR PDF', 'all');
 assert.ok(ocrSearch.available.some((tool) => tool.name === 'OCR PDF'));
-assert.equal(ocrSearch.upcoming.length, 0, 'Live OCR must not be duplicated as upcoming');
+assert.equal(ocrSearch.upcoming.length, 0);
 
 const securityCategory = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '', 'security');
-assert.ok(securityCategory.available.length > 0);
-assert.deepEqual(securityCategory.upcoming.map((tool) => tool.id), ['secure-pdf-redaction']);
+assert.ok(securityCategory.available.some((tool) => tool.id === 'secure-pdf-redaction'));
 assert.ok(securityCategory.available.every((tool) => tool.category === 'security'));
-assert.ok(securityCategory.upcoming.every((tool) => tool.category === 'security'));
+assert.equal(securityCategory.upcoming.length, 0);
 
 const intelligenceSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'detector', 'intelligence');
-assert.deepEqual(intelligenceSearch.upcoming.map((tool) => tool.id), ['ai-writing-detector']);
+assert.deepEqual(intelligenceSearch.available.map((tool) => tool.id), ['ai-writing-detector']);
 
 const noResults = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'no-such-docunexa-tool-123', 'all');
 assert.equal(noResults.available.length, 0);
@@ -74,22 +82,38 @@ assert.equal(noResults.upcoming.length, 0);
 
 const home = read('../src/app/page.tsx');
 const directory = read('../src/app/tools/page.tsx');
+const routes = read('../src/app/tools/[slug]/page.tsx');
+const workspaces = read('../src/components/tools/ActivatedComingSoonTools.tsx');
 assert.match(home, /filterToolDiscovery/);
 assert.match(directory, /filterToolDiscovery/);
-assert.match(home, /data-tool-status="coming-soon"/);
-assert.match(directory, /data-tool-status="coming-soon"/);
 assert.ok(home.includes('tool.slug'));
 assert.ok(directory.includes('tool.slug'));
 assert.match(home, /data-tool-discovery-empty="true"/);
 assert.match(directory, /data-tool-discovery-empty="true"/);
-assert.doesNotMatch(directory, /AI-Powered Tools — Coming Soon|Advanced PDF Tools — Coming Soon/);
-
-for (const [label, source] of [['homepage', home], ['tools directory', directory]] as const) {
-  const upcomingStart = source.indexOf('filteredComingSoonTools.map');
-  const upcomingEnd = source.indexOf('filteredTools.length === 0', upcomingStart);
-  assert.ok(upcomingStart >= 0 && upcomingEnd > upcomingStart, `${label} should render distinct upcoming cards`);
-  const upcomingBlock = source.slice(upcomingStart, upcomingEnd);
-  assert.doesNotMatch(upcomingBlock, /<Link|href=|<button/, `${label} upcoming cards must not expose actions or routes`);
+assert.match(home, /tool.status === 'beta'/);
+assert.match(directory, /tool.status === 'beta'/);
+assert.match(routes, /PdfMetadataEditorTool/);
+assert.match(routes, /FlattenPdfTool/);
+assert.match(routes, /PdfAccessibilityCheckerTool/);
+assert.match(routes, /ExtractImagesFromPdfTool/);
+assert.match(routes, /ChatWithPdfTool/);
+assert.match(routes, /AiHumanizerTool/);
+assert.match(routes, /AiWritingDetectorTool/);
+assert.match(routes, /AiPdfTranslatorTool/);
+assert.match(routes, /RedactPdfTool toolId="secure-pdf-redaction"/);
+for (const exportName of [
+  'PdfMetadataEditorTool',
+  'FlattenPdfTool',
+  'PdfAccessibilityCheckerTool',
+  'ExtractImagesFromPdfTool',
+  'ChatWithPdfTool',
+  'AiHumanizerTool',
+  'AiWritingDetectorTool',
+  'AiPdfTranslatorTool',
+]) {
+  assert.match(workspaces, new RegExp('export function ' + exportName));
 }
+assert.doesNotMatch(home, /Upcoming tools are shown for discovery only and cannot be opened yet/);
+assert.doesNotMatch(directory, /Upcoming entries are not available to open yet/);
 
-console.log('PASS: shared tool discovery search, categories, availability, deduplication, empty state and existing routes.');
+console.log('PASS: all formerly upcoming tools are routed open-beta workspaces, searchable, discoverable, and uniquely catalogued.');
