@@ -5,7 +5,7 @@ import robots from '../src/app/robots';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
-  console.log('    DOCUNEXA — SEO FOUNDATION & 34-TOOL INVENTORY AUDIT        ');
+  console.log('    DOCUNEXA — SEO FOUNDATION & 44-TOOL INVENTORY AUDIT        ');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -28,15 +28,15 @@ async function runSeoInventoryAudit() {
   console.log('--- 1. TOOL INVENTORY & REGISTRY INTEGRITY ---');
 
   assert(
-    'Exact 34 Registered Tools',
-    ALL_TOOLS.length === 34,
-    `Registered tool count is exactly ${ALL_TOOLS.length} (expected 34)`
+    'Exact 44 Registered Tools',
+    ALL_TOOLS.length === 44,
+    `Registered tool count is exactly ${ALL_TOOLS.length} (expected 44)`
   );
 
   assert(
-    'Exact 34 SEO Records',
-    SEO_TOOL_RECORDS.length === 34,
-    `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 34)`
+    'Exact 44 SEO Records',
+    SEO_TOOL_RECORDS.length === 44,
+    `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 44)`
   );
 
   const registeredSlugs = new Set(ALL_TOOLS.map((t) => t.slug));
@@ -106,26 +106,26 @@ async function runSeoInventoryAudit() {
   });
 
   assert(
-    '34 Unique Titles',
-    duplicateTitles === 0 && titles.size === 34,
+    '44 Unique Titles',
+    duplicateTitles === 0 && titles.size === 44,
     `Found ${titles.size} unique titles (duplicates: ${duplicateTitles})`
   );
 
   assert(
-    '34 Unique Descriptions',
-    duplicateDescriptions === 0 && descriptions.size === 34,
+    '44 Unique Descriptions',
+    duplicateDescriptions === 0 && descriptions.size === 44,
     `Found ${descriptions.size} unique descriptions (duplicates: ${duplicateDescriptions})`
   );
 
   assert(
-    '34 Correct Canonical URLs',
-    invalidCanonicals === 0 && canonicals.size === 34,
+    '44 Correct Canonical URLs',
+    invalidCanonicals === 0 && canonicals.size === 44,
     `All canonicals strictly map to ${CANONICAL_BASE}/tools/<slug>`
   );
 
   assert(
-    '34 Matching H1 Headings',
-    mismatchedH1s === 0 && h1s.size === 34,
+    '44 Matching H1 Headings',
+    mismatchedH1s === 0 && h1s.size === 44,
     `All H1s match the corresponding registered tool name exactly`
   );
 
@@ -139,9 +139,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 51 Public URLs',
-    sitemapItems.length === 51,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 4 trust/info pages + 12 legal center pages + 33 public tools)`
+    'Sitemap Contains Exactly 61 Public URLs',
+    sitemapItems.length === 61,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 4 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
@@ -178,7 +178,7 @@ async function runSeoInventoryAudit() {
   });
 
   assert(
-    'All 33 Public Tool URLs Present in Sitemap',
+    'All 43 Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
   );
