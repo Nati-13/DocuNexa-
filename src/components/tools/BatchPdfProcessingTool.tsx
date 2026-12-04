@@ -10,7 +10,6 @@ import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { mergePdfs, splitPdfEveryNPages } from '@/lib/pdfEngine';
 import { performPdfCompression } from '@/lib/tools/compressPdf';
 import { sanitizeBaseName, sanitizeDownloadFilename } from '@/lib/downloadContract';
-import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
 
 type BatchOperation = 'merge' | 'split' | 'compress';
 
@@ -227,15 +226,6 @@ export function BatchPdfProcessingTool() {
               </li>
             ))}
           </ol>
-          {operation === 'merge' && (
-            <ToolInstructionBar
-              toolId="merge-pdf"
-              files={files.map((file, index) => ({ fileIndex: index + 1, pageCount: 1, sizeBytes: file.size }))}
-              onApplyFileOrder={() => {
-                setError('To change merge order, reselect the files in the desired order in your file picker.');
-              }}
-            />
-          )}
           <button
             type="button"
             onClick={processFiles}
