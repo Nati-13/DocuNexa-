@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
-  evaluateIpAccessDryRun, getIpAccessEnforcementGate, getTrustedClientIp,
+  evaluateIpAccessDryRun, evaluateIpAccessEnforcement, getIpAccessEnforcementGate, getTrustedClientIp,
   isIpAccessRecoveryPath, type IpAccessRuleForEvaluation,
 } from '@/lib/security/ipNetwork';
 
@@ -94,29 +94,31 @@ export async function monitorIpAccessDryRun(request: Request): Promise<void> {
 /** Runs before authentication/render/API work; unavailable state fails closed after approval. */
 export async function enforceIpAccess(request: Request): Promise<NextResponse | null> {
   const pathname = new URL(request.url).pathname;
-  if (isIpAccessRecoveryPath(pathname)) return null;
   const gate = getIpAccessEnforcementGate();
-  if (!gate.approved) return null;
-  const config = await getMonitorConfig();
-  if (!config) return NextResponse.json(
-    { error: 'IP access control is temporarily unavailable. Please try again shortly.' },
-    { status: 503, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '5' } },
-  );
-  if (config.mode !== 'enforce') return null;
+  const config = gate.approved ? await getMonitorConfig() : null;
+  const mode = gate.approved ? (config?.mode ?? 'unavailable') : 'off';
   const production = process.env.NODE_ENV === 'production' && process.env.DOCUNEXA_TEST_ENV !== 'true';
-  const ip = getTrustedClientIp(request.headers, production, process.env.DOCUNEXA_TRUSTED_PROXY || '');
-  if (!ip) return NextResponse.json(
-    { error: 'IP access control could not verify the request source. Please try again shortly.' },
-    { status: 503, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '5' } },
+  const clientIp = mode === 'enforce'
+    ? getTrustedClientIp(request.headers, production, process.env.DOCUNEXA_TRUSTED_PROXY || '')
+    : null;
+  const decision = evaluateIpAccessEnforcement(
+    clientIp,
+    config?.rules ?? [],
+    pathname,
+    gate,
+    mode,
   );
-  const decision = evaluateIpAccessDryRun(ip, config.rules, pathname, Date.now(), gate.recoveryNetworks);
-  if (decision.status === 'would_block') return NextResponse.json(
-    { error: 'Access from this network is restricted.' },
-    { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
-  );
-  if (decision.status === 'unknown_client') return NextResponse.json(
-    { error: 'IP access control could not verify the request source. Please try again shortly.' },
-    { status: 503, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '5' } },
-  );
+  if (decision.action === 'deny') {
+    return NextResponse.json(
+      { error: 'Access from this network is restricted.' },
+      { status: decision.statusCode, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
+  if (decision.action === 'unavailable') {
+    return NextResponse.json(
+      { error: 'IP access control could not verify the request source or rule store. Please try again shortly.' },
+      { status: decision.statusCode, headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '5' } },
+    );
+  }
   return null;
 }
