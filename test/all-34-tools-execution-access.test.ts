@@ -1,8 +1,8 @@
 /**
- * DocuNexa — All 35 Tools Execution Access & Protection Verification Test Suite
+ * DocuNexa — All 44 Tools Execution Access & Protection Verification Test Suite
  *
  * Verifies:
- *  1. Complete enumeration of all 35 tools defined in src/config/tools.ts.
+ *  1. Complete enumeration of all 44 tools defined in src/config/tools.ts.
  *  2. Mapping of every tool to its exact client execution handler, processing action, and API route.
  *  3. Verification that signup-required access mode is strictly enforced prior to execution.
  *  4. Verification that unauthenticated users are rejected with code 'SIGNUP_REQUIRED'.
@@ -220,16 +220,61 @@ const TOOL_EXECUTION_MAP: Record<
     location: 'src/app/tools/[slug]/page.tsx',
     engineAction: 'convertPdfToMarkdown',
   },
+  'ai-pdf-translator': {
+    handler: 'AiPdfTranslatorTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'translatePdfDocument (local Amharic glossary)',
+  },
+  'ai-humanizer': {
+    handler: 'AiHumanizerTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'deterministic local phrase simplification',
+  },
+  'ai-writing-detector': {
+    handler: 'AiWritingDetectorTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'local writing statistics and descriptive signals',
+  },
+  'chat-with-pdf': {
+    handler: 'ChatWithPdfTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'PDF.js text extraction and local passage retrieval',
+  },
+  'secure-pdf-redaction': {
+    handler: 'handleRedactPdf',
+    location: 'src/components/tools/RedactPdfTool.tsx',
+    engineAction: 'trueRedactPdfPages',
+  },
+  'pdf-metadata-editor': {
+    handler: 'save',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'pdf-lib standard metadata setters',
+  },
+  'flatten-pdf': {
+    handler: 'flatten',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'pdf-lib AcroForm flatten',
+  },
+  'pdf-accessibility-checker': {
+    handler: 'inspect',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'PDF.js metadata and tagged structure inspection',
+  },
+  'extract-images-from-pdf': {
+    handler: 'extract',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'PDF.js page rendering and JSZip export',
+  },
 };
 
 async function runTestSuite() {
   // ---------------------------------------------------------------------------
-  // Test 1: Complete inventory of all 35 tools
+  // Test 1: Complete inventory of all 44 tools
   // ---------------------------------------------------------------------------
   try {
-    assert.strictEqual(ALL_TOOLS.length, 35, `Expected exactly 35 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
+    assert.strictEqual(ALL_TOOLS.length, 44, `Expected exactly 44 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
     const toolIds = new Set(ALL_TOOLS.map((t) => t.id));
-    assert.strictEqual(toolIds.size, 35, 'All 35 tool IDs must be unique');
+    assert.strictEqual(toolIds.size, 44, 'All 35 tool IDs must be unique');
 
     for (const tool of ALL_TOOLS) {
       assert.ok(tool.name && tool.name.length > 0, `Tool ${tool.id} must have a name`);
@@ -239,14 +284,14 @@ async function runTestSuite() {
       assert.ok(TOOL_EXECUTION_MAP[tool.id], `Tool ${tool.id} must have an execution path mapping`);
     }
 
-    record(1, 'All 35 tools cataloged with valid metadata and unique IDs', true,
-      `Verified exactly 35 unique tools with descriptions, categories, and slugs.`);
+    record(1, 'All 44 tools cataloged with valid metadata and unique IDs', true,
+      `Verified exactly 44 unique tools with descriptions, categories, and slugs.`);
   } catch (err: any) {
-    record(1, 'All 35 tools cataloged with valid metadata and unique IDs', false, err.message);
+    record(1, 'All 44 tools cataloged with valid metadata and unique IDs', false, err.message);
   }
 
   // ---------------------------------------------------------------------------
-  // Test 2: Execution path mapping for all 35 tools
+  // Test 2: Execution path mapping for all 44 tools
   // ---------------------------------------------------------------------------
   try {
     let universalCount = 0;
@@ -265,10 +310,10 @@ async function runTestSuite() {
 
     assert.strictEqual(flagshipCount, 1, 'Exactly 1 flagship tool');
     assert.strictEqual(universalCount, 22, 'Exactly 22 universal page tools');
-    assert.strictEqual(specializedCount, 12, 'Exactly 12 specialized component tools');
+    assert.strictEqual(specializedCount, 21, 'Exactly 21 specialized component tools');
 
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', true,
-      `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 11 specialized components.`);
+      `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 20 specialized components.`);
   } catch (err: any) {
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', false, err.message);
   }
@@ -350,13 +395,13 @@ async function runTestSuite() {
         assert.strictEqual(result.allowed, true, `Tool ${tool.id} must execute freely in public mode`);
       }
 
-      record(3, 'Client execution guard halts processing across all 35 tools when unauthenticated', true,
-        `Verified assertToolExecutionAccess rejects 35/35 tools when unauthenticated and permits 35/35 when public/authenticated.`);
+      record(3, 'Client execution guard halts processing across all 44 tools when unauthenticated', true,
+        `Verified assertToolExecutionAccess rejects 35/44 tools when unauthenticated and permits 44/44 when public/authenticated.`);
     } finally {
       global.fetch = originalFetch;
     }
   } catch (err: any) {
-    record(3, 'Client execution guard halts processing across all 35 tools when unauthenticated', false, err.message);
+    record(3, 'Client execution guard halts processing across all 44 tools when unauthenticated', false, err.message);
   }
 
   // ---------------------------------------------------------------------------
@@ -369,7 +414,7 @@ async function runTestSuite() {
     }
 
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', true,
-      `All 35 tools maintain descriptive SEO metadata for crawler discovery.`);
+      `All 44 tools maintain descriptive SEO metadata for crawler discovery.`);
   } catch (err: any) {
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', false, err.message);
   }
