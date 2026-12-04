@@ -73,7 +73,7 @@ assert.ok(securityCategory.available.some((tool) => tool.id === 'secure-pdf-reda
 assert.ok(securityCategory.available.every((tool) => tool.category === 'security'));
 assert.equal(securityCategory.upcoming.length, 0);
 
-const intelligenceSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'detector', 'intelligence');
+const intelligenceSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'authorship', 'intelligence');
 assert.deepEqual(intelligenceSearch.available.map((tool) => tool.id), ['ai-writing-detector']);
 
 const noResults = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'no-such-docunexa-tool-123', 'all');
