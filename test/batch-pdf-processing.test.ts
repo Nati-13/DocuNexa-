@@ -25,11 +25,6 @@ async function main() {
 
   const firstParts = await splitPdfEveryNPages(first, 2, '01 - first');
   const secondParts = await splitPdfEveryNPages(second, 2, '02 - second');
-  assert.deepEqual(firstParts.map((part) => PDFDocument.load(part.bytes).then((doc) => doc.getPageCount())), [
-    Promise.resolve(2),
-    Promise.resolve(1),
-  ]);
-
   const pageCounts = await Promise.all([...firstParts, ...secondParts].map(async (part) => {
     const doc = await PDFDocument.load(part.bytes);
     assert.ok(part.name.endsWith('.pdf'));
