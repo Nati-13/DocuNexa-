@@ -150,7 +150,8 @@ export function FlattenPdfTool() {
       const form = doc.getForm();
       if (form.hasXFA()) throw new Error('XFA form flattening is unsupported.');
       if (form.getFields().length === 0) throw new Error('No supported interactive form fields were found. Comments and annotations are not flattened by this tool.');
-      form.updateFieldAppearances(StandardFonts.Helvetica);
+      const appearanceFont = await doc.embedFont(StandardFonts.Helvetica);
+      form.updateFieldAppearances(appearanceFont);
       form.flatten();
       const bytes = await doc.save();
       setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - flattened', 'pdf'), bytes }]);
