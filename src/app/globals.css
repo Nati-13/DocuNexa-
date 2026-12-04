@@ -428,3 +428,109 @@
     will-change: auto !important;
   }
 }
+
+
+/* DocuNexa brand atmosphere: subtle navy/cream/coral motion.
+   A separate fixed layer lets the browser animate transforms instead of
+   repainting the whole page's background-position on every frame. */
+body {
+  position: relative;
+  isolation: isolate;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at 12% 8%, rgb(var(--brand) / 0.075), transparent 42%),
+    radial-gradient(ellipse at 88% 18%, rgb(var(--accent) / 0.075), transparent 38%),
+    radial-gradient(ellipse at 50% 100%, rgb(var(--brand) / 0.04), transparent 52%);
+  background-repeat: no-repeat;
+  background-size: 150% 150%, 145% 145%, 130% 130%;
+  transform: translate3d(0, 0, 0) scale(1);
+  transform-origin: center;
+  animation: dnx-ambient-drift 32s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes dnx-ambient-drift {
+  0% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+  50% { transform: translate3d(1.5%, 1.5%, 0) scale(1.04); }
+  100% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+}
+
+/* Animated shader glow around the DocuNexa mark */
+.dnx-logo-mark { isolation: isolate; overflow: visible; }
+.dnx-logo-mark::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -4px;
+  border-radius: inherit;
+  background: conic-gradient(from 0deg, rgb(var(--brand)), rgb(var(--accent)), rgb(var(--brand)));
+  filter: blur(8px);
+  opacity: .62;
+  pointer-events: none;
+  animation: dnx-logo-shader 8s linear infinite;
+  will-change: transform;
+}
+.dnx-logo-mark > div { position: relative; z-index: 1; }
+@keyframes dnx-logo-shader { to { transform: rotate(360deg); } }
+
+/* CTA color sweep runs on interaction, not continuously on every button */
+button[class*="bg-brand"], a[class*="bg-brand"], button.btn-primary, a.btn-primary {
+  background-image: linear-gradient(110deg, transparent 0%, rgb(var(--accent) / .14) 44%, transparent 82%);
+  background-size: 220% 100%;
+  background-position: 120% 0;
+}
+
+button[class*="bg-brand"]:hover,
+button[class*="bg-brand"]:focus-visible,
+a[class*="bg-brand"]:hover,
+a[class*="bg-brand"]:focus-visible,
+button.btn-primary:hover,
+button.btn-primary:focus-visible,
+a.btn-primary:hover,
+a.btn-primary:focus-visible {
+  animation: dnx-action-sweep 900ms ease-out 1;
+}
+
+@keyframes dnx-action-sweep {
+  from { background-position: 120% 0; }
+  to { background-position: -20% 0; }
+}
+
+/* Soft moving tint and lift for tool cards */
+.dnx-tool-card {
+  background-image: linear-gradient(135deg, rgb(var(--brand) / .035), transparent 44%, rgb(var(--accent) / .045));
+  background-size: 220% 220%;
+  background-position: 0% 0%;
+  transition: transform .28s ease, border-color .28s ease, box-shadow .28s ease, background-position .8s ease;
+}
+.dnx-tool-card:hover {
+  transform: translateY(-3px);
+  border-color: rgb(var(--accent) / .62);
+  box-shadow: 0 14px 30px rgb(var(--brand) / .10);
+  background-position: 100% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
+  .dnx-logo-mark::before,
+  button[class*="bg-brand"],
+  a[class*="bg-brand"],
+  button.btn-primary,
+  a.btn-primary,
+  .dnx-tool-card {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+  .dnx-tool-card:hover { transform: none; }
+}

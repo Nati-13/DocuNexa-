@@ -129,7 +129,7 @@ export default function ToolsDirectoryPage() {
                 <Link
                   key={tool.id}
                   href={`/tools/${tool.slug}`}
-                  className={`group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
+                  className={`dnx-tool-card group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                     isFlagship
                       ? 'bg-surface border-2 border-brand'
                       : 'bg-surface border border-border hover:border-brand/60'
