@@ -42,7 +42,7 @@ export default function AnalyticsGlobe({ markers }: AnalyticsGlobeProps) {
         <title id={titleId}>Aggregated country-level visitor activity</title>
         <desc id={descriptionId}>
           Local vector globe showing approximate country-centroid markers sized by aggregate visitor totals.
-          It does not show individual visitors, IP addresses or exact visitor locations.
+          No individual visitors, IP addresses or exact visitor locations are shown.
         </desc>
         <defs>
           <radialGradient id={oceanId} cx="34%" cy="27%" r="76%">
