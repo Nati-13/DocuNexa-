@@ -97,8 +97,15 @@ assert.equal(ipNetworksOverlap(parseIpNetwork('192.0.2.0/24')!,parseIpNetwork('1
 assert.equal(ipNetworksOverlap(parseIpNetwork('192.0.2.0/24')!,parseIpNetwork('192.0.3.0/24')!), false);
 assert.equal(isSafeIpAccessNetwork(parseIpNetwork('10.0.0.0/16')!), false);
 assert.equal(isSafeIpAccessNetwork(parseIpNetwork('127.0.0.1/32')!), false);
-assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.0.2.0/24')!), true);
-assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/32')!), true);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.0.2.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('198.51.100.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('203.0.113.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.88.99.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/32')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:10::/28')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('64:ff9b:1::/48')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('100::/64')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2002::/32')!), false);
 
 const localHeaders = new Headers({ 'x-forwarded-for': '127.0.0.1, 203.0.113.4' });
 assert.equal(getTrustedClientIp(localHeaders, false), '127.0.0.1');
