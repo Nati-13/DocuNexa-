@@ -428,3 +428,56 @@
     will-change: auto !important;
   }
 }
+
+
+/* Phase 7: restrained Liquid Glass for selected admin-only surfaces. */
+:root {
+  --admin-glass-blur: 10px;
+  --admin-glass-opacity: 0.94;
+  --admin-glass-highlight: 255 255 255;
+}
+.dark { --admin-glass-highlight: 255 255 255; }
+
+.admin-glass-surface {
+  background-color: rgb(var(--surface));
+  border: 1px solid rgb(var(--border));
+  box-shadow: inset 0 1px 0 rgb(var(--admin-glass-highlight) / 0.22),
+    0 8px 24px rgb(var(--ink) / 0.055);
+}
+.admin-glass-nav-link {
+  border: 1px solid transparent;
+  background-color: rgb(var(--surface) / 0.62);
+}
+.admin-glass-nav-link:hover {
+  border-color: rgb(var(--border));
+  background-color: rgb(var(--surface) / 0.9);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .admin-glass-surface {
+    background-color: rgb(var(--surface) / var(--admin-glass-opacity));
+    -webkit-backdrop-filter: saturate(125%) blur(var(--admin-glass-blur));
+    backdrop-filter: saturate(125%) blur(var(--admin-glass-blur));
+  }
+  .admin-glass-nav-link {
+    -webkit-backdrop-filter: saturate(120%) blur(6px);
+    backdrop-filter: saturate(120%) blur(6px);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .admin-glass-surface, .admin-glass-nav-link {
+    background-color: rgb(var(--surface));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 4px 14px rgb(var(--ink) / 0.045);
+  }
+}
+.admin-glass-nav-link:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-glass-surface, .admin-glass-nav-link {
+    transition: none !important;
+    animation: none !important;
+  }
+}
