@@ -38,7 +38,8 @@ assert.equal(translator.available.length, 0);
 assert.deepEqual(translator.upcoming.map((tool) => tool.id), ['ai-pdf-translator']);
 
 const bulkSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'bulk', 'all');
-assert.deepEqual(bulkSearch.upcoming.map((tool) => tool.id), ['batch-pdf-processing']);
+assert.deepEqual(bulkSearch.available.map((tool) => tool.id), ['batch-pdf-processing']);
+assert.equal(bulkSearch.upcoming.length, 0, 'Live Batch PDF Processing must not appear as upcoming');
 
 for (const [query, id] of [
   ['metadata', 'pdf-metadata-editor'],
