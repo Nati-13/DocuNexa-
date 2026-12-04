@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { LockedAccountsConsole } from '@/components/admin/LockedAccountsConsole';
+import { IpAccessConsole } from '@/components/admin/IpAccessConsole';
 
 export default function AdminSecurityPage() {
   const [loading, setLoading] = useState(true);
@@ -327,6 +328,9 @@ export default function AdminSecurityPage() {
           </div>
         )}
       </div>
+
+      {/* Admin-managed IPv4/IPv6/CIDR access rules and dry-run monitor */}
+      <IpAccessConsole />
 
       {/* 5-Attempt Account Lockout & Customer Recovery Console */}
       <LockedAccountsConsole />
