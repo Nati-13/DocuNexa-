@@ -346,13 +346,16 @@ export function IpAccessConsole() {
         ) : (
           <div className="overflow-x-auto rounded-md border border-border">
             <table className="w-full min-w-[700px] text-left text-xs">
+              <caption className="sr-only">
+                Configured IP access rules, their effects, reasons, expiry status, and available administrative actions.
+              </caption>
               <thead className="border-b border-border bg-paper text-[10px] font-semibold uppercase tracking-wide text-muted">
                 <tr>
-                  <th className="px-3 py-2.5">Network</th>
-                  <th className="px-3 py-2.5">Effect</th>
-                  <th className="px-3 py-2.5">Reason</th>
-                  <th className="px-3 py-2.5">Status / expiry</th>
-                  <th className="px-3 py-2.5 text-right">Action</th>
+                  <th scope="col" className="px-3 py-2.5">Network</th>
+                  <th scope="col" className="px-3 py-2.5">Effect</th>
+                  <th scope="col" className="px-3 py-2.5">Reason</th>
+                  <th scope="col" className="px-3 py-2.5">Status / expiry</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
