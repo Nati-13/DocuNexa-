@@ -69,6 +69,7 @@ import { PageNumbersTool } from '@/components/tools/PageNumbersTool';
 import { PdfFormsTool } from '@/components/tools/PdfFormsTool';
 import { EditPdfTool } from '@/components/tools/EditPdfTool';
 import { PdfToPdfaTool } from '@/components/tools/PdfToPdfaTool';
+import { BatchPdfProcessingTool } from '@/components/tools/BatchPdfProcessingTool';
 import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
 import { OrganizePageConfig } from '@/lib/ai/toolPlanner';
 
@@ -163,6 +164,18 @@ export default function UniversalToolPage() {
 
   if (!tool || tool.isHidden) {
     notFound();
+  }
+
+  if (tool.id === 'batch-pdf-processing') {
+    return (
+      <ToolLayout tool={tool}>
+        <div className="max-w-4xl mx-auto space-y-6">
+          <AdSlot placement="banner" className="mb-2" />
+          <BatchPdfProcessingTool />
+          <AdSlot placement="banner" className="mt-6" />
+        </div>
+      </ToolLayout>
+    );
   }
 
   // Dedicated security and specialized tools rendered after hooks execute
