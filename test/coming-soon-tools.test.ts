@@ -10,7 +10,7 @@ const expectedAvailable = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.stat
 
 assert.equal(all.available.length, expectedAvailable.length, 'All visible live tools should be present');
 assert.deepEqual(all.available.map((tool) => tool.id), expectedAvailable.map((tool) => tool.id));
-assert.equal(all.upcoming.length, 6);
+assert.equal(all.upcoming.length, 10);
 assert.equal(getToolCatalogIssues(ALL_TOOLS, COMING_SOON_TOOLS).length, 0, 'Live/upcoming ids and names must be unique');
 
 for (const tool of COMING_SOON_TOOLS) {
@@ -18,12 +18,36 @@ for (const tool of COMING_SOON_TOOLS) {
   assert.equal('slug' in tool, false, 'Upcoming entries must not define a route slug');
 }
 
+const expectedUpcomingIds = [
+  'ai-pdf-translator',
+  'ai-humanizer',
+  'ai-writing-detector',
+  'chat-with-pdf',
+  'secure-pdf-redaction',
+  'batch-pdf-processing',
+  'pdf-metadata-editor',
+  'flatten-pdf',
+  'pdf-accessibility-checker',
+  'extract-images-from-pdf',
+];
+assert.deepEqual(all.upcoming.map((tool) => tool.id), expectedUpcomingIds);
+
 const translator = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '  AI PDF TRANSLATOR  ', 'all');
 assert.equal(translator.available.length, 0);
 assert.deepEqual(translator.upcoming.map((tool) => tool.id), ['ai-pdf-translator']);
 
 const bulkSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'bulk', 'all');
 assert.deepEqual(bulkSearch.upcoming.map((tool) => tool.id), ['batch-pdf-processing']);
+
+for (const [query, id] of [
+  ['metadata', 'pdf-metadata-editor'],
+  ['flatten', 'flatten-pdf'],
+  ['accessibility', 'pdf-accessibility-checker'],
+  ['extract images', 'extract-images-from-pdf'],
+] as const) {
+  const result = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, query, 'all');
+  assert.deepEqual(result.upcoming.map((tool) => tool.id), [id]);
+}
 
 const compareSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'compare', 'all');
 assert.ok(compareSearch.available.some((tool) => tool.name === 'Compare PDF'));
@@ -52,8 +76,8 @@ assert.match(home, /filterToolDiscovery/);
 assert.match(directory, /filterToolDiscovery/);
 assert.match(home, /data-tool-status="coming-soon"/);
 assert.match(directory, /data-tool-status="coming-soon"/);
-assert.match(home, /href=.*tool\.slug/);
-assert.match(directory, /href=.*tool\.slug/);
+assert.match(home, /href=.*tool\\.slug/);
+assert.match(directory, /href=.*tool\\.slug/);
 assert.match(home, /data-tool-discovery-empty="true"/);
 assert.match(directory, /data-tool-discovery-empty="true"/);
 assert.doesNotMatch(directory, /AI-Powered Tools — Coming Soon|Advanced PDF Tools — Coming Soon/);
