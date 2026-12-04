@@ -17,7 +17,7 @@ import { ToolItem } from '../src/types';
 import { assertToolExecutionAccess } from '../src/lib/tools/clientAccess';
 
 console.log('================================================================');
-console.log('   DOCUNEXA — 35 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
+console.log('   DOCUNEXA — 44 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
 console.log('================================================================\n');
 
 interface TestRecord {
@@ -274,7 +274,7 @@ async function runTestSuite() {
   try {
     assert.strictEqual(ALL_TOOLS.length, 44, `Expected exactly 44 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
     const toolIds = new Set(ALL_TOOLS.map((t) => t.id));
-    assert.strictEqual(toolIds.size, 44, 'All 35 tool IDs must be unique');
+    assert.strictEqual(toolIds.size, 44, 'All 44 tool IDs must be unique');
 
     for (const tool of ALL_TOOLS) {
       assert.ok(tool.name && tool.name.length > 0, `Tool ${tool.id} must have a name`);
@@ -313,7 +313,7 @@ async function runTestSuite() {
     assert.strictEqual(specializedCount, 21, 'Exactly 21 specialized component tools');
 
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', true,
-      `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 20 specialized components.`);
+      `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 21 specialized components.`);
   } catch (err: any) {
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', false, err.message);
   }
@@ -396,7 +396,7 @@ async function runTestSuite() {
       }
 
       record(3, 'Client execution guard halts processing across all 44 tools when unauthenticated', true,
-        `Verified assertToolExecutionAccess rejects 35/44 tools when unauthenticated and permits 44/44 when public/authenticated.`);
+        `Verified assertToolExecutionAccess rejects 44/44 tools when unauthenticated and permits 44/44 when public/authenticated.`);
     } finally {
       global.fetch = originalFetch;
     }
@@ -420,7 +420,7 @@ async function runTestSuite() {
   }
 
   console.log('----------------------------------------------------------------');
-  console.log(`ALL 35 TOOLS TEST RESULTS: ${records.filter((r) => r.passed).length} / ${records.length} PASSED`);
+  console.log(`ALL 44 TOOLS TEST RESULTS: ${records.filter((r) => r.passed).length} / ${records.length} PASSED`);
   console.log('----------------------------------------------------------------\n');
 
   if (records.some((r) => !r.passed)) {
