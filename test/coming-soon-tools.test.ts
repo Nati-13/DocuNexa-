@@ -10,7 +10,7 @@ const expectedAvailable = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.stat
 
 assert.equal(all.available.length, expectedAvailable.length, 'All visible live tools should be present');
 assert.deepEqual(all.available.map((tool) => tool.id), expectedAvailable.map((tool) => tool.id));
-assert.equal(all.upcoming.length, 10);
+assert.equal(all.upcoming.length, 9);
 assert.equal(getToolCatalogIssues(ALL_TOOLS, COMING_SOON_TOOLS).length, 0, 'Live/upcoming ids and names must be unique');
 
 for (const tool of COMING_SOON_TOOLS) {
@@ -24,13 +24,14 @@ const expectedUpcomingIds = [
   'ai-writing-detector',
   'chat-with-pdf',
   'secure-pdf-redaction',
-  'batch-pdf-processing',
   'pdf-metadata-editor',
   'flatten-pdf',
   'pdf-accessibility-checker',
   'extract-images-from-pdf',
 ];
 assert.deepEqual(all.upcoming.map((tool) => tool.id), expectedUpcomingIds);
+assert.ok(all.available.some((tool) => tool.id === 'batch-pdf-processing'));
+assert.equal(all.upcoming.some((tool) => tool.id === 'batch-pdf-processing'), false);
 
 const translator = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '  AI PDF TRANSLATOR  ', 'all');
 assert.equal(translator.available.length, 0);
