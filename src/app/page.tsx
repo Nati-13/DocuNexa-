@@ -186,7 +186,7 @@ export default function HomePage() {
             href="#all-tools"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-surface hover:bg-paper border border-border text-ink font-semibold text-sm transition-colors cursor-pointer"
           >
-            <span>Explore All 35 Tools</span>
+            <span>Explore All 43 Tools</span>
           </a>
         </div>
 
@@ -422,7 +422,7 @@ export default function HomePage() {
             href="#all-tools"
             className="text-xs sm:text-sm font-semibold text-brand hover:underline inline-flex items-center gap-1"
           >
-            <span>Explore all 35 tools</span>
+            <span>Explore all 43 tools</span>
             <ArrowRight size={13} />
           </a>
         </div>
@@ -560,7 +560,7 @@ export default function HomePage() {
             Explore the DocuNexa Toolbox
           </h2>
           <p className="text-xs sm:text-sm text-muted">
-            Browse available tools and upcoming features in one searchable directory. Upcoming tools are shown for discovery only and cannot be opened yet.
+            Explore live PDF tools and open-beta workspaces. Every listed tool opens a working workflow; beta tools clearly disclose their limits.
           </p>
 
           {/* Search Input */}
@@ -591,7 +591,7 @@ export default function HomePage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.filter((tool) => !tool.isHidden).length} available + {COMING_SOON_TOOLS.length} upcoming)
+            All Tools ({ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length} available)
           </button>
           {TOOL_CATEGORIES.map((c) => (
             <button
