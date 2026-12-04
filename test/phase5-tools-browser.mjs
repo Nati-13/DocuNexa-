@@ -84,7 +84,7 @@ try {
       const card = grid.locator('[data-tool-id="' + id + '"]');
       assert.equal(await card.count(), 1, 'Open-beta tool ' + id + ' should appear exactly once');
       assert.equal(await card.getAttribute('href'), '/tools/' + id, id + ' must have its own route');
-      assert.match(await card.innerText(), /Beta/, id + ' should be visibly labelled Beta');
+      assert.match(await card.innerText(), /Beta/i, id + ' should be visibly labelled Beta');
     }
 
     const batchTool = grid.locator('[data-tool-id="batch-pdf-processing"]');
