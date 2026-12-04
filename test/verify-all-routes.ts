@@ -1,14 +1,15 @@
-import { ALL_TOOLS } from '../src/config/tools';
+import { getPublicTools } from '../src/config/tools';
 
 async function verifyAllRoutes() {
   console.log('================================================================');
-  console.log('       DOCUNEXA — ALL 35 TOOL ROUTES HTTP HEALTH CHECK         ');
+  console.log('       DOCUNEXA — ALL 43 PUBLIC TOOL ROUTES HTTP HEALTH CHECK         ');
   console.log('================================================================');
 
   let passCount = 0;
   let failCount = 0;
 
-  for (const tool of ALL_TOOLS) {
+  const publicTools = getPublicTools();
+  for (const tool of publicTools) {
     const url = `http://localhost:3000/tools/${tool.slug}`;
     try {
       const res = await fetch(url);
@@ -55,7 +56,7 @@ async function verifyAllRoutes() {
   }
 
   console.log('\n================================================================');
-  console.log(`ROUTE HEALTH CHECK SUMMARY: ${passCount} PASSED, ${failCount} FAILED`);
+  console.log(`PUBLIC ROUTE HEALTH CHECK SUMMARY: ${passCount} PASSED, ${failCount} FAILED (${publicTools.length} tools checked)`);
   console.log('================================================================');
 
   if (failCount > 0) {
