@@ -2,7 +2,7 @@
  * DocuNexa — All 34 Tools Execution Access & Protection Verification Test Suite
  *
  * Verifies:
- *  1. Complete enumeration of all 34 tools defined in src/config/tools.ts.
+ *  1. Complete enumeration of all 35 tools defined in src/config/tools.ts.
  *  2. Mapping of every tool to its exact client execution handler, processing action, and API route.
  *  3. Verification that signup-required access mode is strictly enforced prior to execution.
  *  4. Verification that unauthenticated users are rejected with code 'SIGNUP_REQUIRED'.
@@ -17,7 +17,7 @@ import { ToolItem } from '../src/types';
 import { assertToolExecutionAccess } from '../src/lib/tools/clientAccess';
 
 console.log('================================================================');
-console.log('   DOCUNEXA — 34 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
+console.log('   DOCUNEXA — 35 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
 console.log('================================================================\n');
 
 interface TestRecord {
@@ -195,6 +195,11 @@ const TOOL_EXECUTION_MAP: Record<
     location: 'src/components/tools/RedactPdfTool.tsx',
     engineAction: 'redactPdfAreas',
   },
+  'batch-pdf-processing': {
+    handler: 'processFiles',
+    location: 'src/components/tools/BatchPdfProcessingTool.tsx',
+    engineAction: 'mergePdfs / splitPdfEveryNPages / performPdfCompression',
+  },
   'compare-pdf': {
     handler: 'handleCompare',
     location: 'src/components/tools/ComparePdfTool.tsx',
@@ -219,12 +224,12 @@ const TOOL_EXECUTION_MAP: Record<
 
 async function runTestSuite() {
   // ---------------------------------------------------------------------------
-  // Test 1: Complete inventory of all 34 tools
+  // Test 1: Complete inventory of all 35 tools
   // ---------------------------------------------------------------------------
   try {
-    assert.strictEqual(ALL_TOOLS.length, 34, `Expected exactly 34 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
+    assert.strictEqual(ALL_TOOLS.length, 35, `Expected exactly 35 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
     const toolIds = new Set(ALL_TOOLS.map((t) => t.id));
-    assert.strictEqual(toolIds.size, 34, 'All 34 tool IDs must be unique');
+    assert.strictEqual(toolIds.size, 35, 'All 34 tool IDs must be unique');
 
     for (const tool of ALL_TOOLS) {
       assert.ok(tool.name && tool.name.length > 0, `Tool ${tool.id} must have a name`);
@@ -234,14 +239,14 @@ async function runTestSuite() {
       assert.ok(TOOL_EXECUTION_MAP[tool.id], `Tool ${tool.id} must have an execution path mapping`);
     }
 
-    record(1, 'All 34 tools cataloged with valid metadata and unique IDs', true,
+    record(1, 'All 35 tools cataloged with valid metadata and unique IDs', true,
       `Verified exactly 34 unique tools with descriptions, categories, and slugs.`);
   } catch (err: any) {
-    record(1, 'All 34 tools cataloged with valid metadata and unique IDs', false, err.message);
+    record(1, 'All 35 tools cataloged with valid metadata and unique IDs', false, err.message);
   }
 
   // ---------------------------------------------------------------------------
-  // Test 2: Execution path mapping for all 34 tools
+  // Test 2: Execution path mapping for all 35 tools
   // ---------------------------------------------------------------------------
   try {
     let universalCount = 0;
@@ -260,7 +265,7 @@ async function runTestSuite() {
 
     assert.strictEqual(flagshipCount, 1, 'Exactly 1 flagship tool');
     assert.strictEqual(universalCount, 22, 'Exactly 22 universal page tools');
-    assert.strictEqual(specializedCount, 11, 'Exactly 11 specialized component tools');
+    assert.strictEqual(specializedCount, 12, 'Exactly 11 specialized component tools');
 
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', true,
       `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 11 specialized components.`);
@@ -345,13 +350,13 @@ async function runTestSuite() {
         assert.strictEqual(result.allowed, true, `Tool ${tool.id} must execute freely in public mode`);
       }
 
-      record(3, 'Client execution guard halts processing across all 34 tools when unauthenticated', true,
-        `Verified assertToolExecutionAccess rejects 34/34 tools when unauthenticated and permits 34/34 when public/authenticated.`);
+      record(3, 'Client execution guard halts processing across all 35 tools when unauthenticated', true,
+        `Verified assertToolExecutionAccess rejects 34/35 tools when unauthenticated and permits 35/35 when public/authenticated.`);
     } finally {
       global.fetch = originalFetch;
     }
   } catch (err: any) {
-    record(3, 'Client execution guard halts processing across all 34 tools when unauthenticated', false, err.message);
+    record(3, 'Client execution guard halts processing across all 35 tools when unauthenticated', false, err.message);
   }
 
   // ---------------------------------------------------------------------------
@@ -364,13 +369,13 @@ async function runTestSuite() {
     }
 
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', true,
-      `All 34 tools maintain descriptive SEO metadata for crawler discovery.`);
+      `All 35 tools maintain descriptive SEO metadata for crawler discovery.`);
   } catch (err: any) {
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', false, err.message);
   }
 
   console.log('----------------------------------------------------------------');
-  console.log(`ALL 34 TOOLS TEST RESULTS: ${records.filter((r) => r.passed).length} / ${records.length} PASSED`);
+  console.log(`ALL 35 TOOLS TEST RESULTS: ${records.filter((r) => r.passed).length} / ${records.length} PASSED`);
   console.log('----------------------------------------------------------------\n');
 
   if (records.some((r) => !r.passed)) {
