@@ -13,7 +13,7 @@ Keep approval `false` until migration, authenticated browser acceptance, ingress
 
 ## Trusted client address
 
-Vercel documents `x-real-ip` as identical to its rewritten `x-forwarded-for`. Production code accepts it only when direct Vercel ingress is explicitly selected. It never trusts caller-supplied `Forwarded`, `X-Forwarded-For`, `CF-Connecting-IP` or similar headers. When a separate proxy sits in front of Vercel, the observed client may be the proxy address; verify the ingress path before activation.
+Vercel documents `x-real-ip` as identical to its rewritten `x-forwarded-for`. Production code accepts it only when direct Vercel ingress is explicitly selected and the runtime also exposes Vercel deployment markers (`VERCEL=1` plus a deployment ID, region or URL). Setting `DOCUNEXA_TRUSTED_PROXY=vercel` on a non-Vercel host is not sufficient. It never trusts caller-supplied `Forwarded`, `X-Forwarded-For`, `CF-Connecting-IP` or similar headers. When a separate proxy sits in front of Vercel, the observed client may be the proxy address; verify the ingress path before activation.
 
 ## Administrator recovery
 

@@ -46,8 +46,15 @@ assert.equal(parseIpNetwork('2001:db8:0:1::1/64')?.network, '2001:db8:0:1::/64')
 assert.equal(parseIpNetwork('192.0.2.0/33'), null);
 assert.equal(parseIpNetwork('192.0.2.0/-1'), null);
 assert.equal(isSafeIpAccessNetwork(parseIpNetwork('0.0.0.0/0')!), false);
-assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.0.2.0/24')!), true);
-assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/32')!), true);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.0.2.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('198.51.100.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('203.0.113.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('192.88.99.0/24')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/32')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:10::/28')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('64:ff9b:1::/48')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('100::/64')!), false);
+assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2002::/32')!), false);
 assert.equal(isSafeIpAccessNetwork(parseIpNetwork('2001:db8::/24')!), false);
 
 const productionHeaders = new Headers({
@@ -61,19 +68,21 @@ assert.equal(
 );
 productionHeaders.set('x-real-ip', '192.0.2.23');
 assert.equal(
-  getTrustedClientIp(productionHeaders, true, 'vercel'),
+  getTrustedClientIp(productionHeaders, true, 'vercel', true),
   '192.0.2.23',
   'Vercel-supplied x-real-ip is the production source for this deployment',
 );
 
 const gate = getIpAccessEnforcementGate({
-  trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '8.8.8.8,2001:4860:4860::8888/128',
+  trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '8.8.8.8,2001:4860:4860::8888/128', vercelRuntime: true,
 });
 assert.equal(gate.approved, true);
 assert.equal(gate.recoveryNetworks.length, 2);
 assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '10.0.0.1' }).approved, false);
-assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'cloudflare', approved: 'true', recoveryAllowlist: '8.8.8.8' }).approved, false);
-assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'false', recoveryAllowlist: '8.8.8.8' }).approved, false);
+assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'cloudflare', approved: 'true', recoveryAllowlist: '8.8.8.8', vercelRuntime: true }).approved, false);
+assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '8.8.8.8', vercelRuntime: false }).approved, false,
+  'A proxy label alone must not enable trust outside a verified Vercel runtime');
+assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'false', recoveryAllowlist: '8.8.8.8', vercelRuntime: true }).approved, false);
 assert.deepEqual(parseRecoveryAllowlist('8.8.8.8,2001:4860:4860::8888/128').networks, ['8.8.8.8/32','2001:4860:4860::8888/128']);
 assert.equal(parseRecoveryAllowlist('8.8.8.8/24').valid, false);
 assert.equal(parseRecoveryAllowlist('8.8.8.8,invalid').valid, false);
@@ -114,15 +123,21 @@ assert.equal(evaluateIpAccessDryRun('2001:db8::1', rules, '/').status, 'no_match
 assert.equal(evaluateIpAccessDryRun('203.0.113.5', rules, '/').status, 'no_match');
 assert.equal(evaluateIpAccessDryRun(null, rules, '/').status, 'unknown_client');
 assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'enforce').action, 'deny');
-assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/api/tools/split-pdf', gate, 'enforce').statusCode, 403,
+const deniedApiDecision = evaluateIpAccessEnforcement('192.0.2.18', rules, '/api/tools/split-pdf', gate, 'enforce');
+assert.equal(deniedApiDecision.action, 'deny');
+assert.equal(deniedApiDecision.action === 'deny' ? deniedApiDecision.statusCode : null, 403,
   'The same deny rule must reject both public page and API requests');
 assert.equal(evaluateIpAccessEnforcement('8.8.8.8', rules, '/tools/split-pdf', gate, 'enforce').action, 'pass',
   'A server-configured recovery address must bypass a deny rule');
 assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'dry_run').action, 'pass',
   'Dry-run must never deny a request');
-assert.equal(evaluateIpAccessEnforcement(null, rules, '/tools/split-pdf', gate, 'enforce').statusCode, 503,
+const missingSourceDecision = evaluateIpAccessEnforcement(null, rules, '/tools/split-pdf', gate, 'enforce');
+assert.equal(missingSourceDecision.action, 'unavailable');
+assert.equal(missingSourceDecision.action === 'unavailable' ? missingSourceDecision.statusCode : null, 503,
   'A missing trusted source must fail closed after approval');
-assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'unavailable').statusCode, 503,
+const unavailableStoreDecision = evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'unavailable');
+assert.equal(unavailableStoreDecision.action, 'unavailable');
+assert.equal(unavailableStoreDecision.action === 'unavailable' ? unavailableStoreDecision.statusCode : null, 503,
   'An unavailable rule store must fail closed after approval');
 assert.equal(evaluateIpAccessEnforcement(null, rules, '/admin/security', gate, 'unavailable').action, 'pass',
   'The authenticated security recovery route must remain reachable during storage outage');

@@ -169,7 +169,7 @@ export function IpAccessConsole() {
             <ShieldX size={18} className="text-brand" />
             <h2 id="ip-access-title" className="text-base font-bold text-ink">IP Access Rules</h2>
             <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-accent">
-              Monitor only
+              {mode === 'enforce' ? 'Enforcement active' : mode === 'dry_run' ? 'Dry-run active' : 'Monitoring off'}
             </span>
           </div>
           <p className="max-w-2xl text-xs leading-relaxed text-muted">
@@ -221,7 +221,7 @@ export function IpAccessConsole() {
       <div className="rounded-md border border-brand/20 bg-brand/5 p-4 text-xs leading-relaxed text-ink">
         <p className="font-semibold">Safety boundary</p>
         <p className="mt-1 text-muted">
-          Dry-run records matched requests using a keyed client hash. It does not reject requests or change page/API responses. Admin pages and admin APIs are exempt so you can always recover access. Enforcement is not available in this release.
+          Dry-run records matching requests with a keyed client hash and never rejects traffic. Enforcement is only available when the server confirms direct Vercel ingress, an exact public administrator recovery allowlist, and explicit operator approval. Login and the authenticated Security recovery page remain reachable if the rule store is unavailable.
         </p>
       </div>
 
@@ -247,7 +247,7 @@ export function IpAccessConsole() {
               required
               value={network}
               onChange={(event) => setNetwork(event.target.value)}
-              placeholder="203.0.113.12/32 or 2001:db8::/48"
+              placeholder="8.8.8.12/32 or 2001:4860::/48"
               autoComplete="off"
               spellCheck={false}
               className="w-full rounded-md border border-border bg-paper px-3 py-2.5 font-mono text-xs text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand"

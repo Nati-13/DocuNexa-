@@ -23,6 +23,7 @@ on:
       - "vercel.json"
       - "src/lib/security/ipNetwork.ts"
       - "test/admin-ip-access.test.ts"
+      - "test/phase7-admin-ip-browser.mjs"
       - "scripts/run-tests.mjs"
       - ".github/workflows/docunexa-phase7-validation.yml"
 
@@ -61,9 +62,13 @@ jobs:
           NODE
       - name: IP address and CIDR regression
         run: npm test -- admin-ip-access
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: TypeScript
         run: npm run typecheck
       - name: ESLint
         run: npm run lint
       - name: Production build
         run: npm run build
+      - name: Anonymous admin authorization and responsive browser acceptance
+        run: node test/phase7-admin-ip-browser.mjs

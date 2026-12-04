@@ -133,7 +133,7 @@ function formatIpv6(value: bigint): string {
 export function parseIpAddress(input: string | null | undefined): ParsedIpAddress | null {
   if (typeof input !== 'string') return null;
   const value = input.trim();
-  if (!value || value.length > 45 || value !== input.trim()) return null;
+  if (!value || value.length > 45 || value !== input) return null;
 
   const ipv4 = parseIpv4(value);
   if (ipv4) return ipv4;
@@ -165,7 +165,7 @@ export function parseIpAddress(input: string | null | undefined): ParsedIpAddres
 export function parseIpNetwork(input: string | null | undefined): ParsedIpNetwork | null {
   if (typeof input !== 'string') return null;
   const value = input.trim();
-  if (!value || value.length > 64) return null;
+  if (!value || value.length > 64 || value !== input) return null;
 
   const parts = value.split('/');
   if (parts.length > 2 || !parts[0]) return null;
@@ -211,10 +211,15 @@ export function ipNetworksOverlap(first: ParsedIpNetwork, second: ParsedIpNetwor
   return (first.value & mask) === (second.value & mask);
 }
 const PROTECTED_NETWORKS = [
-  '0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8',
-  '169.254.0.0/16','172.16.0.0/12','192.0.0.0/24','192.168.0.0/16',
-  '198.18.0.0/15','224.0.0.0/4','240.0.0.0/4',
-  '::/128','::1/128','fc00::/7','fe80::/10','ff00::/8',
+  // Non-global IPv4, shared address space, loopback, link-local and private networks.
+  '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8',
+  '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
+  '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15',
+  '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
+  // Non-global IPv6, transition/translation, documentation and special-use ranges.
+  '::/128', '::1/128', '::ffff:0:0/96', '64:ff9b:1::/48', '100::/64',
+  '2001::/23', '2001:10::/28', '2001:20::/28', '2001:db8::/32',
+  '2002::/16', 'fc00::/7', 'fe80::/10', 'ff00::/8',
 ].map((cidr) => parseIpNetwork(cidr)).filter((value): value is ParsedIpNetwork => value !== null);
 
 const NON_PUBLIC_RECOVERY_NETWORKS = [
@@ -248,16 +253,27 @@ export function parseRecoveryAllowlist(value: string | null | undefined): Recove
   }
   return { valid: true, networks: Array.from(new Set(networks)) };
 }
+function isVerifiedVercelRuntime(): boolean {
+  const hasDeploymentId = typeof process.env.VERCEL_DEPLOYMENT_ID === 'string' &&
+    process.env.VERCEL_DEPLOYMENT_ID.startsWith('dpl_');
+  const hasRegion = typeof process.env.VERCEL_REGION === 'string' &&
+    process.env.VERCEL_REGION.trim().length > 0;
+  const hasUrl = typeof process.env.VERCEL_URL === 'string' &&
+    process.env.VERCEL_URL.trim().length > 0;
+  return process.env.VERCEL === '1' && (hasDeploymentId || hasRegion || hasUrl);
+}
+
 export interface IpAccessEnforcementGate {
   approved: boolean; trustedProxyConfigured: boolean; recoveryAllowlistConfigured: boolean; recoveryNetworks: string[];
 }
 export function getIpAccessEnforcementGate(config?: {
-  trustedProxy?: string; approved?: string; recoveryAllowlist?: string;
+  trustedProxy?: string; approved?: string; recoveryAllowlist?: string; vercelRuntime?: boolean;
 }): IpAccessEnforcementGate {
   const trustedProxy = config?.trustedProxy ?? process.env.DOCUNEXA_TRUSTED_PROXY ?? '';
   const approved = config?.approved ?? process.env.DOCUNEXA_IP_ACCESS_ENFORCEMENT_APPROVED ?? '';
   const recovery = parseRecoveryAllowlist(config?.recoveryAllowlist ?? process.env.DOCUNEXA_ADMIN_IP_RECOVERY_ALLOWLIST ?? '');
-  const trustedProxyConfigured = trustedProxy === 'vercel';
+  const vercelRuntime = config?.vercelRuntime ?? isVerifiedVercelRuntime();
+  const trustedProxyConfigured = trustedProxy === 'vercel' && vercelRuntime;
   const recoveryAllowlistConfigured = recovery.valid && recovery.networks.length > 0;
   return {
     approved: approved === 'true' && trustedProxyConfigured && recoveryAllowlistConfigured,
@@ -300,9 +316,10 @@ export function getTrustedClientIp(
   headers: Headers,
   isProduction: boolean,
   trustedProxy = process.env.DOCUNEXA_TRUSTED_PROXY || '',
+  vercelRuntime = isVerifiedVercelRuntime(),
 ): string | null {
   if (isProduction) {
-    if (trustedProxy !== 'vercel') return null;
+    if (trustedProxy !== 'vercel' || !vercelRuntime) return null;
     return parseIpAddress(headers.get('x-real-ip'))?.normalized ?? null;
   }
   const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim();

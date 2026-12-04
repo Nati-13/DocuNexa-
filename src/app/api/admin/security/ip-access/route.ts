@@ -201,7 +201,10 @@ export async function POST(req: NextRequest) {
       reason: 'Administrator created an IP access rule.',
       metadata: {
         ruleId: inserted.id,
+        network: inserted.network,
         effect: inserted.effect,
+        ruleReason: inserted.reason,
+        ruleNotes: inserted.notes,
         addressFamily: inserted.address_family,
         prefixLength: inserted.prefix_length,
         expiresAt: inserted.expires_at,
@@ -247,7 +250,7 @@ export async function DELETE(req: NextRequest) {
     const admin = createAdminSupabaseClient() as any;
     const { data: existing, error: loadError } = await admin
       .from('ip_access_rules')
-      .select('id, network, address_family, prefix_length, effect, enabled')
+      .select('id, network, address_family, prefix_length, effect, reason, notes, enabled')
       .eq('id', ruleId)
       .maybeSingle();
 
@@ -279,7 +282,10 @@ export async function DELETE(req: NextRequest) {
       reason: 'Administrator disabled an IP access rule.',
       metadata: {
         ruleId,
+        network: existing.network,
         effect: existing.effect,
+        ruleReason: existing.reason,
+        ruleNotes: existing.notes,
         addressFamily: existing.address_family,
         prefixLength: existing.prefix_length,
       },
@@ -364,7 +370,7 @@ export async function PATCH(req: NextRequest) {
       adminUserId,
       action: 'ip_access_mode_updated',
       reason: 'Administrator changed the IP access monitoring mode.',
-      metadata: { mode },
+      metadata: { previousMode, mode },
     });
 
     if (!audit.success) {
