@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   evaluateIpAccessDryRun,
+  evaluateIpAccessEnforcement,
   getTrustedClientIp,
   getIpAccessEnforcementGate,
   ipNetworksOverlap,
@@ -112,6 +113,21 @@ assert.match(denyDecision.reason, /deny rule matched/i);
 assert.equal(evaluateIpAccessDryRun('2001:db8::1', rules, '/').status, 'no_match');
 assert.equal(evaluateIpAccessDryRun('203.0.113.5', rules, '/').status, 'no_match');
 assert.equal(evaluateIpAccessDryRun(null, rules, '/').status, 'unknown_client');
+assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'enforce').action, 'deny');
+assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/api/tools/split-pdf', gate, 'enforce').statusCode, 403,
+  'The same deny rule must reject both public page and API requests');
+assert.equal(evaluateIpAccessEnforcement('8.8.8.8', rules, '/tools/split-pdf', gate, 'enforce').action, 'pass',
+  'A server-configured recovery address must bypass a deny rule');
+assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'dry_run').action, 'pass',
+  'Dry-run must never deny a request');
+assert.equal(evaluateIpAccessEnforcement(null, rules, '/tools/split-pdf', gate, 'enforce').statusCode, 503,
+  'A missing trusted source must fail closed after approval');
+assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', gate, 'unavailable').statusCode, 503,
+  'An unavailable rule store must fail closed after approval');
+assert.equal(evaluateIpAccessEnforcement(null, rules, '/admin/security', gate, 'unavailable').action, 'pass',
+  'The authenticated security recovery route must remain reachable during storage outage');
+assert.equal(evaluateIpAccessEnforcement('192.0.2.18', rules, '/tools/split-pdf', getIpAccessEnforcementGate(), 'enforce').action, 'pass',
+  'Without explicit operator approval enforcement must remain disabled');
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/api/admin/security/ip-access').status, 'exempt');
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/security').status, 'exempt');
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/users').status, 'would_block',
@@ -204,9 +220,11 @@ assert.match(glassCss, /prefers-reduced-transparency:\s*reduce/);
 assert.match(glassCss, /--admin-glass-blur/);
 assert.match(glassCss, /admin-glass-nav-link/);
 assert.match(glassCss, /focus-visible/);
-assert.match(monitor, /status: 403/);
-assert.match(monitor, /status: 503/);
+assert.match(monitor, /evaluateIpAccessEnforcement/);
+assert.match(monitor, /decision\.statusCode/);
 assert.match(monitor, /gate\.approved/);
+assert.match(monitor, /action === 'deny'/);
+assert.match(monitor, /action === 'unavailable'/);
 assert.match(migration, /idx_ip_access_rules_active_network_effect/);
 assert.match(adminApi, /insertError\.code === '23505'/);
 
