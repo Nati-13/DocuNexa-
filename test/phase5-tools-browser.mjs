@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { PDFDocument } from 'pdf-lib';
 
 const port = Number(process.env.PHASE5_BROWSER_PORT || 3218);
 const baseUrl = 'http://127.0.0.1:' + port;
@@ -161,7 +162,129 @@ try {
     await page.close();
   }
 
-  console.log('PASS: homepage and tools directory, 43 open tools, 9 open-beta routes with live controls, search/filter, mobile layout, and all published routes.');
+
+  // Functional open-beta smoke tests: each route must process a representative input.
+  const makePdf = async (text, options = {}) => {
+    const doc = await PDFDocument.create();
+    doc.setTitle(options.title || 'DocuNexa Browser Acceptance');
+    doc.setAuthor('Automated Browser Test');
+    const page = doc.addPage([612, 792]);
+    page.drawText(text, { x: 48, y: 700, size: 14 });
+    if (options.fillable) {
+      const field = doc.getForm().createTextField('acceptance.testField');
+      field.setText('Flatten this sample field');
+      field.addToPage(page, { x: 48, y: 640, width: 250, height: 28 });
+    }
+    return Buffer.from(await doc.save());
+  };
+
+  const runOpenBeta = async (id) => {
+    const page = await browser.newPage();
+    await page.route('**/api/tools/**/verify-access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ allowed: true }),
+      });
+    });
+    const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
+    assert.equal(response?.status(), 200, id + ' should open');
+    return page;
+  };
+
+  // 1. Metadata editor: change a real PDF title and produce a PDF result.
+  {
+    const page = await runOpenBeta('pdf-metadata-editor');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'metadata-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('Metadata editor acceptance document'),
+    });
+    await page.getByLabel('Title').fill('Metadata Edited by DocuNexa');
+    await page.getByRole('button', { name: 'Save metadata to a new PDF' }).click();
+    await page.getByRole('heading', { name: 'PDF metadata updated' }).waitFor({ timeout: 15000 });
+    await page.close();
+  }
+
+  // 2. Flatten PDF: flatten one actual AcroForm field.
+  {
+    const page = await runOpenBeta('flatten-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'fillable-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('Flattening acceptance document', { fillable: true }),
+    });
+    await page.getByRole('button', { name: 'Flatten form fields' }).click();
+    await page.getByRole('heading', { name: 'Form fields flattened' }).waitFor({ timeout: 15000 });
+    await page.close();
+  }
+
+  // 3. Accessibility checker: inspect PDF metadata and produce findings.
+  {
+    const page = await runOpenBeta('pdf-accessibility-checker');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'accessibility-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('Accessibility acceptance document'),
+    });
+    await page.getByRole('button', { name: 'Run accessibility checks' }).click();
+    await page.getByText('Document title', { exact: true }).waitFor({ timeout: 15000 });
+    await page.getByRole('link', { name: 'Download review report' }).waitFor();
+    await page.close();
+  }
+
+  // 4. Extract Images: render a real PDF page and generate its PNG ZIP.
+  {
+    const page = await runOpenBeta('extract-images-from-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'page-image-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('Page image export acceptance document'),
+    });
+    await page.getByRole('button', { name: 'Export every page as PNG' }).click();
+    await page.getByRole('heading', { name: 'PDF pages exported as images' }).waitFor({ timeout: 20000 });
+    await page.close();
+  }
+
+  // 5. Chat with PDF: retrieve a matching passage and its page reference.
+  {
+    const page = await runOpenBeta('chat-with-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'chat-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('The reference token DOCUNEXA_CHAT_REFERENCE_7821 appears in this document.'),
+    });
+    await page.getByPlaceholder('Ask about a topic or phrase in the PDF…').waitFor({ timeout: 15000 });
+    await page.getByPlaceholder('Ask about a topic or phrase in the PDF…').fill('DOCUNEXA_CHAT_REFERENCE_7821');
+    await page.getByRole('button', { name: 'Ask' }).click();
+    await page.getByText('DOCUNEXA_CHAT_REFERENCE_7821').waitFor({ timeout: 10000 });
+    await page.getByText(/Source page\(s\): 1/).waitFor();
+    await page.close();
+  }
+
+  // 6. Humanizer: run a deterministic local edit and inspect its output.
+  {
+    const page = await runOpenBeta('ai-humanizer');
+    await page.getByLabel('Text to improve').fill('I am doing this in order to finish the task.');
+    await page.getByRole('button', { name: 'Improve clarity and flow' }).click();
+    const output = page.locator('textarea[readonly]');
+    await output.waitFor({ state: 'visible' });
+    assert.match(await output.inputValue(), /to finish the task/);
+    assert.doesNotMatch(await output.inputValue(), /in order to/);
+    await page.close();
+  }
+
+  // 7. Writing detector: run the descriptive statistics workflow.
+  {
+    const page = await runOpenBeta('ai-writing-detector');
+    const sampleText = Array.from({ length: 48 }, (_, index) => 'Document analysis sample word ' + index + ' explains the process clearly.').join(' ');
+    await page.getByLabel('Text to review').fill(sampleText);
+    await page.getByRole('button', { name: 'Analyze writing patterns' }).click();
+    await page.getByText(/Word count:/).waitFor({ timeout: 10000 });
+    await page.close();
+  }
+
+  console.log('PASS: homepage and tools directory, 43 open tools, 9 open-beta routes, seven functional workspace flows, search/filter, mobile layout, and all published routes.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
