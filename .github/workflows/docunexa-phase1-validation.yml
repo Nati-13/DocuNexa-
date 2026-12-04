@@ -11,6 +11,7 @@ on:
       - "src/app/globals.css"
       - "src/components/common/ThemeToggle.tsx"
       - "test/brand-palette.test.ts"
+      - "test/phase1-theme-browser.mjs"
       - "scripts/run-tests.mjs"
       - ".github/workflows/docunexa-phase1-validation.yml"
 
@@ -33,6 +34,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Navy, cream and coral palette regression
         run: npm test -- brand-palette
       - name: TypeScript
@@ -41,3 +44,5 @@ jobs:
         run: npm run lint
       - name: Production build
         run: npm run build
+      - name: Desktop/mobile theme browser acceptance
+        run: node test/phase1-theme-browser.mjs
