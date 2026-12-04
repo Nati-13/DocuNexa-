@@ -1151,6 +1151,323 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     keywords: ['pdf to markdown', 'pdf to md', 'convert pdf to obsidian', 'pdf to notion', 'markdown converter'],
   },
+
+  // 35. Batch PDF Processing
+  {
+    slug: 'batch-pdf-processing',
+    name: 'Batch PDF Processing',
+    category: 'organize',
+    title: 'Batch PDF Processing — Merge, Split and Compress Files | DocuNexa',
+    description: 'Process several PDFs in one browser session: merge files in order, split each document into page groups, or compress files individually. Batch size and browser-memory limits apply.',
+    h1: 'Batch PDF Processing',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/batch-pdf-processing\`,
+    inputFormat: 'PDF (.pdf), up to 10 files with 20 MB per file and 50 MB combined',
+    outputFormat: 'PDF (.pdf), ZIP bundle (.zip)',
+    whatItDoes: 'Batch PDF Processing applies merge, split-every-N-pages, or per-file compression to a selected group of PDF documents in browser memory.',
+    capabilities: [
+      'Merge selected PDFs in their chosen order',
+      'Split every input PDF into groups containing a configurable number of pages',
+      'Compress selected PDFs individually and report actual output sizes',
+      'Download outputs individually or together in a ZIP archive',
+    ],
+    limitations: [
+      'Maximum 10 files, 20 MB per file, and 50 MB combined in this beta workspace',
+      'PDF compression depends on document contents; already-compressed files may not shrink',
+      'Merged PDFs may not retain every interactive form field, bookmark, or vendor-specific feature',
+    ],
+    howToSteps: [
+      'Choose the batch operation: merge, split into page groups, or compress',
+      'Select up to 10 PDF files and review the size limits',
+      'Configure the split page-group size when using the split operation',
+      'Run processing and download individual results or the ZIP bundle',
+    ],
+    keywords: ['batch pdf', 'bulk pdf processing', 'batch merge pdf', 'batch split pdf', 'compress multiple pdfs'],
+  },
+
+  // 36. AI PDF Translator (Open Beta)
+  {
+    slug: 'ai-pdf-translator',
+    name: 'AI PDF Translator',
+    category: 'intelligence',
+    title: 'AI PDF Translator (Open Beta) — Local English to Amharic Glossary | DocuNexa',
+    description: 'Try a limited browser-local English-to-Amharic glossary transformation for selectable PDF text. It is not neural machine translation and does not preserve original page layout.',
+    h1: 'AI PDF Translator',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/ai-pdf-translator\`,
+    inputFormat: 'PDF (.pdf), selectable text only',
+    outputFormat: 'Translated text preview',
+    whatItDoes: 'AI PDF Translator extracts selectable PDF text and applies the existing local English-to-Amharic educational glossary where matching terms are available.',
+    capabilities: [
+      'Extracts selectable PDF text in the browser using PDF.js',
+      'Applies a limited local English-to-Amharic terminology glossary',
+      'Reports scanned documents and unsupported content rather than presenting a false translation',
+    ],
+    limitations: [
+      'The current engine is a limited glossary transformation, not a neural or general-purpose AI translation model',
+      'Output is text-only; original page layout, typography, graphics, and formatting are not reconstructed',
+      'A page without matching glossary terms may be reported as unsupported; translation quality is not certified',
+    ],
+    howToSteps: [
+      'Choose a text-based English PDF',
+      'Run the local English-to-Amharic glossary transformation',
+      'Review the returned text and unsupported-content notices',
+      'Copy the output for further editing and verification',
+    ],
+    keywords: ['AI PDF translator', 'English to Amharic PDF', 'local glossary translation', 'translate PDF text'],
+  },
+
+  // 37. AI Humanizer (Open Beta)
+  {
+    slug: 'ai-humanizer',
+    name: 'AI Humanizer',
+    category: 'intelligence',
+    title: 'AI Humanizer (Open Beta) — Improve Text Clarity | DocuNexa',
+    description: 'Simplify common wordy expressions in pasted text with deterministic browser-local editing rules. This beta does not generate AI text or guarantee human authorship or detector outcomes.',
+    h1: 'AI Humanizer',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/ai-humanizer\`,
+    inputFormat: 'Pasted text',
+    outputFormat: 'Edited text',
+    whatItDoes: 'AI Humanizer applies a small set of transparent phrase replacements to shorten common wordy expressions and improve clarity.',
+    capabilities: [
+      'Simplifies selected verbose phrases using deterministic local rules',
+      'Keeps processing in the current browser session',
+      'Shows the edited text for review and copying',
+    ],
+    limitations: [
+      'This is a rule-based text editor, not a generative AI humanization model',
+      'Only a limited set of phrases is transformed; meaning and tone must be reviewed by the user',
+      'It does not promise to bypass AI-detection systems or prove human authorship',
+    ],
+    howToSteps: [
+      'Paste text into the editor',
+      'Choose Improve clarity and flow',
+      'Review the changes and confirm they preserve your intended meaning',
+      'Copy the edited text when satisfied',
+    ],
+    keywords: ['AI humanizer', 'text clarity', 'simplify writing', 'rewrite verbose phrases'],
+  },
+
+  // 38. AI Writing Detector (Open Beta)
+  {
+    slug: 'ai-writing-detector',
+    name: 'AI Writing Detector',
+    category: 'intelligence',
+    title: 'AI Writing Detector (Open Beta) — Descriptive Text Analysis | DocuNexa',
+    description: 'Review vocabulary diversity, sentence length, repeated words, and transition phrases. These descriptive statistics cannot reliably determine whether a person or AI wrote the text.',
+    h1: 'AI Writing Detector',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/ai-writing-detector\`,
+    inputFormat: 'Pasted text (minimum 40 words)',
+    outputFormat: 'Descriptive writing statistics',
+    whatItDoes: 'AI Writing Detector reports basic text statistics and style indicators without assigning an AI-authorship probability.',
+    capabilities: [
+      'Counts words and sentences and estimates average sentence length',
+      'Reports unique-word ratio and repeated-word counts',
+      'Counts a small set of common transition phrases',
+      'Runs locally without sending pasted text to an AI detector service',
+    ],
+    limitations: [
+      'The indicators are descriptive and cannot establish authorship',
+      'Human and AI writing styles overlap; a numeric result would create false certainty',
+      'At least 40 words are required for this beta analysis',
+    ],
+    howToSteps: [
+      'Paste at least 40 words into the review area',
+      'Run the writing-pattern analysis',
+      'Read each statistic as a descriptive signal rather than a verdict',
+      'Do not use the report as sole evidence of authorship or misconduct',
+    ],
+    keywords: ['AI writing detector', 'AI content checker', 'writing statistics', 'authorship signals'],
+  },
+
+  // 39. Chat with PDF (Open Beta)
+  {
+    slug: 'chat-with-pdf',
+    name: 'Chat with PDF',
+    category: 'intelligence',
+    title: 'Chat with PDF (Open Beta) — Search Document Text Locally | DocuNexa',
+    description: 'Ask questions about a searchable PDF and retrieve matching passages with source page references. This open beta uses local keyword retrieval, not a generative AI model.',
+    h1: 'Chat with PDF',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/chat-with-pdf\`,
+    inputFormat: 'PDF (.pdf), selectable text up to 25 MB',
+    outputFormat: 'Matching passages with page references',
+    whatItDoes: 'Chat with PDF extracts selectable text locally and ranks passages based on terms in the user question.',
+    capabilities: [
+      'Extracts selectable PDF text with PDF.js in the browser',
+      'Matches question terms to document passages',
+      'Returns up to five matching passages with page numbers',
+      'Keeps the PDF contents in the browser session',
+    ],
+    limitations: [
+      'This is keyword-based retrieval, not conversational reasoning or generative AI',
+      'Scanned PDFs without selectable text require OCR before use',
+      'Results depend on wording in the document and question; verify source passages directly',
+    ],
+    howToSteps: [
+      'Choose a searchable PDF',
+      'Wait for local text extraction to complete',
+      'Ask a question using terms that appear in the document',
+      'Review the matching passages and their cited page numbers',
+    ],
+    keywords: ['chat with PDF', 'ask PDF questions', 'search PDF', 'PDF document assistant'],
+  },
+
+  // 40. Secure PDF Redaction (Open Beta)
+  {
+    slug: 'secure-pdf-redaction',
+    name: 'Secure PDF Redaction',
+    category: 'security',
+    title: 'Secure PDF Redaction (Open Beta) — Raster Content Removal | DocuNexa',
+    description: 'Select page regions for browser-local redaction. Redacted pages are rasterized into a fresh PDF container so visible content beneath selected masks is removed; review every result before distribution.',
+    h1: 'Secure PDF Redaction',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/secure-pdf-redaction\`,
+    inputFormat: 'PDF (.pdf), unencrypted documents only',
+    outputFormat: 'Redacted PDF (.pdf)',
+    whatItDoes: 'Secure PDF Redaction lets users draw redaction regions on selected PDF pages and rebuilds affected pages as raster images within a new PDF document.',
+    capabilities: [
+      'Interactive page preview and redaction-region drawing',
+      'Strict all-or-nothing validation of redaction coordinates',
+      'Rasterizes affected pages with opaque masks to remove underlying selectable text and vectors',
+      'Rebuilds output without original document metadata or form dictionaries',
+      'Supports cancellation and rejects encrypted documents or failed encryption checks',
+    ],
+    limitations: [
+      'Open beta: users must inspect the exported PDF and verify that all sensitive information is covered before sharing',
+      'Unmarked sensitive content on unaffected pages is not removed; review the complete document',
+      'The tool is not a legal, regulatory, or independently certified forensic redaction service',
+    ],
+    howToSteps: [
+      'Choose an unencrypted PDF',
+      'Review each page and draw a redaction region over the sensitive content',
+      'Check every configured region and apply permanent redaction',
+      'Download the rebuilt PDF and independently verify the output before distribution',
+    ],
+    keywords: ['secure PDF redaction', 'permanent PDF redaction', 'remove sensitive PDF content', 'redact PDF'],
+  },
+
+  // 41. PDF Metadata Editor (Open Beta)
+  {
+    slug: 'pdf-metadata-editor',
+    name: 'PDF Metadata Editor',
+    category: 'edit',
+    title: 'PDF Metadata Editor (Open Beta) — Edit Document Properties | DocuNexa',
+    description: 'Inspect and edit standard PDF properties including title, author, subject, keywords, creator, and producer. Removing these fields does not guarantee removal of all XMP or embedded metadata.',
+    h1: 'PDF Metadata Editor',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/pdf-metadata-editor\`,
+    inputFormat: 'PDF (.pdf), up to 25 MB',
+    outputFormat: 'Updated PDF (.pdf)',
+    whatItDoes: 'PDF Metadata Editor reads and updates the standard document information dictionary using pdf-lib.',
+    capabilities: [
+      'Reads existing title, author, subject, keywords, creator, and producer values',
+      'Edits standard document information fields',
+      'Can clear the supported standard fields and create a new PDF output',
+    ],
+    limitations: [
+      'XMP packets, embedded-file metadata, custom dictionaries, and other application-specific data are not guaranteed to be removed',
+      'This beta is not a complete forensic metadata scrub',
+      'Password-protected or unsupported PDFs may fail to open',
+    ],
+    howToSteps: [
+      'Choose a PDF document',
+      'Review the current standard metadata fields',
+      'Edit the values or choose to clear the supported fields',
+      'Save and inspect the new PDF properties before sharing',
+    ],
+    keywords: ['PDF metadata editor', 'edit PDF properties', 'remove PDF author', 'document metadata'],
+  },
+
+  // 42. Flatten PDF (Open Beta)
+  {
+    slug: 'flatten-pdf',
+    name: 'Flatten PDF',
+    category: 'edit',
+    title: 'Flatten PDF (Open Beta) — Flatten Interactive Form Fields | DocuNexa',
+    description: 'Flatten supported interactive AcroForm fields into page appearances. XFA forms, comments, stamps, and unrelated annotations are outside this beta’s supported scope.',
+    h1: 'Flatten PDF',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/flatten-pdf\`,
+    inputFormat: 'Fillable PDF (.pdf), up to 25 MB',
+    outputFormat: 'Flattened PDF (.pdf)',
+    whatItDoes: 'Flatten PDF updates supported AcroForm field appearances and merges them into the page content so those fields are no longer interactive.',
+    capabilities: [
+      'Inspects supported AcroForm field count before processing',
+      'Updates field appearances using an embedded standard font',
+      'Flattens supported fields into page content',
+    ],
+    limitations: [
+      'XFA forms are rejected rather than processed incorrectly',
+      'Comments, stamps, and other annotation categories are not flattened by this tool',
+      'If no supported interactive form fields exist, the operation is rejected',
+    ],
+    howToSteps: [
+      'Choose a fillable PDF',
+      'Review the detected interactive field count',
+      'Run the flattening operation',
+      'Download and inspect the PDF; flattened fields are no longer editable',
+    ],
+    keywords: ['flatten PDF', 'flatten PDF forms', 'AcroForm flatten', 'make PDF fields non editable'],
+  },
+
+  // 43. PDF Accessibility Checker (Open Beta)
+  {
+    slug: 'pdf-accessibility-checker',
+    name: 'PDF Accessibility Checker',
+    category: 'intelligence',
+    title: 'PDF Accessibility Checker (Open Beta) — Review PDF Tags and Structure | DocuNexa',
+    description: 'Inspect PDF title, language, tagged-structure indicators, headings, and figure alternative text, then download an advisory report. This is not a PDF/UA or WCAG certification.',
+    h1: 'PDF Accessibility Checker',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/pdf-accessibility-checker\`,
+    inputFormat: 'PDF (.pdf), up to 25 MB',
+    outputFormat: 'Accessibility review report (.txt)',
+    whatItDoes: 'PDF Accessibility Checker inspects accessible document metadata and structure-tree signals exposed by PDF.js and summarizes findings in a downloadable report.',
+    capabilities: [
+      'Checks document title and language metadata',
+      'Inspects available page structure trees',
+      'Counts heading and tagged figure elements and checks exposed figure alternative text',
+      'Exports a simple text report with pass, review, and unknown indicators',
+    ],
+    limitations: [
+      'Automated checks are indicative only and may not expose all accessibility features',
+      'The report does not certify PDF/UA, WCAG, reading order, keyboard access, contrast, or assistive-technology behavior',
+      'Manual testing with relevant assistive technologies remains necessary',
+    ],
+    howToSteps: [
+      'Choose a PDF document',
+      'Run the available metadata and structure checks',
+      'Review pass, review, and unknown findings',
+      'Download the advisory report and perform manual accessibility testing',
+    ],
+    keywords: ['PDF accessibility checker', 'PDF tags', 'PDF/UA', 'WCAG PDF review', 'alt text'],
+  },
+
+  // 44. Extract Images from PDF (Open Beta)
+  {
+    slug: 'extract-images-from-pdf',
+    name: 'Extract Images from PDF',
+    category: 'convert-from',
+    title: 'Extract Images from PDF (Open Beta) — Export PDF Pages as PNG | DocuNexa',
+    description: 'Export each PDF page as a PNG image and download the set as a ZIP. This beta exports full-page renderings rather than extracting original embedded image objects.',
+    h1: 'Extract Images from PDF',
+    canonicalUrl: \`\${CANONICAL_BASE}/tools/extract-images-from-pdf\`,
+    inputFormat: 'PDF (.pdf), up to 25 MB',
+    outputFormat: 'PNG page renderings (.png) in a ZIP archive',
+    whatItDoes: 'Extract Images from PDF renders each page as a PNG in the browser and packages the page images into a ZIP archive.',
+    capabilities: [
+      'Renders each PDF page as a PNG image',
+      'Shows processing progress across pages',
+      'Bundles the rendered page images into a ZIP download',
+    ],
+    limitations: [
+      'This beta exports complete page renderings, not the original embedded image objects',
+      'Large page dimensions are rejected to avoid unsafe canvas memory allocations',
+      'Image output is rasterized and does not preserve vector content or editable page text',
+    ],
+    howToSteps: [
+      'Choose a PDF document',
+      'Start page image export',
+      'Wait while each page is rendered locally',
+      'Download and extract the ZIP archive of PNG page images',
+    ],
+    keywords: ['extract images from PDF', 'PDF page to PNG', 'PDF page images', 'export PDF to images'],
+  },
+
 ];
 
 export function getToolSeoData(slug: string): ToolSeoRecord {
