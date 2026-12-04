@@ -1,0 +1,48 @@
+name: DocuNexa Phase 1 Brand Validation
+
+on:
+  push:
+    branches:
+      - feat/navy-cream-coral-theme
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/app/globals.css"
+      - "src/components/common/ThemeToggle.tsx"
+      - "test/brand-palette.test.ts"
+      - "test/phase1-theme-browser.mjs"
+      - "scripts/run-tests.mjs"
+      - ".github/workflows/docunexa-phase1-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Navy, cream and coral palette regression
+        run: npm test -- brand-palette
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Desktop/mobile theme browser acceptance
+        run: node test/phase1-theme-browser.mjs
