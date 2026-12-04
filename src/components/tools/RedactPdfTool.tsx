@@ -32,7 +32,7 @@ interface ExtendedRedactionItem extends RedactionArea {
   label: string;
 }
 
-export function RedactPdfTool() {
+export function RedactPdfTool({ toolId = 'redact-pdf' }: { toolId?: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -324,7 +324,7 @@ export function RedactPdfTool() {
     if (!isFormValid || !file || !fileBuffer) return;
 
     // Enforce tool execution access
-    const access = await assertToolExecutionAccess('redact-pdf');
+    const access = await assertToolExecutionAccess(toolId);
     if (!access.allowed) {
       setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
       return;
