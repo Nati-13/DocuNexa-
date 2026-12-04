@@ -428,3 +428,23 @@
     will-change: auto !important;
   }
 }
+
+
+/* Admin analytics: restrained country-marker emphasis; no continuous globe animation. */
+.dnx-analytics-globe-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dnx-analytics-globe-pulse 2.8s ease-out infinite;
+}
+
+@keyframes dnx-analytics-globe-pulse {
+  0% { transform: scale(0.55); opacity: 0.22; }
+  75%, 100% { transform: scale(1.4); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dnx-analytics-globe-halo {
+    animation: none !important;
+    transform: none !important;
+  }
+}
