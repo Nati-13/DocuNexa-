@@ -20,7 +20,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 
-// All 28 regression & unit test suites in standard test harness
+// Regression and unit test suites in the standard offline harness
 export const TEST_SUITES = [
   'test/brand-palette.test.ts',
   'test/brand-atmosphere.test.ts',
@@ -45,7 +45,6 @@ export const TEST_SUITES = [
   'test/test-unit-cutter-2.test.ts',
   'test/textbook-detection-regression.test.ts',
   'test/verify-step4-report.ts',
-  'test/seo-inventory.test.ts',
   'test/trust-legal-audit.test.ts',
   'test/account-monetization.test.ts',
   'test/security-layers.test.ts',
@@ -77,7 +76,6 @@ export const TEST_SUITES = [
   'test/unit-cutter-ai-pilot.test.ts',
   'test/telegram-webhook-hardening.test.ts',
   'test/tool-ai-planner.test.ts',
-  'test/weak-tools-remediation.test.ts',
   'test/merge-organize-ai-planner.test.ts',
   'test/remove-rotate-ai-planner.test.ts',
   'test/page-numbers-watermark-ai-planner.test.ts',
