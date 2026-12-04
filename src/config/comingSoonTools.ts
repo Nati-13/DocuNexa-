@@ -63,16 +63,6 @@ export const COMING_SOON_TOOLS: ComingSoonToolInfo[] = [
     availability: 'coming-soon',
   },
   {
-    id: 'batch-pdf-processing',
-    name: 'Batch PDF Processing',
-    description: 'Convert, organize, and process multiple documents together in one guided workflow.',
-    category: 'organize',
-    categoryName: 'Organize PDF',
-    iconName: 'Layers',
-    keywords: ['batch', 'bulk', 'multiple files', 'workflow'],
-    availability: 'coming-soon',
-  },
-  {
     id: 'pdf-metadata-editor',
     name: 'PDF Metadata Editor',
     description: 'View, edit, and remove standard PDF metadata such as title, author, subject, and keywords.',
