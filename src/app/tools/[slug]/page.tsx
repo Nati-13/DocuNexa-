@@ -70,6 +70,16 @@ import { PdfFormsTool } from '@/components/tools/PdfFormsTool';
 import { EditPdfTool } from '@/components/tools/EditPdfTool';
 import { PdfToPdfaTool } from '@/components/tools/PdfToPdfaTool';
 import { BatchPdfProcessingTool } from '@/components/tools/BatchPdfProcessingTool';
+import {
+  PdfMetadataEditorTool,
+  FlattenPdfTool,
+  PdfAccessibilityCheckerTool,
+  ExtractImagesFromPdfTool,
+  ChatWithPdfTool,
+  AiHumanizerTool,
+  AiWritingDetectorTool,
+  AiPdfTranslatorTool,
+} from '@/components/tools/ActivatedComingSoonTools';
 import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
 import { OrganizePageConfig } from '@/lib/ai/toolPlanner';
 
@@ -176,6 +186,42 @@ export default function UniversalToolPage() {
         </div>
       </ToolLayout>
     );
+  }
+
+  if (tool.id === 'pdf-metadata-editor') {
+    return <ToolLayout tool={tool}><PdfMetadataEditorTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'flatten-pdf') {
+    return <ToolLayout tool={tool}><FlattenPdfTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'pdf-accessibility-checker') {
+    return <ToolLayout tool={tool}><PdfAccessibilityCheckerTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'extract-images-from-pdf') {
+    return <ToolLayout tool={tool}><ExtractImagesFromPdfTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'chat-with-pdf') {
+    return <ToolLayout tool={tool}><ChatWithPdfTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'ai-humanizer') {
+    return <ToolLayout tool={tool}><AiHumanizerTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'ai-writing-detector') {
+    return <ToolLayout tool={tool}><AiWritingDetectorTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'ai-pdf-translator') {
+    return <ToolLayout tool={tool}><AiPdfTranslatorTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'secure-pdf-redaction') {
+    return <ToolLayout tool={tool}><RedactPdfTool toolId="secure-pdf-redaction" /></ToolLayout>;
   }
 
   // Dedicated security and specialized tools rendered after hooks execute
