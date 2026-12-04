@@ -402,6 +402,46 @@ async function runGatewayTests() {
     assert.strictEqual(cost, 0.002);
   });
 
+  await test('NVIDIA_MODEL selects the configured DeepSeek V4.1 model and adapter options override env', () => {
+    const previousModel = process.env.NVIDIA_MODEL;
+    try {
+      process.env.NVIDIA_MODEL = 'deepseek-ai/deepseek-v4.1-flash';
+      const envAdapter = new NvidiaProviderAdapter({
+        apiKey: 'nvapi-test-dummy-key-12345',
+        inputPricePerMillion: 0.5,
+        outputPricePerMillion: 1.5,
+      });
+      assert.strictEqual(envAdapter.defaultModel, 'deepseek-ai/deepseek-v4.1-flash');
+      assert.strictEqual(envAdapter.isConfigured(), true);
+
+      const overrideAdapter = new NvidiaProviderAdapter({
+        apiKey: 'nvapi-test-dummy-key-12345',
+        model: 'deepseek-ai/deepseek-v4.1-flash',
+        inputPricePerMillion: 0.5,
+        outputPricePerMillion: 1.5,
+      });
+      assert.strictEqual(overrideAdapter.defaultModel, 'deepseek-ai/deepseek-v4.1-flash');
+      assert.strictEqual(overrideAdapter.calculateCost(1000, 1000, overrideAdapter.defaultModel), 0.002);
+    } finally {
+      if (previousModel === undefined) delete process.env.NVIDIA_MODEL;
+      else process.env.NVIDIA_MODEL = previousModel;
+    }
+  });
+
+  await test('Invalid NVIDIA model identifier fails closed before provider execution', () => {
+    const adapter = new NvidiaProviderAdapter({
+      apiKey: 'nvapi-test-dummy-key-12345',
+      model: '../untrusted/model',
+      inputPricePerMillion: 0.5,
+      outputPricePerMillion: 1.5,
+    });
+    assert.strictEqual(adapter.isConfigured(), false);
+    assert.throws(
+      () => adapter.calculateCost(100, 50, '../untrusted/model'),
+      (err: any) => err instanceof AiPricingError && err.message.includes('model identifier is invalid')
+    );
+  });
+
   await test('Missing price is never silently interpreted as zero cost', () => {
     const fallbackAdapter = new SecondaryProviderAdapter({
       enabled: true,
