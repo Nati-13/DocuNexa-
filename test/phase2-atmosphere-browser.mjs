@@ -41,7 +41,7 @@ const child = spawn(process.execPath, [nextBin, 'start', '-p', String(port)], {
     NODE_ENV: 'production',
     DOCUNEXA_TEST_ENV: 'true',
     NEXT_TELEMETRY_DISABLED: '1',
-    NEXT_PUBLIC_SUPABASE_URL: 'https://offline.invalid',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://geohojaknkovgecxgroa.supabase.co',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: 'phase2-browser-smoke-anon-placeholder',
     SUPABASE_SERVICE_ROLE_KEY: 'phase2-browser-smoke-service-placeholder',
   },
