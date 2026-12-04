@@ -141,6 +141,19 @@ export function parseIpAddress(input: string | null | undefined): ParsedIpAddres
   const ipv6Value = parseIpv6Value(value);
   if (ipv6Value === null) return null;
 
+  // Normalize IPv4-mapped IPv6 addresses to IPv4 so deny/allow rules cannot be bypassed
+  // by a runtime that formats the same remote peer as ::ffff:a.b.c.d.
+  if ((ipv6Value >> 32n) === 0xffffn) {
+    const ipv4Value = ipv6Value & 0xffffffffn;
+    const normalized = [
+      Number((ipv4Value >> 24n) & 0xffn),
+      Number((ipv4Value >> 16n) & 0xffn),
+      Number((ipv4Value >> 8n) & 0xffn),
+      Number(ipv4Value & 0xffn),
+    ].join('.');
+    return { family: 4, bits: 32, value: ipv4Value, normalized };
+  }
+
   return {
     family: 6,
     bits: 128,
