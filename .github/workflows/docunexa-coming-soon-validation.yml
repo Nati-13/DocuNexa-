@@ -1,0 +1,60 @@
+name: DocuNexa Coming Soon and Batch Tools Validation
+
+on:
+  push:
+    branches:
+      - feat/coming-soon-expansion-10-tools
+  pull_request:
+    branches:
+      - release/phase8-integration-preview
+    paths:
+      - ".github/workflows/docunexa-coming-soon-validation.yml"
+      - "src/app/page.tsx"
+      - "src/app/tools/[slug]/page.tsx"
+      - "src/components/tools/BatchPdfProcessingTool.tsx"
+      - "src/components/tools/ToolLayout.tsx"
+      - "src/config/tools.ts"
+      - "src/config/comingSoonTools.ts"
+      - "src/lib/pdfEngine.ts"
+      - "src/lib/tools/compressPdf.ts"
+      - "test/batch-pdf-processing.test.ts"
+      - "test/coming-soon-tools.test.ts"
+      - "test/all-34-tools-execution-access.test.ts"
+      - "test/phase5-tools-browser.mjs"
+      - "scripts/run-tests.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-coming-soon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Focused batch PDF regression
+        run: npm test -- batch-pdf-processing
+      - name: Tool catalogue and access regression
+        run: |
+          npm test -- coming-soon-tools
+          npm test -- all-34-tools-execution-access
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Homepage and tools-directory browser acceptance
+        run: node test/phase5-tools-browser.mjs
