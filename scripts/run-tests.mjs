@@ -64,6 +64,7 @@ export const TEST_SUITES = [
   'test/grade10-hierarchy-correction.test.ts',
   'test/grade10-information-acceptance.test.ts',
   'test/ai-gateway.test.ts',
+  'test/ai-persistent-usage-ledger.test.ts',
   'test/website-support-chat-api.test.ts',
   'test/unit-cutter-ai-pilot.test.ts',
   'test/telegram-webhook-hardening.test.ts',

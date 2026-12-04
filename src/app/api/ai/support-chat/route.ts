@@ -4,12 +4,14 @@ import { isWebsiteAiSupportEnabled } from '@/lib/security/killSwitches';
 import { getCurrentProfile } from '@/lib/supabase/server';
 import { AiGateway } from '@/lib/ai/gateway';
 import { AiGatewayError } from '@/lib/ai/types';
+import { SUPPORT_CHAT_RATE_LIMITS } from '@/lib/support/aiChatRateLimits';
 import {
   buildSupportChatSystemPrompt,
   validateSupportChatOutput,
 } from '@/lib/knowledge/supportKnowledge';
 
 export const dynamic = 'force-dynamic';
+
 
 interface HistoryMessage {
   role: 'user' | 'assistant';
@@ -43,12 +45,29 @@ export async function POST(req: NextRequest) {
     allowedMethods: ['POST'],
     maxBodyBytes: 16 * 1024, // 16 KB max payload
     rateLimitAction: 'ai-support-chat',
-    maxRequests: 10,
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perMinute,
     windowSeconds: 60,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
   });
 
   if (errorResponse) {
     return errorResponse;
+  }
+
+  // A separate persistent daily allowance protects anonymous visitors as well
+  // as authenticated users. The rate-limit key hashes the trusted client IP;
+  // raw IP addresses are not stored in the rate_limits key.
+  const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'ai-support-chat-daily',
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+    windowSeconds: 24 * 60 * 60,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
+  });
+
+  if (dailyRateLimitError) {
+    return dailyRateLimitError;
   }
 
   // 2. Operational Feature Flag & Kill Switch Check (Fail-closed)

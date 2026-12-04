@@ -10,6 +10,7 @@ process.env.DOCUNEXA_TEST_ENV = 'true';
 
 import { NextRequest } from 'next/server';
 import { POST as supportChatRoute } from '../src/app/api/ai/support-chat/route';
+import { SUPPORT_CHAT_RATE_LIMITS } from '../src/lib/support/aiChatRateLimits';
 import {
   SUPPORT_STARTING_QUESTIONS,
   getVerifiedToolsList,
@@ -127,6 +128,14 @@ async function runTests() {
     const priceLeak = 'You can get a $2 only guaranteed lifetime pass right now!';
     const priceVal = validateSupportChatOutput(priceLeak);
     assert.strictEqual(priceVal.containsDisallowedPriceClaim, true);
+  });
+
+  await test('Website support chat applies bounded per-minute and per-day limits', () => {
+    assert.deepStrictEqual(SUPPORT_CHAT_RATE_LIMITS, {
+      perMinute: 10,
+      perDay: 100,
+      failClosedOnUnavailable: true,
+    });
   });
 
   // --- 2. API SECURITY & INPUT VALIDATION ---
