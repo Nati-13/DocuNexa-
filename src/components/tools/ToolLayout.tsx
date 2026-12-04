@@ -172,7 +172,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 href="/tools"
                 className="text-xs font-semibold text-brand hover:underline flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-brand rounded px-1"
               >
-                <span>View all 34 tools</span>
+                <span>View all 35 tools</span>
                 <ArrowRight size={13} />
               </Link>
             </div>
