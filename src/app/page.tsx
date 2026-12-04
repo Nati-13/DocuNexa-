@@ -186,7 +186,7 @@ export default function HomePage() {
             href="#all-tools"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-surface hover:bg-paper border border-border text-ink font-semibold text-sm transition-colors cursor-pointer"
           >
-            <span>Explore All 34 Tools</span>
+            <span>Explore All 35 Tools</span>
           </a>
         </div>
 
@@ -422,7 +422,7 @@ export default function HomePage() {
             href="#all-tools"
             className="text-xs sm:text-sm font-semibold text-brand hover:underline inline-flex items-center gap-1"
           >
-            <span>Explore all 34 tools</span>
+            <span>Explore all 35 tools</span>
             <ArrowRight size={13} />
           </a>
         </div>
@@ -1000,7 +1000,7 @@ export default function HomePage() {
               href="/tools"
               className="w-full py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-xs text-center transition-colors"
             >
-              Explore All 34 Tools
+              Explore All 35 Tools
             </Link>
           </div>
 
