@@ -166,6 +166,7 @@ export function BatchPdfProcessingTool() {
               key={value}
               type="button"
               onClick={() => setOperation(value)}
+              disabled={isProcessing}
               aria-pressed={operation === value}
               className={`rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${operation === value ? 'border-brand bg-brand/5' : 'border-border bg-paper hover:border-brand/50'}`}
             >
@@ -174,6 +175,12 @@ export function BatchPdfProcessingTool() {
             </button>
           ))}
         </div>
+
+        {operation === 'merge' && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            Note: merged page content is preserved, but interactive form fields, bookmarks, and some document-level metadata may not carry over. Review the merged PDF before relying on it.
+          </p>
+        )}
 
         {operation === 'split' && (
           <label className="block max-w-xs space-y-1 text-sm text-ink">
