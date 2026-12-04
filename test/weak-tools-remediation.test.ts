@@ -66,7 +66,7 @@ async function runWeakToolsRemediationAudit() {
   assert(
     'Redact PDF Excluded From Public Tools',
     !publicSlugs.includes('redact-pdf'),
-    `Public tools count: ${publicTools.length} (33 public tools expected)`
+    `Public tools count: ${publicTools.length} (43 public tools expected)`
   );
 
   const sitemapItems = sitemap();
@@ -78,8 +78,8 @@ async function runWeakToolsRemediationAudit() {
   );
 
   assert(
-    'Public Sitemap Contains Exactly 33 Tool URLs',
-    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 33,
+    'Public Sitemap Contains Exactly 43 Tool URLs',
+    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 43,
     `Found ${sitemapItems.filter((i) => i.url.includes('/tools/')).length} tool URLs in sitemap`
   );
 
