@@ -22,6 +22,10 @@ const projectRoot = path.resolve(__dirname, '..');
 
 // All 28 regression & unit test suites in standard test harness
 export const TEST_SUITES = [
+  'test/brand-palette.test.ts',
+  'test/brand-atmosphere.test.ts',
+  'test/coming-soon-tools.test.ts',
+  'test/admin-analytics-globe.test.ts',
   'test/download-switch-integration.test.ts',
   'test/document-processing-motion.test.ts',
   'test/environment-isolation.test.ts',

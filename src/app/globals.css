@@ -5,74 +5,74 @@
 @layer base {
   :root {
     /* -------------------------------------------------------------------------
-       DocuNexa "Ink and Paper" Design System — Light Mode
-       Warm cream stationery aesthetic with rich dark charcoal ink
+       DocuNexa "Navy, Cream & Coral" Design System — Light Mode
+       Warm cream surfaces, editorial navy and coral accents
        ------------------------------------------------------------------------- */
-    --paper: 250 247 242;       /* #FAF7F2 warm cream page background */
-    --surface: 255 255 255;     /* #FFFFFF card / modal / elevated surface */
-    --border: 228 221 208;      /* #E4DDD0 warm subtle border (1px rules) */
-    --line: 228 221 208;        /* #E4DDD0 warm subtle rule / divider */
-    --ink: 28 27 25;            /* #1C1B19 deep charcoal primary ink (16.7:1 on paper) */
-    --muted: 107 102 92;        /* #6B665C warm secondary text (5.2:1 on paper) */
-    --brand: 31 58 95;          /* #1F3A5F deep navy editorial ink (8.5:1 on paper) */
-    --brand-fg: 255 255 255;    /* #FFFFFF (8.8:1 on brand) */
-    --accent: 228 87 46;        /* #E4572E terracotta / wax seal (4.6:1 on paper) */
-    --accent-fg: 255 255 255;   /* #FFFFFF (4.6:1 on accent) */
+    --paper: 247 242 232;       /* #F7F2E8 warm cream page background */
+    --surface: 255 253 248;     /* #FFFDF8 card / modal / elevated surface */
+    --border: 229 220 205;      /* #E5DCCD warm subtle border (1px rules) */
+    --line: 229 220 205;        /* #E5DCCD warm subtle rule / divider */
+    --ink: 19 42 67;            /* #132A43 deep navy primary text (13.07:1 on paper) */
+    --muted: 95 109 124;        /* #5F6D7C secondary text (4.75:1 on paper) */
+    --brand: 22 50 79;          /* #16324F deep navy editorial ink */
+    --brand-fg: 255 253 248;    /* #FFFDF8 (cream foreground on brand) */
+    --accent: 196 75 68;        /* #C44B44 coral (4.66:1 with cream foreground) */
+    --accent-fg: 255 253 248;   /* #FFFDF8 cream foreground */
 
-    /* Legacy compatibility tokens mapped to Ink & Paper */
-    --color-primary: #1F3A5F;
-    --color-on-primary: #FFFFFF;
-    --color-secondary: #6B665C;
-    --color-on-secondary: #FFFFFF;
-    --color-accent: #E4572E;
-    --color-on-accent: #FFFFFF;
-    --color-background: #FAF7F2;
-    --color-foreground: #1C1B19;
-    --color-card: #FFFFFF;
-    --color-card-foreground: #1C1B19;
-    --color-muted: #FAF7F2;
-    --color-muted-foreground: #6B665C;
-    --color-border: #E4DDD0;
-    --color-ring: #1F3A5F;
+    /* Legacy compatibility tokens mapped to Navy & Cream */
+    --color-primary: #16324F;
+    --color-on-primary: #FFFDF8;
+    --color-secondary: #5F6D7C;
+    --color-on-secondary: #FFFDF8;
+    --color-accent: #C44B44;
+    --color-on-accent: #FFFDF8;
+    --color-background: #F7F2E8;
+    --color-foreground: #132A43;
+    --color-card: #FFFDF8;
+    --color-card-foreground: #132A43;
+    --color-muted: #F7F2E8;
+    --color-muted-foreground: #5F6D7C;
+    --color-border: #E5DCCD;
+    --color-ring: #16324F;
 
-    --background: 40 33% 98%;
-    --foreground: 36 6% 10%;
+    --background: 42 43% 94%;
+    --foreground: 210 56% 17%;
   }
 
   .dark {
     /* -------------------------------------------------------------------------
-       DocuNexa "Ink and Paper" Design System — Dark Mode
-       Deep espresso warm dark aesthetic with warm off-white ink
+       DocuNexa "Navy Night" Design System — Dark Mode
+       Deep navy surfaces with warm cream and coral highlights
        ------------------------------------------------------------------------- */
-    --paper: 26 24 22;          /* #1A1816 deep espresso, NOT pitch black #000000 */
-    --surface: 36 34 32;        /* #242220 warm dark charcoal elevated surface */
-    --border: 58 54 50;         /* #3A3632 subtle warm border */
-    --line: 58 54 50;           /* #3A3632 warm subtle rule / divider */
-    --ink: 236 230 218;         /* #ECE6DA warm off-white ink (14.1:1 on paper) */
-    --muted: 163 156 142;       /* #A39C8E warm muted secondary text (6.9:1 on paper) */
-    --brand: 143 176 220;       /* #8FB0DC softer slate blue (7.7:1 on paper) */
-    --brand-fg: 20 23 28;       /* #14171C (8.6:1 on brand) */
-    --accent: 242 107 67;       /* #F26B43 terracotta adjusted for dark mode (5.5:1 on paper) */
-    --accent-fg: 26 24 22;      /* #1A1816 (7.1:1 on accent) */
+    --paper: 16 31 48;          /* #101F30 deep navy page background */
+    --surface: 24 43 62;        /* #182B3E elevated navy surface */
+    --border: 52 73 92;         /* #34495C subtle cool border */
+    --line: 52 73 92;           /* #34495C warm subtle rule / divider */
+    --ink: 247 242 232;         /* #F7F2E8 warm cream primary text (14.93:1 on paper) */
+    --muted: 181 194 206;       /* #B5C2CE secondary text (9.18:1 on paper) */
+    --brand: 168 195 222;       /* #A8C3DE accessible slate-blue highlight */
+    --brand-fg: 16 31 48;       /* #101F30 dark foreground (9.14:1 on brand) */
+    --accent: 255 131 121;     /* #FF8379 coral highlight */
+    --accent-fg: 16 31 48;     /* #101F30 dark foreground (6.96:1 on accent) */
 
-    /* Legacy compatibility tokens mapped to Ink & Paper */
-    --color-primary: #8FB0DC;
-    --color-on-primary: #14171C;
-    --color-secondary: #A39C8E;
-    --color-on-secondary: #14171C;
-    --color-accent: #F26B43;
-    --color-on-accent: #1A1816;
-    --color-background: #1A1816;
-    --color-foreground: #ECE6DA;
-    --color-card: #242220;
-    --color-card-foreground: #ECE6DA;
-    --color-muted: #242220;
-    --color-muted-foreground: #A39C8E;
-    --color-border: #3A3632;
-    --color-ring: #8FB0DC;
+    /* Legacy compatibility tokens mapped to Navy & Cream */
+    --color-primary: #A8C3DE;
+    --color-on-primary: #101F30;
+    --color-secondary: #B5C2CE;
+    --color-on-secondary: #101F30;
+    --color-accent: #FF8379;
+    --color-on-accent: #101F30;
+    --color-background: #101F30;
+    --color-foreground: #F7F2E8;
+    --color-card: #182B3E;
+    --color-card-foreground: #F7F2E8;
+    --color-muted: #182B3E;
+    --color-muted-foreground: #B5C2CE;
+    --color-border: #34495C;
+    --color-ring: #A8C3DE;
 
-    --background: 30 8% 9%;
-    --foreground: 38 31% 91%;
+    --background: 210 50% 13%;
+    --foreground: 42 43% 94%;
   }
 
   html {
@@ -426,5 +426,132 @@
     animation: none !important;
     transition-duration: .01ms !important;
     will-change: auto !important;
+  }
+}
+
+
+/* DocuNexa brand atmosphere: subtle navy/cream/coral motion.
+   A separate fixed layer lets the browser animate transforms instead of
+   repainting the whole page's background-position on every frame. */
+body {
+  position: relative;
+  isolation: isolate;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at 12% 8%, rgb(var(--brand) / 0.075), transparent 42%),
+    radial-gradient(ellipse at 88% 18%, rgb(var(--accent) / 0.075), transparent 38%),
+    radial-gradient(ellipse at 50% 100%, rgb(var(--brand) / 0.04), transparent 52%);
+  background-repeat: no-repeat;
+  background-size: 150% 150%, 145% 145%, 130% 130%;
+  transform: translate3d(0, 0, 0) scale(1);
+  transform-origin: center;
+  animation: dnx-ambient-drift 32s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes dnx-ambient-drift {
+  0% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+  50% { transform: translate3d(1.5%, 1.5%, 0) scale(1.04); }
+  100% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+}
+
+/* Animated shader glow around the DocuNexa mark */
+.dnx-logo-mark { isolation: isolate; overflow: visible; }
+.dnx-logo-mark::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -4px;
+  border-radius: inherit;
+  background: conic-gradient(from 0deg, rgb(var(--brand)), rgb(var(--accent)), rgb(var(--brand)));
+  filter: blur(8px);
+  opacity: .62;
+  pointer-events: none;
+  animation: dnx-logo-shader 8s linear infinite;
+  will-change: transform;
+}
+.dnx-logo-mark > div { position: relative; z-index: 1; }
+@keyframes dnx-logo-shader { to { transform: rotate(360deg); } }
+
+/* CTA color sweep runs on interaction, not continuously on every button */
+button[class*="bg-brand"], a[class*="bg-brand"], button.btn-primary, a.btn-primary {
+  background-image: linear-gradient(110deg, transparent 0%, rgb(var(--accent) / .14) 44%, transparent 82%);
+  background-size: 220% 100%;
+  background-position: 120% 0;
+}
+
+button[class*="bg-brand"]:hover,
+button[class*="bg-brand"]:focus-visible,
+a[class*="bg-brand"]:hover,
+a[class*="bg-brand"]:focus-visible,
+button.btn-primary:hover,
+button.btn-primary:focus-visible,
+a.btn-primary:hover,
+a.btn-primary:focus-visible {
+  animation: dnx-action-sweep 900ms ease-out 1;
+}
+
+@keyframes dnx-action-sweep {
+  from { background-position: 120% 0; }
+  to { background-position: -20% 0; }
+}
+
+/* Soft moving tint and lift for tool cards */
+.dnx-tool-card {
+  background-image: linear-gradient(135deg, rgb(var(--brand) / .035), transparent 44%, rgb(var(--accent) / .045));
+  background-size: 220% 220%;
+  background-position: 0% 0%;
+  transition: transform .28s ease, border-color .28s ease, box-shadow .28s ease, background-position .8s ease;
+}
+.dnx-tool-card:hover {
+  transform: translateY(-3px);
+  border-color: rgb(var(--accent) / .62);
+  box-shadow: 0 14px 30px rgb(var(--brand) / .10);
+  background-position: 100% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
+  .dnx-logo-mark::before,
+  button[class*="bg-brand"],
+  a[class*="bg-brand"],
+  button.btn-primary,
+  a.btn-primary,
+  .dnx-tool-card {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+  .dnx-tool-card:hover { transform: none; }
+}
+
+
+
+/* Admin analytics: restrained country-marker emphasis; no continuous globe animation. */
+.dnx-analytics-globe-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dnx-analytics-globe-pulse 2.8s ease-out infinite;
+}
+
+@keyframes dnx-analytics-globe-pulse {
+  0% { transform: scale(0.55); opacity: 0.22; }
+  75%, 100% { transform: scale(1.4); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dnx-analytics-globe-halo {
+    animation: none !important;
+    transform: none !important;
   }
 }

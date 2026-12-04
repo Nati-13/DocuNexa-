@@ -25,11 +25,13 @@ import {
   Plus, 
   Zap 
 } from 'lucide-react';
+import { COMING_SOON_TOOLS } from '@/config/comingSoonTools';
 import { 
   ALL_TOOLS, 
   TOOL_CATEGORIES, 
   getPopularTools 
 } from '@/config/tools';
+import { filterToolDiscovery } from '@/lib/toolDiscovery';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ToolCategory } from '@/types';
 import { createSampleTextbookPdf } from '@/lib/sampleGenerator';
@@ -115,18 +117,12 @@ export default function HomePage() {
     }
   };
 
-  // Filter tools
-  const filteredTools = ALL_TOOLS.filter((tool) => {
-    if (tool.isHidden) return false;
-    const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      tool.name.toLowerCase().includes(q) ||
-      tool.description.toLowerCase().includes(q) ||
-      tool.keywords.some((k) => k.toLowerCase().includes(q));
-    return matchesCat && matchesSearch;
-  });
+  const { available: filteredTools, upcoming: filteredComingSoonTools } = filterToolDiscovery(
+    ALL_TOOLS,
+    COMING_SOON_TOOLS,
+    searchQuery,
+    activeCategory,
+  );
 
   const popularTools = getPopularTools();
 
@@ -438,7 +434,7 @@ export default function HomePage() {
               <Link
                 key={tool.id}
                 href={`/tools/${tool.slug}`}
-                className={`group p-5 rounded-md transition-colors flex flex-col justify-between ${
+                className={`dnx-tool-card group p-5 rounded-md transition-colors flex flex-col justify-between ${
                   isFlagship
                     ? 'bg-surface border-2 border-brand'
                     : 'bg-surface border border-border hover:border-brand/60'
@@ -561,20 +557,20 @@ export default function HomePage() {
             Complete Toolbox
           </span>
           <h2 className="text-3xl sm:text-4xl font-serif font-bold text-ink">
-            All 34 PDF Tools
+            Explore the DocuNexa Toolbox
           </h2>
           <p className="text-xs sm:text-sm text-muted">
-            Find the exact tool you need by keyword, category, or workflow.
+            Browse available tools and upcoming features in one searchable directory. Upcoming tools are shown for discovery only and cannot be opened yet.
           </p>
 
           {/* Search Input */}
           <div className="relative max-w-md mx-auto pt-1">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 pointer-events-none" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
               id="search-tools-input"
-              aria-label="Search all 34 PDF tools"
-              placeholder="Search PDF tools... (e.g. split, word, unit, compress)"
+              aria-label="Search available and upcoming DocuNexa tools"
+              placeholder="Search tools by name, category, or capability..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-11 pr-4 py-2.5 rounded-md bg-surface border border-border text-sm text-ink placeholder:text-muted focus:outline-hidden focus:ring-2 focus:ring-brand transition-colors"
@@ -583,10 +579,11 @@ export default function HomePage() {
         </div>
 
         {/* Category Pills */}
-        <div role="tablist" aria-label="Tool categories" className="flex items-center gap-2 overflow-x-auto pb-2 justify-start sm:justify-center scrollbar-none px-1">
+        <div role="group" aria-label="Filter tools by category" className="flex items-center gap-2 overflow-x-auto pb-2 justify-start sm:justify-center scrollbar-none px-1">
           <button
-            role="tab"
-            aria-selected={activeCategory === 'all'}
+            type="button"
+            data-tool-filter="all"
+            aria-pressed={activeCategory === 'all'}
             onClick={() => setActiveCategory('all')}
             className={`px-3.5 py-2 rounded-md text-xs font-semibold shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
               activeCategory === 'all'
@@ -594,13 +591,14 @@ export default function HomePage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
+            All Tools ({ALL_TOOLS.filter((tool) => !tool.isHidden).length} available + {COMING_SOON_TOOLS.length} upcoming)
           </button>
           {TOOL_CATEGORIES.map((c) => (
             <button
               key={c.id}
-              role="tab"
-              aria-selected={activeCategory === c.id}
+              type="button"
+              data-tool-filter={c.id}
+              aria-pressed={activeCategory === c.id}
               onClick={() => setActiveCategory(c.id)}
               className={`px-3.5 py-2 rounded-md text-xs font-semibold shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                 activeCategory === c.id
@@ -614,7 +612,7 @@ export default function HomePage() {
         </div>
 
         {/* Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div data-tool-discovery-grid="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredTools.map((tool) => {
             const isFav = favorites.includes(tool.id);
             const isFlagship = tool.id === 'pdf-unit-cutter';
@@ -622,8 +620,10 @@ export default function HomePage() {
             return (
               <Link
                 key={tool.id}
+                data-tool-id={tool.id}
+                data-tool-status="available"
                 href={`/tools/${tool.slug}`}
-                className={`group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
+                className={`dnx-tool-card group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                   isFlagship
                     ? 'bg-surface border-2 border-brand'
                     : 'bg-surface border border-border hover:border-brand/60'
@@ -687,6 +687,51 @@ export default function HomePage() {
               </Link>
             );
           })}
+          {filteredComingSoonTools.map((tool) => (
+            <article
+              key={tool.id}
+              data-tool-id={tool.id}
+              data-tool-status="coming-soon"
+              aria-label={`${tool.name} — Coming Soon`}
+              aria-disabled="true"
+              className="dnx-tool-card relative p-5 rounded-md border border-dashed border-accent/50 bg-surface/75 flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-10 h-10 rounded-md bg-accent/10 border border-accent/20 text-accent flex items-center justify-center">
+                  <DynamicIcon name={tool.iconName} size={18} />
+                </div>
+                <span className="px-2 py-1 rounded-full bg-accent/10 border border-accent/25 text-accent text-[9px] font-bold uppercase tracking-wider">
+                  Coming Soon
+                </span>
+              </div>
+              <div className="space-y-2">
+                <h3 className="font-semibold text-sm text-ink">{tool.name}</h3>
+                <p className="text-xs text-muted leading-relaxed line-clamp-3">{tool.description}</p>
+              </div>
+              <div className="mt-1 pt-3 border-t border-border flex items-center justify-between text-[11px] font-semibold">
+                <span className="text-muted">{tool.categoryName}</span>
+                <span className="text-accent">Not available yet</span>
+              </div>
+            </article>
+          ))}
+          {filteredTools.length === 0 && filteredComingSoonTools.length === 0 && (
+            <div
+              data-tool-discovery-empty="true"
+              role="status"
+              aria-live="polite"
+              className="col-span-full p-10 text-center rounded-md bg-surface border border-border space-y-3"
+            >
+              <p className="text-base font-bold text-ink">No matching tools found</p>
+              <p className="text-xs text-muted">Try another keyword or reset the category filter.</p>
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setActiveCategory('all'); }}
+                className="px-4 py-2 rounded-md bg-brand text-brand-fg text-xs font-semibold focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden"
+              >
+                Reset filters
+              </button>
+            </div>
+          )}
         </div>
       </Reveal>
 
