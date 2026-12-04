@@ -485,6 +485,18 @@ export const ALL_TOOLS: ToolItem[] = [
     supportedInputTypes: ['.pdf'],
     keywords: ['markdown', 'md', 'structure', 'headings', 'obsidian', 'notion'],
   },
+  {
+    id: 'batch-pdf-processing',
+    name: 'Batch PDF Processing',
+    slug: 'batch-pdf-processing',
+    category: 'optimize',
+    description: 'Process multiple PDFs in one local workflow: compress each file, split each file into page groups, or merge the selected files into one document.',
+    iconName: 'Layers',
+    badge: 'New',
+    clientSide: true,
+    supportedInputTypes: ['.pdf'],
+    keywords: ['batch', 'bulk', 'multiple files', 'compress many pdfs', 'split many pdfs', 'merge documents'],
+  },
 ];
 
 export const POPULAR_TOOL_SLUGS = [
