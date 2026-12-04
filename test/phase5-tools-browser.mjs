@@ -65,16 +65,32 @@ try {
     const originalAvailableCount = await availableLinks.count();
     const originalUpcomingCount = await upcomingCards.count();
     assert.ok(originalAvailableCount >= 30);
-    assert.equal(originalUpcomingCount, 6);
+    assert.equal(originalUpcomingCount, 10);
 
     const liveHrefs = await availableLinks.evaluateAll((elements) =>
       elements.map((element) => element.getAttribute('href')).filter(Boolean).sort()
     );
     assert.equal(new Set(liveHrefs).size, liveHrefs.length);
 
+    const expectedUpcomingIds = [
+      'ai-pdf-translator',
+      'ai-humanizer',
+      'ai-writing-detector',
+      'chat-with-pdf',
+      'secure-pdf-redaction',
+      'batch-pdf-processing',
+      'pdf-metadata-editor',
+      'flatten-pdf',
+      'pdf-accessibility-checker',
+      'extract-images-from-pdf',
+    ];
+    for (const id of expectedUpcomingIds) {
+      const card = grid.locator(`[data-tool-id="${id}"]`);
+      assert.equal(await card.count(), 1, `Upcoming card ${id} should be present`);
+      assert.equal(await card.locator('a,button').count(), 0, `Upcoming card ${id} must not expose an action`);
+    }
+
     const translator = grid.locator('[data-tool-id="ai-pdf-translator"]');
-    assert.equal(await translator.count(), 1);
-    assert.equal(await translator.locator('a,button').count(), 0);
     assert.match(await translator.innerText(), /Coming Soon|Not available yet/);
 
     const search = page.locator(searchSelector);
@@ -138,7 +154,7 @@ try {
   }
   assert.deepEqual(failedRoutes, [], 'Every published live-tool route must return HTTP 200');
 
-  console.log(`PASS: unified homepage and /tools discovery, search/filter/empty states, mobile layout, and ${routeUrls.length} live tool routes.`);
+  console.log(`PASS: unified homepage and /tools discovery, ten upcoming cards, search/filter/empty states, mobile layout, and ${routeUrls.length} live tool routes.`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
