@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import GlobeVisualization from '@/components/originkit/ui/globe';
+import AnalyticsGlobe from '@/components/admin/AnalyticsGlobe';
+import { buildAnalyticsGlobeMarkers } from '@/lib/analytics/globe';
 import {
   Globe,
   Users,
@@ -32,26 +33,18 @@ class AnalyticsGlobeErrorBoundary extends React.Component<
     return { hasError: true };
   }
 
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('[Admin Analytics Globe] Visualization failed:', error, info.componentStack);
-  }
-
   render() {
     if (this.state.hasError) {
       return (
-        <div
-          role="status"
-          className="flex min-h-[220px] flex-col items-center justify-center gap-2 px-5 py-8 text-center"
-        >
-          <AlertTriangle className="text-amber-500" size={24} />
-          <p className="text-sm font-semibold text-ink">3D globe unavailable</p>
+        <div role="status" aria-live="polite" className="flex min-h-[220px] flex-col items-center justify-center gap-2 px-5 py-8 text-center">
+          <AlertTriangle className="text-amber-500" size={24} aria-hidden="true" />
+          <p className="text-sm font-semibold text-ink">Globe visualization unavailable</p>
           <p className="max-w-lg text-xs text-muted">
-            This browser or device could not initialize the 3D visualization. Your analytics dashboard and country-level reports are still available below.
+            The local visualization could not be displayed. Aggregated country metrics and the ranking table remain available below.
           </p>
         </div>
       );
     }
-
     return this.props.children;
   }
 }
@@ -99,48 +92,14 @@ export default function AdminAnalyticsPage() {
   const countries = Array.isArray(rawCountries) ? rawCountries : [];
   const popularPages = Array.isArray(rawPopularPages) ? rawPopularPages : [];
 
-  // Approximate country centroids used only to visualize aggregated country totals.
-  // These are not visitor coordinates or individual-user locations.
-  const countryCentroids: Record<string, { lat: number; lng: number }> = {
-    US: { lat: 39.8, lng: -98.6 }, CA: { lat: 56.1, lng: -106.3 },
-    GB: { lat: 54.0, lng: -2.0 }, DE: { lat: 51.2, lng: 10.4 },
-    FR: { lat: 46.2, lng: 2.2 }, IN: { lat: 21.0, lng: 78.0 },
-    ET: { lat: 9.1, lng: 40.5 }, AU: { lat: -25.3, lng: 133.8 },
-    BR: { lat: -10.8, lng: -52.9 }, NG: { lat: 9.1, lng: 8.7 },
-    KE: { lat: 0.2, lng: 37.9 }, ZA: { lat: -29.0, lng: 24.0 },
-    NL: { lat: 52.1, lng: 5.3 }, ES: { lat: 40.2, lng: -3.7 },
-    IT: { lat: 41.9, lng: 12.6 }, JP: { lat: 36.2, lng: 138.3 },
-    KR: { lat: 36.4, lng: 127.9 }, SG: { lat: 1.35, lng: 103.8 },
-    AE: { lat: 24.0, lng: 54.0 }, SA: { lat: 24.0, lng: 45.0 },
-    EG: { lat: 26.8, lng: 30.8 }, TR: { lat: 39.0, lng: 35.2 },
-    MX: { lat: 23.6, lng: -102.5 }, ID: { lat: -2.0, lng: 118.0 },
-    PK: { lat: 30.4, lng: 69.3 }, BD: { lat: 23.7, lng: 90.4 },
-    SE: { lat: 60.1, lng: 18.6 }, NO: { lat: 60.5, lng: 8.5 },
-    CH: { lat: 46.8, lng: 8.2 }, PL: { lat: 52.0, lng: 19.1 },
-    UA: { lat: 48.4, lng: 31.2 }, NZ: { lat: -40.9, lng: 174.9 },
-    AR: { lat: -38.4, lng: -63.6 }, PH: { lat: 12.9, lng: 121.8 },
-    VN: { lat: 16.0, lng: 107.8 },
-  };
-
   const globeMarkers = useMemo(
-    () => countries.flatMap((country: any) => {
-      const point = countryCentroids[country.countryCode];
-      return point ? [point] : [];
-    }),
-    [countries]
-  );
-  const globeMarkerConfig = useMemo(
-    () => ({ markers: globeMarkers, color: '#22d3ee', size: 48 }),
-    [globeMarkers]
-  );
-  const globeDots = useMemo(
-    () => ({ color: '#dbeafe', size: 4, density: 7, allDots: false }),
-    []
+    () => buildAnalyticsGlobeMarkers(countries),
+    [countries],
   );
 
   if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] space-y-3">
+      <div role="status" aria-live="polite" className="flex flex-col items-center justify-center min-h-[400px] space-y-3">
         <Loader2 className="animate-spin text-brand" size={32} />
         <p className="text-xs text-muted">Aggregating privacy-preserving analytics...</p>
       </div>
@@ -149,7 +108,7 @@ export default function AdminAnalyticsPage() {
 
   if (error && !data) {
     return (
-      <div className="p-6 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-center space-y-3">
+      <div role="alert" className="p-6 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-center space-y-3">
         <AlertTriangle className="mx-auto text-rose-500" size={32} />
         <h3 className="font-bold text-ink text-base">Error Loading Analytics</h3>
         <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>
@@ -164,7 +123,7 @@ export default function AdminAnalyticsPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" aria-busy={loading}>
       {/* Top Header & Range Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
@@ -178,10 +137,12 @@ export default function AdminAnalyticsPage() {
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           {/* Date Range Selector */}
-          <div className="flex items-center p-1 rounded-md bg-paper border border-border/60 text-xs">
+          <div role="group" aria-label="Analytics date range" className="flex items-center p-1 rounded-md bg-paper border border-border/60 text-xs">
             {(['7d', '30d', '90d', 'all'] as const).map((r) => (
               <button
                 key={r}
+                type="button"
+                aria-pressed={range === r}
                 onClick={() => setRange(r)}
                 className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
                   range === r
@@ -198,6 +159,8 @@ export default function AdminAnalyticsPage() {
           </div>
 
           <button
+            type="button"
+            aria-label="Refresh analytics"
             onClick={fetchAnalytics}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-surface text-xs font-medium text-ink hover:bg-slate-50 dark:hover:bg-surface transition-colors cursor-pointer"
           >
@@ -269,11 +232,11 @@ export default function AdminAnalyticsPage() {
         </div>
       </div>
 
-      {/* Official Originkit Globe — country-level aggregates only */}
-      <section className="rounded-md bg-surface border border-border shadow-xs overflow-hidden">
+            {/* In-house SVG globe — country-level aggregates only */}
+      <section aria-labelledby="analytics-global-activity-heading" className="rounded-md bg-surface border border-border shadow-xs overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 pt-5">
           <div>
-            <h3 className="text-sm font-bold text-ink">Global Visitor Activity</h3>
+            <h3 id="analytics-global-activity-heading" className="text-sm font-bold text-ink">Global Visitor Activity</h3>
             <p className="text-xs text-muted mt-1">
               Approximate country-level activity for the selected reporting period.
             </p>
@@ -284,42 +247,20 @@ export default function AdminAnalyticsPage() {
         </div>
         <div className="relative h-[300px] sm:h-[390px] w-full overflow-hidden">
           <AnalyticsGlobeErrorBoundary>
-            <GlobeVisualization
-            speed={1.2}
-            smoothing={7}
-            dots={globeDots}
-            fill="dots"
-            scale={8}
-            stopOnHover
-            markerConfig={globeMarkerConfig}
-            direction="left"
-            initialLatitude={18}
-            initialLongitude={-18}
-            oceanColor="#071426"
-            outlineColor="#60a5fa"
-            showOutline
-            graticuleColor="#29445f"
-            showGrid
-            outlineWidth={1}
-            dragSpeed={5}
-            detail={5}
-            style={{ width: '100%', height: '100%' }}
-            />
+            <AnalyticsGlobe markers={globeMarkers} />
           </AnalyticsGlobeErrorBoundary>
         </div>
         <div className="px-5 pb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-cyan-400" />
+            <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
             Approximate country centroid
           </span>
           <span>Markers represent country aggregates, not exact visitor locations.</span>
-          {globeMarkers.length === 0 && (
-            <span>No supported country markers are available for this range.</span>
-          )}
+          <span>The complete country ranking remains available below.</span>
         </div>
       </section>
 
-      {/* Visual Top Country Cards Grid */}
+{/* Visual Top Country Cards Grid */}
       {countries.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
@@ -396,7 +337,8 @@ export default function AdminAnalyticsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table aria-label="Country traffic ranking" className="w-full text-left text-xs">
+                <caption className="sr-only">Aggregated country page views and unique visitors for the selected reporting period.</caption>
                 <thead className="border-b border-border text-muted font-semibold">
                   <tr>
                     <th className="pb-3 px-2 w-10">#</th>
