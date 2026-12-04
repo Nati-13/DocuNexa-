@@ -63,7 +63,7 @@ export function PdfMetadataEditorTool() {
       setTitle(doc.getTitle() || '');
       setAuthor(doc.getAuthor() || '');
       setSubject(doc.getSubject() || '');
-      setKeywords((doc.getKeywords() || []).join(', '));
+      setKeywords(doc.getKeywords() || '');
       setCreator(doc.getCreator() || '');
       setProducer(doc.getProducer() || '');
       setFile(selected);
