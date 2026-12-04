@@ -2,7 +2,7 @@ import { ALL_TOOLS } from '../src/config/tools';
 
 async function verifyAllRoutes() {
   console.log('================================================================');
-  console.log('       DOCUNEXA — ALL 34 TOOL ROUTES HTTP HEALTH CHECK         ');
+  console.log('       DOCUNEXA — ALL 35 TOOL ROUTES HTTP HEALTH CHECK         ');
   console.log('================================================================');
 
   let passCount = 0;
