@@ -65,7 +65,7 @@ try {
     const originalAvailableCount = await availableLinks.count();
     const originalUpcomingCount = await upcomingCards.count();
     assert.ok(originalAvailableCount >= 30);
-    assert.equal(originalUpcomingCount, 10);
+    assert.equal(originalUpcomingCount, 9);
 
     const liveHrefs = await availableLinks.evaluateAll((elements) =>
       elements.map((element) => element.getAttribute('href')).filter(Boolean).sort()
@@ -78,7 +78,6 @@ try {
       'ai-writing-detector',
       'chat-with-pdf',
       'secure-pdf-redaction',
-      'batch-pdf-processing',
       'pdf-metadata-editor',
       'flatten-pdf',
       'pdf-accessibility-checker',
@@ -89,6 +88,10 @@ try {
       assert.equal(await card.count(), 1, `Upcoming card ${id} should be present`);
       assert.equal(await card.locator('a,button').count(), 0, `Upcoming card ${id} must not expose an action`);
     }
+
+    const batchTool = grid.locator('[data-tool-id="batch-pdf-processing"]');
+    assert.equal(await batchTool.count(), 1, 'Batch PDF Processing should be a live tool');
+    assert.equal(await batchTool.getAttribute('href'), '/tools/batch-pdf-processing');
 
     const translator = grid.locator('[data-tool-id="ai-pdf-translator"]');
     assert.match(await translator.innerText(), /Coming Soon|Not available yet/);
