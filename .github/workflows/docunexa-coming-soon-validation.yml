@@ -44,6 +44,12 @@ jobs:
         run: npm ci
       - name: Focused batch PDF regression
         run: npm test -- batch-pdf-processing
+      - name: True PDF redaction security regression
+        run: npm test -- true-pdf-redaction
+      - name: SEO and beta disclosure regression
+        run: |
+          npm test -- seo-inventory
+          npm test -- weak-tools-remediation
       - name: Tool catalogue and access regression
         run: |
           npm test -- coming-soon-tools
