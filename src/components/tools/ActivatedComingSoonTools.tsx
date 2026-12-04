@@ -95,7 +95,7 @@ export function PdfMetadataEditorTool() {
     } finally { setBusy(false); }
   };
 
-  if (results) return <ResultPanel title="PDF metadata updated" subtitle="Download the updated PDF and review its document properties." files={results} onReset={() => setResults(null)} />;
+  if (results) return <ResultPanel title="PDF metadata updated" subtitle="Download the updated PDF and review its document properties." files={results} onReset={() => { setResults(null); setFile(null); }} />;
 
   return (
     <WorkspaceFrame note="Edits standard PDF document information fields. XMP metadata, embedded-file metadata, and custom application data are not guaranteed to be removed. Do not treat this as a complete forensic metadata scrub.">
@@ -255,7 +255,7 @@ export function PdfAccessibilityCheckerTool() {
         </div>)}
         <a className="inline-flex w-full justify-center rounded-lg border border-border px-4 py-3 text-sm font-semibold text-ink"
           href={'data:text/plain;charset=utf-8,' + encodeURIComponent(reportText)} download="docunexa-accessibility-review.txt">Download review report</a>
-        <ActionButton onClick={() => setFindings(null)}>Check another PDF</ActionButton>
+        <ActionButton onClick={() => { setFindings(null); setFile(null); }}>Check another PDF</ActionButton>
       </div>
     </WorkspaceFrame>
   );
@@ -295,11 +295,15 @@ export function ExtractImagesFromPdfTool() {
       const task = pdfjs.getDocument(getPdfJsDocumentParams(await file.arrayBuffer()));
       const doc = await task.promise;
       const zip = new JSZip();
+      let totalPixels = 0;
       try {
+        if (doc.numPages > 80) throw new Error('This beta supports up to 80 pages per PDF to keep browser memory use bounded.');
         for (let index = 1; index <= doc.numPages; index += 1) {
           const page = await doc.getPage(index);
           const viewport = page.getViewport({ scale: 1.5 });
-          if (viewport.width * viewport.height > 16_000_000) throw new Error('A page is too large to render safely. Try a smaller PDF.');
+          const pagePixels = viewport.width * viewport.height;
+          totalPixels += pagePixels;
+          if (pagePixels > 16_000_000 || totalPixels > 60_000_000) throw new Error('The page-image export would exceed this browser memory safety limit. Try fewer or smaller pages.');
           const canvas = document.createElement('canvas');
           canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
           const context = canvas.getContext('2d');
@@ -317,7 +321,7 @@ export function ExtractImagesFromPdfTool() {
     finally { setBusy(false); }
   };
 
-  if (results) return <ResultPanel title="PDF pages exported as images" subtitle="The ZIP contains a PNG rendering of each page, not original embedded image objects." files={results} onReset={() => { setResults(null); setProgress(0); }} />;
+  if (results) return <ResultPanel title="PDF pages exported as images" subtitle="The ZIP contains a PNG rendering of each page, not original embedded image objects." files={results} onReset={() => { setResults(null); setFile(null); setProgress(0); }} />;
 
   return (
     <WorkspaceFrame note="This beta exports each complete PDF page as a PNG image. It does not extract original embedded photo/image objects separately. Maximum PDF size: 25 MB.">
