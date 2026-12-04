@@ -19,7 +19,7 @@ on:
       - "src/app/admin/security/page.tsx"
       - "src/app/admin/layout.tsx"
       - "src/app/globals.css"
-      - "supabase/migrations/20261201190000_add_ip_access_monitoring.sql"
+      - "supabase/migrations/20261204073756_add_ip_access_monitoring.sql"
       - "vercel.json"
       - "src/lib/security/ipNetwork.ts"
       - "test/admin-ip-access.test.ts"

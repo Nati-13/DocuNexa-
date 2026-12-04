@@ -23,6 +23,12 @@ create table if not exists public.ip_access_rules (
   constraint ip_access_rules_network_not_blank check (char_length(network) between 3 and 64),
   constraint ip_access_rules_expiry_after_creation check (
     expires_at is null or expires_at > created_at
+  ),
+  constraint ip_access_rules_deny_requires_expiry check (
+    effect <> 'deny' or expires_at is not null
+  ),
+  constraint ip_access_rules_expiry_max_366_days check (
+    expires_at is null or expires_at <= created_at + interval '366 days'
   )
 );
 
@@ -148,3 +154,37 @@ create policy "Service role manages IP access settings"
   to service_role
   using (true)
   with check (true);
+
+ 
+-- IP-related admin audit entries are append-only, including for service_role.
+-- Other existing admin audit actions retain their existing behavior.
+create or replace function public.prevent_ip_access_audit_mutation()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if (tg_op = 'DELETE' and left(old.action, 10) = 'ip_access_') or
+     (tg_op = 'UPDATE' and (left(old.action, 10) = 'ip_access_' or left(new.action, 10) = 'ip_access_')) then
+    raise exception using
+      errcode = '42501',
+      message = 'IP access audit entries are append-only';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_ip_access_audit_append_only on public.admin_audit_logs;
+create trigger trg_ip_access_audit_append_only
+before update or delete on public.admin_audit_logs
+for each row execute function public.prevent_ip_access_audit_mutation();
+
+revoke all on function public.prevent_ip_access_audit_mutation() from public, anon, authenticated;
+grant execute on function public.prevent_ip_access_audit_mutation() to service_role;
+
+-- Do not rely on default grants: only the privileged server client may access these tables.
+revoke all on table public.ip_access_rules, public.ip_access_match_observations, public.ip_access_settings
+  from public, anon, authenticated;
+grant all on table public.ip_access_rules, public.ip_access_match_observations, public.ip_access_settings
+  to service_role;

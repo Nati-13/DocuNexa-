@@ -284,11 +284,12 @@ export function IpAccessConsole() {
             <span className="block text-[11px] font-semibold text-ink">Expiry (optional)</span>
             <input
               type="datetime-local"
+              required={effect === 'deny'}
               value={expiresAt}
               onChange={(event) => setExpiresAt(event.target.value)}
               className="w-full rounded-md border border-border bg-paper px-3 py-2.5 text-xs text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand"
             />
-            <span className="block text-[10px] text-muted">Temporary rules must expire within 366 days.</span>
+            <span className="block text-[10px] text-muted">Deny rules require an expiry within 366 days.</span>
           </label>
         </div>
 

@@ -152,9 +152,11 @@ export async function POST(req: NextRequest) {
     }
 
     const expiresAt = validateExpiry(body.expiresAt);
-    if (expiresAt === undefined) {
+    if (expiresAt === undefined || (body.effect === 'deny' && expiresAt === null)) {
       return secureJsonResponse(
-        { error: 'Expiry must be at least 10 minutes in the future and no more than 366 days away.' },
+        { error: body.effect === 'deny'
+          ? 'Deny rules must expire within 366 days; choose an expiry at least 10 minutes in the future.'
+          : 'Expiry must be at least 10 minutes in the future and no more than 366 days away.' },
         { status: 400 },
         requestId,
       );

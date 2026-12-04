@@ -194,7 +194,7 @@ assert.equal(expiryDecision.status, 'would_block');
 assert.equal(expiryDecision.ruleId, 'active-range', 'Expired specific rules must not shadow active broader rules');
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const migration = read('../supabase/migrations/20261201190000_add_ip_access_monitoring.sql');
+const migration = read('../supabase/migrations/20261204073756_add_ip_access_monitoring.sql');
 const monitor = read('../src/lib/security/ipAccessMonitor.ts');
 const middleware = read('../src/middleware.ts');
 const adminApi = read('../src/app/api/admin/security/ip-access/route.ts');
@@ -248,6 +248,12 @@ assert.match(monitor, /gate\.approved/);
 assert.match(monitor, /action === 'deny'/);
 assert.match(monitor, /action === 'unavailable'/);
 assert.match(migration, /idx_ip_access_rules_active_network_effect/);
+assert.match(migration, /ip_access_rules_deny_requires_expiry/);
+assert.match(migration, /ip_access_rules_expiry_max_366_days/);
+assert.match(migration, /trg_ip_access_audit_append_only/);
+assert.match(migration, /IP access audit entries are append-only/);
+assert.match(migration, /revoke all on table public.ip_access_rules, public.ip_access_match_observations, public.ip_access_settings/);
+assert.match(adminApi, /body\.effect === 'deny' && expiresAt === null/);
 assert.match(adminApi, /insertError\.code === '23505'/);
 
 
