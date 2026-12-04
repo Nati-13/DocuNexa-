@@ -281,7 +281,7 @@ export function IpAccessConsole() {
             />
           </label>
           <label className="space-y-1.5">
-            <span className="block text-[11px] font-semibold text-ink">Expiry (optional)</span>
+            <span className="block text-[11px] font-semibold text-ink">Expiry (required for deny rules)</span>
             <input
               type="datetime-local"
               required={effect === 'deny'}
