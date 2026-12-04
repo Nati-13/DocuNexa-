@@ -12,6 +12,7 @@ on:
       - "src/app/page.tsx"
       - "src/app/tools/[slug]/page.tsx"
       - "src/app/tools/page.tsx"
+      - "src/app/tools/layout.tsx"
       - "src/app/sitemap.ts"
       - "src/components/tools/ActivatedComingSoonTools.tsx"
       - "src/components/tools/RedactPdfTool.tsx"
