@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -48,6 +48,9 @@ export default function HomePage() {
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const [droppedFileInfo, setDroppedFileInfo] = useState<{ name: string; size: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [quickUploadError, setQuickUploadError] = useState<string | null>(null);
+  const heroFilePickerRef = useRef<HTMLInputElement>(null);
+  const maxQuickUploadBytes = 250 * 1024 * 1024;
 
   // FAQ Accordion State
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -76,8 +79,26 @@ export default function HomePage() {
     }
   };
 
-  // Handle file drop on Quick Upload
+  // Quick upload is a local file-selection handoff, not a network upload.
+  // Validate the advertised formats and size limit without inventing a loading timer.
   const handleFileDrop = (file: File) => {
+    setQuickUploadError(null);
+
+    if (!/\.(pdf|jpe?g|png|docx|xlsx|pptx)$/i.test(file.name)) {
+      setQuickUploadError('Unsupported file type. Choose PDF, JPG, PNG, DOCX, XLSX or PPTX.');
+      return;
+    }
+
+    if (file.size === 0) {
+      setQuickUploadError('The selected file is empty. Choose a non-empty document.');
+      return;
+    }
+
+    if (file.size > maxQuickUploadBytes) {
+      setQuickUploadError('This file is larger than the 250 MB limit. Choose a smaller file.');
+      return;
+    }
+
     setDroppedFile(file);
     setDroppedFileInfo({
       name: file.name,
@@ -89,8 +110,8 @@ export default function HomePage() {
     try {
       const sample = await createSampleTextbookPdf();
       handleFileDrop(sample);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setQuickUploadError('The sample document could not be prepared. Please try again.');
     }
   };
 
@@ -212,23 +233,38 @@ export default function HomePage() {
             }`}
           >
             <input
+              ref={heroFilePickerRef}
               type="file"
-              accept=".pdf,application/pdf,.docx,.xlsx,.pptx,.jpg,.png"
+              accept=".pdf,application/pdf,.docx,.xlsx,.pptx,.jpg,.jpeg,.png"
               onChange={(e) => {
                 if (e.target.files?.[0]) handleFileDrop(e.target.files[0]);
+                e.currentTarget.value = '';
               }}
               className="hidden"
               id="hero-file-picker"
             />
 
-            <label htmlFor="hero-file-picker" className="cursor-pointer space-y-4 flex flex-col items-center">
+            <label
+              htmlFor="hero-file-picker"
+              tabIndex={0}
+              role="button"
+              aria-label="Choose a document to use with DocuNexa tools"
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  heroFilePickerRef.current?.click();
+                }
+              }}
+              className="cursor-pointer space-y-4 flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md"
+            >
               <div className="w-12 h-12 rounded-md bg-paper border border-border text-brand flex items-center justify-center">
                 <UploadCloud size={26} />
               </div>
 
               <div>
                 <h3 className="text-xl md:text-2xl font-serif font-bold text-ink">
-                  Drop your PDF here
+                  Drop your document here
                 </h3>
                 <p className="text-xs md:text-sm text-muted mt-1">
                   or click to choose a file from your device
@@ -241,12 +277,13 @@ export default function HomePage() {
               </div>
 
               <div className="pt-2 text-xs text-muted flex flex-wrap items-center justify-center gap-2">
-                <span>Supported: PDF, JPG, PNG, DOCX, XLSX, PPTX up to 250 MB</span>
+                <span>Supported: PDF, JPG, JPEG, PNG, DOCX, XLSX, PPTX up to 250 MB</span>
                 <span>•</span>
                 <button
                   type="button"
                   onClick={(e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     handleLoadSample();
                   }}
                   className="font-semibold text-brand hover:underline flex items-center gap-1 cursor-pointer"
@@ -256,10 +293,15 @@ export default function HomePage() {
                 </button>
               </div>
             </label>
+            {quickUploadError && (
+              <p role="alert" className="mt-4 text-xs font-semibold text-accent" aria-live="assertive">
+                {quickUploadError}
+              </p>
+            )}
           </div>
         ) : (
           /* When a file is dropped in Hero: Smart Recommended Actions */
-          <div className="p-6 md:p-8 rounded-md bg-surface border border-border space-y-6">
+          <div className="dnx-upload-card-enter p-6 md:p-8 rounded-md bg-surface border border-border space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-md bg-paper border border-border text-brand flex items-center justify-center shrink-0">
@@ -267,14 +309,19 @@ export default function HomePage() {
                 </div>
                 <div>
                   <h4 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h4>
-                  <p className="text-xs text-muted">
+                  <p className="text-xs text-muted" role="status" aria-live="polite" aria-atomic="true">
                     {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • Ready to process
                   </p>
                 </div>
               </div>
 
               <button
-                onClick={() => setDroppedFile(null)}
+                type="button"
+                onClick={() => {
+                  setDroppedFile(null);
+                  setDroppedFileInfo(null);
+                  setQuickUploadError(null);
+                }}
                 className="text-xs font-semibold text-muted hover:text-ink px-3 py-1.5 rounded-md border border-border hover:bg-paper transition-colors cursor-pointer"
               >
                 Change Document
