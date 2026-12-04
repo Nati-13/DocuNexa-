@@ -229,7 +229,7 @@ async function runTestSuite() {
   try {
     assert.strictEqual(ALL_TOOLS.length, 35, `Expected exactly 35 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
     const toolIds = new Set(ALL_TOOLS.map((t) => t.id));
-    assert.strictEqual(toolIds.size, 35, 'All 34 tool IDs must be unique');
+    assert.strictEqual(toolIds.size, 35, 'All 35 tool IDs must be unique');
 
     for (const tool of ALL_TOOLS) {
       assert.ok(tool.name && tool.name.length > 0, `Tool ${tool.id} must have a name`);
@@ -240,7 +240,7 @@ async function runTestSuite() {
     }
 
     record(1, 'All 35 tools cataloged with valid metadata and unique IDs', true,
-      `Verified exactly 34 unique tools with descriptions, categories, and slugs.`);
+      `Verified exactly 35 unique tools with descriptions, categories, and slugs.`);
   } catch (err: any) {
     record(1, 'All 35 tools cataloged with valid metadata and unique IDs', false, err.message);
   }
@@ -351,7 +351,7 @@ async function runTestSuite() {
       }
 
       record(3, 'Client execution guard halts processing across all 35 tools when unauthenticated', true,
-        `Verified assertToolExecutionAccess rejects 34/35 tools when unauthenticated and permits 35/35 when public/authenticated.`);
+        `Verified assertToolExecutionAccess rejects 35/35 tools when unauthenticated and permits 35/35 when public/authenticated.`);
     } finally {
       global.fetch = originalFetch;
     }
