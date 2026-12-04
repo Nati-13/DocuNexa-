@@ -32,6 +32,10 @@ jobs:
         run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Generate deterministic test-only PDF and image fixtures
+        run: |
+          npx tsx test/make-sample-images.ts
+          npx tsx test/make-sample-files.ts
       - name: Full offline regression suite
         run: npm test
       - name: TypeScript
