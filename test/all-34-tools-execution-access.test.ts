@@ -1,5 +1,5 @@
 /**
- * DocuNexa — All 34 Tools Execution Access & Protection Verification Test Suite
+ * DocuNexa — All 35 Tools Execution Access & Protection Verification Test Suite
  *
  * Verifies:
  *  1. Complete enumeration of all 35 tools defined in src/config/tools.ts.
@@ -265,7 +265,7 @@ async function runTestSuite() {
 
     assert.strictEqual(flagshipCount, 1, 'Exactly 1 flagship tool');
     assert.strictEqual(universalCount, 22, 'Exactly 22 universal page tools');
-    assert.strictEqual(specializedCount, 12, 'Exactly 11 specialized component tools');
+    assert.strictEqual(specializedCount, 12, 'Exactly 12 specialized component tools');
 
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', true,
       `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 11 specialized components.`);
