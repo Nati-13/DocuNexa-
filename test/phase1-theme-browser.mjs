@@ -98,6 +98,13 @@ try {
   assert.equal(dark.accent, '255 131 121', 'Dark accent should use the accessible coral highlight');
   assert.ok(dark.width <= 1440, 'Dark desktop layout must not overflow');
 
+  // Toggle back on the already-hydrated homepage before navigating away.
+  const finalToggle = page.getByRole('button', { name: 'Switch to light mode (cream)' });
+  await finalToggle.waitFor({ state: 'visible' });
+  await finalToggle.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
+
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileBounds = await page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
@@ -112,12 +119,6 @@ try {
     viewport: window.innerWidth,
   }));
   assert.ok(mobileTools.width <= mobileTools.viewport, 'Mobile tools directory must not overflow horizontally');
-
-  const finalToggle = page.getByRole('button', { name: 'Switch to light mode (cream)' });
-  await finalToggle.waitFor({ state: 'visible' });
-  await finalToggle.focus();
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
 
   console.log('PASS: desktop/mobile theme surfaces, keyboard theme toggle, light/dark tokens, reduced motion and horizontal overflow acceptance.');
 } catch (error) {
