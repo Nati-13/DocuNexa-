@@ -65,6 +65,7 @@ try {
     const page = await context.newPage();
     const response = await page.goto(baseUrl + path, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, path + ' should load successfully');
+    if (path === '/tools') assert.match(await page.title(), /All 43 PDF Tools/);
 
     const grid = page.locator('[data-tool-discovery-grid="true"]');
     await grid.waitFor({ state: 'visible' });
