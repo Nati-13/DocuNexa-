@@ -66,16 +66,18 @@ assert.equal(
 );
 
 const gate = getIpAccessEnforcementGate({
-  trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '203.0.113.9,2001:db8::9/128',
+  trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '8.8.8.8,2001:4860:4860::8888/128',
 });
 assert.equal(gate.approved, true);
 assert.equal(gate.recoveryNetworks.length, 2);
 assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'true', recoveryAllowlist: '10.0.0.1' }).approved, false);
-assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'cloudflare', approved: 'true', recoveryAllowlist: '203.0.113.9' }).approved, false);
-assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'false', recoveryAllowlist: '203.0.113.9' }).approved, false);
-assert.deepEqual(parseRecoveryAllowlist('203.0.113.9,2001:db8::9/128').networks, ['203.0.113.9/32','2001:db8::9/128']);
-assert.equal(parseRecoveryAllowlist('203.0.113.9/24').valid, false);
-assert.equal(parseRecoveryAllowlist('203.0.113.9,invalid').valid, false);
+assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'cloudflare', approved: 'true', recoveryAllowlist: '8.8.8.8' }).approved, false);
+assert.equal(getIpAccessEnforcementGate({ trustedProxy: 'vercel', approved: 'false', recoveryAllowlist: '8.8.8.8' }).approved, false);
+assert.deepEqual(parseRecoveryAllowlist('8.8.8.8,2001:4860:4860::8888/128').networks, ['8.8.8.8/32','2001:4860:4860::8888/128']);
+assert.equal(parseRecoveryAllowlist('8.8.8.8/24').valid, false);
+assert.equal(parseRecoveryAllowlist('8.8.8.8,invalid').valid, false);
+assert.equal(parseRecoveryAllowlist('203.0.113.9').valid, false,
+  'Documentation-only addresses must not be accepted as administrator recovery IPs');
 assert.equal(isIpAccessRecoveryPath('/admin/security'), true);
 assert.equal(isIpAccessRecoveryPath('/api/admin/security/ip-access'), true);
 assert.equal(isIpAccessRecoveryPath('/admin/users'), false);
@@ -114,7 +116,7 @@ assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/api/admin/security/ip
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/security').status, 'exempt');
 assert.equal(evaluateIpAccessDryRun('192.0.2.18', rules, '/admin/users').status, 'would_block',
   'Non-recovery admin routes must be covered by the server enforcement boundary');
-assert.equal(evaluateIpAccessDryRun('203.0.113.9', rules, '/', Date.now(), gate.recoveryNetworks).status, 'allowlisted',
+assert.equal(evaluateIpAccessDryRun('8.8.8.8', rules, '/', Date.now(), gate.recoveryNetworks).status, 'allowlisted',
   'The static server recovery allowlist must override deny rules');
 
 // Supabase PostgREST returns snake_case; map expires_at before dry-run evaluation.
