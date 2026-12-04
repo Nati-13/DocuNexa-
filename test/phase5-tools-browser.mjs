@@ -189,6 +189,7 @@ try {
     });
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' should open');
+    await page.locator('[role="button"][aria-label*="Choose"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
     return page;
   };
 
