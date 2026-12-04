@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { projectAnalyticsGlobeMarker } from '@/lib/analytics/globe';
 import type { AnalyticsGlobeMarker } from '@/lib/analytics/globe';
 
