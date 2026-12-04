@@ -574,7 +574,7 @@ export default function AdminCouponsPage() {
       {/* Create Coupon Modal */}
       {createModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40  animate-fade-in">
-          <div className="relative w-full max-w-lg bg-surface border border-border rounded-md p-6 shadow-subtle space-y-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="admin-coupon-create-title" className="admin-glass-surface relative w-full max-w-lg border border-border rounded-md p-6 shadow-subtle space-y-4">
             <button
               onClick={() => setCreateModalOpen(false)}
               className="absolute top-4 right-4 p-1.5 text-muted hover:text-ink rounded-full"
@@ -587,7 +587,7 @@ export default function AdminCouponsPage() {
                 <Tag size={20} />
               </div>
               <div>
-                <h3 className="text-base font-bold text-ink">Create New Coupon</h3>
+                <h3 id="admin-coupon-create-title" className="text-base font-bold text-ink">Create New Coupon</h3>
                 <p className="text-xs text-muted">Configure discount code and select applicable subscription plans.</p>
               </div>
             </div>
@@ -799,7 +799,7 @@ export default function AdminCouponsPage() {
       {/* Edit Coupon Modal */}
       {editModalOpen && editingCoupon && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 animate-fade-in">
-          <div className="relative w-full max-w-lg bg-surface border border-border rounded-md p-6 shadow-subtle space-y-4 max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-modal="true" aria-labelledby="admin-coupon-edit-title" className="admin-glass-surface relative w-full max-w-lg border border-border rounded-md p-6 shadow-subtle space-y-4 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => {
                 setEditModalOpen(false);
@@ -815,7 +815,7 @@ export default function AdminCouponsPage() {
                 <Edit2 size={20} />
               </div>
               <div>
-                <h3 className="text-base font-bold text-ink">Edit Coupon</h3>
+                <h3 id="admin-coupon-edit-title" className="text-base font-bold text-ink">Edit Coupon</h3>
                 <p className="text-xs text-muted">
                   Update coupon configuration and applicable subscription plans.
                 </p>

@@ -203,6 +203,9 @@ const vercel = JSON.parse(read('../vercel.json')) as { crons: Array<{ path: stri
 const securityPage = read('../src/app/admin/security/page.tsx');
 const adminLayout = read('../src/app/admin/layout.tsx');
 const glassCss = read('../src/app/globals.css');
+const adminUsers = read('../src/app/admin/users/page.tsx');
+const adminCoupons = read('../src/app/admin/coupons/page.tsx');
+const adminTools = read('../src/app/admin/tools/page.tsx');
 
 assert.match(migration, /client_ip_hash text not null/);
 assert.doesNotMatch(migration, /(?:^|\s)(?:client_ip|raw_ip|ip_address)\s+(?:inet|text)/i,
@@ -239,6 +242,11 @@ assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /Client IP sou
 assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /another CDN or reverse proxy/);
 assert.match(read('../src/components/admin/IpAccessConsole.tsx'), /required for deny rules/i);
 assert.match(adminLayout, /admin-glass-surface/);
+assert.match(adminUsers, /role="dialog" aria-modal="true" aria-labelledby="admin-user-dossier-title"/);
+assert.match(adminUsers, /admin-glass-surface relative w-full max-w-2xl/);
+assert.match(adminCoupons, /role="dialog" aria-modal="true" aria-labelledby="admin-coupon-create-title"/);
+assert.match(adminCoupons, /role="dialog" aria-modal="true" aria-labelledby="admin-coupon-edit-title"/);
+assert.ok((adminTools.match(/admin-glass-surface/g) || []).length >= 3, 'Admin tool summary cards share the glass surface token');
 assert.match(glassCss, /@supports \(\(backdrop-filter:/);
 assert.match(glassCss, /prefers-reduced-transparency:\s*reduce/);
 assert.match(glassCss, /--admin-glass-blur/);

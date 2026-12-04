@@ -398,11 +398,11 @@ export default function AdminUsersPage() {
       {/* User Detail Drawer / Modal */}
       {detailUserId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40  animate-in fade-in duration-150">
-          <div className="relative w-full max-w-2xl bg-surface border border-border rounded-md p-6 shadow-subtle max-h-[90vh] overflow-y-auto space-y-6">
+          <div role="dialog" aria-modal="true" aria-labelledby="admin-user-dossier-title" className="admin-glass-surface relative w-full max-w-2xl border border-border rounded-md p-6 shadow-subtle max-h-[90vh] overflow-y-auto space-y-6">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <Users size={18} className="text-brand" />
-                <h3 className="text-base font-bold text-ink">
+                <h3 id="admin-user-dossier-title" className="text-base font-bold text-ink">
                   User Account Dossier
                 </h3>
               </div>
@@ -575,7 +575,7 @@ export default function AdminUsersPage() {
       {/* Action Confirmation Modal */}
       {modalUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40  animate-in fade-in duration-150">
-          <div className="relative w-full max-w-md bg-surface border border-border rounded-md p-6 shadow-subtle space-y-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="admin-user-action-title" className="admin-glass-surface relative w-full max-w-md border border-border rounded-md p-6 shadow-subtle space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {modalAction === 'suspend' || modalAction === 'revoke' ? (
@@ -585,7 +585,7 @@ export default function AdminUsersPage() {
                 ) : (
                   <CheckCircle2 className="text-emerald-500" size={20} />
                 )}
-                <h3 className="text-base font-bold text-ink capitalize">
+                <h3 id="admin-user-action-title" className="text-base font-bold text-ink capitalize">
                   {modalAction === 'grant' && 'Grant Ad-Free Entitlement'}
                   {modalAction === 'revoke' && 'Revoke Ad-Free Entitlement'}
                   {modalAction === 'suspend' && 'Suspend User Account'}
