@@ -13,6 +13,7 @@ on:
       - "src/app/tools/page.tsx"
       - "src/components/common/DocuNexaLogo.tsx"
       - "test/brand-atmosphere.test.ts"
+      - "test/phase2-atmosphere-browser.mjs"
       - "scripts/run-tests.mjs"
       - ".github/workflows/docunexa-phase2-validation.yml"
 
@@ -35,6 +36,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Brand atmosphere and reduced-motion regression
         run: npm test -- brand-atmosphere
       - name: TypeScript
@@ -43,3 +46,5 @@ jobs:
         run: npm run lint
       - name: Production build
         run: npm run build
+      - name: Desktop/mobile atmosphere browser acceptance
+        run: node test/phase2-atmosphere-browser.mjs
