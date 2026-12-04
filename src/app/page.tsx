@@ -569,7 +569,7 @@ export default function HomePage() {
             <input
               type="search"
               id="search-tools-input"
-              aria-label="Search available and upcoming DocuNexa tools"
+              aria-label="Search available DocuNexa tools"
               placeholder="Search tools by name, category, or capability..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -1000,7 +1000,7 @@ export default function HomePage() {
               href="/tools"
               className="w-full py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-xs text-center transition-colors"
             >
-              Explore All 35 Tools
+              Explore All 43 Tools
             </Link>
           </div>
 
