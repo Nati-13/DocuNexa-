@@ -17,6 +17,9 @@ import { normalizeIpAccessRules } from '../src/lib/security/ipAccessMonitor';
 const v4 = parseIpAddress('192.0.2.17');
 assert.equal(v4?.family, 4);
 assert.equal(v4?.normalized, '192.0.2.17');
+assert.equal(parseIpAddress('::ffff:192.0.2.17')?.family, 4,
+  'IPv4-mapped IPv6 must normalize to IPv4 to preserve rule parity');
+assert.equal(parseIpAddress('::ffff:c000:211')?.normalized, '192.0.2.17');
 
 const compressed = parseIpAddress('2001:db8::1');
 const expanded = parseIpAddress('2001:0db8:0000:0000:0000:0000:0000:0001');
@@ -57,7 +60,7 @@ assert.equal(
 );
 productionHeaders.set('x-real-ip', '192.0.2.23');
 assert.equal(
-  getTrustedClientIp(productionHeaders, true),
+  getTrustedClientIp(productionHeaders, true, 'vercel'),
   '192.0.2.23',
   'Vercel-supplied x-real-ip is the production source for this deployment',
 );
