@@ -345,3 +345,40 @@ export function evaluateIpAccessDryRun(
   if (!deny) return { status: 'no_match', reason: 'No active deny rule matched.' };
   return { status: 'would_block', ruleId: deny.rule.id, network: deny.network.network, reason: 'An active deny rule matched this client address.' };
 }
+
+
+export type IpAccessEnforcementOutcome =
+  | { action: 'pass'; reason: string }
+  | { action: 'deny'; statusCode: 403; reason: string }
+  | { action: 'unavailable'; statusCode: 503; reason: string };
+
+/** Pure enforcement decision shared by middleware and offline security tests. */
+export function evaluateIpAccessEnforcement(
+  clientIp: string | null | undefined,
+  rules: IpAccessRuleForEvaluation[],
+  requestPath: string,
+  gate: IpAccessEnforcementGate,
+  mode: 'off' | 'dry_run' | 'enforce' | 'unavailable',
+  now = Date.now(),
+): IpAccessEnforcementOutcome {
+  if (!gate.approved) return { action: 'pass', reason: 'Enforcement has not been operator-approved.' };
+  if (isIpAccessRecoveryPath(requestPath)) {
+    return { action: 'pass', reason: 'The request is on a protected recovery route.' };
+  }
+  if (mode === 'unavailable') {
+    return { action: 'unavailable', statusCode: 503, reason: 'The IP access rule store is unavailable.' };
+  }
+  if (mode !== 'enforce') return { action: 'pass', reason: 'The rule store is in off or dry-run mode.' };
+  if (!parseIpAddress(clientIp)) {
+    return { action: 'unavailable', statusCode: 503, reason: 'A trusted client IP could not be verified.' };
+  }
+
+  const result = evaluateIpAccessDryRun(clientIp, rules, requestPath, now, gate.recoveryNetworks);
+  if (result.status === 'would_block') {
+    return { action: 'deny', statusCode: 403, reason: 'An active deny rule matched this client.' };
+  }
+  if (result.status === 'unknown_client') {
+    return { action: 'unavailable', statusCode: 503, reason: 'A trusted client IP could not be verified.' };
+  }
+  return { action: 'pass', reason: result.reason };
+}
