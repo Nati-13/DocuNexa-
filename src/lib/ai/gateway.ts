@@ -21,6 +21,7 @@ import {
   AiCircuitBreakerOpenError,
   AiProviderUnavailableError,
   AiInvalidInputError,
+  AiUsageSettlementError,
 } from './types';
 import { CircuitBreaker } from './circuitBreaker';
 import { NvidiaProviderAdapter } from './providers/nvidiaAdapter';
@@ -36,7 +37,8 @@ export interface GatewayEvent {
     | 'FALLBACK_TRIGGERED'
     | 'FALLBACK_SUCCESS'
     | 'FALLBACK_FAILURE'
-    | 'CIRCUIT_OPEN';
+    | 'CIRCUIT_OPEN'
+    | 'USAGE_SETTLEMENT_FAILURE';
   requestId: string;
   providerId?: string;
   model?: string;
@@ -101,6 +103,31 @@ export class AiGateway {
   }
 
   /**
+   * A provider response is billable even when its usage write fails.
+   * Convert settlement failures to a distinct error so callers retain the
+   * reservation and never retry through another provider.
+   */
+  private async settleProviderUsage(
+    reservationId: string,
+    response: AiChatResponse,
+    providerId: AiChatResponse['providerId']
+  ): Promise<void> {
+    try {
+      await this.usageLedger.settle(reservationId, response.usage, response.providerId, response.model);
+    } catch {
+      this.emitEvent({
+        type: 'USAGE_SETTLEMENT_FAILURE',
+        requestId: response.requestId,
+        providerId,
+        model: response.model,
+        error: 'Persistent usage settlement failed; reservation retained for reconciliation',
+        timestamp: Date.now(),
+      });
+      throw new AiUsageSettlementError(providerId);
+    }
+  }
+
+  /**
    * Executes a chat completion request with circuit breaking, atomic quota
    * reservation, and policy-guarded dynamic failover.
    */
@@ -145,6 +172,12 @@ export class AiGateway {
       const response = await this.executeWithPrimary(request, reservationId, signal);
       return response;
     } catch (primaryErr: any) {
+      // A provider response was already produced. Never release its reservation
+      // or retry it through another provider when durable settlement fails.
+      if (primaryErr instanceof AiUsageSettlementError) {
+        throw primaryErr;
+      }
+
       // Determine if error is eligible for fallback failover
       const isEligibleForFailover =
         primaryErr instanceof AiGatewayError ? primaryErr.isFailoverEligible : false;
@@ -207,6 +240,11 @@ export class AiGateway {
         const fallbackResponse = await this.executeWithSecondary(request, reservationId, signal);
         return fallbackResponse;
       } catch (secondaryErr: any) {
+        // The secondary provider already returned a billable response. Retain
+        // its reservation if durable settlement failed; do not cancel it.
+        if (secondaryErr instanceof AiUsageSettlementError) {
+          throw secondaryErr;
+        }
         await this.usageLedger.cancel(reservationId);
         this.emitEvent({
           type: 'FALLBACK_FAILURE',
@@ -241,23 +279,9 @@ export class AiGateway {
       throw new AiCircuitBreakerOpenError(this.primaryProvider.id);
     }
 
+    let response: AiChatResponse;
     try {
-      const response = await this.primaryProvider.executeChat(request, signal);
-      this.primaryBreaker.recordSuccess();
-
-      // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
-
-      this.emitEvent({
-        type: 'PRIMARY_SUCCESS',
-        requestId: request.requestId,
-        providerId: this.primaryProvider.id,
-        model: response.model,
-        latencyMs: response.latencyMs,
-        timestamp: Date.now(),
-      });
-
-      return response;
+      response = await this.primaryProvider.executeChat(request, signal);
     } catch (err: any) {
       if (err instanceof AiGatewayError && err.isRetryable) {
         this.primaryBreaker.recordFailure();
@@ -271,6 +295,23 @@ export class AiGateway {
       });
       throw err;
     }
+
+    this.primaryBreaker.recordSuccess();
+
+    // Settlement is deliberately outside the provider-error catch. A
+    // successful provider response must never be treated as a failed call.
+    await this.settleProviderUsage(reservationId, response, this.primaryProvider.id);
+
+    this.emitEvent({
+      type: 'PRIMARY_SUCCESS',
+      requestId: request.requestId,
+      providerId: this.primaryProvider.id,
+      model: response.model,
+      latencyMs: response.latencyMs,
+      timestamp: Date.now(),
+    });
+
+    return response;
   }
 
   private async executeWithSecondary(
@@ -282,31 +323,34 @@ export class AiGateway {
       throw new AiCircuitBreakerOpenError(this.secondaryProvider.id);
     }
 
+    let response: AiChatResponse;
     try {
-      const response = await this.secondaryProvider.executeChat(request, signal);
-      this.secondaryBreaker.recordSuccess();
-
-      // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
-
-      this.emitEvent({
-        type: 'FALLBACK_SUCCESS',
-        requestId: request.requestId,
-        providerId: this.secondaryProvider.id,
-        model: response.model,
-        latencyMs: response.latencyMs,
-        timestamp: Date.now(),
-      });
-
-      return {
-        ...response,
-        fallbackOccurred: true,
-      };
+      response = await this.secondaryProvider.executeChat(request, signal);
     } catch (err: any) {
       if (err instanceof AiGatewayError && err.isRetryable) {
         this.secondaryBreaker.recordFailure();
       }
       throw err;
     }
+
+    this.secondaryBreaker.recordSuccess();
+
+    // Settlement is deliberately outside the provider-error catch. A
+    // successful provider response must never be treated as a failed call.
+    await this.settleProviderUsage(reservationId, response, this.secondaryProvider.id);
+
+    this.emitEvent({
+      type: 'FALLBACK_SUCCESS',
+      requestId: request.requestId,
+      providerId: this.secondaryProvider.id,
+      model: response.model,
+      latencyMs: response.latencyMs,
+      timestamp: Date.now(),
+    });
+
+    return {
+      ...response,
+      fallbackOccurred: true,
+    };
   }
 }
