@@ -1156,7 +1156,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
   {
     slug: 'batch-pdf-processing',
     name: 'Batch PDF Processing',
-    category: 'organize',
+    category: 'optimize',
     title: 'Batch PDF Processing — Merge, Split and Compress Files | DocuNexa',
     description: 'Process several PDFs in one browser session: merge files in order, split each document into page groups, or compress files individually. Batch size and browser-memory limits apply.',
     h1: 'Batch PDF Processing',
