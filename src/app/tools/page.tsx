@@ -54,10 +54,10 @@ export default function ToolsDirectoryPage() {
             <span>DocuNexa Toolbox</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-serif font-bold tracking-tight text-ink">
-            All PDF Tools & Upcoming Features
+            All PDF Tools
           </h1>
           <p className="text-muted text-sm sm:text-base leading-relaxed">
-            Search the tools available today and browse planned features in the same directory. Upcoming entries are not available to open yet; core document processing remains in your browser.
+            Open available PDF tools and clearly labelled beta workflows. Every listed tool opens a usable workspace; beta tools disclose their current limitations.
           </p>
           <div className="relative max-w-xl mx-auto pt-2">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 pointer-events-none" aria-hidden="true" />
@@ -85,7 +85,7 @@ export default function ToolsDirectoryPage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({availableCount} available + {COMING_SOON_TOOLS.length} upcoming)
+            All Tools ({availableCount} available)
           </button>
           {TOOL_CATEGORIES.map((category) => (
             <button
