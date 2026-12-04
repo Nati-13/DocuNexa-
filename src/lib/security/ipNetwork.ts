@@ -212,8 +212,15 @@ export function ipNetworksOverlap(first: ParsedIpNetwork, second: ParsedIpNetwor
 }
 const PROTECTED_NETWORKS = [
   '0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8',
-  '169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','240.0.0.0/4',
+  '169.254.0.0/16','172.16.0.0/12','192.0.0.0/24','192.168.0.0/16',
+  '198.18.0.0/15','224.0.0.0/4','240.0.0.0/4',
   '::/128','::1/128','fc00::/7','fe80::/10','ff00::/8',
+].map((cidr) => parseIpNetwork(cidr)).filter((value): value is ParsedIpNetwork => value !== null);
+
+const NON_PUBLIC_RECOVERY_NETWORKS = [
+  '192.0.0.0/24','192.0.2.0/24','192.88.99.0/24',
+  '198.18.0.0/15','198.51.100.0/24','203.0.113.0/24',
+  '2001::/23','2001:10::/28','2001:20::/28','2001:db8::/32',
 ].map((cidr) => parseIpNetwork(cidr)).filter((value): value is ParsedIpNetwork => value !== null);
 export function isSafeIpAccessNetwork(network: ParsedIpNetwork): boolean {
   const scoped = network.family === 4 ? network.prefixLength >= 16 : network.prefixLength >= 32;
@@ -232,6 +239,11 @@ export function parseRecoveryAllowlist(value: string | null | undefined): Recove
     if (!address || (parts.length === 2 && Number(parts[1]) !== address.bits)) return { valid: false, networks: [] };
     const parsed = parseIpNetwork(address.normalized + '/' + address.bits);
     if (!parsed || !isSafeIpAccessNetwork(parsed)) return { valid: false, networks: [] };
+    const isGlobalUnicast = parsed.family === 4
+      ? !NON_PUBLIC_RECOVERY_NETWORKS.some((reserved) => ipNetworksOverlap(parsed, reserved))
+      : ipMatchesNetwork(address.normalized, '2000::/3') &&
+        !NON_PUBLIC_RECOVERY_NETWORKS.some((reserved) => ipNetworksOverlap(parsed, reserved));
+    if (!isGlobalUnicast) return { valid: false, networks: [] };
     networks.push(parsed.network);
   }
   return { valid: true, networks: Array.from(new Set(networks)) };
