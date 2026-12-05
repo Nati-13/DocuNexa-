@@ -186,7 +186,7 @@ export const ALL_TOOLS: ToolItem[] = [
     badge: 'Beta',
     status: 'beta',
     clientSide: true,
-    supportedInputTypes: ['.pdf', '.jpg', '.png'],
+    supportedInputTypes: ['.pdf', '.jpg', '.png', '.webp'],
     keywords: ['ocr', 'text recognition', 'scanned', 'searchable', 'amharic', 'english'],
   },
 
