@@ -621,7 +621,75 @@ try {
       await page.close();
     }
   }
-  console.log('PASS: 43 published tools; 9 open-beta workflows plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
+  // 10. Repair PDF: the real route must report the secondary-parser check.
+  {
+    const page = await runOpenBeta('repair-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'repair-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('REPAIR_ROUTE_SENTINEL'),
+    });
+    await page.getByRole('button', { name: 'Repair PDF →' }).click();
+    await page.getByRole('heading', { name: 'Diagnostic Result: Healthy' }).waitFor({ timeout: 20000 });
+    await page.getByText(/Dual-parser verified/).waitFor();
+    const diagnosticText = await page.locator('body').innerText();
+    assert.match(diagnosticText, /PDF\.js independently opened all 1 page/);
+    await page.close();
+  }
+
+  // 11. Document Summarizer: verify the route surfaces blank/failed page coverage.
+  {
+    const page = await runOpenBeta('ai-summarizer');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'summary-coverage-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', {
+        pages: [
+          'Executive overview sentinel. First page contains searchable source information.',
+          '',
+          'Final conclusion sentinel. Third page contains the final source information.',
+        ],
+      }),
+    });
+    await page.getByRole('button', { name: 'Document Summarizer →' }).click();
+    await page.getByRole('heading', { name: 'Structured Document Overview' }).waitFor({ timeout: 20000 });
+    await page.getByText('Extraction coverage', { exact: true }).waitFor();
+    await page.getByText(/Text extracted from 2 of 3 pages; 1 page\(s\) had no text and 0 page\(s\) failed extraction/).waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download .txt' }).click(),
+    ]);
+    const summaryText = await readFile(await download.path(), 'utf8');
+    assert.match(summaryText, /Executive overview sentinel|Final conclusion sentinel/i);
+    await page.close();
+  }
+
+  // 12. Generic Translate PDF: confirm terminology substitutions and untouched text are explicit.
+  {
+    const page = await runOpenBeta('translate-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'generic-translation-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', {
+        pages: [
+          'The chapter summary includes a lesson and a question.',
+          'Astronomy telescope observations remain outside the glossary.',
+        ],
+      }),
+    });
+    await page.getByRole('button', { name: 'Translate PDF →' }).click();
+    await page.getByRole('heading', { name: 'Glossary-Based Text Review (amh)' }).waitFor({ timeout: 20000 });
+    const output = page.locator('textarea[readonly]');
+    await output.waitFor({ state: 'visible' });
+    const reviewText = await output.inputValue();
+    assert.match(reviewText, /NOT TRANSLATED/);
+    assert.match(reviewText, /Astronomy telescope observations remain outside the glossary/);
+    assert.match(reviewText, /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
+    await page.getByText(/not full-sentence machine translation/i).waitFor();
+    await page.close();
+  }
+
+  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer and generic Translate PDF route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
