@@ -132,7 +132,8 @@ export async function repairPdf(
 
   // 2. Attempt standard load
   let standardDoc: PDFDocument | null = null;
-  let isCorrupted = false;
+  // A missing PDF header must never be labelled healthy, even if a permissive parser opens it.
+  let isCorrupted = headerOffset < 0;
 
   try {
     standardDoc = await PDFDocument.load(workingBytes, {
