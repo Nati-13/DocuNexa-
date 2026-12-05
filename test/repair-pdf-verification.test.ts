@@ -19,6 +19,21 @@ async function runRepairPdfVerificationTests() {
   assert.match(verified.filename, /Verified/);
   assert.equal(verified.recoveredPages, 1);
 
+  // A recoverable PDF with a UTF-8 BOM and whitespace before %PDF- must
+  // be normalized without dropping page content, then reopened by both parsers.
+  const prefixedInput = toArrayBuffer(Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf, 0x0d, 0x0a, 0x20, 0x09]),
+    Buffer.from(sourceBytes),
+  ]));
+  const prefixed = await repairPdf(prefixedInput, 'repair-leading-preamble');
+  assert.equal(prefixed.status, 'Repaired');
+  assert.equal(prefixed.dualParserVerified, true);
+  assert.equal(prefixed.recoveredPages, 1);
+  assert.ok(prefixed.bytes);
+  const normalizedPrefixed = await PDFDocument.load(prefixed.bytes!);
+  assert.equal(normalizedPrefixed.getPageCount(), 1);
+  assert.match(prefixed.diagnostics.join(' '), /Trimming leading preamble\/BOM bytes/i);
+
   // A second-parser failure must never be converted into a green "Verified" result.
   const secondaryFailure = await repairPdf(
     input,
