@@ -421,7 +421,12 @@ try {
       }),
     });
     await page.getByRole('button', { name: 'Extract embedded images' }).click();
-    await page.getByRole('heading', { name: 'Embedded images extracted' }).waitFor({ timeout: 20000 });
+    try {
+      await page.getByRole('heading', { name: 'Embedded images extracted' }).waitFor({ timeout: 20000 });
+    } catch {
+      const visibleWorkspace = await page.locator('body').innerText();
+      throw new Error('Extract Images from PDF failed to reach a result state. Visible workspace: ' + visibleWorkspace.slice(-2500));
+    }
     await page.getByText(/embedded raster image\(s\) extracted as PNG/).waitFor();
     const [download] = await Promise.all([
       page.waitForEvent('download'),
