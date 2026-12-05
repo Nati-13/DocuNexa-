@@ -831,7 +831,7 @@ try {
     await pageNumberInput.fill('2');
     await pageNumberInput.dispatchEvent('change');
     await page.getByRole('button', { name: 'Current Page (2) Only' }).click();
-    await page.getByLabel('Annotation Text').fill('EDIT_STAMP_ONLY_PAGE_TWO');
+    await page.locator('textarea').first().fill('EDIT_STAMP_ONLY_PAGE_TWO');
     await page.getByRole('button', { name: 'Stamp Text onto PDF' }).click();
     const downloadButton = page.locator('button[aria-label^="Download "]').first();
     await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
