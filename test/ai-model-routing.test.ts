@@ -1,21 +1,42 @@
 import assert from 'node:assert/strict';
-import { isDocumentAiTask, resolveNvidiaModel } from '../src/lib/ai/modelRouting';
+import { isDocumentAiTask, resolveNvidiaModel, DEFAULT_NVIDIA_MODEL } from '../src/lib/ai/modelRouting';
+import { parseJsonObjectResponse } from '../src/lib/ai/jsonResponse';
 import { NvidiaProviderAdapter } from '../src/lib/ai/providers/nvidiaAdapter';
 import { AiGateway } from '../src/lib/ai/gateway';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 
+const ULTRA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+const LEGACY_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+
+function verifyUltraJsonExtraction(): void {
+  const parsed = parseJsonObjectResponse(
+    'Final result:\n```json\n{"message":"brace } and escaped quote \\"inside\\"","nested":{"count":2}}\n```'
+  );
+  assert.deepEqual(parsed, {
+    message: 'brace } and escaped quote "inside"',
+    nested: { count: 2 },
+  });
+
+  assert.deepEqual(
+    parseJsonObjectResponse('<think>internal reasoning is excluded</think> Answer: {"ok":true} trailing text'),
+    { ok: true }
+  );
+
+  assert.throws(() => parseJsonObjectResponse('not JSON'), /valid JSON object/);
+  assert.throws(() => parseJsonObjectResponse('[1, 2, 3]'), /valid JSON object/);
+  assert.throws(() => parseJsonObjectResponse(''), /empty/);
+}
+
 async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
   const envKeys = [
     'DOCUNEXA_AI_ENABLED',
+    'DOCUNEXA_KILL_SWITCH_AI',
     'NVIDIA_API_KEY',
     'NVIDIA_MODEL',
     'NVIDIA_API_BASE_URL',
-    'NVIDIA_DOCUMENT_MODEL',
     'NVIDIA_ALLOW_PROTOTYPE_ENDPOINT',
     'NVIDIA_PROTOTYPE_ZERO_COST',
-    'NVIDIA_DOCUMENT_PRICE_INPUT_PER_MILLION',
-    'NVIDIA_DOCUMENT_PRICE_OUTPUT_PER_MILLION',
     'NVIDIA_PRICE_INPUT_PER_MILLION',
     'NVIDIA_PRICE_OUTPUT_PER_MILLION',
     'NODE_ENV',
@@ -29,15 +50,14 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
 
   try {
     process.env.DOCUNEXA_AI_ENABLED = 'true';
+    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
     process.env.NVIDIA_API_KEY = 'synthetic-nvidia-test-key';
+    process.env.NVIDIA_MODEL = ULTRA_MODEL;
     process.env.NVIDIA_API_BASE_URL = 'https://integrate.api.nvidia.com/v1';
-    process.env.NVIDIA_DOCUMENT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
     process.env.NVIDIA_ALLOW_PROTOTYPE_ENDPOINT = 'true';
     process.env.NVIDIA_PROTOTYPE_ZERO_COST = 'true';
     (process.env as any).NODE_ENV = 'production';
     process.env.VERCEL_ENV = 'preview';
-    delete process.env.NVIDIA_DOCUMENT_PRICE_INPUT_PER_MILLION;
-    delete process.env.NVIDIA_DOCUMENT_PRICE_OUTPUT_PER_MILLION;
     delete process.env.NVIDIA_PRICE_INPUT_PER_MILLION;
     delete process.env.NVIDIA_PRICE_OUTPUT_PER_MILLION;
 
@@ -50,11 +70,12 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
     }) as typeof fetch;
 
     const previewAdapter = new NvidiaProviderAdapter();
+    assert.equal(previewAdapter.defaultModel, ULTRA_MODEL);
+
     await assert.rejects(
       () => previewAdapter.executeChat({
         requestId: 'synthetic-prototype-missing-classification',
-        model: 'nvidia/nemotron-3-ultra-550b-a55b',
-        messages: [{ role: 'user', content: 'Document text not explicitly marked synthetic.' }],
+        messages: [{ role: 'user', content: 'Unclassified user-provided text.' }],
         metadata: { task: 'document_translation' },
       }),
       /accepts synthetic content only/
@@ -62,47 +83,45 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
 
     const previewResult = await previewAdapter.executeChat({
       requestId: 'synthetic-preview-model-route',
-      model: 'nvidia/nemotron-3-ultra-550b-a55b',
-      messages: [{ role: 'user', content: 'Synthetic fixture only: translate hello.' }],
+      messages: [{ role: 'user', content: 'Synthetic fixture only: translate the word chapter.' }],
+      // Legacy callers may still carry this hint; the NVIDIA Ultra adapter never sends native JSON mode.
       responseFormat: { type: 'json_object' },
       metadata: { task: 'document_translation', dataClassification: 'synthetic' },
     });
 
-    assert.equal(previewResult.model, 'nvidia/nemotron-3-ultra-550b-a55b');
+    assert.equal(previewResult.model, ULTRA_MODEL);
     assert.equal(previewResult.usage.estimatedCostUsd, 0);
-    assert.equal(capturedBody?.model, 'nvidia/nemotron-3-ultra-550b-a55b');
+    assert.equal(capturedBody?.model, ULTRA_MODEL);
     assert.equal(capturedBody?.reasoning_effort, 'medium');
-    assert.equal(capturedBody?.response_format, undefined, 'Ultra must not receive unsupported native JSON mode.');
+    assert.equal(capturedBody?.response_format, undefined);
 
-    // The synthetic-data restriction also applies to non-document tasks.
+    // The support role also uses Ultra; it cannot switch to the retired 3.5 model.
+    const supportResult = await previewAdapter.executeChat({
+      requestId: 'synthetic-preview-support-role',
+      messages: [{ role: 'user', content: 'Synthetic support fixture.' }],
+      metadata: { task: 'support_qa', dataClassification: 'synthetic', reasoningEffort: 'none' },
+    });
+    assert.equal(supportResult.model, ULTRA_MODEL);
+    assert.equal(capturedBody?.model, ULTRA_MODEL);
+    assert.equal(capturedBody?.reasoning_effort, 'none');
+    assert.equal(capturedBody?.response_format, undefined);
+
     await assert.rejects(
       () => previewAdapter.executeChat({
-        requestId: 'synthetic-prototype-support-unclassified',
-        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-        messages: [{ role: 'user', content: 'A support question without classification.' }],
-        metadata: { task: 'support_qa' },
+        requestId: 'retired-model-rejection',
+        model: LEGACY_MODEL,
+        messages: [{ role: 'user', content: 'Synthetic legacy-model rejection test.' }],
+        metadata: { task: 'support_qa', dataClassification: 'synthetic' },
       }),
-      /accepts synthetic content only/
+      /Only the configured NVIDIA model/
     );
-
-    // Nemotron 3.5 retains native JSON response mode for structured planning tasks.
-    process.env.NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-    const standardResult = await previewAdapter.executeChat({
-      requestId: 'synthetic-preview-standard-model',
-      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-      messages: [{ role: 'user', content: 'Synthetic support fixture.' }],
-      responseFormat: { type: 'json_object' },
-      metadata: { task: 'support_qa', dataClassification: 'synthetic' },
-    });
-    assert.equal(standardResult.model, 'nvidia/nemotron-3.5-lightning-30b-a3b');
-    assert.deepEqual(capturedBody?.response_format, { type: 'json_object' });
-    assert.equal(capturedBody?.reasoning_effort, undefined);
 
     process.env.VERCEL_ENV = 'production';
     await assert.rejects(
       () => previewAdapter.executeChat({
         requestId: 'synthetic-production-block',
         messages: [{ role: 'user', content: 'synthetic only' }],
+        metadata: { dataClassification: 'synthetic' },
       }),
       /permanently prohibited in production/
     );
@@ -115,17 +134,17 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
   }
 }
 
-async function verifyGatewayUsesTaskRoutingAndProviderSpecificFallback(): Promise<void> {
+async function verifyEveryGatewayTaskUsesOneModelAndFallbackRemainsProviderSpecific(): Promise<void> {
   const previous = {
     DOCUNEXA_AI_ENABLED: process.env.DOCUNEXA_AI_ENABLED,
     DOCUNEXA_KILL_SWITCH_AI: process.env.DOCUNEXA_KILL_SWITCH_AI,
-    NVIDIA_DOCUMENT_MODEL: process.env.NVIDIA_DOCUMENT_MODEL,
+    NVIDIA_MODEL: process.env.NVIDIA_MODEL,
   };
 
   try {
     process.env.DOCUNEXA_AI_ENABLED = 'true';
     delete process.env.DOCUNEXA_KILL_SWITCH_AI;
-    process.env.NVIDIA_DOCUMENT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+    process.env.NVIDIA_MODEL = ULTRA_MODEL;
 
     const ledger = AiUsageLedger.resetInstance();
     ledger.setMonthlySpendCeiling(100);
@@ -139,17 +158,28 @@ async function verifyGatewayUsesTaskRoutingAndProviderSpecificFallback(): Promis
       usageLedger: ledger,
     });
 
-    await gateway.executeChat({
-      requestId: 'model-route-document-task',
-      planId: 'free',
-      messages: [{ role: 'user', content: 'Synthetic document fixture only.' }],
-      metadata: { task: 'document_chat' },
-    });
+    const tasks = [
+      'support_qa',
+      'tool_instruction_parser',
+      'tool_planning',
+      'document_chat',
+      'document_translation',
+      'document_summarization',
+    ];
 
-    assert.equal(
-      primary.requestsReceived[0]?.model,
-      'nvidia/nemotron-3-ultra-550b-a55b',
-      'Document task must use the configured Ultra model.'
+    for (const task of tasks) {
+      await gateway.executeChat({
+        requestId: `single-model-${task}`,
+        planId: 'free',
+        messages: [{ role: 'user', content: 'Synthetic fixture only.' }],
+        metadata: { task },
+      });
+    }
+
+    assert.deepEqual(
+      primary.requestsReceived.map((request) => request.model),
+      tasks.map(() => primary.defaultModel),
+      'Every task must use the same configured primary-provider model.'
     );
 
     const failingPrimary = new MockProviderAdapter('Failing Primary', { mode: 'server_error' });
@@ -161,7 +191,7 @@ async function verifyGatewayUsesTaskRoutingAndProviderSpecificFallback(): Promis
     });
 
     await fallbackGateway.executeChat({
-      requestId: 'model-route-fallback-task',
+      requestId: 'single-model-provider-fallback',
       planId: 'free',
       messages: [{ role: 'user', content: 'Synthetic fixture for fallback.' }],
       metadata: { task: 'document_chat' },
@@ -170,28 +200,24 @@ async function verifyGatewayUsesTaskRoutingAndProviderSpecificFallback(): Promis
     assert.equal(
       fallback.requestsReceived[0]?.model,
       fallback.defaultModel,
-      'Fallback must use the secondary provider model, not the NVIDIA model identifier.'
+      'Fallback must use the secondary provider model, not an NVIDIA model identifier.'
     );
   } finally {
     if (previous.DOCUNEXA_AI_ENABLED === undefined) delete process.env.DOCUNEXA_AI_ENABLED;
     else process.env.DOCUNEXA_AI_ENABLED = previous.DOCUNEXA_AI_ENABLED;
     if (previous.DOCUNEXA_KILL_SWITCH_AI === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
     else process.env.DOCUNEXA_KILL_SWITCH_AI = previous.DOCUNEXA_KILL_SWITCH_AI;
-    if (previous.NVIDIA_DOCUMENT_MODEL === undefined) delete process.env.NVIDIA_DOCUMENT_MODEL;
-    else process.env.NVIDIA_DOCUMENT_MODEL = previous.NVIDIA_DOCUMENT_MODEL;
+    if (previous.NVIDIA_MODEL === undefined) delete process.env.NVIDIA_MODEL;
+    else process.env.NVIDIA_MODEL = previous.NVIDIA_MODEL;
     AiUsageLedger.resetInstance();
   }
 }
 
 async function runModelRoutingTests(): Promise<void> {
-  const original = {
-    NVIDIA_MODEL: process.env.NVIDIA_MODEL,
-    NVIDIA_DOCUMENT_MODEL: process.env.NVIDIA_DOCUMENT_MODEL,
-  };
+  const original = process.env.NVIDIA_MODEL;
 
   try {
-    process.env.NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-    process.env.NVIDIA_DOCUMENT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+    process.env.NVIDIA_MODEL = ULTRA_MODEL;
 
     assert.equal(isDocumentAiTask('document_translation'), true);
     assert.equal(isDocumentAiTask('document_chat'), true);
@@ -199,49 +225,41 @@ async function runModelRoutingTests(): Promise<void> {
     assert.equal(isDocumentAiTask('tool_instruction_parser'), false);
     assert.equal(isDocumentAiTask('tool_planning'), false);
 
-    assert.equal(
-      resolveNvidiaModel('document_translation'),
-      'nvidia/nemotron-3-ultra-550b-a55b'
-    );
-    assert.equal(
-      resolveNvidiaModel('document_chat'),
-      'nvidia/nemotron-3-ultra-550b-a55b'
-    );
-    assert.equal(
-      resolveNvidiaModel('support_qa'),
-      'nvidia/nemotron-3.5-lightning-30b-a3b'
-    );
-    assert.equal(
-      resolveNvidiaModel('tool_instruction_parser'),
-      'nvidia/nemotron-3.5-lightning-30b-a3b'
-    );
-    assert.equal(
-      resolveNvidiaModel('tool_planning'),
-      'nvidia/nemotron-3.5-lightning-30b-a3b'
-    );
-    assert.equal(
-      resolveNvidiaModel('document_translation', 'nvidia/custom-approved-model'),
-      'nvidia/custom-approved-model'
+    const tasks = [
+      'document_translation',
+      'document_chat',
+      'document_summarization',
+      'document_rewriting',
+      'document_assistance',
+      'support_qa',
+      'tool_instruction_parser',
+      'tool_planning',
+    ];
+    for (const task of tasks) {
+      assert.equal(resolveNvidiaModel(task), ULTRA_MODEL, `${task} must use Nemotron 3 Ultra.`);
+    }
+
+    assert.equal(resolveNvidiaModel('support_qa', ULTRA_MODEL), ULTRA_MODEL);
+    assert.throws(
+      () => resolveNvidiaModel('support_qa', LEGACY_MODEL),
+      /per-request model overrides are disabled/
     );
 
-    delete process.env.NVIDIA_DOCUMENT_MODEL;
-    assert.throws(
-      () => resolveNvidiaModel('document_translation'),
-      /NVIDIA_DOCUMENT_MODEL is not configured/
-    );
+    // The document-specific environment variable is no longer read or required.
+    delete process.env.NVIDIA_MODEL;
+    assert.equal(resolveNvidiaModel('document_translation'), DEFAULT_NVIDIA_MODEL);
   } finally {
-    if (original.NVIDIA_MODEL === undefined) delete process.env.NVIDIA_MODEL;
-    else process.env.NVIDIA_MODEL = original.NVIDIA_MODEL;
-    if (original.NVIDIA_DOCUMENT_MODEL === undefined) delete process.env.NVIDIA_DOCUMENT_MODEL;
-    else process.env.NVIDIA_DOCUMENT_MODEL = original.NVIDIA_DOCUMENT_MODEL;
+    if (original === undefined) delete process.env.NVIDIA_MODEL;
+    else process.env.NVIDIA_MODEL = original;
   }
 
+  verifyUltraJsonExtraction();
   await verifyPrototypePreviewAndProductionBoundary();
-  await verifyGatewayUsesTaskRoutingAndProviderSpecificFallback();
-  console.log('AI model routing tests passed.');
+  await verifyEveryGatewayTaskUsesOneModelAndFallbackRemainsProviderSpecific();
+  console.log('AI single-model routing tests passed.');
 }
 
 runModelRoutingTests().catch((error) => {
-  console.error('AI model routing tests failed:', error);
+  console.error('AI single-model routing tests failed:', error);
   process.exitCode = 1;
 });
