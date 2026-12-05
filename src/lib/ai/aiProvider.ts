@@ -92,17 +92,20 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
       };
     });
 
-    // Match a single capitalized term, then retain its actual definition sentence.
-    // The term pattern deliberately excludes whitespace so it cannot consume the
-    // "is defined as" phrase while backtracking.
-    const definitionPattern = /\\b([A-Z][A-Za-z-]{2,25})\\s+(?:is defined as|refers to|is an?)\\s+([^.!?\\n]{15,150}[.!?])/g;
+    // Run definition detection against reconstructed paragraphs so sentences
+    // wrapped across PDF text lines are evaluated as one piece of evidence.
     const keyDefinitions: { term: string; definition: string }[] = [];
-    let definitionMatch: RegExpExecArray | null;
-    while ((definitionMatch = definitionPattern.exec(text)) && keyDefinitions.length < 5) {
-      keyDefinitions.push({
-        term: definitionMatch[1].trim(),
-        definition: definitionMatch[2].trim(),
-      });
+    const definitionPattern = /\\b([A-Z][A-Za-z-]{2,25})\\s+(?:is defined as|refers to|is an?)\\s+([^.!?]{15,300}[.!?])/;
+    for (const paragraph of paragraphs) {
+      if (keyDefinitions.length >= 5) break;
+      const normalizedParagraph = paragraph.replace(/\\s+/g, ' ').trim();
+      const match = normalizedParagraph.match(definitionPattern);
+      if (match) {
+        keyDefinitions.push({
+          term: match[1].trim(),
+          definition: match[2].trim(),
+        });
+      }
     }
 
     // Questions are tied to actual extracted section headings; no headings means none.
