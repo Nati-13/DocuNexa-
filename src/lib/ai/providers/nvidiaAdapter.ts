@@ -2,7 +2,7 @@
  * DocuNexa 2.0 — Primary AI Provider Adapter (NVIDIA API Catalog)
  *
  * Implements the OpenAI-compatible chat completion specification for the
- * configurable Nemotron 3.5 default model and Nemotron 3 Ultra document model.
+ * single configured Nemotron 3 Ultra model used across all NVIDIA AI roles.
  *
  * COMPLIANCE & LEGAL NOTICE:
  * The NVIDIA API Catalog trial is strictly for internal development and synthetic
@@ -50,7 +50,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
 
   constructor(options?: NvidiaAdapterOptions) {
     this.apiKey = options?.apiKey ?? process.env.NVIDIA_API_KEY?.trim();
-    this.defaultModel = process.env.NVIDIA_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b';
+    this.defaultModel = process.env.NVIDIA_MODEL?.trim() || 'nvidia/nemotron-3-ultra-550b-a55b';
     const envBase = process.env.NVIDIA_API_BASE_URL?.trim();
     this.baseUrl = (options?.baseUrl ?? envBase ?? 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
     this.defaultTimeoutMs = options?.timeoutMs ?? 15000;
@@ -95,18 +95,21 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
 
   public getPricing(model?: string): { inputPricePerM: number; outputPricePerM: number } {
     const targetModel = model || this.defaultModel;
-    const documentModel = process.env.NVIDIA_DOCUMENT_MODEL?.trim();
-    const isDocumentModel = Boolean(documentModel && targetModel === documentModel);
+    if (targetModel !== this.defaultModel) {
+      throw new AiPricingError(
+        `Only the configured NVIDIA model "${this.defaultModel}" is enabled; pricing for "${targetModel}" is not accepted.`,
+        this.id
+      );
+    }
+
     const inputRaw =
       this.optionsInputPrice ??
-      (isDocumentModel
-        ? process.env.NVIDIA_DOCUMENT_PRICE_INPUT_PER_MILLION?.trim()
-        : process.env.NVIDIA_PRICE_INPUT_PER_MILLION?.trim() ?? process.env.AI_MODEL_INPUT_PRICE_PER_MILLION?.trim());
+      process.env.NVIDIA_PRICE_INPUT_PER_MILLION?.trim() ??
+      process.env.AI_MODEL_INPUT_PRICE_PER_MILLION?.trim();
     const outputRaw =
       this.optionsOutputPrice ??
-      (isDocumentModel
-        ? process.env.NVIDIA_DOCUMENT_PRICE_OUTPUT_PER_MILLION?.trim()
-        : process.env.NVIDIA_PRICE_OUTPUT_PER_MILLION?.trim() ?? process.env.AI_MODEL_OUTPUT_PRICE_PER_MILLION?.trim());
+      process.env.NVIDIA_PRICE_OUTPUT_PER_MILLION?.trim() ??
+      process.env.AI_MODEL_OUTPUT_PRICE_PER_MILLION?.trim();
 
     const zeroCostPrototypeAllowed =
       this.isApprovedPrototypeEvaluation() && process.env.NVIDIA_PROTOTYPE_ZERO_COST === 'true';
@@ -116,7 +119,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
         return { inputPricePerM: 0, outputPricePerM: 0 };
       }
       throw new AiPricingError(
-        `Pricing configuration missing for provider "${this.id}" model "${targetModel}". Configure both model-specific input and output prices per million tokens.`,
+        `Pricing configuration missing for provider "${this.id}" model "${targetModel}". Configure both input and output prices per million tokens.`,
         this.id
       );
     }
@@ -198,9 +201,14 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       throw new AiInvalidInputError('Chat messages array cannot be empty.');
     }
 
-    const model = request.model || this.defaultModel;
+    if (request.model && request.model !== this.defaultModel) {
+      throw new AiInvalidInputError(
+        `Only the configured NVIDIA model "${this.defaultModel}" is enabled for all tasks.`
+      );
+    }
+    const model = this.defaultModel;
 
-    // 4. Validate model pricing before issuing external request (fail closed if unknown/unpriced)
+    // 4. Validate the single model's pricing before issuing an external request.
     this.getPricing(model);
     const timeoutMs = request.timeoutMs || this.defaultTimeoutMs;
     const attemptId = request.attemptId || `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -222,23 +230,14 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
         max_tokens: request.maxTokens ?? 2048,
       };
 
-      const isUltraModel =
-        model === process.env.NVIDIA_DOCUMENT_MODEL?.trim() ||
-        model === 'nvidia/nemotron-3-ultra-550b-a55b';
+      const effort = request.metadata?.reasoningEffort;
+      // Ultra supports none/medium/high reasoning. Medium is the default;
+      // structured parsing callers can opt out of extra reasoning tokens.
+      payload.reasoning_effort =
+        effort === 'none' || effort === 'medium' || effort === 'high' ? effort : 'medium';
 
-      if (isUltraModel) {
-        const effort = request.metadata?.reasoningEffort;
-        // Medium is the safe default for latency and reasoning-token control.
-        // Trusted callers may explicitly request none or high when appropriate.
-        payload.reasoning_effort =
-          effort === 'none' || effort === 'medium' || effort === 'high' ? effort : 'medium';
-      }
-
-      // Nemotron 3 Ultra does not support native structured-output mode.
-      // Its callers must prompt for JSON, parse it, and validate it server-side.
-      if (request.responseFormat?.type === 'json_object' && !isUltraModel) {
-        payload.response_format = { type: 'json_object' };
-      }
+      // Native JSON response formatting is intentionally omitted for Ultra.
+      // Callers parse the response and validate it against their own schemas.
 
       const res = await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
