@@ -262,7 +262,7 @@ function sanitizeOfficeText(raw: string, allowUnsupported = false): string {
  */
 function wrapText(text: string, maxChars = 80): string[] {
   if (!text || text.length <= maxChars) return [text];
-  const words = text.split(/\\s+/).filter(Boolean);
+  const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
@@ -409,7 +409,7 @@ export async function convertWordToPdf(
           yPos -= 24;
         } else {
           const xOffset = isBullet ? 62 : 50;
-          if (isBullet && !wrapped[lineIndex].startsWith('•') && !/^\\d+[\\.\\)]/.test(wrapped[lineIndex])) {
+          if (isBullet && !wrapped[lineIndex].startsWith('•') && !/^\d+[\.\)]/.test(wrapped[lineIndex])) {
             currentPage.drawText('•', { x: 52, y: yPos, size: 10, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
           }
           currentPage.drawText(wrapped[lineIndex], {
@@ -443,9 +443,9 @@ export async function convertWordToPdf(
 }
 
 /**
- * Reconstructs PowerPoint presentation slides (.pptx) into a PDF slide deck.
- * Parses slide XML files and extracts slide titles and bullet points into
- * 16:9 widescreen presentation slides with clean formatting.
+ * Produces a text-only outline-style PDF from PowerPoint OpenXML slide paragraphs.
+ * Uses the presentation relationship order and creates overflow pages instead of
+ * dropping text. It does not render slide graphics or preserve the visual layout.
  */
 export async function convertPowerPointToPdf(
   pptxBuffer: ArrayBuffer,
@@ -482,7 +482,7 @@ export async function convertPowerPointToPdf(
 
   // Prefer the order declared by ppt/presentation.xml rather than assuming
   // slide filenames are the same as the user's presentation order.
-  const slideFilesInArchive = Object.keys(zip.files).filter((file) => /^ppt\\/slides\\/slide\\d+\\.xml$/.test(file));
+  const slideFilesInArchive = Object.keys(zip.files).filter((file) => /^ppt\/slides\/slide\d+\.xml$/.test(file));
   const presentationFile = zip.files['ppt/presentation.xml'];
   const relationshipsFile = zip.files['ppt/_rels/presentation.xml.rels'];
   let slideFiles: string[] = [];
@@ -491,15 +491,15 @@ export async function convertPowerPointToPdf(
     const presentationXml = await safeReadZipEntryString(presentationFile, 5 * 1024 * 1024);
     const relationshipsXml = await safeReadZipEntryString(relationshipsFile, 5 * 1024 * 1024);
     const relationshipTargets = new Map<string, string>();
-    const relationshipMatches = relationshipsXml.match(/<Relationship\\b[^>]*\\bId="([^"]+)"[^>]*\\bTarget="([^"]+)"[^>]*\\/?>/g) || [];
+    const relationshipMatches = relationshipsXml.match(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"[^>]*\/?>/g) || [];
     for (const relationship of relationshipMatches) {
-      const id = relationship.match(/\\bId="([^"]+)"/)?.[1];
-      const target = relationship.match(/\\bTarget="([^"]+)"/)?.[1];
-      const filename = target?.match(/(?:^|\\/)(slide\\d+\\.xml)$/)?.[1];
+      const id = relationship.match(/\bId="([^"]+)"/)?.[1];
+      const target = relationship.match(/\bTarget="([^"]+)"/)?.[1];
+      const filename = target?.match(/(?:^|\/)(slide\d+\.xml)$/)?.[1];
       if (id && filename) relationshipTargets.set(id, filename);
     }
 
-    const orderedIds = [...presentationXml.matchAll(/<p:sldId\\b[^>]*\\br:id="([^"]+)"/g)].map((match) => match[1]);
+    const orderedIds = [...presentationXml.matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/g)].map((match) => match[1]);
     slideFiles = orderedIds
       .map((id) => relationshipTargets.get(id))
       .filter((filename): filename is string => Boolean(filename))
@@ -509,8 +509,8 @@ export async function convertPowerPointToPdf(
 
   if (slideFiles.length === 0) {
     slideFiles = [...slideFilesInArchive].sort((a, b) => {
-      const numA = Number(a.match(/slide(\\d+)\\.xml$/)?.[1] || 0);
-      const numB = Number(b.match(/slide(\\d+)\\.xml$/)?.[1] || 0);
+      const numA = Number(a.match(/slide(\d+)\.xml$/)?.[1] || 0);
+      const numB = Number(b.match(/slide(\d+)\.xml$/)?.[1] || 0);
       return numA - numB;
     });
   }
@@ -527,11 +527,11 @@ export async function convertPowerPointToPdf(
 
   for (let idx = 0; idx < slideFiles.length; idx++) {
     const slideXml = await safeReadZipEntryString(zip.files[slideFiles[idx]], 25 * 1024 * 1024);
-    const pMatches = slideXml.match(/<a:p[\\s>][\\s\\S]*?<\\/a:p>/g) || [];
+    const pMatches = slideXml.match(/<a:p[\s>][\s\S]*?<\/a:p>/g) || [];
     const paragraphs: string[] = [];
 
     for (const pXml of pMatches) {
-      const tMatches = pXml.match(/<a:t(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/a:t>/g) || [];
+      const tMatches = pXml.match(/<a:t(?:\s+[^>]*)?>([\s\S]*?)<\/a:t>/g) || [];
       const text = tMatches.map((item) => item.replace(/<[^>]+>/g, '')).join('').trim();
       const sanitized = sanitizeOfficeText(text);
       if (sanitized.length > 0) paragraphs.push(sanitized);
