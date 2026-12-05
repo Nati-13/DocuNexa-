@@ -144,6 +144,30 @@ export async function repairPdf(
     diagnostics.push(`Standard parser failure: ${err.message || err}`);
   }
 
+  // A valid PDF found after a leading preamble is already a complete parsed
+  // document. Save that parsed document directly instead of copying its pages
+  // into a second PDF (which can unnecessarily discard page-level structures).
+  if (standardDoc && !isCorrupted && wasRealigned) {
+    const pageCount = standardDoc.getPageCount();
+    diagnostics.push(`PDF-lib opened the PDF after trimming the leading preamble and enumerated ${pageCount} page(s).`);
+    onProgress?.(70, 'Normalizing the realigned PDF and verifying it with PDF.js...');
+    const normalizedBytes = await standardDoc.save();
+    const secondaryCheck = await verifySecondaryParser(normalizedBytes, pageCount);
+    diagnostics.push(secondaryCheck.detail);
+    onProgress?.(100, 'Diagnostic complete.');
+    return {
+      status: secondaryCheck.verified ? 'Repaired' : 'Parsed, Not Verified',
+      filename: secondaryCheck.verified
+        ? `${baseName} - (Repaired).pdf`
+        : `${baseName} - (Parsed, Not Verified).pdf`,
+      bytes: normalizedBytes,
+      recoveredPages: pageCount,
+      failedPages: 0,
+      diagnostics,
+      dualParserVerified: secondaryCheck.verified,
+    };
+  }
+
   // If standard load succeeded and it was NOT offset/realigned
   if (standardDoc && !isCorrupted && !wasRealigned) {
     const pageCount = standardDoc.getPageCount();
