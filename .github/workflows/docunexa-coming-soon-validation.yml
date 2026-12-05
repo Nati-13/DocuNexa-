@@ -18,6 +18,16 @@ on:
       - "src/app/api/ai/tool-planner/route.ts"
       - "src/components/tools/ActivatedComingSoonTools.tsx"
       - "src/components/tools/RedactPdfTool.tsx"
+      - "src/components/pdf/PdfWorkspace.tsx"
+      - "src/components/tools/EditPdfTool.tsx"
+      - "src/lib/tools/repairPdf.ts"
+      - "src/lib/tools/ocrPdf.ts"
+      - "src/lib/tools/officeToPdf.ts"
+      - "src/lib/tools/aiSummarizer.ts"
+      - "src/lib/tools/translatePdf.ts"
+      - "src/lib/tools/pdfToPdfA.ts"
+      - "test/repair-pdf-verification.test.ts"
+      - "test/beta-tool-integrity.test.ts"
       - "src/config/seoInventory.ts"
       - "test/true-pdf-redaction.test.ts"
       - "test/seo-inventory.test.ts"
@@ -64,6 +74,10 @@ jobs:
         run: npm test -- batch-pdf-processing
       - name: True PDF redaction security regression
         run: npm test -- true-pdf-redaction
+      - name: Repair PDF secondary-parser verification
+        run: npm test -- repair-pdf-verification
+      - name: Beta tool file-output integrity
+        run: npm test -- beta-tool-integrity
       - name: SEO and beta disclosure regression
         run: |
           npm test -- seo-inventory
