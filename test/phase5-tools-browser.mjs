@@ -409,6 +409,7 @@ try {
     await query.fill('what is the pdf document');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByText(/Common question words are ignored/).waitFor();
+    await page.getByRole('button', { name: 'Change PDF' }).click();
     await page.locator('input[type="file"]').setInputFiles({
       name: 'image-only-search.pdf',
       mimeType: 'application/pdf',
