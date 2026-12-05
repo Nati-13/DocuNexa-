@@ -49,11 +49,21 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
     }) as typeof fetch;
 
     const previewAdapter = new NvidiaProviderAdapter();
+    await assert.rejects(
+      () => previewAdapter.executeChat({
+        requestId: 'synthetic-prototype-missing-classification',
+        model: 'nvidia/nemotron-3-ultra-550b-a55b',
+        messages: [{ role: 'user', content: 'Document text not explicitly marked synthetic.' }],
+        metadata: { task: 'document_translation' },
+      }),
+      /accepts synthetic document fixtures only/
+    );
+
     const previewResult = await previewAdapter.executeChat({
       requestId: 'synthetic-preview-model-route',
       model: 'nvidia/nemotron-3-ultra-550b-a55b',
       messages: [{ role: 'user', content: 'Synthetic fixture only: translate hello.' }],
-      metadata: { task: 'document_translation' },
+      metadata: { task: 'document_translation', dataClassification: 'synthetic' },
     });
 
     assert.equal(previewResult.model, 'nvidia/nemotron-3-ultra-550b-a55b');

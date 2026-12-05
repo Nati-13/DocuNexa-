@@ -176,6 +176,24 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       );
     }
 
+    // The prototype endpoint may never receive real document content, even on Preview.
+    // Synthetic evaluation must be explicitly classified by the trusted server caller.
+    const documentModel = process.env.NVIDIA_DOCUMENT_MODEL?.trim();
+    const isDocumentModel = Boolean(documentModel && (request.model || this.defaultModel) === documentModel);
+    const isDocumentTask = typeof request.metadata?.task === 'string' &&
+      ['document_translation', 'document_chat', 'document_summarization', 'document_rewriting', 'document_assistance']
+        .includes(request.metadata.task);
+    if (
+      isTrialEndpoint &&
+      (isDocumentModel || isDocumentTask) &&
+      request.metadata?.dataClassification !== 'synthetic'
+    ) {
+      throw new AiAuthenticationError(
+        'The NVIDIA prototype endpoint accepts synthetic document fixtures only. Real document content requires an approved commercial endpoint.',
+        this.id
+      );
+    }
+
     // 3. Credentials check
     if (!this.isConfigured()) {
       throw new AiAuthenticationError(
