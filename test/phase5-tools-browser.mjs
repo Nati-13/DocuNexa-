@@ -797,6 +797,8 @@ try {
   // 12. Generic Translate PDF: confirm terminology substitutions and untouched text are explicit.
   {
     const page = await runOpenBeta('translate-pdf');
+    assert.equal(await page.locator('select option').count(), 1, 'Only the implemented local glossary language should be selectable.');
+    assert.match(await page.locator('select option').first().innerText(), /Amharic/);
     await page.locator('input[type="file"]').setInputFiles({
       name: 'generic-translation-acceptance.pdf',
       mimeType: 'application/pdf',
