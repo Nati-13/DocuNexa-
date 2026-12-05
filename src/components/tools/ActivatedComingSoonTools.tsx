@@ -741,24 +741,24 @@ export function AiPdfTranslatorTool() {
   };
 
   return (
-    <WorkspaceFrame note="This is a limited English-to-Amharic glossary replacement tool, not an AI translator or full sentence translation system. It replaces matched terms only, analyzes at most 25 pages, and exports text without preserving the PDF page layout.">
+    <WorkspaceFrame note="This is a local English-to-Amharic glossary review, not an AI or full-sentence translator. It inspects at most 25 pages. Pages with glossary matches show substitutions; pages without matches are preserved unchanged and marked NOT TRANSLATED. The export is plain text and does not preserve PDF layout.">
       {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF to translate" subtitle="Extract selectable English text and apply supported local Amharic terms" supportedFormats="PDF only · up to 25 MB" /> : (
         <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
           <p className="text-sm font-semibold text-ink">{file.name}</p>
           {busy && <ProcessingProgress progress={progress} statusText={status || 'Translating locally…'} />}
           <ActionButton onClick={translate} disabled={busy}>{busy ? 'Translating…' : 'Translate to Amharic'}</ActionButton>
           {result && <div className="space-y-3 rounded-lg border border-border bg-paper p-4">
-            <p className="text-sm font-semibold text-ink">{result.isSupported ? 'English–Amharic glossary replacement result' : 'No supported glossary replacements found'}</p>
+            <p className="text-sm font-semibold text-ink">{result.isSupported ? 'Glossary substitutions applied — review every page marker' : 'No glossary terms matched — original text preserved'}</p>
             <p className="text-xs text-muted">
               Pages inspected: {result.pagesAnalyzed}/{result.totalPages}. Text pages: {result.pagesWithText}. Pages with glossary replacements: {result.pagesTranslated}. Matched term occurrences: {result.matchedTermsCount}.
             </p>
             {result.remainingPages > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">Only the first {result.pagesAnalyzed} pages were inspected. {result.remainingPages} remaining page(s) were not processed in this beta.</p>}
             {result.pagesSkipped > 0 && <p className="text-xs text-muted">{result.pagesSkipped} inspected page(s) had no supported glossary replacements. English text without glossary matches is not translated.</p>}
-            {result.unsupportedMessage && <p className="text-xs text-muted">{result.unsupportedMessage}</p>}
+            {result.unsupportedMessage && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">{result.unsupportedMessage}</p>}
             {result.translatedText && <>
               <pre className="max-h-96 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-ink">{result.translatedText}</pre>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => downloadFile(new TextEncoder().encode(result.translatedText), sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - Amharic glossary text', 'txt'), 'txt')} className="rounded-md bg-brand px-4 py-2 text-xs font-semibold text-white">Download glossary text (.txt)</button>
+                <button type="button" onClick={() => downloadFile(new TextEncoder().encode(result.translatedText), sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - glossary review text', 'txt'), 'txt')} className="rounded-md bg-brand px-4 py-2 text-xs font-semibold text-white">Download glossary review (.txt)</button>
                 <button type="button" onClick={() => void navigator.clipboard?.writeText(result.translatedText)} className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-ink">Copy result</button>
               </div>
             </>}
