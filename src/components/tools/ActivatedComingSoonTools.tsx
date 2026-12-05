@@ -699,7 +699,7 @@ export function ChatWithPdfTool() {
               Change PDF
             </button>
           </div>
-          <div className="flex gap-2"><input value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }} placeholder="Search for a name, topic, or phrase in the PDF…" className="min-w-0 flex-1 rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" disabled={busy || !question.trim()} onClick={ask} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Search'}</button></div>
+          <div className="flex gap-2"><input value={question} onChange={(e) => { setQuestion(e.target.value); setAnswer(null); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }} placeholder="Search for a name, topic, or phrase in the PDF…" className="min-w-0 flex-1 rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" disabled={busy || !question.trim()} onClick={ask} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Search'}</button></div>
           {answer && <div className="space-y-2 rounded-lg border border-border bg-paper p-4"><p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{answer.text}</p>{answer.pages.length > 0 && <p className="text-xs font-semibold text-brand">Source page(s): {answer.pages.join(', ')}</p>}</div>}
         </div>
       )}
@@ -831,7 +831,8 @@ export function AiPdfTranslatorTool() {
   const chooseFile = async (files: File[]) => {
     const selected = files[0];
     if (!selected) return;
-    try { safePdfFile(selected); setFile(selected); setResult(null); setError(''); }
+    setFile(null); setResult(null); setError('');
+    try { safePdfFile(selected); setFile(selected); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
@@ -851,7 +852,10 @@ export function AiPdfTranslatorTool() {
     <WorkspaceFrame note="This is a local English-to-Amharic glossary review, not an AI or full-sentence translator. It inspects at most 25 pages. Pages with glossary matches show substitutions; pages without matches are preserved unchanged and marked NOT TRANSLATED. The export is plain text and does not preserve PDF layout.">
       {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF to translate" subtitle="Extract selectable English text and apply supported local Amharic terms" supportedFormats="PDF only · up to 25 MB" /> : (
         <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
-          <p className="text-sm font-semibold text-ink">{file.name}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-sm font-semibold text-ink">{file.name}</p>
+            <button type="button" disabled={busy} onClick={() => { setFile(null); setResult(null); setProgress(0); setStatus(''); setError(''); }} className="rounded-md border border-border px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50">Change PDF</button>
+          </div>
           {busy && <ProcessingProgress progress={progress} statusText={status || 'Translating locally…'} />}
           <ActionButton onClick={translate} disabled={busy}>{busy ? 'Translating…' : 'Translate to Amharic'}</ActionButton>
           {result && <div className="space-y-3 rounded-lg border border-border bg-paper p-4">
