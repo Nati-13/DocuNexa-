@@ -2243,7 +2243,7 @@ export default function UniversalToolPage() {
                   onChange={(e) => setTargetLang(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-md border border-border bg-surface text-sm font-semibold text-ink focus:ring-2 focus:ring-brand"
                 >
-                  {SUPPORTED_LANGUAGES_MATRIX.map((lang) => (
+                  {SUPPORTED_LANGUAGES_MATRIX.filter((lang) => lang.isLocallySupported).map((lang) => (
                     <option key={lang.code} value={lang.code}>
                       {lang.name} — {lang.nativeName} [{lang.statusTier}] {lang.isLocallySupported ? '✓ (Locally Supported)' : '• (Requires External Provider)'}
                     </option>
