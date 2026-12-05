@@ -41,17 +41,24 @@ function ActionButton({ children, onClick, disabled }: { children: React.ReactNo
 }
 
 async function resolvePdfImageObject(page: any, objectId: string): Promise<any> {
+  // PDF.js CanvasGraphics uses the "g_" prefix for objects stored in the
+  // document-wide common object pool; all other image objects are page-scoped.
+  const objectPool = objectId.startsWith('g_') ? page.commonObjs : page.objs;
+  if (!objectPool || typeof objectPool.get !== 'function') {
+    throw new Error('PDF.js did not expose the object pool for embedded image "' + objectId + '".');
+  }
+
   try {
-    const resolved = page.objs.get(objectId);
+    const resolved = objectPool.get(objectId);
     if (resolved) return resolved;
   } catch {
-    // PDF.js image objects can resolve asynchronously after the operator list is read.
+    // The decoded image may not be available until the page render resolves it.
   }
 
   return await new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('Timed out while resolving an embedded PDF image.')), 10000);
+    const timeout = window.setTimeout(() => reject(new Error('Timed out while resolving embedded image "' + objectId + '" from the PDF.js ' + (objectId.startsWith('g_') ? 'common' : 'page') + ' object pool.')), 10000);
     try {
-      page.objs.get(objectId, (value: any) => {
+      objectPool.get(objectId, (value: any) => {
         window.clearTimeout(timeout);
         resolve(value);
       });
@@ -60,6 +67,39 @@ async function resolvePdfImageObject(page: any, objectId: string): Promise<any> 
       reject(cause);
     }
   });
+}
+
+async function renderPageToResolveImageObjects(page: any): Promise<void> {
+  // getOperatorList() exposes image-paint operator IDs but does not guarantee
+  // that PDF.js has materialized the corresponding decoded image objects.
+  // A bounded render pass asks the worker to decode/transfer those objects.
+  // The small page canvas is discarded; exported PNGs still come from the
+  // original embedded image objects, not from page screenshots.
+  const fullViewport = page.getViewport({ scale: 1 });
+  const maxSide = 1024;
+  const maxPixels = 1_000_000;
+  const scale = Math.min(
+    0.15,
+    maxSide / Math.max(1, fullViewport.width),
+    maxSide / Math.max(1, fullViewport.height),
+    Math.sqrt(maxPixels / Math.max(1, fullViewport.width * fullViewport.height))
+  );
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(viewport.width));
+  canvas.height = Math.max(1, Math.ceil(viewport.height));
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('The browser could not create the small temporary canvas needed to decode PDF image objects.');
+  }
+
+  try {
+    const renderTask = page.render({ canvasContext: context, viewport, background: '#ffffff' });
+    await renderTask.promise;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 async function embeddedPdfImageToPng(image: any): Promise<Blob> {
@@ -443,6 +483,20 @@ export function ExtractImagesFromPdfTool() {
         for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
           const page = await doc.getPage(pageNumber);
           const operatorList = await page.getOperatorList();
+          const pendingImageObjects = new Map<string, Promise<any>>();
+          for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex += 1) {
+            if (!xObjectOps.has(operatorList.fnArray[opIndex])) continue;
+            const objectId = operatorList.argsArray[opIndex]?.[0];
+            if (typeof objectId === 'string' && objectId && !pendingImageObjects.has(objectId)) {
+              // Subscribe before rendering so the resolved data is captured even
+              // when PDF.js releases a large image from its internal cache later.
+              pendingImageObjects.set(objectId, resolvePdfImageObject(page, objectId));
+            }
+          }
+          if (pendingImageObjects.size > 0) {
+            await renderPageToResolveImageObjects(page);
+            await Promise.all(pendingImageObjects.values());
+          }
           let pageImageIndex = 0;
 
           for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex += 1) {
@@ -457,7 +511,7 @@ export function ExtractImagesFromPdfTool() {
               const pageScopedObjectId = String(pageNumber) + ':' + objectId;
               if (seenXObjects.has(pageScopedObjectId)) continue;
               seenXObjects.add(pageScopedObjectId);
-              imageData = await resolvePdfImageObject(page, objectId);
+              imageData = await pendingImageObjects.get(objectId)!;
             } else if (inlineImageOps.has(op)) {
               imageData = args[0];
             } else {
