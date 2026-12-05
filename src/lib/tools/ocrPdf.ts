@@ -116,9 +116,9 @@ export async function performPdfOcr(
       onProgress?.(pagePct, `Running OCR on page ${p} of ${totalPages}...`);
 
       const pdfPage = await doc.getPage(p);
-      const viewport = pdfPage.getViewport({ scale: 2.0 }); // 2x scale for crisp OCR recognition
-
       let canvas: HTMLCanvasElement | null = null;
+      try {
+      const viewport = pdfPage.getViewport({ scale: 2.0 }); // 2x scale for crisp OCR recognition
       let ctx: CanvasRenderingContext2D | null = null;
 
       if (typeof document !== 'undefined') {
@@ -210,13 +210,20 @@ export async function performPdfOcr(
         }
       }
 
-      // Explicitly free canvas memory after each page
-      canvas.width = 0;
-      canvas.height = 0;
+      } finally {
+        // Release both PDF.js page resources and canvas backing memory even when
+        // rendering, recognition, or PDF serialization throws on this page.
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        if (typeof pdfPage.cleanup === 'function') pdfPage.cleanup();
+      }
     }
   } finally {
-    await worker.terminate();
-    loadingTask.destroy();
+    try { await worker.terminate(); } catch { /* best-effort worker cleanup */ }
+    try { await doc.destroy(); } catch { /* best-effort document cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort loading-task cleanup */ }
   }
 
   // Check if zero characters were genuinely recognized
@@ -253,11 +260,14 @@ export async function performPdfOcr(
     const verifyDoc = await verifyTask.promise;
     for (let p = 1; p <= verifyDoc.numPages; p++) {
       const page = await verifyDoc.getPage(p);
-      const text = await page.getTextContent();
-      const verifiedPageText = text.items.map((i: any) => i.str || '').join('');
-      verifiedTextCount += verifiedPageText.length;
-      verifiedEthiopicCharacterCount += (verifiedPageText.match(/[\u1200-\u137F]/g) || []).length;
+      try {
+        const text = await page.getTextContent();
+        const verifiedPageText = text.items.map((i: any) => i.str || '').join('');
+        verifiedTextCount += verifiedPageText.length;
+        verifiedEthiopicCharacterCount += (verifiedPageText.match(/[\u1200-\u137F]/g) || []).length;
+      } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
     }
+    await verifyDoc.destroy();
     // A partial Latin-only layer is not advertised as fully searchable when
     // Tesseract recognized Ethiopic/Amharic characters that the embedded font
     // cannot encode. The UTF-8 transcript remains the complete text deliverable.
@@ -265,7 +275,7 @@ export async function performPdfOcr(
   } catch (err: any) {
     console.warn('OCR output verification warning:', err);
   } finally {
-    verifyTask.destroy();
+    try { await verifyTask.destroy(); } catch { /* best-effort verification cleanup */ }
   }
 
   onProgress?.(100, 'Searchable PDF and UTF-8 transcript generated!');
