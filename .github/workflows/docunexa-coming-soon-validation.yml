@@ -20,6 +20,7 @@ on:
       - "src/components/tools/RedactPdfTool.tsx"
       - "src/components/pdf/PdfWorkspace.tsx"
       - "src/components/tools/EditPdfTool.tsx"
+      - "src/components/tools/PdfToPdfaTool.tsx"
       - "src/lib/tools/repairPdf.ts"
       - "src/lib/tools/ocrPdf.ts"
       - "src/lib/tools/officeToPdf.ts"
