@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
@@ -284,7 +285,23 @@ try {
     await page.close();
   }
 
-  // 6. Humanizer: run a deterministic local edit and inspect its output.
+  // 6. PDF Translator: process a synthetic PDF containing supported glossary terms.
+  {
+    const page = await runOpenBeta('ai-pdf-translator');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'translation-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('The chapter summary includes a lesson and a question.'),
+    });
+    await page.getByRole('button', { name: 'Translate to Amharic' }).click();
+    await page.getByText('Local glossary translation result').waitFor({ timeout: 15000 });
+    const output = page.locator('pre');
+    await output.waitFor({ state: 'visible' });
+    assert.match(await output.innerText(), /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
+    await page.close();
+  }
+
+  // 7. Humanizer: run a deterministic local edit and inspect its output.
   {
     const page = await runOpenBeta('ai-humanizer');
     await page.getByLabel('Text to improve').fill('I am doing this in order to finish the task.');
@@ -296,7 +313,7 @@ try {
     await page.close();
   }
 
-  // 7. Writing detector: run the descriptive statistics workflow.
+  // 8. Writing detector: run the descriptive statistics workflow.
   {
     const page = await runOpenBeta('ai-writing-detector');
     const sampleText = Array.from({ length: 48 }, (_, index) => 'Document analysis sample word ' + index + ' explains the process clearly.').join(' ');
@@ -306,7 +323,39 @@ try {
     await page.close();
   }
 
-  console.log('PASS: homepage and tools directory, 43 open tools, 9 open-beta routes, seven functional workspace flows, search/filter, mobile layout, and all published routes.'); 
+  // 9. Secure redaction: rasterize and redact a real synthetic footer area, then verify the downloaded PDF.
+  {
+    const page = await runOpenBeta('secure-pdf-redaction');
+    const fixture = await PDFDocument.create();
+    const fixturePage = fixture.addPage([612, 792]);
+    fixturePage.drawText('DOCUNEXA_REDACTED_CONTENT_7821', { x: 48, y: 45, size: 14 });
+    const fixtureBytes = await fixture.save();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'secure-redaction-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(fixtureBytes),
+    });
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('canvas');
+      return Boolean(canvas && canvas.width > 0 && canvas.height > 0);
+    }, null, { timeout: 15000 });
+    await page.getByRole('button', { name: '+ Footer' }).click();
+    await page.getByRole('button', { name: /Apply Permanent Redaction/ }).click();
+    await page.getByRole('heading', { name: 'Permanent Content Redaction Complete!' }).waitFor({ timeout: 45000 });
+    await page.getByText('secure-redaction-acceptance-redacted.pdf').waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 15000 }),
+      page.getByRole('button', { name: /Download secure-redaction-acceptance-redacted\.pdf/ }).first().click(),
+    ]);
+    const downloadPath = await download.path();
+    assert.ok(downloadPath, 'Secure redaction must produce a downloadable PDF.');
+    const downloadedBytes = await readFile(downloadPath);
+    const verifiedPdf = await PDFDocument.load(downloadedBytes);
+    assert.equal(verifiedPdf.getPageCount(), 1, 'Downloaded redacted PDF must remain structurally readable.');
+    await page.close();
+  }
+
+  console.log('PASS: homepage and tools directory, 43 open tools, all 9 open-beta routes, nine functional workspace flows, search/filter, mobile layout, and all published routes.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
