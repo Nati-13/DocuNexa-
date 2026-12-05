@@ -424,7 +424,7 @@ try {
       buffer: await makePdf('The chapter summary includes a lesson and a question.', {
         pages: [
           'The chapter summary includes a lesson and a question.',
-          'This page discusses astronomy without supported glossary terms.',
+          'Astronomy and telescope observations are discussed here.',
         ],
       }),
     });
