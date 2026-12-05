@@ -169,7 +169,7 @@ try {
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
     try {
-      await page.locator('[role="button"][aria-label*="Choose"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
+      await page.locator('[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
     } catch {
       throw new Error(id + ' did not render a visible file-picker or text input workspace control');
     }
@@ -210,7 +210,7 @@ try {
     });
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' should open');
-    await page.locator('[role="button"][aria-label*="Choose"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.locator('[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
     return page;
   };
 
