@@ -450,7 +450,7 @@ try {
     const ocrPdf = await PDFDocument.load(ocrBytes);
     assert.equal(ocrPdf.getPageCount(), 1);
     const recognizedText = (await extractPdfText(ocrBytes)).join(' ');
-    assert.match(recognizedText.replace(/\\s+/g, ' '), /DOCUNEXA\\s+OCR\\s+SENTINEL/i);
+    assert.match(recognizedText, /DOCUNEXA OCR SENTINEL/i);
     await page.close();
   }
 
