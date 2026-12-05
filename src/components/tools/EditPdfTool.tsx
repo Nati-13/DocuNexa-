@@ -161,6 +161,7 @@ export function EditPdfTool() {
   const handleReset = () => {
     setFile(null);
     setFileBuffer(null);
+    setCurrentPage(1);
     setResultFiles(null);
     setErrorMessage(null);
     setCurrentPage(1);
