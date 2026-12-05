@@ -250,6 +250,8 @@ JSON Schema:
       maxTokens: 2048,
       timeoutMs: 15000,
       responseFormat: { type: 'json_object' },
+      // Structured instruction parsing stays on the default Nemotron 3.5 role.
+      metadata: { task: 'tool_instruction_parser' },
     });
 
     const rawContent = chatResponse.content;
