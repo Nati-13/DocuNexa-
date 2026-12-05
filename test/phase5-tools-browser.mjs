@@ -437,6 +437,11 @@ try {
     const transcript = await readFile(await transcriptDownload.path(), 'utf8');
     assert.match(transcript.replace(/\s+/g, ' '), /DOCUNEXA\s+OCR\s+SENTINEL/i);
     const pdfButton = page.locator('button[aria-label^="Download OCR PDF"]');
+    assert.match(
+      await pdfButton.getAttribute('aria-label') || '',
+      /full searchability: verified/i,
+      'OCR must report the PDF text layer as independently verified before offering the searchable-PDF label.'
+    );
     const [pdfDownload] = await Promise.all([
       page.waitForEvent('download', { timeout: 20000 }),
       pdfButton.click(),
@@ -445,7 +450,7 @@ try {
     const ocrPdf = await PDFDocument.load(ocrBytes);
     assert.equal(ocrPdf.getPageCount(), 1);
     const recognizedText = (await extractPdfText(ocrBytes)).join(' ');
-    assert.match(recognizedText, /DOCUNEXA/i);
+    assert.match(recognizedText.replace(/\\s+/g, ' '), /DOCUNEXA\\s+OCR\\s+SENTINEL/i);
     await page.close();
   }
 
