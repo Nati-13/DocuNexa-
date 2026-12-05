@@ -197,6 +197,7 @@ async function runModelRoutingTests(): Promise<void> {
     assert.equal(isDocumentAiTask('document_chat'), true);
     assert.equal(isDocumentAiTask('support_qa'), false);
     assert.equal(isDocumentAiTask('tool_instruction_parser'), false);
+    assert.equal(isDocumentAiTask('tool_planning'), false);
 
     assert.equal(
       resolveNvidiaModel('document_translation'),
@@ -208,6 +209,14 @@ async function runModelRoutingTests(): Promise<void> {
     );
     assert.equal(
       resolveNvidiaModel('support_qa'),
+      'nvidia/nemotron-3.5-lightning-30b-a3b'
+    );
+    assert.equal(
+      resolveNvidiaModel('tool_instruction_parser'),
+      'nvidia/nemotron-3.5-lightning-30b-a3b'
+    );
+    assert.equal(
+      resolveNvidiaModel('tool_planning'),
       'nvidia/nemotron-3.5-lightning-30b-a3b'
     );
     assert.equal(
