@@ -43,8 +43,8 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
     for (const line of lines) {
       const isHeading =
         line.length < 80 &&
-        (/^(unit|chapter|lesson|section|part|module)\\b/i.test(line) ||
-          /^[0-9]+(\\.[0-9]+)*\\s+[A-Z]/i.test(line) ||
+        (/^(unit|chapter|lesson|section|part|module)\b/i.test(line) ||
+          /^[0-9]+(\.[0-9]+)*\s+[A-Z]/i.test(line) ||
           (line === line.toUpperCase() && line.length > 4));
 
       if (isHeading) {
@@ -73,7 +73,7 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
     // Key points are included only when the source contains explicit indicator language.
     const candidatePoints = paragraphs
       .filter((p) =>
-        /\\b(important|crucial|essential|key|primary|function|role|defined as|consists of|responsible for)\\b/i.test(
+        /\b(important|crucial|essential|key|primary|function|role|defined as|consists of|responsible for)\b/i.test(
           p
         )
       )
@@ -93,12 +93,12 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
     });
 
     // Definitions are returned only when an explicit definition phrase was found.
-    const defMatches = text.match(/([A-Z][a-zA-Z\\s]{2,25})\\s+(is defined as|is a|refers to)\\s+([^.\\n]{15,150}\\.)/g);
+    const defMatches = text.match(/([A-Z][a-zA-Z\s]{2,25})\s+(is defined as|is a|refers to)\s+([^.\n]{15,150}\.)/g);
     const keyDefinitions: { term: string; definition: string }[] = [];
 
     if (defMatches) {
       defMatches.slice(0, 5).forEach((m) => {
-        const parts = m.split(/\\s+(?:is defined as|is a|refers to)\\s+/i);
+        const parts = m.split(/\s+(?:is defined as|is a|refers to)\s+/i);
         if (parts.length === 2) {
           keyDefinitions.push({
             term: parts[0].trim(),
