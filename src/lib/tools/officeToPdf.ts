@@ -18,7 +18,30 @@ export interface OfficeConversionResult {
 const MAX_EXCEL_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_SHEETS_TO_PROCESS = 50;
 const MAX_ROWS_PER_SHEET = 5000;
-const MAX_DISPLAY_COLUMNS = 8;
+const MAX_COLUMNS_PER_PAGE = 8;
+const MAX_COLUMNS_PER_SHEET = 256;
+const MAX_CELL_CHARACTERS = 600;
+const MAX_CELL_LINES = 36;
+const MAX_SPREADSHEET_PDF_PAGES = 300;
+
+function wrapSpreadsheetCell(value: string, maxChars = 18): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const originalWord of value.split(/\s+/).filter(Boolean)) {
+    let word = originalWord;
+    while (word.length > maxChars) {
+      if (current) { lines.push(current); current = ''; }
+      lines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
+    }
+    if (!word) continue;
+    if (!current) current = word;
+    else if ((current + ' ' + word).length <= maxChars) current += ' ' + word;
+    else { lines.push(current); current = word; }
+  }
+  if (current || lines.length === 0) lines.push(current);
+  return lines;
+}
 
 export async function convertExcelToPdf(
   excelBuffer: ArrayBuffer,
@@ -33,10 +56,10 @@ export async function convertExcelToPdf(
     throw new Error('Spreadsheet file is empty (0 bytes).');
   }
   if (excelBuffer.byteLength > MAX_EXCEL_BYTES) {
-    throw new Error(`Spreadsheet exceeds maximum supported size of 50 MB (file size: ${(excelBuffer.byteLength / (1024 * 1024)).toFixed(1)} MB).`);
+    throw new Error('Spreadsheet exceeds maximum supported size of 50 MB (file size: ' + (excelBuffer.byteLength / (1024 * 1024)).toFixed(1) + ' MB).');
   }
 
-  // Pre-audit OpenXML ZIP spreadsheets against zip-bomb and decompression attacks
+  // Pre-audit OpenXML ZIP spreadsheets against zip-bomb and decompression attacks.
   const excelU8 = new Uint8Array(excelBuffer);
   if (excelU8.length >= 4 && excelU8[0] === 0x50 && excelU8[1] === 0x4b) {
     await safeLoadAndValidateZip(excelBuffer, {
@@ -55,7 +78,7 @@ export async function convertExcelToPdf(
   try {
     wb = XLSX.read(excelBuffer, { type: 'array', dense: true, cellDates: true });
   } catch (parseErr: any) {
-    throw new Error(`Failed to parse spreadsheet: ${parseErr.message || 'File is corrupted, password-protected, or in an unsupported format.'}`);
+    throw new Error('Failed to parse spreadsheet: ' + (parseErr.message || 'File is corrupted, password-protected, or in an unsupported format.'));
   }
 
   const doc = await PDFDocument.create();
@@ -66,121 +89,149 @@ export async function convertExcelToPdf(
   if (!sheetNames || sheetNames.length === 0) {
     throw new Error('Spreadsheet contains no sheets or readable data tables.');
   }
+  if (sheetNames.length > MAX_SHEETS_TO_PROCESS) {
+    throw new Error('This converter supports up to ' + MAX_SHEETS_TO_PROCESS + ' worksheets. The input has ' + sheetNames.length + '; no worksheets were silently omitted.');
+  }
 
-  const sheetsToProcess = sheetNames.slice(0, MAX_SHEETS_TO_PROCESS);
-
-  for (const name of sheetsToProcess) {
+  let generatedPages = 0;
+  for (const name of sheetNames) {
     const ws = wb.Sheets[name];
-    if (!ws) continue;
+    if (!ws) throw new Error('Worksheet "' + String(name) + '" could not be read. Conversion stopped to avoid omitting a sheet.');
 
     let rawData: any[][];
     try {
       rawData = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as any[][];
-    } catch {
-      continue;
+    } catch (parseErr: any) {
+      throw new Error('Worksheet "' + String(name) + '" could not be converted into rows: ' + (parseErr?.message || String(parseErr)));
     }
 
     if (!rawData || rawData.length === 0) continue;
+    if (rawData.length > MAX_ROWS_PER_SHEET) {
+      throw new Error('Worksheet "' + String(name) + '" contains ' + rawData.length + ' rows; the safe beta limit is ' + MAX_ROWS_PER_SHEET + '. No rows were truncated or omitted.');
+    }
 
-    // Apply row protection limit to prevent excessive memory/page allocation
-    const data = rawData.slice(0, MAX_ROWS_PER_SHEET);
+    const columnCount = rawData.reduce((maximum, row) => Math.max(maximum, Array.isArray(row) ? row.length : 0), 0);
+    if (columnCount > MAX_COLUMNS_PER_SHEET) {
+      throw new Error('Worksheet "' + String(name) + '" contains ' + columnCount + ' columns; the safe beta limit is ' + MAX_COLUMNS_PER_SHEET + '. No columns were silently omitted.');
+    }
+    if (columnCount === 0) continue;
 
-    // Paginate table rows (approx 26 rows per page in landscape 842x595)
-    const rowsPerPage = 26;
-    const totalPages = Math.ceil(data.length / rowsPerPage);
+    const headerRow = rawData[0] || [];
+    const columnGroups = Math.ceil(columnCount / MAX_COLUMNS_PER_PAGE);
 
-    for (let p = 0; p < totalPages; p++) {
-      const page = doc.addPage([842, 595]); // Landscape A4
-      const slice = data.slice(p * rowsPerPage, (p + 1) * rowsPerPage);
+    for (let groupIndex = 0; groupIndex < columnGroups; groupIndex += 1) {
+      const firstColumn = groupIndex * MAX_COLUMNS_PER_PAGE;
+      const lastColumn = Math.min(columnCount, firstColumn + MAX_COLUMNS_PER_PAGE);
+      let page: any = null;
+      let yPos = 520;
+      let pageInGroup = 0;
 
-      // Title with sheet info and row limit indicator if truncated
-      const titleSuffix = rawData.length > MAX_ROWS_PER_SHEET && p === totalPages - 1
-        ? ` (truncated at ${MAX_ROWS_PER_SHEET} rows)`
-        : '';
-      page.drawText(`${baseName} — Sheet: ${name} (Page ${p + 1}/${totalPages})${titleSuffix}`, {
-        x: 40,
-        y: 560,
-        size: 13,
-        font: boldFont,
-        color: rgb(0.1, 0.2, 0.4),
-      });
+      const createPage = () => {
+        if (generatedPages >= MAX_SPREADSHEET_PDF_PAGES) {
+          throw new Error('Spreadsheet conversion would exceed ' + MAX_SPREADSHEET_PDF_PAGES + ' PDF pages. Narrow the workbook before converting; no partial file was returned.');
+        }
+        page = doc.addPage([842, 595]); // Landscape A4
+        generatedPages += 1;
+        pageInGroup += 1;
+        page.drawText(sanitizeOfficeText(baseName, true).slice(0, 55) + ' — ' + sanitizeOfficeText(String(name)).slice(0, 35), {
+          x: 40, y: 560, size: 12, font: boldFont, color: rgb(0.1, 0.2, 0.4),
+        });
+        page.drawText('Columns ' + (firstColumn + 1) + '-' + lastColumn + ' of ' + columnCount + ' • page ' + pageInGroup + ' • rows up to ' + rawData.length, {
+          x: 40, y: 542, size: 8, font, color: rgb(0.35, 0.4, 0.48),
+        });
+        yPos = 520;
+      };
 
-      let yPos = 530;
-      for (let rIdx = 0; rIdx < slice.length; rIdx++) {
-        const row = slice[rIdx];
-        if (!Array.isArray(row)) continue;
+      const drawRow = (row: any[], isHeader: boolean) => {
+        const cells: string[][] = [];
+        for (let column = firstColumn; column < lastColumn; column += 1) {
+          const rawCell = row?.[column];
+          let formatted = '';
+          if (rawCell instanceof Date) formatted = rawCell.toISOString().slice(0, 10);
+          else if (rawCell !== undefined && rawCell !== null) formatted = sanitizeOfficeText(String(rawCell));
+          if (formatted.length > MAX_CELL_CHARACTERS) {
+            throw new Error('Worksheet "' + String(name) + '", column ' + (column + 1) + ' contains a cell longer than ' + MAX_CELL_CHARACTERS + ' characters. Shorten that cell before conversion; no text was truncated.');
+          }
+          const lines = wrapSpreadsheetCell(formatted);
+          if (lines.length > MAX_CELL_LINES) {
+            throw new Error('Worksheet "' + String(name) + '", column ' + (column + 1) + ' has a cell too tall for this table layout. No cell content was truncated.');
+          }
+          cells.push(lines);
+        }
 
-        const isHeader = p === 0 && rIdx === 0;
+        const maxLines = Math.max(1, ...cells.map((cell) => cell.length));
+        const rowHeight = Math.max(22, maxLines * 10 + 8);
+        if (rowHeight > 460) {
+          throw new Error('Worksheet "' + String(name) + '" contains a row too tall for the page layout. No partial output was generated.');
+        }
+        if (!isHeader && yPos - rowHeight < 42) {
+          createPage();
+          drawRow(headerRow, true);
+        }
 
-        // Draw light row background for header
         if (isHeader) {
           page.drawRectangle({
-            x: 35,
-            y: yPos - 5,
-            width: 772,
-            height: 20,
+            x: 35, y: yPos - rowHeight + 3, width: 772, height: rowHeight,
             color: rgb(0.92, 0.94, 0.98),
           });
         }
 
-        // Draw up to MAX_DISPLAY_COLUMNS
         const colWidth = 95;
-        const colLimit = Math.min(row.length, MAX_DISPLAY_COLUMNS);
-        for (let cIdx = 0; cIdx < colLimit; cIdx++) {
-          const rawCell = row[cIdx];
-          let formatted = '';
-          if (rawCell instanceof Date) {
-            formatted = rawCell.toISOString().slice(0, 10);
-          } else if (rawCell !== undefined && rawCell !== null) {
-            formatted = sanitizeOfficeText(String(rawCell)).slice(0, 18);
+        for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
+          const lines = cells[cellIndex];
+          for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+            page.drawText(lines[lineIndex], {
+              x: 40 + cellIndex * colWidth,
+              y: yPos - lineIndex * 10,
+              size: isHeader ? 8.5 : 8,
+              font: isHeader ? boldFont : font,
+              color: isHeader ? rgb(0.1, 0.15, 0.3) : rgb(0.15, 0.15, 0.15),
+            });
           }
-
-          page.drawText(formatted, {
-            x: 40 + cIdx * colWidth,
-            y: yPos,
-            size: isHeader ? 10 : 9,
-            font: isHeader ? boldFont : font,
-            color: isHeader ? rgb(0.1, 0.15, 0.3) : rgb(0.15, 0.15, 0.15),
-          });
         }
-
-        // Draw row separator line
         page.drawLine({
-          start: { x: 35, y: yPos - 5 },
-          end: { x: 807, y: yPos - 5 },
+          start: { x: 35, y: yPos - rowHeight + 3 },
+          end: { x: 807, y: yPos - rowHeight + 3 },
           thickness: 0.5,
           color: rgb(0.85, 0.85, 0.88),
         });
+        yPos -= rowHeight;
+      };
 
-        yPos -= 19;
+      createPage();
+      drawRow(headerRow, true);
+      for (let rowIndex = 1; rowIndex < rawData.length; rowIndex += 1) {
+        const row = rawData[rowIndex];
+        if (!Array.isArray(row)) continue;
+        drawRow(row, false);
       }
     }
   }
 
   if (doc.getPageCount() === 0) {
     const page = doc.addPage([842, 595]);
-    page.drawText('Spreadsheet document contains no readable data.', {
-      x: 50,
-      y: 500,
-      size: 14,
-      font,
+    page.drawText('Spreadsheet contains no non-empty worksheets.', {
+      x: 50, y: 500, size: 14, font,
     });
   }
 
   const outputBytes = await doc.save();
+  const verificationDoc = await PDFDocument.load(outputBytes);
+  if (verificationDoc.getPageCount() !== doc.getPageCount() || verificationDoc.getPageCount() === 0) {
+    throw new Error('Spreadsheet PDF verification failed: the saved page count does not match the generated document.');
+  }
   return {
     filename: sanitizeDownloadFilename(baseName, 'pdf'),
     bytes: outputBytes,
-    pageCount: doc.getPageCount(),
-    disclaimer: 'Table layout reconstructed from spreadsheet data.',
+    pageCount: verificationDoc.getPageCount(),
+    disclaimer: 'Worksheet values are preserved as wrapped text across horizontal column groups and vertical pages. Original formulas, formatting, charts, merged-cell presentation, and print settings are not reproduced. This beta supports basic Latin text; files containing unsupported script characters are rejected rather than silently stripped.',
   };
 }
 
 /**
-/**
  * Sanitizes XML-escaped text and normalizes unicode characters to standard WinAnsi range.
  */
-function sanitizeOfficeText(raw: string): string {
+function sanitizeOfficeText(raw: string, allowUnsupported = false): string {
   if (!raw) return '';
   const unescaped = raw
     .replace(/&amp;/g, '&')
@@ -194,10 +245,15 @@ function sanitizeOfficeText(raw: string): string {
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2014\u2013]/g, '-')
     .replace(/\u2026/g, '...')
-    .replace(/\u2022/g, '•')
+    .replace(/\u2022/g, '-')
     .replace(/\u00A0/g, ' ');
 
-  // Keep printable ASCII and Latin-1 supplement (0x20 - 0xFF)
+  const unsupported = unescaped.match(/[^\x20-\x7E\u00A0-\u00FF]/u);
+  if (unsupported && !allowUnsupported) {
+    const codePoint = unsupported[0].codePointAt(0)?.toString(16).toUpperCase() || 'unknown';
+    throw new Error('Office conversion stopped because the source contains a character (U+' + codePoint + ') outside the bundled PDF font support. The converter will not silently delete unsupported script text; keep the original file or use a PDF conversion engine with the required font embedded.');
+  }
+
   return unescaped.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -331,7 +387,7 @@ export async function convertWordToPdf(
       const slice = flattenedLines.slice(p * linesPerPage, (p + 1) * linesPerPage);
 
       // Header rule & document title
-      page.drawText(sanitizeOfficeText(baseName).slice(0, 60), {
+      page.drawText(sanitizeOfficeText(baseName, true).slice(0, 60), {
         x: 50,
         y: 800,
         size: 10,
@@ -394,7 +450,7 @@ export async function convertWordToPdf(
     filename: sanitizeDownloadFilename(baseName, 'pdf'),
     bytes: outputBytes,
     pageCount: verifyDoc.getPageCount(),
-    disclaimer: 'Content faithfully reconstructed from Word OpenXML manuscript.',
+    disclaimer: 'Text and basic heading/list cues are reflowed into a new PDF. Original pagination, exact typography, page columns, floating objects, images, headers/footers, and full table layout are not reproduced. Unsupported script glyphs are rejected rather than silently removed.',
   };
 }
 
@@ -577,7 +633,7 @@ export async function convertPowerPointToPdf(
     }
 
     // Slide footer
-    currentPage.drawText(`${sanitizeOfficeText(baseName)} • Slide ${idx + 1} of ${slideFiles.length}`, {
+    currentPage.drawText(`${sanitizeOfficeText(baseName, true)} • Slide ${idx + 1} of ${slideFiles.length}`, {
       x: 60,
       y: 35,
       size: 10,
@@ -596,7 +652,7 @@ export async function convertPowerPointToPdf(
     filename: sanitizeDownloadFilename(baseName, 'pdf'),
     bytes: outputBytes,
     pageCount: verifyDoc.getPageCount(),
-    disclaimer: 'Slide deck reconstructed from PowerPoint structure. Visual elements may vary.',
+    disclaimer: 'Text-only slide reconstruction. Original slide positioning, shapes, images, charts, SmartArt, animations, audio/video, and transition effects are not preserved. Unsupported script glyphs are rejected rather than silently removed.',
   };
 }
 
