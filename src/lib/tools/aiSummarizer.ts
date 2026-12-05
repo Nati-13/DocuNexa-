@@ -6,6 +6,8 @@ export interface ChunkedSummaryResult {
   summary: DocumentSummaryResult;
   totalPages: number;
   pagesAnalyzed: number;
+  pagesFailed: number;
+  pagesWithoutText: number;
   isScannedWarning: boolean;
   progressMessage: string;
 }
@@ -34,10 +36,18 @@ export async function summarizePdfDocument(
   }
 
   const totalPages = doc.numPages;
+  const MAX_SUMMARY_PAGES = 200;
+  if (totalPages > MAX_SUMMARY_PAGES) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw new Error('The local summarizer supports up to 200 pages per run. Split the PDF into smaller parts; no pages will be silently skipped.');
+  }
   const chunkSize = 10;
   const totalChunks = Math.ceil(totalPages / chunkSize);
   let aggregatedText = '';
   let pagesAnalyzed = 0;
+  let pagesFailed = 0;
+  let pagesWithoutText = 0;
 
   try {
     for (let chunkIdx = 0; chunkIdx < totalChunks; chunkIdx++) {
@@ -51,19 +61,24 @@ export async function summarizePdfDocument(
       for (let p = startPage; p <= endPage; p++) {
         try {
           const page = await doc.getPage(p);
-          const textContent = await page.getTextContent();
-          const pageStr = (textContent.items || []).map((it: any) => it.str || '').join(' ').trim();
-          if (pageStr) {
-            aggregatedText += `\n[Page ${p}]\n` + pageStr;
-            pagesAnalyzed++;
-          }
+          try {
+            const textContent = await page.getTextContent();
+            const pageStr = (textContent.items || []).map((it: any) => it.str || '').join(' ').trim();
+            if (pageStr) {
+              aggregatedText += `\n[Page ${p}]\n` + pageStr;
+              pagesAnalyzed++;
+            } else {
+              pagesWithoutText++;
+            }
+          } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
         } catch {
-          // Continue with remaining pages if one fails
+          pagesFailed++;
         }
       }
     }
   } finally {
-    loadingTask.destroy();
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
   }
 
   const isScannedWarning = aggregatedText.trim().length === 0;
@@ -82,8 +97,10 @@ export async function summarizePdfDocument(
       },
       totalPages,
       pagesAnalyzed: 0,
+      pagesFailed,
+      pagesWithoutText,
       isScannedWarning: true,
-      progressMessage: '0 selectable text pages detected. OCR required.',
+      progressMessage: '0 selectable text pages detected. ' + pagesWithoutText + ' page(s) contained no text; ' + pagesFailed + ' page(s) failed extraction. OCR may be required.',
     };
   }
 
@@ -99,8 +116,10 @@ export async function summarizePdfDocument(
     summary,
     totalPages,
     pagesAnalyzed,
+    pagesFailed,
+    pagesWithoutText,
     isScannedWarning: false,
-    progressMessage: `Pages analyzed: ${pagesAnalyzed} / ${totalPages}`,
+    progressMessage: 'Text extracted from ' + pagesAnalyzed + ' of ' + totalPages + ' pages; ' + pagesWithoutText + ' page(s) had no text and ' + pagesFailed + ' page(s) failed extraction.',
   };
 }
 
