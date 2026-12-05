@@ -373,6 +373,11 @@ export default function UniversalToolPage() {
 
   // Handle file selection / drop
   const handleFilesSelected = async (files: File[]) => {
+    // Clear the previous document before reading a replacement. If the new
+    // selection cannot be read, stale buffers must never remain processable.
+    setSelectedFiles([]);
+    setFileBuffers([]);
+    setTotalPages(0);
     setSelectedFiles(files);
     setResultFiles(null);
     setExcelResult(null);
@@ -458,7 +463,11 @@ export default function UniversalToolPage() {
         setTotalPages(files.length);
       }
     } catch (err) {
+      setSelectedFiles([]);
+      setFileBuffers([]);
+      setTotalPages(0);
       console.error('File read error:', err);
+      throw err;
     }
   };
 
