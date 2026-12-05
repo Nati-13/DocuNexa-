@@ -1,5 +1,5 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { imagesToPdf } from '../pdfEngine';
 
 export interface OcrResult {
@@ -171,6 +171,9 @@ export async function performPdfOcr(
   } catch {}
 
   const searchablePdfDoc = await PDFDocument.create();
+  // pdf-lib does not provide a default page font. Embed Helvetica explicitly so
+  // text-layer drawing cannot silently fail inside the per-word error handler.
+  const searchableFont = await searchablePdfDoc.embedFont(StandardFonts.Helvetica);
   let totalCharsRecognized = 0;
   let fullTranscript = '';
   let hasEthiopicCharacters = false;
@@ -218,13 +221,11 @@ export async function performPdfOcr(
         hasEthiopicCharacters = true;
       }
 
-      const words = (ocrResult.data as any).words || [];
-
-      // Add page to searchable PDF with standard 1.0 visual size
+      // Add page to searchable PDF with standard 1.0 visual size.
       const standardViewport = pdfPage.getViewport({ scale: 1.0 });
       const newPage = searchablePdfDoc.addPage([standardViewport.width, standardViewport.height]);
 
-      // Embed rendered image as page background
+      // Embed the rendered scan as the visible page background.
       const imageBytes = await new Promise<Uint8Array>((resolve, reject) => {
         canvas!.toBlob(
           (blob) => {
@@ -247,33 +248,46 @@ export async function performPdfOcr(
         height: standardViewport.height,
       });
 
-      // Inject invisible text layer at exact word bounding box coordinates
-      const scaleX = standardViewport.width / viewport.width;
-      const scaleY = standardViewport.height / viewport.height;
+      // Store the recognized Latin/WinAnsi text in a reliable invisible search
+      // layer. Word-level OCR boxes are not stable across Tesseract.js versions;
+      // using the page transcript avoids dropping every word when that optional
+      // metadata is absent. The visible raster remains unchanged.
+      const searchablePageText = pageText
+        .split(/\\r?\\n/)
+        .map((line) => line.replace(/[^\\x20-\\x7E]/g, ' ').replace(/\\s+/g, ' ').trim())
+        .filter(Boolean);
+      const maxTextWidth = Math.max(1, standardViewport.width - 8);
+      const invisibleFontSize = 1;
+      const lineHeight = 1.4;
+      const maxTextY = Math.max(4, standardViewport.height - 4);
+      const textLines: string[] = [];
 
-      for (const word of words) {
-        if (!word.text || !word.bbox) continue;
-        const fontHeight = Math.max(8, (word.bbox.y1 - word.bbox.y0) * scaleY);
-        const xPos = word.bbox.x0 * scaleX;
-        const yPos = standardViewport.height - word.bbox.y1 * scaleY;
-
-        // Sanitize ASCII/WinAnsi characters so drawText never throws on special glyphs
-        const sanitizedWord = word.text.replace(/[^\x20-\x7E]/g, ' ').trim();
-        if (sanitizedWord) {
-          try {
-            newPage.drawText(sanitizedWord, {
-              x: Math.max(0, xPos),
-              y: Math.max(0, yPos),
-              size: fontHeight,
-              opacity: 0.001, // Near-invisible searchable text layer
-              color: rgb(0, 0, 0),
-            });
-          } catch {
-            // Standard fonts cannot encode non-WinAnsi glyphs (Ethiopic).
-            // The complete UTF-8 transcript is preserved in fullTranscript.
+      for (const sourceLine of searchablePageText) {
+        let currentLine = '';
+        for (const word of sourceLine.split(' ').filter(Boolean)) {
+          const candidate = currentLine ? currentLine + ' ' + word : word;
+          if (currentLine && searchableFont.widthOfTextAtSize(candidate, invisibleFontSize) > maxTextWidth) {
+            textLines.push(currentLine);
+            currentLine = word;
+          } else {
+            currentLine = candidate;
           }
         }
+        if (currentLine) textLines.push(currentLine);
       }
+
+      textLines.forEach((line, index) => {
+        const y = 4 + index * lineHeight;
+        if (y > maxTextY) return;
+        newPage.drawText(line, {
+          x: 4,
+          y,
+          size: invisibleFontSize,
+          font: searchableFont,
+          opacity: 0.001,
+          color: rgb(0, 0, 0),
+        });
+      });
 
       } finally {
         // Release both PDF.js page resources and canvas backing memory even when
