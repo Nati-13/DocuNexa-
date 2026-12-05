@@ -1,9 +1,8 @@
 /**
  * DocuNexa AI model selection.
  *
- * Every NVIDIA task uses the single configured Nemotron 3 Ultra model. Task
- * metadata remains useful for audit, policy and reasoning-effort selection,
- * but no task or caller can switch the NVIDIA deployment to another model.
+ * Every NVIDIA role is pinned to Nemotron 3 Ultra. Legacy model settings and
+ * per-request overrides are rejected rather than silently selecting another model.
  */
 
 const DOCUMENT_AI_TASKS = new Set([
@@ -20,19 +19,20 @@ export function isDocumentAiTask(task: unknown): boolean {
   return typeof task === 'string' && DOCUMENT_AI_TASKS.has(task.trim().toLowerCase());
 }
 
-export function resolveNvidiaModel(
-  _task: unknown,
-  explicitModel?: string,
-  defaultModel = process.env.NVIDIA_MODEL?.trim() || DEFAULT_NVIDIA_MODEL
-): string {
-  const selectedModel = defaultModel.trim() || DEFAULT_NVIDIA_MODEL;
-  const requestedModel = typeof explicitModel === 'string' ? explicitModel.trim() : '';
-
-  if (requestedModel && requestedModel !== selectedModel) {
+export function resolveNvidiaModel(_task: unknown, explicitModel?: string): string {
+  const configuredModel = process.env.NVIDIA_MODEL?.trim();
+  if (configuredModel && configuredModel !== DEFAULT_NVIDIA_MODEL) {
     throw new Error(
-      'DocuNexa uses one configured NVIDIA model for all tasks; per-request model overrides are disabled.'
+      `NVIDIA_MODEL is configured as "${configuredModel}", but DocuNexa now supports only "${DEFAULT_NVIDIA_MODEL}". Update the deployment configuration before enabling AI.`
     );
   }
 
-  return selectedModel;
+  const requestedModel = typeof explicitModel === 'string' ? explicitModel.trim() : '';
+  if (requestedModel && requestedModel !== DEFAULT_NVIDIA_MODEL) {
+    throw new Error(
+      'DocuNexa uses one Nemotron 3 Ultra model for every NVIDIA task; per-request model overrides are disabled.'
+    );
+  }
+
+  return DEFAULT_NVIDIA_MODEL;
 }
