@@ -358,7 +358,7 @@ try {
       page.getByRole('button', { name: 'Download Transcript (.txt)' }).click(),
     ]);
     const transcript = await readFile(await transcriptDownload.path(), 'utf8');
-    assert.match(transcript.replace(/\\s+/g, ' '), /DOCUNEXA\\s+OCR\\s+SENTINEL/i);
+    assert.match(transcript.replace(/\s+/g, ' '), /DOCUNEXA\s+OCR\s+SENTINEL/i);
     const pdfButton = page.locator('button[aria-label^="Download OCR PDF"]');
     const [pdfDownload] = await Promise.all([
       page.waitForEvent('download', { timeout: 20000 }),
