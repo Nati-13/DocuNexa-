@@ -459,7 +459,7 @@ try {
     const edited = await output.inputValue();
     assert.match(edited, /TO finish the task/);
     assert.match(edited, /Although it rained/);
-    assert.match(edited, /many users arrived/);
+    assert.match(edited, /Many users arrived/, 'The rewrite should preserve the initial capitalization of the source phrase.');
     assert.doesNotMatch(edited, /IN ORDER TO|in spite of the fact that|a large number of/);
     await page.close();
   }
