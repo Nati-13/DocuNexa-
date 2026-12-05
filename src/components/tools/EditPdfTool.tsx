@@ -223,10 +223,11 @@ export function EditPdfTool() {
           <div className="space-y-4">
             {/* Annotation Text Input */}
             <div>
-              <label className="text-xs font-semibold text-ink block mb-1.5">
+              <label htmlFor="edit-pdf-annotation-text" className="text-xs font-semibold text-ink block mb-1.5">
                 Annotation Text
               </label>
               <textarea
+                id="edit-pdf-annotation-text"
                 value={annotationText}
                 onChange={(e) => setAnnotationText(e.target.value)}
                 placeholder="Type text to place onto the document..."
