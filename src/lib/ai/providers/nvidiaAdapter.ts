@@ -28,6 +28,7 @@ import {
   AiKillSwitchError,
 } from '../types';
 import { isAiEnabled } from '../../security/killSwitches';
+import { DEFAULT_NVIDIA_MODEL } from '../modelRouting';
 
 export interface NvidiaAdapterOptions {
   apiKey?: string;
@@ -50,7 +51,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
 
   constructor(options?: NvidiaAdapterOptions) {
     this.apiKey = options?.apiKey ?? process.env.NVIDIA_API_KEY?.trim();
-    this.defaultModel = process.env.NVIDIA_MODEL?.trim() || 'nvidia/nemotron-3-ultra-550b-a55b';
+    this.defaultModel = DEFAULT_NVIDIA_MODEL;
     const envBase = process.env.NVIDIA_API_BASE_URL?.trim();
     this.baseUrl = (options?.baseUrl ?? envBase ?? 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
     this.defaultTimeoutMs = options?.timeoutMs ?? 15000;
@@ -186,6 +187,13 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       throw new AiAuthenticationError(
         'The NVIDIA prototype endpoint accepts synthetic content only. Customer text, document content, and personal data require an approved commercial endpoint.',
         this.id
+      );
+    }
+
+    const configuredModel = process.env.NVIDIA_MODEL?.trim();
+    if (configuredModel && configuredModel !== this.defaultModel) {
+      throw new AiInvalidInputError(
+        `NVIDIA_MODEL must be "${this.defaultModel}" before AI can run; legacy model configuration is rejected.`
       );
     }
 
