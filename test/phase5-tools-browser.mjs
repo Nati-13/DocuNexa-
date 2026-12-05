@@ -792,6 +792,30 @@ try {
     await page.close();
   }
 
+  // Generic Translate PDF: a no-match result must keep the source text visible and downloadable.
+  {
+    const page = await runOpenBeta('translate-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'generic-translation-no-match.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', { pages: ['Cobalt artifact phrase remains exactly as written.'] }),
+    });
+    await page.getByRole('button', { name: 'Translate PDF →' }).click();
+    await page.getByRole('heading', { name: 'Glossary-Based Text Review (amh)' }).waitFor({ timeout: 20000 });
+    const output = page.locator('textarea[readonly]');
+    await output.waitFor({ state: 'visible' });
+    const review = await output.inputValue();
+    assert.match(review, /NOT TRANSLATED/);
+    assert.match(review, /Cobalt artifact phrase remains exactly as written/);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download text review' }).click(),
+    ]);
+    const downloadedText = await readFile(await download.path(), 'utf8');
+    assert.match(downloadedText, /Cobalt artifact phrase remains exactly as written/);
+    await page.close();
+  }
+
   // 13. Word to PDF: run the published route and inspect the downloaded PDF text.
   {
     const page = await runOpenBeta('word-to-pdf');
