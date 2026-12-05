@@ -262,19 +262,23 @@ function sanitizeOfficeText(raw: string, allowUnsupported = false): string {
  */
 function wrapText(text: string, maxChars = 80): string[] {
   if (!text || text.length <= maxChars) return [text];
-  const words = text.split(' ');
+  const words = text.split(/\\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
-  for (const w of words) {
-    if ((current + ' ' + w).trim().length <= maxChars) {
-      current = (current + ' ' + w).trim();
-    } else {
-      if (current) lines.push(current);
-      current = w;
+  for (const originalWord of words) {
+    let word = originalWord;
+    while (word.length > maxChars) {
+      if (current) { lines.push(current); current = ''; }
+      lines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
     }
+    if (!word) continue;
+    if (!current) current = word;
+    else if ((current + ' ' + word).length <= maxChars) current += ' ' + word;
+    else { lines.push(current); current = word; }
   }
-  if (current) lines.push(current);
+  if (current || lines.length === 0) lines.push(current);
   return lines;
 }
 
@@ -365,79 +369,63 @@ export async function convertWordToPdf(
       color: rgb(0.4, 0.4, 0.4),
     });
   } else {
-    // Paginate items with word wrapping
-    const linesPerPage = 38;
-    const flattenedLines: { text: string; isHeading: boolean; isBullet: boolean }[] = [];
+    // Paginate by actual vertical space, rather than a fixed row count:
+    // headings and wrapped paragraphs have different heights.
+    const outputPages: any[] = [];
+    let currentPage: any = null;
+    let yPos = 765;
+    const MAX_WORD_PDF_PAGES = 300;
 
+    const createPage = () => {
+      if (outputPages.length >= MAX_WORD_PDF_PAGES) {
+        throw new Error('Word conversion would exceed ' + MAX_WORD_PDF_PAGES + ' pages. Split the DOCX first; no partial PDF was returned.');
+      }
+      currentPage = doc.addPage([595, 842]);
+      outputPages.push(currentPage);
+      currentPage.drawText(sanitizeOfficeText(baseName, true).slice(0, 60), {
+        x: 50, y: 800, size: 10, font: boldFont, color: rgb(0.2, 0.3, 0.5),
+      });
+      currentPage.drawLine({
+        start: { x: 50, y: 792 }, end: { x: 545, y: 792 },
+        thickness: 0.5, color: rgb(0.85, 0.85, 0.9),
+      });
+      yPos = 765;
+    };
+
+    createPage();
     for (const item of parsedItems) {
       const wrapped = wrapText(item.text, item.isHeading ? 65 : 82);
-      wrapped.forEach((line, idx) => {
-        flattenedLines.push({
-          text: line,
-          isHeading: item.isHeading && idx === 0,
-          isBullet: item.isBullet && idx === 0,
-        });
-      });
-    }
+      for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
+        const isHeading = item.isHeading && lineIndex === 0;
+        const isBullet = item.isBullet && lineIndex === 0;
+        const requiredHeight = isHeading ? 30 : 16;
+        if (yPos - requiredHeight < 55) createPage();
 
-    const totalPages = Math.max(1, Math.ceil(flattenedLines.length / linesPerPage));
-
-    for (let p = 0; p < totalPages; p++) {
-      const page = doc.addPage([595, 842]); // Portrait A4
-      const slice = flattenedLines.slice(p * linesPerPage, (p + 1) * linesPerPage);
-
-      // Header rule & document title
-      page.drawText(sanitizeOfficeText(baseName, true).slice(0, 60), {
-        x: 50,
-        y: 800,
-        size: 10,
-        font: boldFont,
-        color: rgb(0.2, 0.3, 0.5),
-      });
-      page.drawLine({
-        start: { x: 50, y: 792 },
-        end: { x: 545, y: 792 },
-        thickness: 0.5,
-        color: rgb(0.85, 0.85, 0.9),
-      });
-
-      let yPos = 765;
-      for (const lineObj of slice) {
-        if (lineObj.isHeading) {
+        if (isHeading) {
           yPos -= 6;
-          page.drawText(lineObj.text, {
-            x: 50,
-            y: yPos,
-            size: 13,
-            font: boldFont,
-            color: rgb(0.1, 0.15, 0.35),
+          currentPage.drawText(wrapped[lineIndex], {
+            x: 50, y: yPos, size: 13, font: boldFont, color: rgb(0.1, 0.15, 0.35),
           });
-          yPos -= 20;
+          yPos -= 24;
         } else {
-          const xOffset = lineObj.isBullet ? 62 : 50;
-          if (lineObj.isBullet && !lineObj.text.startsWith('•') && !/^\d+[\.\)]/.test(lineObj.text)) {
-            page.drawText('•', { x: 52, y: yPos, size: 10, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
+          const xOffset = isBullet ? 62 : 50;
+          if (isBullet && !wrapped[lineIndex].startsWith('•') && !/^\\d+[\\.\\)]/.test(wrapped[lineIndex])) {
+            currentPage.drawText('•', { x: 52, y: yPos, size: 10, font: boldFont, color: rgb(0.3, 0.3, 0.3) });
           }
-          page.drawText(lineObj.text, {
-            x: xOffset,
-            y: yPos,
-            size: 10,
-            font,
-            color: rgb(0.15, 0.15, 0.15),
+          currentPage.drawText(wrapped[lineIndex], {
+            x: xOffset, y: yPos, size: 10, font, color: rgb(0.15, 0.15, 0.15),
           });
           yPos -= 16;
         }
       }
-
-      // Page footer
-      page.drawText(`Page ${p + 1} of ${totalPages}`, {
-        x: 260,
-        y: 35,
-        size: 9,
-        font,
-        color: rgb(0.55, 0.55, 0.55),
-      });
+      if (!item.isHeading) yPos -= 4;
     }
+
+    outputPages.forEach((page, index) => {
+      page.drawText('Page ' + (index + 1) + ' of ' + outputPages.length, {
+        x: 260, y: 35, size: 9, font, color: rgb(0.55, 0.55, 0.55),
+      });
+    });
   }
 
   const outputBytes = await doc.save();
@@ -492,13 +480,40 @@ export async function convertPowerPointToPdf(
     throw new Error(`Invalid PowerPoint document: File is not a valid ZIP/PPTX package: ${err.message || err}`);
   }
 
-  // Find slide XML files in ppt/slides/
-  const slideFiles = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
-  slideFiles.sort((a, b) => {
-    const numA = parseInt(a.match(/\d+/)![0], 10);
-    const numB = parseInt(b.match(/\d+/)![0], 10);
-    return numA - numB;
-  });
+  // Prefer the order declared by ppt/presentation.xml rather than assuming
+  // slide filenames are the same as the user's presentation order.
+  const slideFilesInArchive = Object.keys(zip.files).filter((file) => /^ppt\\/slides\\/slide\\d+\\.xml$/.test(file));
+  const presentationFile = zip.files['ppt/presentation.xml'];
+  const relationshipsFile = zip.files['ppt/_rels/presentation.xml.rels'];
+  let slideFiles: string[] = [];
+
+  if (presentationFile && relationshipsFile) {
+    const presentationXml = await safeReadZipEntryString(presentationFile, 5 * 1024 * 1024);
+    const relationshipsXml = await safeReadZipEntryString(relationshipsFile, 5 * 1024 * 1024);
+    const relationshipTargets = new Map<string, string>();
+    const relationshipMatches = relationshipsXml.match(/<Relationship\\b[^>]*\\bId="([^"]+)"[^>]*\\bTarget="([^"]+)"[^>]*\\/?>/g) || [];
+    for (const relationship of relationshipMatches) {
+      const id = relationship.match(/\\bId="([^"]+)"/)?.[1];
+      const target = relationship.match(/\\bTarget="([^"]+)"/)?.[1];
+      const filename = target?.match(/(?:^|\\/)(slide\\d+\\.xml)$/)?.[1];
+      if (id && filename) relationshipTargets.set(id, filename);
+    }
+
+    const orderedIds = [...presentationXml.matchAll(/<p:sldId\\b[^>]*\\br:id="([^"]+)"/g)].map((match) => match[1]);
+    slideFiles = orderedIds
+      .map((id) => relationshipTargets.get(id))
+      .filter((filename): filename is string => Boolean(filename))
+      .map((filename) => slideFilesInArchive.find((file) => file.endsWith('/' + filename)))
+      .filter((file): file is string => Boolean(file));
+  }
+
+  if (slideFiles.length === 0) {
+    slideFiles = [...slideFilesInArchive].sort((a, b) => {
+      const numA = Number(a.match(/slide(\\d+)\\.xml$/)?.[1] || 0);
+      const numB = Number(b.match(/slide(\\d+)\\.xml$/)?.[1] || 0);
+      return numA - numB;
+    });
+  }
 
   if (slideFiles.length === 0) {
     throw new Error('Invalid PowerPoint document: Presentation package contains 0 slide XML files.');
@@ -507,152 +522,98 @@ export async function convertPowerPointToPdf(
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+  const renderedPages: any[] = [];
+  const MAX_POWERPOINT_PDF_PAGES = 500;
 
   for (let idx = 0; idx < slideFiles.length; idx++) {
     const slideXml = await safeReadZipEntryString(zip.files[slideFiles[idx]], 25 * 1024 * 1024);
-
-    // Extract all paragraphs in this slide: <a:p>...</a:p>
-    const pMatches = slideXml.match(/<a:p[\s>][\s\S]*?<\/a:p>/g) || [];
+    const pMatches = slideXml.match(/<a:p[\\s>][\\s\\S]*?<\\/a:p>/g) || [];
     const paragraphs: string[] = [];
 
     for (const pXml of pMatches) {
-      const tMatches = pXml.match(/<a:t(?:\s+[^>]*)?>([\s\S]*?)<\/a:t>/g) || [];
-      const text = tMatches.map((t) => t.replace(/<[^>]+>/g, '')).join('').trim();
+      const tMatches = pXml.match(/<a:t(?:\\s+[^>]*)?>([\\s\\S]*?)<\\/a:t>/g) || [];
+      const text = tMatches.map((item) => item.replace(/<[^>]+>/g, '')).join('').trim();
       const sanitized = sanitizeOfficeText(text);
-      if (sanitized.length > 0) {
-        paragraphs.push(sanitized);
-      }
+      if (sanitized.length > 0) paragraphs.push(sanitized);
     }
 
-    let currentPage = doc.addPage([960, 540]); // 16:9 widescreen presentation
+    const titleText = paragraphs[0] || 'Slide ' + (idx + 1);
+    const titleLines = wrapText(titleText, 72);
+    if (titleLines.length > 8) {
+      throw new Error('PowerPoint slide ' + (idx + 1) + ' has a title too long for the safe slide layout. Shorten the title; no title text was truncated.');
+    }
 
-    // Elegant background with subtle top accent header
-    currentPage.drawRectangle({
-      x: 0,
-      y: 0,
-      width: 960,
-      height: 540,
-      color: rgb(0.98, 0.98, 0.99),
-    });
-    currentPage.drawRectangle({
-      x: 0,
-      y: 535,
-      width: 960,
-      height: 5,
-      color: rgb(0.2, 0.45, 0.85),
-    });
+    let currentPage: any = null;
+    let yPos = 0;
+    const createSlidePage = (continuation: boolean) => {
+      if (renderedPages.length >= MAX_POWERPOINT_PDF_PAGES) {
+        throw new Error('PowerPoint conversion would exceed ' + MAX_POWERPOINT_PDF_PAGES + ' PDF pages. Split the deck first; no partial output was returned.');
+      }
+      currentPage = doc.addPage([960, 540]);
+      renderedPages.push(currentPage);
+      currentPage.drawRectangle({ x: 0, y: 0, width: 960, height: 540, color: rgb(0.98, 0.98, 0.99) });
+      currentPage.drawRectangle({ x: 0, y: 535, width: 960, height: 5, color: rgb(0.2, 0.45, 0.85) });
 
-    // Slide title
-    const titleText = paragraphs[0] || `Slide ${idx + 1}`;
-    currentPage.drawText(titleText.slice(0, 65), {
-      x: 60,
-      y: 470,
-      size: 22,
-      font: boldFont,
-      color: rgb(0.08, 0.16, 0.35),
-    });
-    currentPage.drawLine({
-      start: { x: 60, y: 455 },
-      end: { x: 900, y: 455 },
-      thickness: 1,
-      color: rgb(0.85, 0.88, 0.93),
-    });
+      let titleY = 485;
+      for (const titleLine of titleLines) {
+        currentPage.drawText(titleLine, {
+          x: 60, y: titleY, size: 20, font: boldFont, color: rgb(0.08, 0.16, 0.35),
+        });
+        titleY -= 23;
+      }
+      if (continuation) {
+        currentPage.drawText('(continued)', {
+          x: 60, y: titleY, size: 10, font, color: rgb(0.4, 0.45, 0.52),
+        });
+        titleY -= 17;
+      }
+      currentPage.drawLine({
+        start: { x: 60, y: titleY - 4 }, end: { x: 900, y: titleY - 4 },
+        thickness: 1, color: rgb(0.85, 0.88, 0.93),
+      });
+      yPos = titleY - 30;
+    };
 
-    // Slide body paragraphs / bullet points
+    createSlidePage(false);
     const bodyItems = paragraphs.slice(1);
-    let yPos = 410;
     const fontSize = bodyItems.length > 8 ? 11 : 13;
     const lineSpacing = bodyItems.length > 8 ? 18 : 22;
 
-    for (let bIdx = 0; bIdx < bodyItems.length; bIdx++) {
-      const rawItem = bodyItems[bIdx];
+    for (const rawItem of bodyItems) {
       const wrapped = wrapText(rawItem, bodyItems.length > 8 ? 96 : 88);
-
-      if (yPos - wrapped.length * lineSpacing < 55) {
-        // Slide continuation
-        currentPage = doc.addPage([960, 540]);
-        currentPage.drawRectangle({
-          x: 0,
-          y: 0,
-          width: 960,
-          height: 540,
-          color: rgb(0.98, 0.98, 0.99),
-        });
-        currentPage.drawRectangle({
-          x: 0,
-          y: 535,
-          width: 960,
-          height: 5,
-          color: rgb(0.2, 0.45, 0.85),
-        });
-        currentPage.drawText(`${titleText.slice(0, 55)} (Cont.)`, {
-          x: 60,
-          y: 470,
-          size: 20,
-          font: boldFont,
-          color: rgb(0.08, 0.16, 0.35),
-        });
-        currentPage.drawLine({
-          start: { x: 60, y: 455 },
-          end: { x: 900, y: 455 },
-          thickness: 1,
-          color: rgb(0.85, 0.88, 0.93),
-        });
-        yPos = 410;
-      }
-
-      for (let wIdx = 0; wIdx < wrapped.length; wIdx++) {
-        const line = wrapped[wIdx];
-        if (wIdx === 0) {
+      for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
+        if (yPos < 58) createSlidePage(true);
+        if (lineIndex === 0) {
           currentPage.drawText('•', {
-            x: 65,
-            y: yPos,
-            size: fontSize,
-            font: boldFont,
-            color: rgb(0.2, 0.45, 0.85),
-          });
-          currentPage.drawText(line, {
-            x: 82,
-            y: yPos,
-            size: fontSize,
-            font,
-            color: rgb(0.18, 0.18, 0.18),
-          });
-        } else {
-          currentPage.drawText(line, {
-            x: 82,
-            y: yPos,
-            size: fontSize,
-            font,
-            color: rgb(0.18, 0.18, 0.18),
+            x: 65, y: yPos, size: fontSize, font: boldFont, color: rgb(0.2, 0.45, 0.85),
           });
         }
+        currentPage.drawText(wrapped[lineIndex], {
+          x: 82, y: yPos, size: fontSize, font, color: rgb(0.18, 0.18, 0.18),
+        });
         yPos -= lineSpacing;
       }
       yPos -= 6;
     }
-
-    // Slide footer
-    currentPage.drawText(`${sanitizeOfficeText(baseName, true)} • Slide ${idx + 1} of ${slideFiles.length}`, {
-      x: 60,
-      y: 35,
-      size: 10,
-      font,
-      color: rgb(0.5, 0.55, 0.6),
-    });
   }
+
+  renderedPages.forEach((page, index) => {
+    page.drawText('Slide page ' + (index + 1) + ' of ' + renderedPages.length, {
+      x: 60, y: 35, size: 10, font, color: rgb(0.5, 0.55, 0.6),
+    });
+  });
 
   const outputBytes = await doc.save();
   const verifyDoc = await PDFDocument.load(outputBytes);
-  if (verifyDoc.getPageCount() === 0) {
-    throw new Error('PowerPoint conversion verification failed: Resulting PDF contains 0 pages.');
+  if (verifyDoc.getPageCount() !== renderedPages.length || verifyDoc.getPageCount() === 0) {
+    throw new Error('PowerPoint conversion verification failed: saved page count does not match the generated deck.');
   }
 
   return {
     filename: sanitizeDownloadFilename(baseName, 'pdf'),
     bytes: outputBytes,
     pageCount: verifyDoc.getPageCount(),
-    disclaimer: 'Text-only slide reconstruction. Original slide positioning, shapes, images, charts, SmartArt, animations, audio/video, and transition effects are not preserved. Unsupported script glyphs are rejected rather than silently removed.',
+    disclaimer: 'Text-only slide reconstruction. Slide text follows the order in the presentation file and is placed into simple 16:9 pages. Original slide positioning, shapes, images, charts, SmartArt, animations, audio/video, and transition effects are not preserved. Unsupported script glyphs are rejected rather than silently removed.',
   };
 }
 
