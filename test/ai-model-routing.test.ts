@@ -106,6 +106,17 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
     assert.equal(capturedBody?.reasoning_effort, 'none');
     assert.equal(capturedBody?.response_format, undefined);
 
+    process.env.NVIDIA_MODEL = LEGACY_MODEL;
+    await assert.rejects(
+      () => previewAdapter.executeChat({
+        requestId: 'legacy-env-model-rejection',
+        messages: [{ role: 'user', content: 'Synthetic legacy environment configuration test.' }],
+        metadata: { dataClassification: 'synthetic' },
+      }),
+      /NVIDIA_MODEL must be/
+    );
+    process.env.NVIDIA_MODEL = ULTRA_MODEL;
+
     await assert.rejects(
       () => previewAdapter.executeChat({
         requestId: 'retired-model-rejection',
@@ -178,7 +189,7 @@ async function verifyEveryGatewayTaskUsesOneModelAndFallbackRemainsProviderSpeci
 
     assert.deepEqual(
       primary.requestsReceived.map((request) => request.model),
-      tasks.map(() => primary.defaultModel),
+      tasks.map(() => ULTRA_MODEL),
       'Every task must use the same configured primary-provider model.'
     );
 
@@ -217,6 +228,12 @@ async function runModelRoutingTests(): Promise<void> {
   const original = process.env.NVIDIA_MODEL;
 
   try {
+    process.env.NVIDIA_MODEL = LEGACY_MODEL;
+    assert.throws(
+      () => resolveNvidiaModel('support_qa'),
+      /only "${DEFAULT_NVIDIA_MODEL}"/
+    );
+
     process.env.NVIDIA_MODEL = ULTRA_MODEL;
 
     assert.equal(isDocumentAiTask('document_translation'), true);
