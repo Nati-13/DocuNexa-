@@ -231,7 +231,7 @@ async function runModelRoutingTests(): Promise<void> {
     process.env.NVIDIA_MODEL = LEGACY_MODEL;
     assert.throws(
       () => resolveNvidiaModel('support_qa'),
-      /only "${DEFAULT_NVIDIA_MODEL}"/
+      /NVIDIA_MODEL is configured as/
     );
 
     process.env.NVIDIA_MODEL = ULTRA_MODEL;
