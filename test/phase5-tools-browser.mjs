@@ -858,8 +858,11 @@ try {
       mimeType: 'application/pdf',
       buffer: await makePdf('', { pages }),
     });
+    const ocrLimitDialog = page.waitForEvent('dialog');
     await page.getByRole('button', { name: 'OCR PDF →' }).click();
-    await page.getByRole('alert').getByText(/up to 80 PDF pages/i).waitFor({ timeout: 20000 });
+    const dialog = await ocrLimitDialog;
+    assert.match(dialog.message(), /up to 80 PDF pages/i);
+    await dialog.accept();
     await page.close();
   }
 
