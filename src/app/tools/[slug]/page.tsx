@@ -2559,7 +2559,7 @@ export default function UniversalToolPage() {
                   <div
                     className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${repairDiagnostic.status === 'Healthy' || repairDiagnostic.status === 'Repaired'
                       ? 'bg-emerald-50 text-emerald-600'
-                      : repairDiagnostic.status === 'Partially Recovered'
+                      : repairDiagnostic.status === 'Partially Recovered' || repairDiagnostic.status === 'Parsed, Not Verified'
                         ? 'bg-amber-50 text-amber-600'
                         : 'bg-rose-50 text-rose-600'
                       }`}
@@ -2571,7 +2571,7 @@ export default function UniversalToolPage() {
                       Diagnostic Result: {repairDiagnostic.status}
                     </h3>
                     <span className="text-xs text-muted">
-                      {repairDiagnostic.recoveredPages} page(s) recovered • {repairDiagnostic.failedPages} failed
+                      {repairDiagnostic.recoveredPages} page(s) parsed/recovered • {repairDiagnostic.failedPages} failed • {repairDiagnostic.dualParserVerified ? 'Dual-parser verified' : 'Not dual-parser verified'}
                     </span>
                   </div>
                 </div>
