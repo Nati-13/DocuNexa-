@@ -432,7 +432,7 @@ try {
     assert.ok(await page.getByText(/characters recognized/).count());
     const [transcriptDownload] = await Promise.all([
       page.waitForEvent('download', { timeout: 20000 }),
-      page.getByRole('button', { name: 'Download Transcript (.txt)' }).click(),
+      page.getByRole('button', { name: 'Download OCR transcript as a text file' }).click(),
     ]);
     const transcript = await readFile(await transcriptDownload.path(), 'utf8');
     assert.match(transcript.replace(/\s+/g, ' '), /DOCUNEXA\s+OCR\s+SENTINEL/i);
