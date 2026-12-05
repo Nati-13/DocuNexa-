@@ -176,7 +176,7 @@ export function PdfMetadataEditorTool() {
     try {
       const access = await assertToolExecutionAccess('pdf-metadata-editor');
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
-      const doc = await PDFDocument.load(await file.arrayBuffer());
+      const doc = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: !removeStandard });
       if (removeStandard) {
         doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setKeywords([]); doc.setCreator(''); doc.setProducer('');
       } else {
@@ -184,7 +184,7 @@ export function PdfMetadataEditorTool() {
         doc.setKeywords(keywords.split(',').map((value) => value.trim()).filter(Boolean));
         doc.setCreator(creator.trim()); doc.setProducer(producer.trim());
       }
-      const bytes = await doc.save({ updateMetadata: !removeStandard });
+      const bytes = await doc.save();
       const verificationDoc = await PDFDocument.load(bytes);
       const savedStandardFields = [
         verificationDoc.getTitle(),
