@@ -355,6 +355,42 @@ try {
   // This deliberately downloads only the public language model; no document content is sent to a server.
   {
     const page = await runOpenBeta('ocr-pdf');
+    const ocrDiagnostics = {
+      pageErrors: [],
+      consoleErrors: [],
+      dialogs: [],
+      failedRequests: [],
+      ocrResponses: [],
+    };
+    page.on('pageerror', (error) => ocrDiagnostics.pageErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') ocrDiagnostics.consoleErrors.push(message.text());
+    });
+    page.on('dialog', async (dialog) => {
+      ocrDiagnostics.dialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+    page.on('requestfailed', (request) => {
+      if (/tesseract|\/ocr\/|traineddata/i.test(request.url())) {
+        ocrDiagnostics.failedRequests.push({
+          url: request.url(),
+          error: request.failure()?.errorText || 'unknown request failure',
+        });
+      }
+    });
+    page.on('response', (response) => {
+      if (/tesseract|\/ocr\/|traineddata/i.test(response.url())) {
+        ocrDiagnostics.ocrResponses.push({ url: response.url(), status: response.status() });
+      }
+    });
+
+    const workerAsset = await page.request.get(baseUrl + '/ocr/worker.min.js');
+    assert.equal(workerAsset.status(), 200, 'Tesseract worker must be served locally');
+    const coreAsset = await page.request.get(baseUrl + '/ocr/core/tesseract-core-lstm.wasm.js');
+    assert.equal(coreAsset.status(), 200, 'Tesseract LSTM core loader must be served locally');
+    const wasmAsset = await page.request.get(baseUrl + '/ocr/core/tesseract-core-lstm.wasm');
+    assert.equal(wasmAsset.status(), 200, 'Tesseract LSTM WebAssembly binary must be served locally');
+
     const imageDataUrl = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 2400;
@@ -376,9 +412,23 @@ try {
       buffer: imageBuffer,
     });
     await page.getByRole('button', { name: 'OCR PDF →' }).click();
-    await page.getByRole('heading', {
-      name: /Searchable OCR PDF & Transcript Ready|OCR PDF & UTF-8 Transcript Ready/,
-    }).waitFor({ timeout: 120000 });
+    try {
+      await page.getByRole('heading', {
+        name: /Searchable OCR PDF & Transcript Ready|OCR PDF & UTF-8 Transcript Ready/,
+      }).waitFor({ timeout: 120000 });
+    } catch (cause) {
+      const progressStatus = await page.locator('h4[aria-live="polite"]').allTextContents().catch(() => []);
+      throw new Error(
+        'OCR did not produce a transcript/searchable PDF. Latest progress: ' +
+        JSON.stringify(progressStatus) +
+        '; dialogs: ' + JSON.stringify(ocrDiagnostics.dialogs) +
+        '; page errors: ' + JSON.stringify(ocrDiagnostics.pageErrors) +
+        '; console errors: ' + JSON.stringify(ocrDiagnostics.consoleErrors) +
+        '; failed OCR requests: ' + JSON.stringify(ocrDiagnostics.failedRequests) +
+        '; OCR responses: ' + JSON.stringify(ocrDiagnostics.ocrResponses) +
+        '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
+      );
+    }
     assert.ok(await page.getByText(/characters recognized/).count());
     const [transcriptDownload] = await Promise.all([
       page.waitForEvent('download', { timeout: 20000 }),
