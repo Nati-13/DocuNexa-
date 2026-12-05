@@ -62,7 +62,7 @@ async function makePptx(): Promise<ArrayBuffer> {
   );
   zip.file(
     'ppt/_rels/presentation.xml.rels',
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="slide" Target="slides/slide2.xml"/></Relationships>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="slides/slide1.xml" Type="slide" Id="rId1"/><Relationship Target="slides/slide2.xml" Type="slide" Id="rId2"/></Relationships>'
   );
   const slideOne = '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>ARCHIVE_SLIDE_ONE</a:t></a:r></a:p><a:p><a:r><a:t>ARCHIVE_BODY_ONE</a:t></a:r></a:p></p:sld>';
   const slideTwoParagraphs = ['PRESENTATION_FIRST_SLIDE', 'PRESENTATION_BODY_START'];
