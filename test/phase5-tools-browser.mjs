@@ -370,15 +370,18 @@ try {
     assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
     assert.equal(png.readUInt32BE(16), 2, 'Extracted image width should match the embedded object.');
     assert.equal(png.readUInt32BE(20), 2, 'Extracted image height should match the embedded object.');
-    await page.getByRole('button', { name: 'Process another document' }).click();
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.close();
+
+    // Negative path uses a fresh workspace so it tests image detection independently of the result reset control.
+    const textOnlyPage = await runOpenBeta('extract-images-from-pdf');
+    await textOnlyPage.locator('input[type="file"]').setInputFiles({
       name: 'text-only-acceptance.pdf',
       mimeType: 'application/pdf',
       buffer: await makePdf('This PDF contains text but no embedded raster images.'),
     });
-    await page.getByRole('button', { name: 'Extract embedded images' }).click();
-    await page.getByText(/No embedded raster images were found in this PDF/).waitFor({ timeout: 15000 });
-    await page.close();
+    await textOnlyPage.getByRole('button', { name: 'Extract embedded images' }).click();
+    await textOnlyPage.getByText(/No embedded raster images were found in this PDF/).waitFor({ timeout: 15000 });
+    await textOnlyPage.close();
   }
 
   // 5. Search Inside PDF: find a page-two passage and reject unrelated/stopword-only queries.
