@@ -314,6 +314,15 @@ async function run() {
     assert.ok(result.progressMessage.includes('1 page(s) had no text'));
   });
 
+  await test('Document Summarizer does not invent overview, key points, definitions, or questions when evidence is absent', async () => {
+    const source = await createTextPdf(['Quiet valley.']);
+    const result = await summarizePdfDocument(toArrayBuffer(source), 'sparse-evidence');
+    assert.match(result.summary.overview, /not contain enough readable paragraph content/i);
+    assert.equal(result.summary.keyPoints.length, 0);
+    assert.equal(result.summary.keyDefinitions.length, 0);
+    assert.equal(result.summary.studyQuestions.length, 0);
+  });
+
   await test('Document Summarizer refuses oversized files rather than silently summarizing a prefix', async () => {
     const doc = await PDFDocument.create();
     for (let index = 0; index < 201; index += 1) doc.addPage([100, 100]);
