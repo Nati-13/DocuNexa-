@@ -92,19 +92,16 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
       };
     });
 
-    // Definitions are returned only when an explicit definition phrase was found.
-    const defMatches = text.match(/([A-Z][a-zA-Z\s]{2,25})\s+(is defined as|is a|refers to)\s+([^.\n]{15,150}\.)/g);
+    // Match a single capitalized term, then retain its actual definition sentence.
+    // The term pattern deliberately excludes whitespace so it cannot consume the
+    // "is defined as" phrase while backtracking.
+    const definitionPattern = /\\b([A-Z][A-Za-z-]{2,25})\\s+(?:is defined as|refers to|is an?)\\s+([^.!?\\n]{15,150}[.!?])/g;
     const keyDefinitions: { term: string; definition: string }[] = [];
-
-    if (defMatches) {
-      defMatches.slice(0, 5).forEach((m) => {
-        const parts = m.split(/\s+(?:is defined as|is a|refers to)\s+/i);
-        if (parts.length === 2) {
-          keyDefinitions.push({
-            term: parts[0].trim(),
-            definition: parts[1].trim(),
-          });
-        }
+    let definitionMatch: RegExpExecArray | null;
+    while ((definitionMatch = definitionPattern.exec(text)) && keyDefinitions.length < 5) {
+      keyDefinitions.push({
+        term: definitionMatch[1].trim(),
+        definition: definitionMatch[2].trim(),
       });
     }
 
