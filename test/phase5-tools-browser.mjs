@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import { deflateSync } from 'node:zlib';
 
 const port = Number(process.env.PHASE5_BROWSER_PORT || 3218);
@@ -48,6 +49,50 @@ function makeTestPng() {
     pngChunk('IDAT', deflateSync(rows)),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+async function makeDocxBrowser(paragraphs) {
+  const zip = new JSZip();
+  const body = paragraphs.map((paragraph, index) => {
+    const style = index === 0 ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : '';
+    return '<w:p>' + style + '<w:r><w:t>' + paragraph + '</w:t></w:r></w:p>';
+  }).join('');
+  zip.file(
+    'word/document.xml',
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      body + '</w:body></w:document>'
+  );
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+async function makePptxBrowser(slideTexts) {
+  const zip = new JSZip();
+  zip.file(
+    'ppt/presentation.xml',
+    '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst>' +
+      slideTexts.map((_, index) => '<p:sldId id="' + (256 + index) + '" r:id="rId' + (index + 1) + '"/>').join('') +
+      '</p:sldIdLst></p:presentation>'
+  );
+  zip.file(
+    'ppt/_rels/presentation.xml.rels',
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      slideTexts.map((_, index) => '<Relationship Target="slides/slide' + (index + 1) + '.xml" Type="slide" Id="rId' + (index + 1) + '"/>').join('') +
+      '</Relationships>'
+  );
+  slideTexts.forEach((text, index) => {
+    zip.file(
+      'ppt/slides/slide' + (index + 1) + '.xml',
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>' +
+        text + '</a:t></a:r></a:p></p:sld>'
+    );
+  });
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+async function makeXlsxBrowser(rows) {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Browser Acceptance');
+  return XLSX.write(workbook, { bookType: 'xlsx', type: 'buffer' });
 }
 
 async function extractPdfText(bytes) {
@@ -689,7 +734,85 @@ try {
     await page.close();
   }
 
-  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer and generic Translate PDF route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
+  // 13. Word to PDF: run the published route and inspect the downloaded PDF text.
+  {
+    const page = await runOpenBeta('word-to-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'word-route-acceptance.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      buffer: await makeDocxBrowser([
+        'WORD_ROUTE_HEADING_SENTINEL',
+        'Word conversion must preserve this paragraph in the generated PDF.',
+        'WORD_ROUTE_FINAL_SENTINEL',
+      ]),
+    });
+    await page.getByRole('button', { name: 'Word to PDF →' }).click();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const extracted = (await extractPdfText(bytes)).join(' ');
+    assert.match(extracted, /WORD_ROUTE_HEADING_SENTINEL/);
+    assert.match(extracted, /Word conversion must preserve this paragraph/);
+    assert.match(extracted, /WORD_ROUTE_FINAL_SENTINEL/);
+    await page.close();
+  }
+
+  // 14. PowerPoint to PDF: download and inspect text from each presentation slide.
+  {
+    const page = await runOpenBeta('powerpoint-to-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'powerpoint-route-acceptance.pptx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      buffer: await makePptxBrowser([
+        'PPT_ROUTE_FIRST_SLIDE_SENTINEL',
+        'PPT_ROUTE_SECOND_SLIDE_SENTINEL',
+      ]),
+    });
+    await page.getByRole('button', { name: 'PowerPoint to PDF →' }).click();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const extracted = await extractPdfText(bytes);
+    assert.equal(extracted.length, 2);
+    assert.match(extracted[0], /PPT_ROUTE_FIRST_SLIDE_SENTINEL/);
+    assert.match(extracted[1], /PPT_ROUTE_SECOND_SLIDE_SENTINEL/);
+    await page.close();
+  }
+
+  // 15. Excel to PDF: verify cells beyond the first horizontal column group survive.
+  {
+    const page = await runOpenBeta('excel-to-pdf');
+    const headers = Array.from({ length: 10 }, (_, index) => 'BROWSER_HEADER_' + (index + 1));
+    const values = Array.from({ length: 10 }, (_, index) => 'BROWSER_VALUE_' + (index + 1));
+    values[9] = 'BROWSER_LAST_COLUMN_SENTINEL';
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'excel-route-acceptance.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: await makeXlsxBrowser([headers, values]),
+    });
+    await page.getByRole('button', { name: 'Excel to PDF →' }).click();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const extracted = (await extractPdfText(bytes)).join(' ').replace(/\\s+/g, '');
+    for (const token of headers) assert.ok(extracted.includes(token), 'Excel output lost header ' + token);
+    for (const token of values) assert.ok(extracted.includes(token), 'Excel output lost cell ' + token);
+    await page.close();
+  }
+
+  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, generic Translate PDF and DOCX/PPTX/XLSX route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
