@@ -110,7 +110,7 @@ export class AiGateway {
     // Per-request model overrides are rejected by resolveNvidiaModel.
     const routedRequest: AiChatRequest = {
       ...request,
-      model: resolveNvidiaModel(request.metadata?.task, request.model, this.primaryProvider.defaultModel),
+      model: resolveNvidiaModel(request.metadata?.task, request.model),
     };
     const startTime = Date.now();
     this.emitEvent({
