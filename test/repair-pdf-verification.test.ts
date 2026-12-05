@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
 import { repairPdf, verifyPdfWithSecondaryParser } from '../src/lib/tools/repairPdf';
+import { normalizePdfInput } from '../src/lib/pdfInputNormalizer';
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -21,11 +22,22 @@ async function runRepairPdfVerificationTests() {
 
   // A recoverable PDF with a UTF-8 BOM and whitespace before %PDF- must
   // be normalized without dropping page content, then reopened by both parsers.
-  const prefixedInput = toArrayBuffer(Buffer.concat([
+  const rawPrefixedBytes = Buffer.concat([
     Buffer.from([0xef, 0xbb, 0xbf, 0x0d, 0x0a, 0x20, 0x09]),
     Buffer.from(sourceBytes),
-  ]));
-  const prefixed = await repairPdf(prefixedInput, 'repair-leading-preamble');
+  ]);
+  const prefixedInput = toArrayBuffer(rawPrefixedBytes);
+  const standardNormalized = await normalizePdfInput(prefixedInput, { requirePdfHeader: false });
+  assert.equal(standardNormalized.headerOffset, 7);
+  assert.equal(String.fromCharCode(...standardNormalized.uint8Array.slice(0, 5)), '%PDF-');
+
+  const preservedForRepair = await normalizePdfInput(prefixedInput, {
+    requirePdfHeader: false,
+    preserveOriginalBytes: true,
+  });
+  assert.equal(preservedForRepair.headerOffset, 7);
+  assert.deepEqual(Array.from(preservedForRepair.uint8Array), Array.from(rawPrefixedBytes));
+  const prefixed = await repairPdf(preservedForRepair.arrayBuffer, 'repair-leading-preamble');
   assert.equal(prefixed.status, 'Repaired');
   assert.equal(prefixed.dualParserVerified, true);
   assert.equal(prefixed.recoveredPages, 1);
