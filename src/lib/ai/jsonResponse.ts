@@ -1,16 +1,15 @@
 /**
  * Parse a model response containing one JSON object.
  *
- * NVIDIA Nemotron 3 Ultra is called without native JSON response_format.
- * The model is prompted to emit JSON, then this helper extracts the first
- * balanced object and leaves all semantic checks to the caller's schema validator.
+ * Nemotron 3 Ultra is called without native JSON response_format. This helper
+ * extracts the first balanced object; callers must still validate its schema.
  */
 export function parseJsonObjectResponse(content: string): Record<string, unknown> {
   if (typeof content !== 'string' || content.trim().length === 0) {
     throw new SyntaxError('Model response is empty.');
   }
 
-  const source = content.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
+  const source = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   if (!source) throw new SyntaxError('Model response contained no final answer.');
 
   for (let start = 0; start < source.length; start += 1) {
@@ -26,7 +25,7 @@ export function parseJsonObjectResponse(content: string): Record<string, unknown
       if (inString) {
         if (escaped) {
           escaped = false;
-        } else if (char === '\\\\') {
+        } else if (char === '\\') {
           escaped = true;
         } else if (char === '"') {
           inString = false;
