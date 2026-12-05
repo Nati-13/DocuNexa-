@@ -816,7 +816,7 @@ try {
       downloadButton.click(),
     ]);
     const bytes = await readFile(await download.path());
-    const extracted = (await extractPdfText(bytes)).join(' ').replace(/\\s+/g, '');
+    const extracted = (await extractPdfText(bytes)).join(' ').replace(/\s+/g, '');
     for (const token of headers) assert.ok(extracted.includes(token), 'Excel output lost header ' + token);
     for (const token of values) assert.ok(extracted.includes(token), 'Excel output lost cell ' + token);
     await page.close();
