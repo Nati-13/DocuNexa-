@@ -184,8 +184,33 @@ export function PdfMetadataEditorTool() {
         doc.setKeywords(keywords.split(',').map((value) => value.trim()).filter(Boolean));
         doc.setCreator(creator.trim()); doc.setProducer(producer.trim());
       }
-      const bytes = await doc.save();
-      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - metadata updated', 'pdf'), bytes }]);
+      const bytes = await doc.save({ updateMetadata: !removeStandard });
+      const verificationDoc = await PDFDocument.load(bytes);
+      const savedStandardFields = [
+        verificationDoc.getTitle(),
+        verificationDoc.getAuthor(),
+        verificationDoc.getSubject(),
+        verificationDoc.getKeywords(),
+        verificationDoc.getCreator(),
+        verificationDoc.getProducer(),
+      ];
+      if (removeStandard && savedStandardFields.some((value) => Boolean(String(value || '').trim()))) {
+        throw new Error('The saved PDF still contains standard document information fields. No successful metadata-removal result was produced.');
+      }
+      if (!removeStandard) {
+        const expectedStandardFields = [title.trim(), author.trim(), subject.trim(), keywords.split(',').map((value) => value.trim()).filter(Boolean).join(', '), creator.trim(), producer.trim()];
+        const actualStandardFields = [
+          verificationDoc.getTitle() || '',
+          verificationDoc.getAuthor() || '',
+          verificationDoc.getSubject() || '',
+          verificationDoc.getKeywords() || '',
+          verificationDoc.getCreator() || '',
+          verificationDoc.getProducer() || '',
+        ];
+        const mismatch = expectedStandardFields.some((value, index) => value !== actualStandardFields[index]);
+        if (mismatch) throw new Error('The saved standard metadata did not match the values entered. The output was not marked successful.');
+      }
+      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\\.pdf$/i, '') + ' - metadata updated', 'pdf'), bytes }]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Metadata update failed.');
     } finally { setBusy(false); }
@@ -248,9 +273,15 @@ export function FlattenPdfTool() {
       if (form.getFields().length === 0) throw new Error('No supported interactive form fields were found. Comments and annotations are not flattened by this tool.');
       const appearanceFont = await doc.embedFont(StandardFonts.Helvetica);
       form.updateFieldAppearances(appearanceFont);
+      const originalPageCount = doc.getPageCount();
       form.flatten();
       const bytes = await doc.save();
-      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - flattened', 'pdf'), bytes }]);
+      const verificationDoc = await PDFDocument.load(bytes);
+      const remainingFields = verificationDoc.getForm().getFields().length;
+      if (verificationDoc.getPageCount() !== originalPageCount || remainingFields !== 0) {
+        throw new Error('Flatten verification failed: page count changed or supported AcroForm fields remain in the saved PDF.');
+      }
+      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\\.pdf$/i, '') + ' - flattened', 'pdf'), bytes }]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'PDF flattening failed.'); }
     finally { setBusy(false); }
   };
@@ -307,6 +338,7 @@ export function PdfAccessibilityCheckerTool() {
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(await file.arrayBuffer()));
       const doc = await task.promise;
+      const pageCount = Number(doc.numPages) || 0;
       const meta = await doc.getMetadata();
       const info = meta?.info || {};
       const xmp = meta?.metadata;
@@ -314,17 +346,22 @@ export function PdfAccessibilityCheckerTool() {
       let taggedPages = 0;
       const structure = { headings: 0, figures: 0, figuresWithAlt: 0 };
       try {
-        for (let index = 1; index <= doc.numPages; index += 1) {
+        for (let index = 1; index <= pageCount; index += 1) {
           const page = await doc.getPage(index);
-          if (typeof page.getStructTree === 'function') {
-            const tree = await page.getStructTree();
-            if (tree) { taggedPages += 1; collectStructure(tree, structure); }
-          }
+          try {
+            if (typeof page.getStructTree === 'function') {
+              const tree = await page.getStructTree();
+              if (tree) { taggedPages += 1; collectStructure(tree, structure); }
+            }
+          } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
         }
-      } finally { await doc.destroy(); }
+      } finally {
+        await doc.destroy();
+        if (typeof task.destroy === 'function') await task.destroy();
+      }
       const hasLanguage = Boolean(info.Language || xmpLanguage);
-      const hasCompleteStructureCoverage = doc.numPages > 0 && taggedPages === doc.numPages;
-      const structureDetail = taggedPages + ' of ' + doc.numPages + ' pages exposed a structure tree.' + (hasCompleteStructureCoverage ? '' : ' Partial or absent page tagging is not a pass.');
+      const hasCompleteStructureCoverage = pageCount > 0 && taggedPages === pageCount;
+      const structureDetail = taggedPages + ' of ' + pageCount + ' pages exposed a structure tree.' + (hasCompleteStructureCoverage ? '' : ' Partial or absent page tagging is not a pass.');
       setFindings([
         { name: 'Document title', status: info.Title ? 'pass' : 'review', detail: info.Title ? String(info.Title) : 'No title was found in the PDF information dictionary.' },
         { name: 'Document language', status: hasLanguage ? 'pass' : 'review', detail: hasLanguage ? String(info.Language || xmpLanguage) : 'No document language was detected in the inspected metadata.' },
@@ -528,13 +565,19 @@ export function ChatWithPdfTool() {
       const doc = await task.promise;
       const extracted: PageText[] = [];
       try {
+        if (doc.numPages > 120) throw new Error('This local search beta supports up to 120 pages per PDF to avoid excessive browser memory use. Split the PDF and search each part.');
         for (let index = 1; index <= doc.numPages; index += 1) {
           const page = await doc.getPage(index);
-          const content = await page.getTextContent();
-          const reconstructed = reconstructPageLines(content.items || []);
-          extracted.push({ page: index, text: reconstructed.rawText.trim() });
+          try {
+            const content = await page.getTextContent();
+            const reconstructed = reconstructPageLines(content.items || []);
+            extracted.push({ page: index, text: reconstructed.rawText.trim() });
+          } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
         }
-      } finally { await doc.destroy(); }
+      } finally {
+        await doc.destroy();
+        if (typeof task.destroy === 'function') await task.destroy();
+      }
       if (!extracted.some((page) => page.text.length > 0)) {
         throw new Error('No selectable text was found in this PDF. Scanned or image-only pages need OCR before keyword search can work.');
       }
@@ -610,7 +653,7 @@ export function ChatWithPdfTool() {
   );
 }
 
-function rewriteText(input: string): string {
+function rewriteText(input: string): { text: string; changesApplied: number } {
   const replacements: Array<[RegExp, string]> = [
     [/\bin spite of the fact that\b/gi, 'although'],
     [/\bin the majority of cases\b/gi, 'usually'],
@@ -637,32 +680,40 @@ function rewriteText(input: string): string {
     if (matched[0] === matched[0].toUpperCase()) return replacement[0].toUpperCase() + replacement.slice(1);
     return replacement;
   };
-  return replacements
-    .reduce((value, [pattern, replacement]) => value.replace(pattern, (matched) => preserveCase(matched, replacement)), input)
-    .replace(/[ \t]+([,.;:!?])/g, '$1')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
+  let changesApplied = 0;
+  const rewritten = replacements.reduce((value, [pattern, replacement]) =>
+    value.replace(pattern, (matched) => { changesApplied += 1; return preserveCase(matched, replacement); }), input);
+  const normalized = rewritten
+    .replace(/[ \\t]+([,.;:!?])/g, '$1')
+    .replace(/[ \\t]{2,}/g, ' ')
+    .replace(/\\n[ \\t]+/g, '\\n')
+    .replace(/\\n{3,}/g, '\\n\\n')
     .trim();
+  return { text: normalized, changesApplied };
 
 }
 
 export function AiHumanizerTool() {
   const [text, setText] = useState('');
   const [result, setResult] = useState('');
+  const [changesApplied, setChangesApplied] = useState(0);
   const [error, setError] = useState('');
   const run = async () => {
     if (!text.trim()) { setError('Paste text to improve first.'); return; }
+    if (text.length > 50000) { setError('The text clarity beta supports up to 50,000 characters per run.'); return; }
     const access = await assertToolExecutionAccess('ai-humanizer');
     if (!access.allowed) { setError(access.error || 'Tool access could not be verified.'); return; }
-    setResult(rewriteText(text)); setError('');
+    const rewritten = rewriteText(text);
+    setChangesApplied(rewritten.changesApplied);
+    setResult(rewritten.changesApplied > 0 ? rewritten.text : '');
+    setError(rewritten.changesApplied > 0 ? '' : 'No supported wordy phrases were found. The input was left unchanged; this is not an AI rewrite.');
   };
   return (
     <WorkspaceFrame note="This open beta uses deterministic local editing rules to shorten selected wordy phrases. It does not call an AI model, determine authorship, or help evade AI-detection systems. Review every change for meaning and tone.">
       <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <label className="block space-y-2 text-sm font-semibold text-ink">Text to improve<textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste your text here…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
+        <label className="block space-y-2 text-sm font-semibold text-ink">Text to improve<textarea maxLength={50000} value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste your text here…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
         <ActionButton onClick={run}>Improve clarity and flow</ActionButton>
-        {result && <div className="space-y-2"><h3 className="text-sm font-semibold text-ink">Edited text</h3><textarea readOnly value={result} rows={8} className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" onClick={() => void navigator.clipboard?.writeText(result)} className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-ink">Copy edited text</button></div>}
+        {result && <div className="space-y-2"><h3 className="text-sm font-semibold text-ink">Edited text ({changesApplied} supported phrase change(s))</h3><textarea readOnly value={result} rows={8} className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" onClick={() => void navigator.clipboard?.writeText(result)} className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-ink">Copy edited text</button></div>}
         <ErrorNote value={error} />
       </div>
     </WorkspaceFrame>
@@ -674,6 +725,7 @@ export function AiWritingDetectorTool() {
   const [signals, setSignals] = useState<string[] | null>(null);
   const [error, setError] = useState('');
   const analyze = async () => {
+    if (text.length > 100000) { setError('The writing-pattern beta supports up to 100,000 characters per analysis.'); setSignals(null); return; }
     const words = text.toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
     if (words.length < 40) { setError('Enter at least 40 words for a more useful pattern review.'); setSignals(null); return; }
     const access = await assertToolExecutionAccess('ai-writing-detector');
@@ -704,7 +756,7 @@ export function AiWritingDetectorTool() {
   return (
     <WorkspaceFrame note="This beta reports descriptive writing statistics only. It does not estimate an AI probability or determine whether text was written by a person or an AI system.">
       <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <label className="block space-y-2 text-sm font-semibold text-ink">Text to review<textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste at least 40 words…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
+        <label className="block space-y-2 text-sm font-semibold text-ink">Text to review<textarea maxLength={100000} value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste at least 40 words…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
         <ActionButton onClick={analyze}>Analyze writing patterns</ActionButton>
         {signals && <div className="space-y-2 rounded-lg border border-border bg-paper p-4">{signals.map((item) => <p key={item} className="text-sm leading-relaxed text-ink">{item}</p>)}</div>}
         <ErrorNote value={error} />
