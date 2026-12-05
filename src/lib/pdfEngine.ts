@@ -360,8 +360,12 @@ export async function addWatermarkToPdf(
     throw new Error('PDF document contains 0 pages for watermarking.');
   }
 
-  // Sanitize text to ASCII/WinAnsi characters to ensure reliable embedding
-  const safeText = options.text.replace(/[^\x20-\x7E]/g, ' ').trim() || 'CONFIDENTIAL';
+  // Standard PDF fonts cannot faithfully encode arbitrary scripts. Reject rather
+  // than silently replacing a user's annotation text with spaces.
+  if (options.text && /[^\x20-\x7E]/.test(options.text)) {
+    throw new Error('PDF text stamping currently supports basic ASCII characters only. Unsupported script characters were not removed or silently replaced; use a font-enabled editor for this text.');
+  }
+  const safeText = options.text.trim() || 'CONFIDENTIAL';
 
   // Parse color if rgb object or hex is provided
   let color = rgb(0.6, 0.6, 0.6);
