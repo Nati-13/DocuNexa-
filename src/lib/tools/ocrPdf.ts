@@ -18,26 +18,25 @@ export interface OcrResult {
   recommendation?: string;
 }
 
+export interface PreparedOcrInput {
+  pdfBuffer: ArrayBuffer;
+  inputWasImage: boolean;
+}
+
 /**
- * Lazy-loads Tesseract.js in a Web Worker, performs optical character recognition
- * on scanned/image PDF pages, injects a searchable text layer, and preserves the
- * complete OCR engine transcript as UTF-8 without silently removing Ethiopic/Amharic characters.
- *
- * If zero characters are recognized, honestly reports failure and scan recommendations
- * without throwing unhandled exceptions or generating fake OCR results.
+ * PDF.js consumes a PDF document, not raw image bytes. Normalize supported
+ * image signatures through the same imagesToPdf path used by the UI before
+ * OCR starts. PDF inputs pass through byte-for-byte.
  */
-export async function performPdfOcr(
+export async function prepareOcrPdfInput(
   inputBuffer: ArrayBuffer,
-  baseName: string,
-  lang: 'eng' | 'amh' = 'eng',
-  onProgress?: (percent: number, status: string) => void
-): Promise<OcrResult> {
-  onProgress?.(5, 'Analyzing input document stream...');
+  baseName: string
+): Promise<PreparedOcrInput> {
+  if (!(inputBuffer instanceof ArrayBuffer) || inputBuffer.byteLength === 0) {
+    throw new Error('OCR input is empty or is not an ArrayBuffer.');
+  }
 
-  let pdfBuffer = inputBuffer;
   const rawBytes = new Uint8Array(inputBuffer);
-
-  // If input is an image (JPG, PNG, WebP), compile into a PDF page first
   const isPng =
     rawBytes.length > 8 &&
     rawBytes[0] === 0x89 &&
@@ -60,15 +59,48 @@ export async function performPdfOcr(
     rawBytes[10] === 0x42 &&
     rawBytes[11] === 0x50;
 
-  if (isPng || isJpg || isWebp) {
-    onProgress?.(8, 'Framing image input into document canvas...');
-    const compiledBytes = await imagesToPdf([
-      { buffer: inputBuffer, name: `${baseName}.${isPng ? 'png' : isWebp ? 'webp' : 'jpg'}` },
-    ]);
-    pdfBuffer = compiledBytes.buffer.slice(
-      compiledBytes.byteOffset,
-      compiledBytes.byteOffset + compiledBytes.byteLength
-    ) as ArrayBuffer;
+  if (!isPng && !isJpg && !isWebp) {
+    return { pdfBuffer: inputBuffer, inputWasImage: false };
+  }
+
+  const extension = isPng ? 'png' : isWebp ? 'webp' : 'jpg';
+  const compiledBytes = await imagesToPdf([
+    { buffer: inputBuffer, name: baseName + '.' + extension },
+  ]);
+  const pdfBuffer = compiledBytes.buffer.slice(
+    compiledBytes.byteOffset,
+    compiledBytes.byteOffset + compiledBytes.byteLength
+  ) as ArrayBuffer;
+
+  // Verify the normalized output before handing it to the OCR renderer.
+  const normalizedPdf = await PDFDocument.load(pdfBuffer);
+  if (normalizedPdf.getPageCount() !== 1) {
+    throw new Error('Image-to-PDF preparation failed: expected one PDF page for the uploaded image.');
+  }
+
+  return { pdfBuffer, inputWasImage: true };
+}
+
+/**
+ * Lazy-loads Tesseract.js in a Web Worker, performs optical character recognition
+ * on scanned/image PDF pages, injects a searchable text layer, and preserves the
+ * complete OCR engine transcript as UTF-8 without silently removing Ethiopic/Amharic characters.
+ *
+ * If zero characters are recognized, honestly reports failure and scan recommendations
+ * without throwing unhandled exceptions or generating fake OCR results.
+ */
+export async function performPdfOcr(
+  inputBuffer: ArrayBuffer,
+  baseName: string,
+  lang: 'eng' | 'amh' = 'eng',
+  onProgress?: (percent: number, status: string) => void
+): Promise<OcrResult> {
+  onProgress?.(5, 'Analyzing input document stream...');
+
+  const preparedInput = await prepareOcrPdfInput(inputBuffer, baseName);
+  const pdfBuffer = preparedInput.pdfBuffer;
+  if (preparedInput.inputWasImage) {
+    onProgress?.(8, 'Image verified and prepared as a one-page PDF for OCR...');
   }
 
   const pdfjs = await getPdfJs();
