@@ -256,7 +256,7 @@ export async function performPdfOcr(
       const text = await page.getTextContent();
       const verifiedPageText = text.items.map((i: any) => i.str || '').join('');
       verifiedTextCount += verifiedPageText.length;
-      verifiedEthiopicCharacterCount += (verifiedPageText.match(/[\\u1200-\\u137F]/g) || []).length;
+      verifiedEthiopicCharacterCount += (verifiedPageText.match(/[\u1200-\u137F]/g) || []).length;
     }
     // A partial Latin-only layer is not advertised as fully searchable when
     // Tesseract recognized Ethiopic/Amharic characters that the embedded font
