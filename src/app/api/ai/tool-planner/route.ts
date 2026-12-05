@@ -487,6 +487,9 @@ Rules:
       ],
       maxTokens: 500,
       temperature: 0.1,
+      responseFormat: { type: 'json_object' },
+      // Tool proposals need strict schema-shaped JSON, so use the default 3.5 model role.
+      metadata: { task: 'tool_planning' },
     });
 
     const rawContent = chatResponse.content?.trim();
