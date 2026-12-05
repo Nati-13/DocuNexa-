@@ -117,6 +117,22 @@ async function run() {
     assert.ok(flattened.includes(longCell), 'A long cell was clipped or truncated.');
   });
 
+  await test('Word: legacy .doc binary input is rejected with an explicit conversion path', async () => {
+    const legacyBinary = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]).buffer;
+    await assert.rejects(
+      () => convertWordToPdf(legacyBinary, 'legacy-doc'),
+      /Legacy binary Word \(\.doc\) format is not supported.*\.docx/i
+    );
+  });
+
+  await test('PowerPoint: legacy .ppt binary input is rejected with an explicit conversion path', async () => {
+    const legacyBinary = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]).buffer;
+    await assert.rejects(
+      () => convertPowerPointToPdf(legacyBinary, 'legacy-ppt'),
+      /Legacy binary PowerPoint \(\.ppt\) format is not supported.*\.pptx/i
+    );
+  });
+
   await test('Excel: unsupported Amharic text fails explicitly instead of being silently deleted', async () => {
     const input = await makeXlsx([['Label'], ['አማርኛ']]);
     await assert.rejects(() => convertExcelToPdf(input, 'amharic-sheet'), /U\+1200|unsupported script/i);
