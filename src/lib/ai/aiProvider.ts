@@ -95,10 +95,10 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
     // Run definition detection against reconstructed paragraphs so sentences
     // wrapped across PDF text lines are evaluated as one piece of evidence.
     const keyDefinitions: { term: string; definition: string }[] = [];
-    const definitionPattern = /\\b([A-Z][A-Za-z-]{2,25})\\s+(?:is defined as|refers to|is an?)\\s+([^.!?]{15,300}[.!?])/;
+    const definitionPattern = /\b([A-Z][A-Za-z-]{2,25})\s+(?:is defined as|refers to|is an?)\s+([^.!?]{15,300}[.!?])/;
     for (const paragraph of paragraphs) {
       if (keyDefinitions.length >= 5) break;
-      const normalizedParagraph = paragraph.replace(/\\s+/g, ' ').trim();
+      const normalizedParagraph = paragraph.replace(/\s+/g, ' ').trim();
       const match = normalizedParagraph.match(definitionPattern);
       if (match) {
         keyDefinitions.push({
