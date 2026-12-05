@@ -1103,8 +1103,9 @@ export default function UniversalToolPage() {
           <PdfDropzone
             multiple={tool.id === 'merge-pdf' || tool.id === 'jpg-to-pdf' || tool.id === 'scan-to-pdf'}
             accept={tool.supportedInputTypes.join(',')}
-            title={`Select or drop ${tool.supportedInputTypes.includes('.pdf') ? 'PDF document' : 'files'}`}
+            title={tool.id === 'ocr-pdf' ? 'Select or drop a PDF or image' : `Select or drop ${tool.supportedInputTypes.includes('.pdf') ? 'PDF document' : 'files'}`}
             subtitle={`Choose files from your device to begin ${tool.name.toLowerCase()}`}
+            supportedFormats={tool.supportedInputTypes.join(', ').toUpperCase() + ' · Supported file types'}
             onFilesSelected={handleFilesSelected}
           />
         ) : (
