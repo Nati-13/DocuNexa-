@@ -416,8 +416,10 @@ export function ExtractImagesFromPdfTool() {
             if (xObjectOps.has(op)) {
               const objectId = args[0];
               if (typeof objectId !== 'string' || !objectId) continue;
-              if (seenXObjects.has(objectId)) continue;
-              seenXObjects.add(objectId);
+              // PDF.js object IDs are scoped to a page; don't suppress a valid image on another page.
+              const pageScopedObjectId = String(pageNumber) + ':' + objectId;
+              if (seenXObjects.has(pageScopedObjectId)) continue;
+              seenXObjects.add(pageScopedObjectId);
               imageData = await resolvePdfImageObject(page, objectId);
             } else if (inlineImageOps.has(op)) {
               imageData = args[0];

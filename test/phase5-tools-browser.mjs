@@ -242,19 +242,17 @@ try {
     doc.setAuthor('Automated Browser Test');
     const pageTexts = options.pages || [text];
     let firstPage = null;
+    const embeddedImage = options.imagePng ? await doc.embedPng(options.imagePng) : null;
     for (const pageText of pageTexts) {
       const page = doc.addPage([612, 792]);
       if (!firstPage) firstPage = page;
       page.drawText(pageText, { x: 48, y: 700, size: 14 });
+      if (embeddedImage) page.drawImage(embeddedImage, { x: 90, y: 380, width: 180, height: 180 });
     }
     if (options.fillable && firstPage) {
       const field = doc.getForm().createTextField('acceptance.testField');
       field.setText('Flatten this sample field');
       field.addToPage(firstPage, { x: 48, y: 640, width: 250, height: 28 });
-    }
-    if (options.imagePng && firstPage) {
-      const embedded = await doc.embedPng(options.imagePng);
-      firstPage.drawImage(embedded, { x: 90, y: 380, width: 180, height: 180 });
     }
     return Buffer.from(await doc.save());
   };
@@ -353,7 +351,10 @@ try {
     await page.locator('input[type="file"]').setInputFiles({
       name: 'embedded-image-acceptance.pdf',
       mimeType: 'application/pdf',
-      buffer: await makePdf('Document with an embedded image', { imagePng: makeTestPng() }),
+      buffer: await makePdf('Document with an embedded image on page one', {
+        pages: ['Document with an embedded image on page one.', 'The same embedded image object is also used on page two.'],
+        imagePng: makeTestPng(),
+      }),
     });
     await page.getByRole('button', { name: 'Extract embedded images' }).click();
     await page.getByRole('heading', { name: 'Embedded images extracted' }).waitFor({ timeout: 20000 });
@@ -364,12 +365,14 @@ try {
     ]);
     const archive = await JSZip.loadAsync(await readFile(await download.path()));
     const pngNames = Object.keys(archive.files).filter((name) => name.toLowerCase().endsWith('.png'));
-    assert.equal(pngNames.length, 1, 'One embedded raster image should produce one PNG, not one image per page.');
-    assert.match(pngNames[0], /^page-001-image-001\.png$/);
-    const png = await archive.file(pngNames[0]).async('nodebuffer');
-    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-    assert.equal(png.readUInt32BE(16), 2, 'Extracted image width should match the embedded object.');
-    assert.equal(png.readUInt32BE(20), 2, 'Extracted image height should match the embedded object.');
+    assert.equal(pngNames.length, 2, 'A raster image painted on two separate pages should be exported once for each source page.');
+    assert.deepEqual(pngNames.sort(), ['page-001-image-001.png', 'page-002-image-001.png']);
+    for (const name of pngNames) {
+      const png = await archive.file(name).async('nodebuffer');
+      assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+      assert.equal(png.readUInt32BE(16), 2, 'Extracted image width should match the embedded object.');
+      assert.equal(png.readUInt32BE(20), 2, 'Extracted image height should match the embedded object.');
+    }
     await page.close();
 
     // Negative path uses a fresh workspace so it tests image detection independently of the result reset control.
