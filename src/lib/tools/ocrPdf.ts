@@ -11,6 +11,7 @@ export interface OcrResult {
   recognizedCharCount: number;
   verifiedSearchable: boolean;
   hasEthiopicCharacters: boolean;
+  verifiedEthiopicCharacterCount: number;
   success: boolean;
   hasReadableText: boolean;
   disclaimer: string;
@@ -82,6 +83,12 @@ export async function performPdfOcr(
   }
 
   const totalPages = doc.numPages;
+  const MAX_OCR_PAGES = 80;
+  if (totalPages > MAX_OCR_PAGES) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw new Error('This browser OCR beta supports up to 80 PDF pages per run. Split the document into smaller parts so pages are not silently omitted.');
+  }
 
   // Lazy-load Tesseract.js in a Web Worker
   onProgress?.(15, `Initializing OCR WebAssembly engine (${lang === 'amh' ? 'Amharic' : 'English'})...`);
@@ -223,6 +230,7 @@ export async function performPdfOcr(
       recognizedCharCount: 0,
       verifiedSearchable: false,
       hasEthiopicCharacters: false,
+      verifiedEthiopicCharacterCount: 0,
       success: false,
       hasReadableText: false,
       disclaimer: 'Zero readable characters could be recognized from this document.',
@@ -238,6 +246,7 @@ export async function performPdfOcr(
   onProgress?.(95, 'Verifying generated OCR output text layer...');
   let verifiedSearchable = false;
   let verifiedTextCount = 0;
+  let verifiedEthiopicCharacterCount = 0;
 
   const verifyTask = pdfjs.getDocument(getPdfJsDocumentParams(outputBytes));
   try {
@@ -245,9 +254,14 @@ export async function performPdfOcr(
     for (let p = 1; p <= verifyDoc.numPages; p++) {
       const page = await verifyDoc.getPage(p);
       const text = await page.getTextContent();
-      verifiedTextCount += text.items.map((i: any) => i.str || '').join('').length;
+      const verifiedPageText = text.items.map((i: any) => i.str || '').join('');
+      verifiedTextCount += verifiedPageText.length;
+      verifiedEthiopicCharacterCount += (verifiedPageText.match(/[\\u1200-\\u137F]/g) || []).length;
     }
-    verifiedSearchable = verifiedTextCount > 0;
+    // A partial Latin-only layer is not advertised as fully searchable when
+    // Tesseract recognized Ethiopic/Amharic characters that the embedded font
+    // cannot encode. The UTF-8 transcript remains the complete text deliverable.
+    verifiedSearchable = verifiedTextCount > 0 && (!hasEthiopicCharacters || verifiedEthiopicCharacterCount > 0);
   } catch (err: any) {
     console.warn('OCR output verification warning:', err);
   } finally {
@@ -265,8 +279,13 @@ export async function performPdfOcr(
     recognizedCharCount: totalCharsRecognized,
     verifiedSearchable,
     hasEthiopicCharacters,
+    verifiedEthiopicCharacterCount,
     success: true,
     hasReadableText: true,
-    disclaimer: 'Preserve the complete OCR engine transcript as UTF-8 without silently removing Ethiopic/Amharic characters.',
+    disclaimer: hasEthiopicCharacters && verifiedEthiopicCharacterCount === 0
+      ? 'The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF does not contain a searchable Ethiopic text layer with the currently bundled fonts; use the transcript download for complete Amharic text search and copying.'
+      : verifiedSearchable
+        ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed.'
+        : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output.',
   };
 }
