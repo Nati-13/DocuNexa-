@@ -2631,7 +2631,7 @@ export default function UniversalToolPage() {
               <div className="p-6 md:p-8 rounded-md bg-surface border border-emerald-200 dark:border-emerald-800 shadow-subtle space-y-4 text-left animate-in fade-in duration-200">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
                   <div>
-                    <h3 className="text-base font-bold text-ink">Searchable PDF & Transcript Ready</h3>
+                    <h3 className="text-base font-bold text-ink">{ocrResult.verifiedSearchable ? 'Searchable OCR PDF & Transcript Ready' : 'OCR PDF & UTF-8 Transcript Ready — PDF search layer not fully verified'}</h3>
                     <span className="text-xs text-muted">
                       {ocrResult.totalPages} pages processed • {ocrResult.recognizedCharCount} characters recognized
                     </span>
@@ -2652,9 +2652,9 @@ export default function UniversalToolPage() {
                     />
                     <AnimatedDownloadButton
                       compact
-                      label="Download Searchable PDF"
+                      label={ocrResult.verifiedSearchable ? 'Download Searchable PDF' : 'Download OCR PDF (search limits apply)'}
                       successLabel="Started"
-                      ariaLabel={`Download searchable OCR PDF ${ocrResult.filename}`}
+                      ariaLabel={`Download OCR PDF ${ocrResult.filename}; full searchability: ${ocrResult.verifiedSearchable ? 'verified' : 'not verified'}`}
                       disabled={!ocrResult.bytes}
                       onDownload={() => {
                         if (ocrResult.bytes) {
