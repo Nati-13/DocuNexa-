@@ -176,7 +176,7 @@ export function PdfMetadataEditorTool() {
     try {
       const access = await assertToolExecutionAccess('pdf-metadata-editor');
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
-      const doc = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: !removeStandard });
+      const doc = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
       if (removeStandard) {
         doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setKeywords([]); doc.setCreator(''); doc.setProducer('');
       } else {
