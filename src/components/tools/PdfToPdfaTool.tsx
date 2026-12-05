@@ -69,6 +69,13 @@ export function PdfToPdfaTool() {
     setResultFiles(null);
     setValidationReport(null);
     setPreScanReport(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+      try { await pdfJsDocRef.current.destroy(); } catch { /* best-effort cleanup */ }
+      pdfJsDocRef.current = null;
+    }
 
     try {
       const buffer = await selected.arrayBuffer();
