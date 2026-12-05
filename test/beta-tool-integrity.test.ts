@@ -218,8 +218,6 @@ async function run() {
       fontSize: 16,
       x: 40,
       y: 500,
-      fontSize: 16,
-      opacity: 1,
       color: { r: 0, g: 0, b: 0 },
     });
     const pages = await extractPdfPages(stamped);
