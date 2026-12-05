@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
+import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf } from '../src/lib/tools/officeToPdf';
+import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
+import { addWatermarkToPdf } from '../src/lib/pdfEngine';
+import { translatePdfDocument } from '../src/lib/tools/translatePdf';
+import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
+import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
+import { preparePdfA } from '../src/lib/tools/pdfToPdfA';
+import { performPdfOcr } from '../src/lib/tools/ocrPdf';
+
+function toArrayBuffer(value: Uint8Array | ArrayBuffer): ArrayBuffer {
+  if (value instanceof ArrayBuffer) return value;
+  return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer;
+}
+
+async function extractPdfPages(bytes: Uint8Array): Promise<string[]> {
+  const pdfjs = await getPdfJs();
+  const task = pdfjs.getDocument(getPdfJsDocumentParams(bytes.slice()));
+  const doc = await task.promise;
+  try {
+    const pages: string[] = [];
+    for (let number = 1; number <= doc.numPages; number += 1) {
+      const page = await doc.getPage(number);
+      try {
+        const text = await page.getTextContent();
+        pages.push((text.items || []).map((item: any) => item.str || '').join(' '));
+      } finally {
+        if (typeof page.cleanup === 'function') page.cleanup();
+      }
+    }
+    return pages;
+  } finally {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await task.destroy(); } catch { /* best-effort cleanup */ }
+  }
+}
+
+async function makeXlsx(rows: any[][]): Promise<ArrayBuffer> {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Integrity');
+  return toArrayBuffer(XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as any);
+}
+
+async function makeDocx(paragraphs: string[]): Promise<ArrayBuffer> {
+  const zip = new JSZip();
+  const body = paragraphs.map((paragraph, index) => {
+    const style = index === 0 ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : '';
+    return '<w:p>' + style + '<w:r><w:t>' + paragraph + '</w:t></w:r></w:p>';
+  }).join('');
+  zip.file('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + body + '</w:body></w:document>');
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
+
+async function makePptx(): Promise<ArrayBuffer> {
+  const zip = new JSZip();
+  zip.file(
+    'ppt/presentation.xml',
+    '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId1"/></p:sldIdLst></p:presentation>'
+  );
+  zip.file(
+    'ppt/_rels/presentation.xml.rels',
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="slide" Target="slides/slide2.xml"/></Relationships>'
+  );
+  const slideOne = '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>ARCHIVE_SLIDE_ONE</a:t></a:r></a:p><a:p><a:r><a:t>ARCHIVE_BODY_ONE</a:t></a:r></a:p></p:sld>';
+  const slideTwoParagraphs = ['PRESENTATION_FIRST_SLIDE', 'PRESENTATION_BODY_START'];
+  for (let index = 0; index < 55; index += 1) {
+    slideTwoParagraphs.push('CONTINUATION_ROW_' + index + '_CONTENT');
+  }
+  slideTwoParagraphs.push('PRESENTATION_LAST_BODY_SENTINEL');
+  const slideTwo = '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+    slideTwoParagraphs.map((value) => '<a:p><a:r><a:t>' + value + '</a:t></a:r></a:p>').join('') + '</p:sld>';
+  zip.file('ppt/slides/slide1.xml', slideOne);
+  zip.file('ppt/slides/slide2.xml', slideTwo);
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
+
+async function createTextPdf(pages: string[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (const text of pages) {
+    const page = doc.addPage([595, 842]);
+    if (text) page.drawText(text, { x: 42, y: 760, size: 12, font });
+  }
+  return doc.save();
+}
+
+async function run() {
+  let passed = 0;
+  const failures: string[] = [];
+  const test = async (name: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+      passed += 1;
+      console.log('PASS ' + name);
+    } catch (error: any) {
+      failures.push(name + ': ' + (error?.message || String(error)));
+      console.error('FAIL ' + name + ': ' + (error?.message || String(error)));
+    }
+  };
+
+  await test('Excel: all ten columns survive horizontal PDF pagination and long cell content is not truncated', async () => {
+    const headers = Array.from({ length: 10 }, (_, index) => 'HEADER_COL_' + (index + 1));
+    const values = Array.from({ length: 10 }, (_, index) => 'VALUE_COL_' + (index + 1));
+    values[9] = 'LAST_COLUMN_SENTINEL';
+    const longCell = 'LONGCELLTOKENWITHOUTSPACES_' + '0123456789'.repeat(15);
+    values[2] = longCell;
+    const input = await makeXlsx([headers, values]);
+    const output = await convertExcelToPdf(input, 'ten-column-regression');
+    const pages = await extractPdfPages(output.bytes);
+    const flattened = pages.join(' ').replace(/\s+/g, '');
+    assert.ok(output.pageCount >= 2, 'A ten-column workbook should be split into at least two column groups.');
+    for (const token of headers) assert.ok(flattened.includes(token), 'Missing header ' + token);
+    for (const token of values.filter((value) => value !== longCell)) assert.ok(flattened.includes(token), 'Missing value ' + token);
+    assert.ok(flattened.includes(longCell), 'A long cell was clipped or truncated.');
+  });
+
+  await test('Excel: unsupported Amharic text fails explicitly instead of being silently deleted', async () => {
+    const input = await makeXlsx([['Label'], ['አማርኛ']]);
+    await assert.rejects(() => convertExcelToPdf(input, 'amharic-sheet'), /U\+1200|unsupported script/i);
+  });
+
+  await test('Word: long unbroken text is preserved across line wraps and saved output opens', async () => {
+    const longToken = 'DOCX_LONG_TOKEN_' + 'Q'.repeat(190);
+    const input = await makeDocx(['DOCX_INTEGRITY_HEADING', longToken, 'DOCX_FINAL_PARAGRAPH_SENTINEL']);
+    const output = await convertWordToPdf(input, 'word-integrity');
+    const pages = await extractPdfPages(output.bytes);
+    const flattened = pages.join(' ').replace(/\s+/g, '');
+    assert.ok(output.pageCount >= 1);
+    assert.ok(flattened.includes('DOCX_INTEGRITY_HEADING'));
+    assert.ok(flattened.includes(longToken), 'Long DOCX text was truncated or clipped.');
+    assert.ok(flattened.includes('DOCX_FINAL_PARAGRAPH_SENTINEL'));
+  });
+
+  await test('Word: unsupported Amharic characters fail clearly rather than producing a lossy PDF', async () => {
+    const input = await makeDocx(['Amharic አማርኛ']);
+    await assert.rejects(() => convertWordToPdf(input, 'amharic-docx'), /U\+1200|unsupported script/i);
+  });
+
+  await test('PowerPoint: slide order follows presentation.xml relationships, not archive filename order', async () => {
+    const input = await makePptx();
+    const output = await convertPowerPointToPdf(input, 'pptx-order');
+    const pages = await extractPdfPages(output.bytes);
+    assert.ok(pages.length >= 3, 'Long slide text should create continuation pages.');
+    assert.ok(pages[0].includes('PRESENTATION_FIRST_SLIDE'), 'Presentation first slide was not exported first.');
+    assert.ok(pages[1].includes('ARCHIVE_SLIDE_ONE'), 'Presentation second slide was not exported second.');
+    assert.ok(pages.join(' ').includes('PRESENTATION_LAST_BODY_SENTINEL'), 'Continuation content was omitted.');
+  });
+
+  await test('Text stamp: Current Page Only targets the selected page, and unsupported scripts are not stripped', async () => {
+    const source = await createTextPdf(['STAMP_SOURCE_PAGE_ONE', 'STAMP_SOURCE_PAGE_TWO', 'STAMP_SOURCE_PAGE_THREE']);
+    const stamped = await addWatermarkToPdf(toArrayBuffer(source), {
+      text: 'CURRENT_PAGE_SENTINEL',
+      targetPages: [3],
+      x: 40,
+      y: 500,
+      fontSize: 16,
+      opacity: 1,
+      color: { r: 0, g: 0, b: 0 },
+    });
+    const pages = await extractPdfPages(stamped);
+    assert.ok(!pages[0].includes('CURRENT_PAGE_SENTINEL'));
+    assert.ok(!pages[1].includes('CURRENT_PAGE_SENTINEL'));
+    assert.ok(pages[2].includes('CURRENT_PAGE_SENTINEL'));
+    await assert.rejects(
+      () => addWatermarkToPdf(toArrayBuffer(source), { text: 'አማርኛ', targetPages: [3] }),
+      /ASCII characters only/i
+    );
+  });
+
+  await test('Translate PDF: unmatched page text is retained and marked NOT TRANSLATED', async () => {
+    const source = await createTextPdf([
+      'Chapter science introduction summary',
+      'Cobalt artifact phrase remains exactly as written',
+    ]);
+    const result = await translatePdfDocument(toArrayBuffer(source), 'amh');
+    assert.equal(result.pagesAnalyzed, 2);
+    assert.equal(result.pagesTranslated, 1);
+    assert.equal(result.pagesSkipped, 1);
+    assert.ok(result.translatedText.includes('ሳይንስ'));
+    assert.ok(result.translatedText.includes('Cobalt artifact phrase remains exactly as written'));
+    assert.ok(result.translatedText.includes('NOT TRANSLATED'));
+  });
+
+  await test('Translation provider rejects unsupported language claims', async () => {
+    const provider = new LocalRuleBasedTranslationProvider();
+    const result = await provider.translateText('hello world', 'en', 'fra');
+    assert.equal(result.isSupported, false);
+    assert.match(result.unsupportedMessage || '', /Amharic is the only implemented target language/i);
+  });
+
+  await test('Document Summarizer reports blank pages and extracts every readable page', async () => {
+    const source = await createTextPdf([
+      'Executive summary and key takeaways are on the first page.',
+      '',
+      'Final conclusion and next steps appear on the third page.',
+    ]);
+    const result = await summarizePdfDocument(toArrayBuffer(source), 'summary-integrity');
+    assert.equal(result.totalPages, 3);
+    assert.equal(result.pagesAnalyzed, 2);
+    assert.equal(result.pagesWithoutText, 1);
+    assert.equal(result.pagesFailed, 0);
+    assert.ok(result.progressMessage.includes('1 page(s) had no text'));
+  });
+
+  await test('Document Summarizer refuses oversized files rather than silently summarizing a prefix', async () => {
+    const doc = await PDFDocument.create();
+    for (let index = 0; index < 201; index += 1) doc.addPage([100, 100]);
+    const bytes = await doc.save();
+    await assert.rejects(
+      () => summarizePdfDocument(toArrayBuffer(bytes), 'too-many-pages'),
+      /up to 200 pages/i
+    );
+  });
+
+  await test('PDF/A wrapper withholds a candidate that fails mandatory font preflight', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    const standardFont = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText('Visible standard font requires an embedded font for PDF/A.', { x: 40, y: 760, size: 12, font: standardFont });
+    const bytes = await doc.save();
+    await assert.rejects(
+      () => preparePdfA(toArrayBuffer(bytes), 'unembedded-font'),
+      /PDF\/A-2b preflight did not pass/i
+    );
+  });
+
+  await test('OCR: page-count limit is enforced before an expensive OCR worker is created', async () => {
+    const doc = await PDFDocument.create();
+    for (let index = 0; index < 81; index += 1) doc.addPage([100, 100]);
+    const bytes = await doc.save();
+    await assert.rejects(
+      () => performPdfOcr(toArrayBuffer(bytes), 'large-ocr-input', 'eng'),
+      /up to 80 PDF pages/i
+    );
+  });
+
+  console.log('Beta tool integrity: ' + passed + ' passed, ' + failures.length + ' failed.');
+  if (failures.length > 0) {
+    throw new Error('Beta tool integrity regressions failed:\n' + failures.join('\n'));
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
