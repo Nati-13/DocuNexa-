@@ -253,8 +253,8 @@ export async function performPdfOcr(
       // using the page transcript avoids dropping every word when that optional
       // metadata is absent. The visible raster remains unchanged.
       const searchablePageText = pageText
-        .split(/\\r?\\n/)
-        .map((line) => line.replace(/[^\\x20-\\x7E]/g, ' ').replace(/\\s+/g, ' ').trim())
+        .split(/\r?\n/)
+        .map((line) => line.replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim())
         .filter(Boolean);
       const maxTextWidth = Math.max(1, standardViewport.width - 8);
       const invisibleFontSize = 1;
