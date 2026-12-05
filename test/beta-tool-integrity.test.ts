@@ -251,6 +251,55 @@ async function run() {
     assert.match(result.unsupportedMessage || '', /Amharic is the only implemented target language/i);
   });
 
+  await test('Translate PDF: blank and failed pages are explicitly reported instead of disappearing', async () => {
+    const fakeDocument = {
+      numPages: 3,
+      getPage: async (pageNumber: number) => {
+        if (pageNumber === 3) throw new Error('Synthetic page read failure');
+        return {
+          getTextContent: async () => ({
+            items: pageNumber === 1
+              ? [{ str: 'science chapter', transform: [1, 0, 0, 1, 40, 760], width: 105 }]
+              : [],
+          }),
+          cleanup() {},
+        };
+      },
+      async destroy() {},
+    };
+    const fakePdfJs = {
+      getDocument: () => ({
+        promise: Promise.resolve(fakeDocument),
+        async destroy() {},
+      }),
+    };
+    const result = await translatePdfDocument(
+      new ArrayBuffer(1),
+      'amh',
+      undefined,
+      async () => fakePdfJs as any
+    );
+    assert.equal(result.pagesAnalyzed, 3);
+    assert.equal(result.pagesWithText, 1);
+    assert.equal(result.pagesWithoutText, 1);
+    assert.equal(result.pagesFailed, 1);
+    assert.equal(result.pagesTranslated, 1);
+    assert.match(result.translatedText, /Page 1 \(GLOSSARY SUBSTITUTIONS APPLIED/);
+    assert.match(result.translatedText, /Page 2 \(NO SELECTABLE TEXT/);
+    assert.match(result.translatedText, /Page 3 \(EXTRACTION FAILED/);
+    assert.match(result.progressMessage, /1 page\(s\) failed extraction/);
+  });
+
+  await test('Translate PDF: no glossary matches still returns original text for review and download', async () => {
+    const source = await createTextPdf(['Cobalt artifact phrase remains exactly as written']);
+    const result = await translatePdfDocument(toArrayBuffer(source), 'amh');
+    assert.equal(result.isSupported, false);
+    assert.equal(result.pagesSkipped, 1);
+    assert.match(result.translatedText, /NOT TRANSLATED — ORIGINAL TEXT PRESERVED/);
+    assert.match(result.translatedText, /Cobalt artifact phrase remains exactly as written/);
+  });
+
+
   await test('Document Summarizer reports blank pages and extracts every readable page', async () => {
     const source = await createTextPdf([
       'Executive summary and key takeaways are on the first page.',
