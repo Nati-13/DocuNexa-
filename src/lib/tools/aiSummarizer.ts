@@ -1,4 +1,4 @@
-import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
+import { getPdfJs, getPdfJsDocumentParams, reconstructPageLines } from '../pdfReader';
 import { getAIProvider, DocumentSummaryResult } from '../ai/aiProvider';
 
 export interface ChunkedSummaryResult {
@@ -63,7 +63,7 @@ export async function summarizePdfDocument(
           const page = await doc.getPage(p);
           try {
             const textContent = await page.getTextContent();
-            const pageStr = (textContent.items || []).map((it: any) => it.str || '').join(' ').trim();
+            const pageStr = reconstructPageLines(textContent.items || []).rawText.trim();
             if (pageStr) {
               aggregatedText += `\n[Page ${p}]\n` + pageStr;
               pagesAnalyzed++;
