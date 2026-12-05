@@ -397,14 +397,14 @@ try {
     const query = page.getByPlaceholder('Search for a name, topic, or phrase in the PDF…');
     await query.waitFor({ timeout: 15000 });
     await query.fill('DOCUNEXA_CHAT_REFERENCE_7821');
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByText(/DOCUNEXA_CHAT_REFERENCE_7821/).waitFor({ timeout: 10000 });
     await page.getByText(/Source page\(s\): 2/).waitFor();
     await query.fill('QUANTUM_BICYCLE_NOT_IN_THIS_DOCUMENT');
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByText(/No matching passage was found/).waitFor();
     await query.fill('what is the pdf document');
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByText(/Common question words are ignored/).waitFor();
     await page.locator('input[type="file"]').setInputFiles({
       name: 'image-only-search.pdf',
