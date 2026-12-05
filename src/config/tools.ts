@@ -306,7 +306,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'PDF to PDF/A',
     slug: 'pdf-to-pdfa',
     category: 'convert-from',
-    description: 'Convert PDFs to archive-ready format with embedded sRGB ICC profile and XMP metadata (PDF/A-2b). Conformance is not certified without veraPDF validation (Beta).',
+    description: 'Prepare a PDF/A-2b candidate with an sRGB ICC profile and XMP metadata, then run the app\'s structural preflight. Failed preflight blocks download; a pass is not external PDF/A certification and must still be checked with a dedicated validator (Beta).',
     iconName: 'ShieldCheck',
     badge: 'Beta',
     status: 'beta',
