@@ -324,6 +324,33 @@ try {
     return page;
   };
 
+  // Repair PDF: force the conservative recovery path with leading preamble bytes, then verify the output.
+  {
+    const page = await runOpenBeta('repair-pdf');
+    const sourcePdf = await makePdf('DOCUNEXA_REPAIR_PREAMBLE_SENTINEL');
+    const damagedInput = Buffer.concat([Buffer.from('DOCUNEXA-UNRELATED-PREAMBLE\\r\\n'), sourcePdf]);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'repair-preamble-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: damagedInput,
+    });
+    await page.getByRole('button', { name: 'Repair PDF →' }).click();
+    await page.getByRole('heading', { name: 'Diagnostic Result: Repaired' }).waitFor({ timeout: 30000 });
+    await page.getByText(/Dual-parser verified/).waitFor();
+    await page.getByText(/Trimming leading preamble\/BOM bytes/i).waitFor();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 15000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const repaired = await PDFDocument.load(bytes);
+    assert.equal(repaired.getPageCount(), 1);
+    assert.match((await extractPdfText(bytes)).join(' '), /DOCUNEXA_REPAIR_PREAMBLE_SENTINEL/);
+    await page.close();
+  }
+
   // OCR PDF: generate an actual scanned image in-browser and exercise the real Tesseract worker.
   // This deliberately downloads only the public language model; no document content is sent to a server.
   {
