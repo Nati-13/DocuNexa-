@@ -493,7 +493,8 @@ export function ExtractImagesFromPdfTool() {
           if (typeof page.cleanup === 'function') page.cleanup();
         }
       } finally {
-        await doc.destroy();
+        try { await doc.destroy(); } catch { /* best-effort document cleanup */ }
+        try { await task.destroy(); } catch { /* best-effort loading-task cleanup */ }
       }
 
       if (extractedCount === 0) {
