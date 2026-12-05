@@ -4,6 +4,7 @@ import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/secu
 import { validateModelParseResult } from '@/lib/instructionParser';
 import { mockUnitCutterPlan } from '@/lib/ai/unitCutterPlanner';
 import { AiGateway } from '@/lib/ai/gateway';
+import { parseJsonObjectResponse } from '@/lib/ai/jsonResponse';
 import {
   AiGatewayError,
   AiKillSwitchError,
@@ -249,9 +250,8 @@ JSON Schema:
       temperature: 0.1,
       maxTokens: 2048,
       timeoutMs: 15000,
-      responseFormat: { type: 'json_object' },
-      // Structured instruction parsing stays on the default Nemotron 3.5 role.
-      metadata: { task: 'tool_instruction_parser' },
+      // Nemotron Ultra uses prompted JSON plus strict local parsing/schema validation.
+      metadata: { task: 'tool_instruction_parser', reasoningEffort: 'medium' },
     });
 
     const rawContent = chatResponse.content;
@@ -267,16 +267,11 @@ JSON Schema:
       );
     }
 
-    // Clean JSON of any codeblock markdown fences if present
-    const cleaned = rawContent
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-
+    // Ultra does not use native JSON mode; extract the balanced object first,
+    // then pass the untrusted result through the existing strict schema validator.
     let parsedResult: any;
     try {
-      parsedResult = JSON.parse(cleaned);
+      parsedResult = parseJsonObjectResponse(rawContent);
     } catch {
       return secureJsonResponse(
         {
