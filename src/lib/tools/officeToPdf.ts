@@ -260,25 +260,43 @@ function sanitizeOfficeText(raw: string, allowUnsupported = false): string {
 /**
  * Splits text into lines that do not exceed maxChars, breaking on words where possible.
  */
-function wrapText(text: string, maxChars = 80): string[] {
-  if (!text || text.length <= maxChars) return [text];
-  const words = text.split(/\s+/).filter(Boolean);
+function wrapTextToWidth(
+  text: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number
+): string[] {
   const lines: string[] = [];
-  let current = '';
+  let currentLine = '';
 
-  for (const originalWord of words) {
-    let word = originalWord;
-    while (word.length > maxChars) {
-      if (current) { lines.push(current); current = ''; }
-      lines.push(word.slice(0, maxChars));
-      word = word.slice(maxChars);
+  for (const rawWord of text.split(/\s+/).filter(Boolean)) {
+    // Split an over-wide token by measured glyph width, not an approximate
+    // character count, so long serials/URLs remain visible on the PDF page.
+    const chunks: string[] = [];
+    let chunk = '';
+    for (const character of Array.from(rawWord)) {
+      const candidate = chunk + character;
+      if (chunk && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
+        chunks.push(chunk);
+        chunk = character;
+      } else {
+        chunk = candidate;
+      }
     }
-    if (!word) continue;
-    if (!current) current = word;
-    else if ((current + ' ' + word).length <= maxChars) current += ' ' + word;
-    else { lines.push(current); current = word; }
+    if (chunk) chunks.push(chunk);
+
+    for (const part of chunks) {
+      const candidate = currentLine ? currentLine + ' ' + part : part;
+      if (currentLine && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
+        lines.push(currentLine);
+        currentLine = part;
+      } else {
+        currentLine = candidate;
+      }
+    }
   }
-  if (current || lines.length === 0) lines.push(current);
+
+  if (currentLine || lines.length === 0) lines.push(currentLine);
   return lines;
 }
 
@@ -394,7 +412,7 @@ export async function convertWordToPdf(
 
     createPage();
     for (const item of parsedItems) {
-      const wrapped = wrapText(item.text, item.isHeading ? 65 : 82);
+      const wrapped = wrapTextToWidth(item.text, item.isHeading ? boldFont : font, item.isHeading ? 13 : 10, 495);
       for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
         const isHeading = item.isHeading && lineIndex === 0;
         const isBullet = item.isBullet && lineIndex === 0;
@@ -538,7 +556,7 @@ export async function convertPowerPointToPdf(
     }
 
     const titleText = paragraphs[0] || 'Slide ' + (idx + 1);
-    const titleLines = wrapText(titleText, 72);
+    const titleLines = wrapTextToWidth(titleText, boldFont, 20, 840);
     if (titleLines.length > 8) {
       throw new Error('PowerPoint slide ' + (idx + 1) + ' has a title too long for the safe slide layout. Shorten the title; no title text was truncated.');
     }
@@ -580,7 +598,7 @@ export async function convertPowerPointToPdf(
     const lineSpacing = bodyItems.length > 8 ? 18 : 22;
 
     for (const rawItem of bodyItems) {
-      const wrapped = wrapText(rawItem, bodyItems.length > 8 ? 96 : 88);
+      const wrapped = wrapTextToWidth(rawItem, font, fontSize, 840);
       for (let lineIndex = 0; lineIndex < wrapped.length; lineIndex += 1) {
         if (yPos < 58) createSlidePage(true);
         if (lineIndex === 0) {
