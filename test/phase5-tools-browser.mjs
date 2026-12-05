@@ -328,7 +328,7 @@ try {
   {
     const page = await runOpenBeta('repair-pdf');
     const sourcePdf = await makePdf('DOCUNEXA_REPAIR_PREAMBLE_SENTINEL');
-    const damagedInput = Buffer.concat([Buffer.from('DOCUNEXA-UNRELATED-PREAMBLE\\r\\n'), sourcePdf]);
+    const damagedInput = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf, 0x0d, 0x0a, 0x20, 0x09]), sourcePdf]);
     await page.locator('input[type="file"]').setInputFiles({
       name: 'repair-preamble-acceptance.pdf',
       mimeType: 'application/pdf',
