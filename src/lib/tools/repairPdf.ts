@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 
-export type RepairStatus = 'Healthy' | 'Repaired' | 'Partially Recovered' | 'Unrecoverable';
+export type RepairStatus = 'Healthy' | 'Parsed, Not Verified' | 'Repaired' | 'Partially Recovered' | 'Unrecoverable';
 
 export interface RepairPdfResult {
   status: RepairStatus;
@@ -13,6 +13,60 @@ export interface RepairPdfResult {
   dualParserVerified?: boolean;
 }
 
+export interface SecondaryPdfVerification {
+  verified: boolean;
+  pageCount: number | null;
+  detail: string;
+}
+
+/**
+ * Independently opens the serialized output with PDF.js and reads every page's
+ * operator list. A successful first-parser load is never reported as a
+ * dual-parser verification unless this second pass completes and page counts match.
+ */
+export async function verifyPdfWithSecondaryParser(
+  bytes: Uint8Array,
+  expectedPageCount: number,
+  loadPdfJs: typeof getPdfJs = getPdfJs
+): Promise<SecondaryPdfVerification> {
+  let loadingTask: any = null;
+  let documentProxy: any = null;
+  try {
+    const pdfjs = await loadPdfJs();
+    loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(bytes.slice()));
+    documentProxy = await loadingTask.promise;
+    const actualPageCount = Number(documentProxy.numPages);
+    if (!Number.isInteger(actualPageCount) || actualPageCount !== expectedPageCount) {
+      return {
+        verified: false,
+        pageCount: Number.isInteger(actualPageCount) ? actualPageCount : null,
+        detail: `PDF.js page-count mismatch: expected ${expectedPageCount}, received ${String(documentProxy.numPages)}.`,
+      };
+    }
+
+    for (let pageNumber = 1; pageNumber <= actualPageCount; pageNumber += 1) {
+      const page = await documentProxy.getPage(pageNumber);
+      await page.getOperatorList();
+      if (typeof page.cleanup === 'function') page.cleanup();
+    }
+
+    return {
+      verified: true,
+      pageCount: actualPageCount,
+      detail: `PDF.js independently opened all ${actualPageCount} page(s) and read their page content operators.`,
+    };
+  } catch (error: any) {
+    return {
+      verified: false,
+      pageCount: Number.isInteger(documentProxy?.numPages) ? documentProxy.numPages : null,
+      detail: `PDF.js secondary verification failed: ${error?.message || String(error)}`,
+    };
+  } finally {
+    try { if (documentProxy && typeof documentProxy.destroy === 'function') await documentProxy.destroy(); } catch { /* best-effort cleanup */ }
+    try { if (loadingTask && typeof loadingTask.destroy === 'function') await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+  }
+}
+
 /**
  * Diagnoses PDF structure, attempts conservative reconstruction of corrupt xref tables
  * and salvageable page dictionaries, verifies output with dual parsers (pdf-lib + PDF.js),
@@ -21,7 +75,8 @@ export interface RepairPdfResult {
 export async function repairPdf(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  verifySecondaryParser: typeof verifyPdfWithSecondaryParser = verifyPdfWithSecondaryParser
 ): Promise<RepairPdfResult> {
   onProgress?.(10, 'Analyzing PDF binary header and byte structure...');
 
@@ -94,34 +149,29 @@ export async function repairPdf(
 
     const cleanBytes = await standardDoc.save();
 
-    // Verify with PDF.js
-    try {
-      const pdfjs = await getPdfJs();
-      const task = pdfjs.getDocument(getPdfJsDocumentParams(cleanBytes.slice(0)));
-      const pdfjsDoc = await task.promise;
-      if (pdfjsDoc.numPages === pageCount) {
-        diagnostics.push('Dual-parser validation verified: Document structure confirmed healthy.');
-      }
-    } catch (verErr: any) {
-      diagnostics.push(`Secondary validation note: ${verErr.message || verErr}`);
-    }
+    // Independent PDF.js verification must actually succeed before the output
+    // is labelled "Verified". A primary-parser success is not a second-parser pass.
+    const secondaryCheck = await verifySecondaryParser(cleanBytes, pageCount);
+    diagnostics.push(secondaryCheck.detail);
 
     onProgress?.(100, 'Diagnostic complete.');
 
     return {
-      status: 'Healthy',
-      filename: `${baseName} - (Verified).pdf`,
+      status: secondaryCheck.verified ? 'Healthy' : 'Parsed, Not Verified',
+      filename: secondaryCheck.verified
+        ? `${baseName} - (Verified).pdf`
+        : `${baseName} - (PDF-lib Parsed, Not Verified).pdf`,
       bytes: cleanBytes,
       recoveredPages: pageCount,
       failedPages: 0,
       diagnostics,
-      dualParserVerified: true,
+      dualParserVerified: secondaryCheck.verified,
     };
   }
 
-  onProgress?.(50, 'Attempting deep page-stream reconstruction & xref rebuilding...');
+  onProgress?.(50, 'Trying conservative parser recovery and a missing EOF terminator repair...');
 
-  // 3. Deep recovery: Scan raw byte stream for salvageable page dictionaries
+  // 3. Conservative recovery: retry parser loading and, where appropriate, restore a missing EOF marker.
   let recoveredPages = 0;
   let failedPages = 0;
   const newDoc = await PDFDocument.create();
@@ -206,11 +256,12 @@ export async function repairPdf(
   let dualVerified = false;
   try {
     const pdfLibCheck = await PDFDocument.load(repairedBytes, { ignoreEncryption: true });
-    const pdfjs = await getPdfJs();
-    const task = pdfjs.getDocument(getPdfJsDocumentParams(repairedBytes.slice(0)));
-    const pdfjsCheck = await task.promise;
-    if (pdfLibCheck.getPageCount() > 0 && pdfjsCheck.numPages > 0) {
-      dualVerified = true;
+    if (pdfLibCheck.getPageCount() !== recoveredPages) {
+      diagnostics.push(`Reconstructed output page-count mismatch: expected ${recoveredPages}, PDF-lib reopened ${pdfLibCheck.getPageCount()}.`);
+    } else {
+      const secondaryCheck = await verifySecondaryParser(repairedBytes, recoveredPages);
+      dualVerified = secondaryCheck.verified;
+      diagnostics.push(secondaryCheck.detail);
     }
   } catch (valErr: any) {
     diagnostics.push(`Reconstructed validation error: ${valErr.message || valErr}`);
@@ -229,7 +280,7 @@ export async function repairPdf(
   }
 
   const finalStatus: RepairStatus = failedPages > 0 ? 'Partially Recovered' : 'Repaired';
-  diagnostics.push(`Successfully rebuilt new document with ${recoveredPages} verified page(s). Dual parsers validated.`);
+  diagnostics.push(`Rebuilt a new PDF containing ${recoveredPages} page(s). Both PDF-lib and PDF.js reopened the output and read every page.`);
 
   onProgress?.(100, 'Repair complete!');
 
