@@ -287,7 +287,7 @@ async function run() {
     assert.match(result.translatedText, /Page 1 \(GLOSSARY SUBSTITUTIONS APPLIED/);
     assert.match(result.translatedText, /Page 2 \(NO SELECTABLE TEXT/);
     assert.match(result.translatedText, /Page 3 \(EXTRACTION FAILED/);
-    assert.match(result.progressMessage, /1 page\(s\) failed extraction/);
+    assert.match(result.progressMessage, /pages with extraction failures: 1/);
   });
 
   await test('Translate PDF: no glossary matches still returns original text for review and download', async () => {
