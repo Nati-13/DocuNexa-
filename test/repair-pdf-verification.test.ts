@@ -32,6 +32,17 @@ async function runRepairPdfVerificationTests() {
   assert.ok(secondaryFailure.bytes && secondaryFailure.bytes.length > 0);
   assert.ok(secondaryFailure.diagnostics.some((item) => item.includes('Injected PDF.js failure')));
 
+  // Missing magic header must not be reported as a healthy original document.
+  // PDF-lib may still be permissive enough to parse this fixture; the state must
+  // therefore be a recovery result, never "Healthy".
+  const headerlessInput = toArrayBuffer(sourceBytes.slice(9));
+  const headerless = await repairPdf(headerlessInput, 'repair-missing-header');
+  assert.notEqual(headerless.status, 'Healthy');
+  assert.ok(
+    headerless.diagnostics.some((item) => /header.*missing|magic header.*missing/i.test(item)),
+    'The missing PDF header must appear in the diagnostics.'
+  );
+
   // A page-count mismatch also fails closed, even if the secondary parser loads.
   const mismatchedVerifier = async (_bytes: Uint8Array, _expectedPageCount: number) => ({
     verified: false,
@@ -58,7 +69,7 @@ async function runRepairPdfVerificationTests() {
   assert.equal(helperMismatch.verified, false);
   assert.equal(helperMismatch.pageCount, 2);
 
-  console.log('Repair PDF verification: 4 assertions passed (real dual-parser success, injected parser failure, page-count mismatch, verifier contract).');
+  console.log('Repair PDF verification: real dual-parser success, missing-header diagnosis, injected parser failure, page-count mismatch, verifier contract passed.');
 }
 
 runRepairPdfVerificationTests().catch((error) => {
