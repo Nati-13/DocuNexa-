@@ -60,11 +60,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   const handleDownloadZip = async () => {
     setIsZipping(true);
     try {
-      const items = files.map((f) => ({
-        filename: f.name,
-        bytes: f.bytes instanceof Blob ? new Uint8Array() : f.bytes,
-      }));
-      // For any blob, convert
+      // Convert Blob outputs before building the archive.
       const prepared = await Promise.all(
         files.map(async (f) => {
           if (f.bytes instanceof Uint8Array) {
@@ -96,7 +92,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       for (const file of files) {
         const fileHandle = await dirHandle.getFileHandle(file.name, { create: true });
         const writable = await fileHandle.createWritable();
-        writable.write(file.bytes);
+        await writable.write(file.bytes);
         await writable.close();
       }
       setFolderSaved(`Saved to ${dirHandle.name}`);
