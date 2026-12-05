@@ -324,6 +324,54 @@ try {
     return page;
   };
 
+  // OCR PDF: generate an actual scanned image in-browser and exercise the real Tesseract worker.
+  // This deliberately downloads only the public language model; no document content is sent to a server.
+  {
+    const page = await runOpenBeta('ocr-pdf');
+    const imageDataUrl = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2400;
+      canvas.height = 520;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not create OCR acceptance fixture canvas.');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#111111';
+      context.font = 'bold 112px Arial';
+      context.textBaseline = 'middle';
+      context.fillText('DOCUNEXA OCR SENTINEL 7821', 90, 260);
+      return canvas.toDataURL('image/png');
+    });
+    const imageBuffer = Buffer.from(imageDataUrl.split(',')[1], 'base64');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'scanned-ocr-acceptance.png',
+      mimeType: 'image/png',
+      buffer: imageBuffer,
+    });
+    await page.getByRole('button', { name: 'OCR PDF →' }).click();
+    await page.getByRole('heading', {
+      name: /Searchable OCR PDF & Transcript Ready|OCR PDF & UTF-8 Transcript Ready/,
+    }).waitFor({ timeout: 120000 });
+    assert.ok(await page.getByText(/characters recognized/).count());
+    const [transcriptDownload] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20000 }),
+      page.getByRole('button', { name: 'Download Transcript (.txt)' }).click(),
+    ]);
+    const transcript = await readFile(await transcriptDownload.path(), 'utf8');
+    assert.match(transcript.replace(/\\s+/g, ' '), /DOCUNEXA\\s+OCR\\s+SENTINEL/i);
+    const pdfButton = page.locator('button[aria-label^="Download OCR PDF"]');
+    const [pdfDownload] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20000 }),
+      pdfButton.click(),
+    ]);
+    const ocrBytes = await readFile(await pdfDownload.path());
+    const ocrPdf = await PDFDocument.load(ocrBytes);
+    assert.equal(ocrPdf.getPageCount(), 1);
+    const recognizedText = (await extractPdfText(ocrBytes)).join(' ');
+    assert.match(recognizedText, /DOCUNEXA/i);
+    await page.close();
+  }
+
   // PDF/A active component: a candidate that fails structural preflight
   // must never appear as a downloadable archival conversion.
   {
