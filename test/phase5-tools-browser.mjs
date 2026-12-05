@@ -151,7 +151,7 @@ try {
     assert.equal(await batchTool.getAttribute('href'), '/tools/batch-pdf-processing');
 
     const search = page.locator(searchSelector);
-    await search.fill('English Amharic Glossary Translator');
+    await search.fill('english amharic glossary');
     await assertCount(grid.locator('[data-tool-status="available"]'), 1);
     assert.equal(await grid.locator('[data-tool-status="coming-soon"]').count(), 0);
     assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').getAttribute('href'), '/tools/ai-pdf-translator');
@@ -370,6 +370,14 @@ try {
     assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
     assert.equal(png.readUInt32BE(16), 2, 'Extracted image width should match the embedded object.');
     assert.equal(png.readUInt32BE(20), 2, 'Extracted image height should match the embedded object.');
+    await page.getByRole('button', { name: 'Process another document' }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'text-only-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('This PDF contains text but no embedded raster images.'),
+    });
+    await page.getByRole('button', { name: 'Extract embedded images' }).click();
+    await page.getByText(/No embedded raster images were found in this PDF/).waitFor({ timeout: 15000 });
     await page.close();
   }
 
@@ -398,6 +406,12 @@ try {
     await query.fill('what is the pdf document');
     await page.getByRole('button', { name: 'Ask' }).click();
     await page.getByText(/Common question words are ignored/).waitFor();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'image-only-search.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', { imagePng: makeTestPng() }),
+    });
+    await page.getByRole('alert').getByText(/No selectable text was found/).waitFor({ timeout: 15000 });
     await page.close();
   }
 
@@ -516,6 +530,7 @@ try {
       ]);
       await page.getByRole('button', { name: 'Compress all PDFs' }).click();
       await page.getByRole('heading', { name: 'Batch processing complete' }).waitFor({ timeout: 30000 });
+      await page.getByText(/Original: \\d+ bytes; output: \\d+ bytes; (reduced|grew) by \\d+ bytes/).first().waitFor();
       const archive = await downloadZip(page);
       const pdfNames = Object.keys(archive.files).filter((name) => name.toLowerCase().endsWith('.pdf'));
       assert.equal(pdfNames.length, 2);

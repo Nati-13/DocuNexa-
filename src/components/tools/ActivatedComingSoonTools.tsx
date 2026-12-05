@@ -79,7 +79,7 @@ async function embeddedPdfImageToPng(image: any): Promise<Blob> {
   if (!context) throw new Error('Your browser could not create an image canvas.');
 
   try {
-    const drawable = image?.bitmap || image?.image;
+    const drawable = image?.bitmap || image?.image || (image && !image?.data ? image : null);
     if (drawable && typeof context.drawImage === 'function') {
       context.drawImage(drawable as CanvasImageSource, 0, 0, width, height);
     } else if (image?.data) {
@@ -533,6 +533,9 @@ export function ChatWithPdfTool() {
           extracted.push({ page: index, text: reconstructed.rawText.trim() });
         }
       } finally { await doc.destroy(); }
+      if (!extracted.some((page) => page.text.length > 0)) {
+        throw new Error('No selectable text was found in this PDF. Scanned or image-only pages need OCR before keyword search can work.');
+      }
       setFile(selected); setPages(extracted);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not extract searchable text from this PDF.'); }
   };

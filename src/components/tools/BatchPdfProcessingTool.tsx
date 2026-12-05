@@ -117,7 +117,12 @@ export function BatchPdfProcessingTool() {
               setProgress(20 + Math.round(((index + percent / 100) / buffers.length) * 75));
             }
           );
-          output.push({ name: compressed.filename, bytes: compressed.bytes });
+          const sizeChange = compressed.originalSize - compressed.newSize;
+          const detail = `Original: ${compressed.originalSize} bytes; output: ${compressed.newSize} bytes; ` +
+            (sizeChange >= 0
+              ? `reduced by ${sizeChange} bytes (${compressed.deltaPercent}%).`
+              : `grew by ${Math.abs(sizeChange)} bytes (${Math.abs(compressed.deltaPercent)}%).`);
+          output.push({ name: compressed.filename, bytes: compressed.bytes, detail });
         }
       }
 
