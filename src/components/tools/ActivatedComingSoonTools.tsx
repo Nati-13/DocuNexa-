@@ -586,10 +586,10 @@ export function ChatWithPdfTool() {
 
   return (
     <WorkspaceFrame note="This beta searches text extracted from your PDF and returns matching passages with page references. It does not use a generative AI model, so it will not invent an answer when no matching passage is found.">
-      {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a searchable PDF" subtitle="Load document text locally for question-based retrieval" supportedFormats="PDF only · up to 25 MB" /> : (
+      {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a searchable PDF" subtitle="Extract document text locally and find matching passages" supportedFormats="PDF only · up to 25 MB" /> : (
         <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
           <p className="text-sm font-semibold text-ink">{file.name} · {pages.length} page(s) indexed</p>
-          <div className="flex gap-2"><input value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }} placeholder="Ask about a topic or phrase in the PDF…" className="min-w-0 flex-1 rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" disabled={busy || !question.trim()} onClick={ask} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Ask'}</button></div>
+          <div className="flex gap-2"><input value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }} placeholder="Search for a name, topic, or phrase in the PDF…" className="min-w-0 flex-1 rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" disabled={busy || !question.trim()} onClick={ask} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Search'}</button></div>
           {answer && <div className="space-y-2 rounded-lg border border-border bg-paper p-4"><p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{answer.text}</p>{answer.pages.length > 0 && <p className="text-xs font-semibold text-brand">Source page(s): {answer.pages.join(', ')}</p>}</div>}
         </div>
       )}

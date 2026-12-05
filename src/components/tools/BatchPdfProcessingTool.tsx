@@ -118,10 +118,12 @@ export function BatchPdfProcessingTool() {
             }
           );
           const sizeChange = compressed.originalSize - compressed.newSize;
-          const detail = `Original: ${compressed.originalSize} bytes; output: ${compressed.newSize} bytes; ` +
-            (sizeChange >= 0
-              ? `reduced by ${sizeChange} bytes (${compressed.deltaPercent}%).`
-              : `grew by ${Math.abs(sizeChange)} bytes (${Math.abs(compressed.deltaPercent)}%).`);
+          const outcome = sizeChange > 0
+            ? `reduced by ${sizeChange} bytes (${compressed.deltaPercent}%).`
+            : sizeChange < 0
+              ? `grew by ${Math.abs(sizeChange)} bytes (${Math.abs(compressed.deltaPercent)}%).`
+              : 'remained the same size.';
+          const detail = `Original: ${compressed.originalSize} bytes; output: ${compressed.newSize} bytes; ${outcome} ${compressed.summaryText} PDF structure verified by pdf-lib and PDF.js.`;
           output.push({ name: compressed.filename, bytes: compressed.bytes, detail });
         }
       }
