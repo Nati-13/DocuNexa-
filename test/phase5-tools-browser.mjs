@@ -424,8 +424,13 @@ try {
     try {
       await page.getByRole('heading', { name: 'Embedded images extracted' }).waitFor({ timeout: 20000 });
     } catch {
-      const visibleWorkspace = await page.locator('body').innerText();
-      throw new Error('Extract Images from PDF failed to reach a result state. Visible workspace: ' + visibleWorkspace.slice(-2500));
+      const visibleError = await page.getByRole('alert').allInnerTexts();
+      const visibleWorkspace = await page.locator('main').innerText().catch(() => '');
+      throw new Error(
+        'Extract Images from PDF failed to reach a result state. Workspace alert: ' +
+        (visibleError.join(' | ') || '(no role=alert message)') +
+        '. Main content: ' + visibleWorkspace.slice(0, 1800)
+      );
     }
     await page.getByText(/embedded raster image\(s\) extracted as PNG/).waitFor();
     const [download] = await Promise.all([
