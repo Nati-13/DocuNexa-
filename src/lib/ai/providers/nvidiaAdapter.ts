@@ -171,7 +171,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
 
     if (isTrialEndpoint && !this.isApprovedPrototypeEvaluation()) {
       throw new AiAuthenticationError(
-        'The NVIDIA prototype endpoint is blocked unless explicitly enabled for local or Preview synthetic evaluation. It is always prohibited in Production; configure a commercial endpoint for customer traffic.',
+        'NVIDIA API Catalog trial endpoint (integrate.api.nvidia.com) is permanently prohibited in production. It is permitted only for explicitly enabled local or Preview synthetic evaluation. Configure a commercial endpoint for customer traffic.',
         this.id
       );
     }
