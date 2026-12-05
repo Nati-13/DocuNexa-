@@ -293,9 +293,9 @@ export async function performPdfOcr(
     success: true,
     hasReadableText: true,
     disclaimer: hasEthiopicCharacters && verifiedEthiopicCharacterCount === 0
-      ? 'The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF does not contain a searchable Ethiopic text layer with the currently bundled fonts; use the transcript download for complete Amharic text search and copying.'
+      ? 'The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF does not contain a searchable Ethiopic text layer with the currently bundled fonts; use the transcript download for complete Amharic text search and copying. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
       : verifiedSearchable
-        ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed.'
-        : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output.',
+        ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
+        : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.',
   };
 }
