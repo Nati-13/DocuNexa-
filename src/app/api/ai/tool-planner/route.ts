@@ -11,6 +11,7 @@ import {
   parseToolInstructionLocally,
 } from '@/lib/ai/toolPlanner';
 import { AiGateway } from '@/lib/ai/gateway';
+import { parseJsonObjectResponse } from '@/lib/ai/jsonResponse';
 import {
   AiGatewayError,
   AiKillSwitchError,
@@ -485,18 +486,16 @@ Rules:
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userContext },
       ],
-      maxTokens: 500,
+      maxTokens: 1600,
       temperature: 0.1,
-      responseFormat: { type: 'json_object' },
-      // Tool proposals need strict schema-shaped JSON, so use the default 3.5 model role.
-      metadata: { task: 'tool_planning' },
+      // Ultra returns prompted JSON; validate the extracted object against the tool schema below.
+      metadata: { task: 'tool_planning', reasoningEffort: 'medium' },
     });
 
-    const rawContent = chatResponse.content?.trim();
+    const rawContent = chatResponse.content?.trim() || '';
     let parsed: any;
     try {
-      const sanitized = rawContent.replace(/^```json/i, '').replace(/```$/i, '').trim();
-      parsed = JSON.parse(sanitized);
+      parsed = parseJsonObjectResponse(rawContent);
     } catch {
       return secureJsonResponse(
         {
