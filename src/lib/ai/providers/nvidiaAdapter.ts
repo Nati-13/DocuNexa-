@@ -176,20 +176,12 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       );
     }
 
-    // The prototype endpoint may never receive real document content, even on Preview.
-    // Synthetic evaluation must be explicitly classified by the trusted server caller.
-    const documentModel = process.env.NVIDIA_DOCUMENT_MODEL?.trim();
-    const isDocumentModel = Boolean(documentModel && (request.model || this.defaultModel) === documentModel);
-    const isDocumentTask = typeof request.metadata?.task === 'string' &&
-      ['document_translation', 'document_chat', 'document_summarization', 'document_rewriting', 'document_assistance']
-        .includes(request.metadata.task);
-    if (
-      isTrialEndpoint &&
-      (isDocumentModel || isDocumentTask) &&
-      request.metadata?.dataClassification !== 'synthetic'
-    ) {
+    // The API Catalog prototype is for synthetic evaluation only. This applies to
+    // every task and both configured models: support prompts can also contain personal
+    // information, so a document-task allowlist is not a sufficient privacy boundary.
+    if (isTrialEndpoint && request.metadata?.dataClassification !== 'synthetic') {
       throw new AiAuthenticationError(
-        'The NVIDIA prototype endpoint accepts synthetic document fixtures only. Real document content requires an approved commercial endpoint.',
+        'The NVIDIA prototype endpoint accepts synthetic content only. Customer text, document content, and personal data require an approved commercial endpoint.',
         this.id
       );
     }
@@ -230,13 +222,21 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
         max_tokens: request.maxTokens ?? 2048,
       };
 
-      if (model === process.env.NVIDIA_DOCUMENT_MODEL?.trim()) {
-        payload.top_p = 0.95;
+      const isUltraModel =
+        model === process.env.NVIDIA_DOCUMENT_MODEL?.trim() ||
+        model === 'nvidia/nemotron-3-ultra-550b-a55b';
+
+      if (isUltraModel) {
         const effort = request.metadata?.reasoningEffort;
-        payload.reasoning_effort = effort === 'none' || effort === 'medium' || effort === 'high' ? effort : 'high';
+        // Medium is the safe default for latency and reasoning-token control.
+        // Trusted callers may explicitly request none or high when appropriate.
+        payload.reasoning_effort =
+          effort === 'none' || effort === 'medium' || effort === 'high' ? effort : 'medium';
       }
 
-      if (request.responseFormat?.type === 'json_object') {
+      // Nemotron 3 Ultra does not support native structured-output mode.
+      // Its callers must prompt for JSON, parse it, and validate it server-side.
+      if (request.responseFormat?.type === 'json_object' && !isUltraModel) {
         payload.response_format = { type: 'json_object' };
       }
 
