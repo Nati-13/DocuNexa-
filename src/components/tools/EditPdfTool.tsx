@@ -35,6 +35,7 @@ export function EditPdfTool() {
   const [file, setFile] = useState<File | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
   const [totalPages, setTotalPages] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Annotation text parameters
   const [annotationText, setAnnotationText] = useState<string>('Approved by DocuNexa');
@@ -64,6 +65,9 @@ export function EditPdfTool() {
       setFile(selected);
       setFileBuffer(norm.arrayBuffer);
       setTotalPages(doc.numPages);
+      setCurrentPage(1);
+      await doc.destroy();
+      await task.destroy();
     } catch (err: any) {
       console.error('Failed to load PDF for text stamping:', err);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');
@@ -72,6 +76,7 @@ export function EditPdfTool() {
 
   const handleApplyAnnotation = async () => {
     if (!file || !fileBuffer) return;
+    if (!annotationText.trim()) { setErrorMessage('Enter the text you want to stamp onto the PDF.'); return; }
 
     // Enforce signup-required setting before execution
     const access = await assertToolExecutionAccess('edit-pdf');
@@ -86,8 +91,11 @@ export function EditPdfTool() {
     try {
       const norm = await normalizePdfInput(file, { toolName: 'Text Annotation Stamp (Beta)' });
       const srcDoc = await PDFDocument.load(norm.uint8Array.slice(0));
-      const firstPage = srcDoc.getPages()[0];
-      const { width: pWidth, height: pHeight } = firstPage.getSize();
+      const pages = srcDoc.getPages();
+      const selectedPage = pageScope === 'current' ? currentPage : 1;
+      const pageForCoordinates = pages[selectedPage - 1];
+      if (!pageForCoordinates) throw new Error('The selected page is not available in this PDF.');
+      const { width: pWidth, height: pHeight } = pageForCoordinates.getSize();
 
       const pdfCoords = screenToPdfCoordinates(
         { x: position.x, y: position.y, width: 0, height: 0 },
@@ -95,7 +103,7 @@ export function EditPdfTool() {
         1.0
       );
 
-      const targetPages = pageScope === 'current' ? [1] : undefined;
+      const targetPages = pageScope === 'current' ? [selectedPage] : undefined;
 
       const editedBytes = await addWatermarkToPdf(norm.arrayBuffer, {
         text: annotationText,
@@ -108,10 +116,29 @@ export function EditPdfTool() {
         targetPages,
       });
 
-      // Verify output
+      // Verify page integrity and that the requested stamp is present on
+      // every target page, not merely that a PDF byte stream was produced.
       const verifiedDoc = await PDFDocument.load(editedBytes.slice(0));
-      if (verifiedDoc.getPageCount() === 0) {
-        throw new Error('Edit processing failed: Output document contains 0 pages.');
+      if (verifiedDoc.getPageCount() !== totalPages) {
+        throw new Error('Edit processing failed: Output page count changed from ' + totalPages + ' to ' + verifiedDoc.getPageCount() + '.');
+      }
+      const verificationPdfJs = await getPdfJs();
+      const verificationTask = verificationPdfJs.getDocument(getPdfJsDocumentParams(editedBytes.slice(0)));
+      const verificationDoc = await verificationTask.promise;
+      try {
+        const pagesToVerify = targetPages || Array.from({ length: totalPages }, (_, index) => index + 1);
+        for (const pageNumber of pagesToVerify) {
+          const page = await verificationDoc.getPage(pageNumber);
+          try {
+            const pageText = (await page.getTextContent()).items.map((item: any) => item.str || '').join(' ');
+            if (!pageText.includes(annotationText.trim())) {
+              throw new Error('Stamp verification failed: the requested text was not found on output page ' + pageNumber + '.');
+            }
+          } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
+        }
+      } finally {
+        await verificationDoc.destroy();
+        if (typeof verificationTask.destroy === 'function') await verificationTask.destroy();
       }
 
       const outputFilename = sanitizeDownloadFilename(file.name, 'pdf', 'edited');
@@ -136,6 +163,7 @@ export function EditPdfTool() {
     setFileBuffer(null);
     setResultFiles(null);
     setErrorMessage(null);
+    setCurrentPage(1);
   };
 
   if (resultFiles) {
@@ -173,6 +201,7 @@ export function EditPdfTool() {
           title="Text Annotation Stamp (Beta)"
           filename={file.name}
           totalPages={totalPages}
+          onCurrentPageChange={setCurrentPage}
           pdfBuffer={fileBuffer}
           mode="watermark"
           watermarkProps={{
@@ -294,7 +323,7 @@ export function EditPdfTool() {
                       : 'bg-paper text-ink hover:bg-paper'
                   }`}
                 >
-                  Current Page Only
+                  Current Page ({currentPage}) Only
                 </button>
                 <button
                   type="button"
