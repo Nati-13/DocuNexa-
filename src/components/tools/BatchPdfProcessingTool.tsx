@@ -33,6 +33,7 @@ export function BatchPdfProcessingTool() {
   const handleFilesSelected = async (selected: File[]) => {
     setError('');
     setResults(null);
+    setFiles([]);
     if (selected.length === 0) return;
     if (selected.length > MAX_FILES) {
       setError(`Choose no more than ${MAX_FILES} PDF files at a time.`);
