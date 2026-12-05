@@ -14,6 +14,8 @@ on:
       - "src/app/tools/page.tsx"
       - "src/app/tools/layout.tsx"
       - "src/app/sitemap.ts"
+      - "src/app/api/ai/instruction-parser/route.ts"
+      - "src/app/api/ai/tool-planner/route.ts"
       - "src/components/tools/ActivatedComingSoonTools.tsx"
       - "src/components/tools/RedactPdfTool.tsx"
       - "src/config/seoInventory.ts"
