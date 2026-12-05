@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { isDocumentAiTask, resolveNvidiaModel } from '../src/lib/ai/modelRouting';
 import { NvidiaProviderAdapter } from '../src/lib/ai/providers/nvidiaAdapter';
+import { AiGateway } from '../src/lib/ai/gateway';
+import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
+import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 
 const original = {
   NVIDIA_MODEL: process.env.NVIDIA_MODEL,
@@ -121,3 +124,73 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
 }
 
 await verifyPrototypePreviewAndProductionBoundary();
+
+async function verifyGatewayUsesTaskRoutingAndProviderSpecificFallback(): Promise<void> {
+  const previous = {
+    DOCUNEXA_AI_ENABLED: process.env.DOCUNEXA_AI_ENABLED,
+    DOCUNEXA_KILL_SWITCH_AI: process.env.DOCUNEXA_KILL_SWITCH_AI,
+    NVIDIA_DOCUMENT_MODEL: process.env.NVIDIA_DOCUMENT_MODEL,
+  };
+
+  try {
+    process.env.DOCUNEXA_AI_ENABLED = 'true';
+    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    process.env.NVIDIA_DOCUMENT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+
+    const ledger = AiUsageLedger.resetInstance();
+    ledger.setMonthlySpendCeiling(100);
+    ledger.setTierQuota('free', 50000);
+
+    const primary = new MockProviderAdapter('Synthetic Primary', { mode: 'success' });
+    const secondary = new MockProviderAdapter('Synthetic Fallback', { mode: 'success' });
+    const gateway = new AiGateway({
+      primaryProvider: primary,
+      secondaryProvider: secondary,
+      usageLedger: ledger,
+    });
+
+    await gateway.executeChat({
+      requestId: 'model-route-document-task',
+      planId: 'free',
+      messages: [{ role: 'user', content: 'Synthetic document fixture only.' }],
+      metadata: { task: 'document_chat' },
+    });
+
+    assert.equal(
+      primary.requestsReceived[0]?.model,
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'Document task must use the configured Ultra model.'
+    );
+
+    const failingPrimary = new MockProviderAdapter('Failing Primary', { mode: 'server_error' });
+    const fallback = new MockProviderAdapter('Synthetic Secondary', { mode: 'success' });
+    const fallbackGateway = new AiGateway({
+      primaryProvider: failingPrimary,
+      secondaryProvider: fallback,
+      usageLedger: ledger,
+    });
+
+    await fallbackGateway.executeChat({
+      requestId: 'model-route-fallback-task',
+      planId: 'free',
+      messages: [{ role: 'user', content: 'Synthetic fixture for fallback.' }],
+      metadata: { task: 'document_chat' },
+    });
+
+    assert.equal(
+      fallback.requestsReceived[0]?.model,
+      fallback.defaultModel,
+      'Fallback must use the secondary provider model, not the NVIDIA model identifier.'
+    );
+  } finally {
+    if (previous.DOCUNEXA_AI_ENABLED === undefined) delete process.env.DOCUNEXA_AI_ENABLED;
+    else process.env.DOCUNEXA_AI_ENABLED = previous.DOCUNEXA_AI_ENABLED;
+    if (previous.DOCUNEXA_KILL_SWITCH_AI === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    else process.env.DOCUNEXA_KILL_SWITCH_AI = previous.DOCUNEXA_KILL_SWITCH_AI;
+    if (previous.NVIDIA_DOCUMENT_MODEL === undefined) delete process.env.NVIDIA_DOCUMENT_MODEL;
+    else process.env.NVIDIA_DOCUMENT_MODEL = previous.NVIDIA_DOCUMENT_MODEL;
+    AiUsageLedger.resetInstance();
+  }
+}
+
+await verifyGatewayUsesTaskRoutingAndProviderSpecificFallback();

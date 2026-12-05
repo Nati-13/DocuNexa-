@@ -171,7 +171,7 @@ export class AiGateway {
         secondaryEstimatedCost = this.secondaryProvider.calculateCost(
           estimatedTokens,
           estimatedTokens,
-          routedRequest.model
+          this.secondaryProvider.defaultModel
         );
       } catch (pricingErr: any) {
         await this.usageLedger.cancel(reservationId);
@@ -201,7 +201,11 @@ export class AiGateway {
       });
 
       try {
-        return await this.executeWithSecondary(routedRequest, reservationId, signal);
+        const fallbackRequest: AiChatRequest = {
+          ...routedRequest,
+          model: this.secondaryProvider.defaultModel,
+        };
+        return await this.executeWithSecondary(fallbackRequest, reservationId, signal);
       } catch (secondaryErr: any) {
         await this.usageLedger.cancel(reservationId);
         this.emitEvent({
