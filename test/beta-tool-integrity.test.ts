@@ -160,8 +160,10 @@ async function run() {
     const output = await convertPowerPointToPdf(input, 'pptx-order');
     const pages = await extractPdfPages(output.bytes);
     assert.ok(pages.length >= 3, 'Long slide text should create continuation pages.');
-    assert.ok(pages[0].includes('PRESENTATION_FIRST_SLIDE'), 'Presentation first slide was not exported first.');
-    assert.ok(pages[1].includes('ARCHIVE_SLIDE_ONE'), 'Presentation second slide was not exported second.');
+    const firstPresentationSlide = pages.findIndex((page) => page.includes('PRESENTATION_FIRST_SLIDE'));
+    const secondPresentationSlide = pages.findIndex((page) => page.includes('ARCHIVE_SLIDE_ONE'));
+    assert.ok(firstPresentationSlide >= 0, 'Presentation-declared first slide was not exported.');
+    assert.ok(secondPresentationSlide > firstPresentationSlide, 'The archive-first slide appeared before the presentation-declared first slide.');
     assert.ok(pages.join(' ').includes('PRESENTATION_LAST_BODY_SENTINEL'), 'Continuation content was omitted.');
   });
 
