@@ -106,8 +106,8 @@ export class AiGateway {
    * reservation, and policy-guarded dynamic failover.
    */
   public async executeChat(request: AiChatRequest, signal?: AbortSignal): Promise<AiChatResponse> {
-    // Explicit model wins; otherwise document-oriented tasks use Nemotron 3 Ultra,
-    // while existing support/planning tasks keep the configured Nemotron 3.5 model.
+    // Every NVIDIA task resolves to the one configured Nemotron 3 Ultra model.
+    // Per-request model overrides are rejected by resolveNvidiaModel.
     const routedRequest: AiChatRequest = {
       ...request,
       model: resolveNvidiaModel(request.metadata?.task, request.model, this.primaryProvider.defaultModel),
