@@ -28,6 +28,13 @@ on:
       - "src/lib/tools/compressPdf.ts"
       - "test/batch-pdf-processing.test.ts"
       - "test/coming-soon-tools.test.ts"
+      - "src/lib/ai/gateway.ts"
+      - "src/lib/ai/modelRouting.ts"
+      - "src/lib/ai/providers/nvidiaAdapter.ts"
+      - "test/ai-model-routing.test.ts"
+      - "scripts/run-tests.mjs"
+      - ".env.example"
+      - "docs/DOCUNEXA_AI_MODEL_ROUTING.md"
       - "test/all-34-tools-execution-access.test.ts"
       - "test/phase5-tools-browser.mjs"
       - "scripts/run-tests.mjs"
@@ -63,6 +70,8 @@ jobs:
         run: |
           npm test -- coming-soon-tools
           npm test -- all-34-tools-execution-access
+      - name: NVIDIA model routing regression
+        run: npm test -- ai-model-routing
       - name: TypeScript
         run: npm run typecheck
       - name: ESLint
