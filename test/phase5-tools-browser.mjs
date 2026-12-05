@@ -279,6 +279,25 @@ try {
     return page;
   };
 
+  // PDF/A active component: a candidate that fails structural preflight
+  // must never appear as a downloadable archival conversion.
+  {
+    const page = await runOpenBeta('pdf-to-pdfa');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'pdfa-unembedded-font-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('PDF/A preflight must reject unembedded standard fonts'),
+    });
+    await page.getByRole('button', { name: 'Prepare PDF/A-2b & Run Preflight' }).click();
+    await page.getByText(/PDF\/A-2b preflight did not pass/i).waitFor({ timeout: 20000 });
+    assert.equal(
+      await page.locator('button[aria-label^="Download "]').count(),
+      0,
+      'A failed PDF/A preflight must not expose a candidate download.'
+    );
+    await page.close();
+  }
+
   // 1. Metadata editor: download and reopen the output, then verify actual PDF properties.
   {
     const page = await runOpenBeta('pdf-metadata-editor');
@@ -602,7 +621,7 @@ try {
       await page.close();
     }
   }
-  console.log('PASS: 43 published tools; 9 beta workflows; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
+  console.log('PASS: 43 published tools; 9 open-beta workflows plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
