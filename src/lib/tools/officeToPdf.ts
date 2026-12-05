@@ -491,7 +491,8 @@ export async function convertPowerPointToPdf(
     const presentationXml = await safeReadZipEntryString(presentationFile, 5 * 1024 * 1024);
     const relationshipsXml = await safeReadZipEntryString(relationshipsFile, 5 * 1024 * 1024);
     const relationshipTargets = new Map<string, string>();
-    const relationshipMatches = relationshipsXml.match(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"[^>]*\/?>/g) || [];
+    const relationshipMatches = relationshipsXml.match(/<Relationship\b[^>]*\/?\s*>/g) || [];
+    for (const relationship of relationshipMatches) {
     for (const relationship of relationshipMatches) {
       const id = relationship.match(/\bId="([^"]+)"/)?.[1];
       const target = relationship.match(/\bTarget="([^"]+)"/)?.[1];
