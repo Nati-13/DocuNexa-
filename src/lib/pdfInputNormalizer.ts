@@ -38,6 +38,12 @@ export interface NormalizePdfOptions {
    * Defaults to false so local browser-side tools continue uninterrupted.
    */
   isServerUpload?: boolean;
+  /**
+   * Preserve the original byte stream instead of removing a detected PDF preamble.
+   * This is reserved for Repair PDF so its diagnostics can inspect and report the
+   * original BOM/leading bytes. Other tools should use the default aligned buffer.
+   */
+  preserveOriginalBytes?: boolean;
 }
 
 /**
@@ -48,7 +54,12 @@ export async function normalizePdfInput(
   input: File | Blob | ArrayBuffer | Uint8Array | null | undefined,
   options: NormalizePdfOptions = {}
 ): Promise<NormalizedPdf> {
-  const { requirePdfHeader = true, toolName, isServerUpload = false } = options;
+  const {
+    requirePdfHeader = true,
+    toolName,
+    isServerUpload = false,
+    preserveOriginalBytes = false,
+  } = options;
   const toolPrefix = toolName ? `[${toolName}] ` : '';
 
   if (isServerUpload && !isUploadsEnabled()) {
@@ -164,13 +175,11 @@ export async function normalizePdfInput(
     }
   }
 
-  // If there are leading BOM / preamble bytes before %PDF-, slice so the buffer starts directly at %PDF-
-  let alignedBytes: Uint8Array;
-  if (headerOffset > 0) {
-    alignedBytes = rawBytes.slice(headerOffset);
-  } else {
-    alignedBytes = rawBytes;
-  }
+  // Most tools receive an aligned PDF buffer. Repair PDF opts in to preserving the
+  // original stream so it can diagnose and remove leading BOM/preamble bytes itself.
+  const alignedBytes = headerOffset > 0 && !preserveOriginalBytes
+    ? rawBytes.slice(headerOffset)
+    : rawBytes;
 
   const safeArrayBuffer = alignedBytes.buffer.slice(
     alignedBytes.byteOffset,
