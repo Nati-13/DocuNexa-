@@ -9,6 +9,7 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
   const envKeys = [
     'DOCUNEXA_AI_ENABLED',
     'NVIDIA_API_KEY',
+    'NVIDIA_MODEL',
     'NVIDIA_API_BASE_URL',
     'NVIDIA_DOCUMENT_MODEL',
     'NVIDIA_ALLOW_PROTOTYPE_ENDPOINT',
@@ -56,20 +57,46 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
         messages: [{ role: 'user', content: 'Document text not explicitly marked synthetic.' }],
         metadata: { task: 'document_translation' },
       }),
-      /accepts synthetic document fixtures only/
+      /accepts synthetic content only/
     );
 
     const previewResult = await previewAdapter.executeChat({
       requestId: 'synthetic-preview-model-route',
       model: 'nvidia/nemotron-3-ultra-550b-a55b',
       messages: [{ role: 'user', content: 'Synthetic fixture only: translate hello.' }],
+      responseFormat: { type: 'json_object' },
       metadata: { task: 'document_translation', dataClassification: 'synthetic' },
     });
 
     assert.equal(previewResult.model, 'nvidia/nemotron-3-ultra-550b-a55b');
     assert.equal(previewResult.usage.estimatedCostUsd, 0);
     assert.equal(capturedBody?.model, 'nvidia/nemotron-3-ultra-550b-a55b');
-    assert.equal(capturedBody?.reasoning_effort, 'high');
+    assert.equal(capturedBody?.reasoning_effort, 'medium');
+    assert.equal(capturedBody?.response_format, undefined, 'Ultra must not receive unsupported native JSON mode.');
+
+    // The synthetic-data restriction also applies to non-document tasks.
+    await assert.rejects(
+      () => previewAdapter.executeChat({
+        requestId: 'synthetic-prototype-support-unclassified',
+        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        messages: [{ role: 'user', content: 'A support question without classification.' }],
+        metadata: { task: 'support_qa' },
+      }),
+      /accepts synthetic content only/
+    );
+
+    // Nemotron 3.5 retains native JSON response mode for structured planning tasks.
+    process.env.NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+    const standardResult = await previewAdapter.executeChat({
+      requestId: 'synthetic-preview-standard-model',
+      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      messages: [{ role: 'user', content: 'Synthetic support fixture.' }],
+      responseFormat: { type: 'json_object' },
+      metadata: { task: 'support_qa', dataClassification: 'synthetic' },
+    });
+    assert.equal(standardResult.model, 'nvidia/nemotron-3.5-lightning-30b-a3b');
+    assert.deepEqual(capturedBody?.response_format, { type: 'json_object' });
+    assert.equal(capturedBody?.reasoning_effort, undefined);
 
     process.env.VERCEL_ENV = 'production';
     await assert.rejects(
