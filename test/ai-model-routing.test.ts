@@ -33,7 +33,7 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
     process.env.NVIDIA_DOCUMENT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
     process.env.NVIDIA_ALLOW_PROTOTYPE_ENDPOINT = 'true';
     process.env.NVIDIA_PROTOTYPE_ZERO_COST = 'true';
-    process.env.NODE_ENV = 'production';
+    (process.env as any).NODE_ENV = 'production';
     process.env.VERCEL_ENV = 'preview';
     delete process.env.NVIDIA_DOCUMENT_PRICE_INPUT_PER_MILLION;
     delete process.env.NVIDIA_DOCUMENT_PRICE_OUTPUT_PER_MILLION;
