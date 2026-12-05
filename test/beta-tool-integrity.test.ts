@@ -336,7 +336,8 @@ async function run() {
   await test('Document Summarizer extracts real headings, evidence-backed key points, and explicit definitions', async () => {
     const source = await createMultiLineTextPdf([
       'CHAPTER 1 INTRODUCTION',
-      'Photosynthesis is defined as the process by which green plants use sunlight to synthesize food from carbon dioxide and water.',
+      'Photosynthesis is defined as the process by which green plants',
+      'use sunlight to synthesize food from carbon dioxide and water.',
       'This important process supports ecosystems and contributes to oxygen production.',
     ]);
     const result = await summarizePdfDocument(toArrayBuffer(source), 'grounded-summary');
