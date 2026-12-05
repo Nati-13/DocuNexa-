@@ -2781,6 +2781,16 @@ export default function UniversalToolPage() {
                   </div>
                 </div>
 
+                <div className="rounded-md border border-border bg-paper px-3 py-2 text-xs text-muted">
+                  <p className="font-semibold text-ink">Extraction coverage</p>
+                  <p>{aiSummary.progressMessage}</p>
+                  {(aiSummary.pagesFailed > 0 || aiSummary.pagesWithoutText > 0) && (
+                    <p className="mt-1 text-amber-800 dark:text-amber-300">
+                      This summary is based only on pages with successfully extracted selectable text. Check the source PDF for blank, scanned, or unreadable pages.
+                    </p>
+                  )}
+                </div>
+
                 <div className="space-y-4">
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-1">Executive Overview</h4>
@@ -2849,7 +2859,7 @@ export default function UniversalToolPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
                   <div>
                     <h3 className="text-base font-bold text-ink">
-                      Document Translation ({translationResult.targetLang})
+                      Glossary-Based Text Review ({translationResult.targetLang})
                     </h3>
                     <span className="text-xs text-muted">{translationResult.engineLabel}</span>
                   </div>
@@ -2882,6 +2892,12 @@ export default function UniversalToolPage() {
                     </div>
                   )}
                 </div>
+
+                {translationResult.isSupported && (
+                  <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                    This is a local terminology glossary, not full-sentence machine translation. Only matched terms are substituted; unmatched page text is preserved in English and marked NOT TRANSLATED.
+                  </p>
+                )}
 
                 {translationResult.isSupported ? (
                   <textarea
