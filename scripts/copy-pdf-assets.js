@@ -87,7 +87,7 @@ if (fs.existsSync(tesseractWorkerSource) && fs.existsSync(tesseractCoreDir)) {
   fs.copyFileSync(tesseractWorkerSource, tesseractWorkerDestination);
 
   const coreFiles = fs.readdirSync(tesseractCoreDir).filter((file) =>
-    /^tesseract-core.*\\.(?:js|wasm)$/.test(file)
+    /^tesseract-core.*\.(?:js|wasm)$/.test(file)
   );
   for (const file of coreFiles) {
     fs.copyFileSync(
