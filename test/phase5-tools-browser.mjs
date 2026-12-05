@@ -436,7 +436,7 @@ try {
       }),
     });
     await page.getByRole('button', { name: 'Translate to Amharic' }).click();
-    await page.getByText('English–Amharic glossary replacement result').waitFor({ timeout: 15000 });
+    await page.getByText('Glossary substitutions applied — review every page marker').waitFor({ timeout: 15000 });
     await page.getByText(/Pages with glossary replacements: 1/).waitFor();
     await page.getByText(/Matched term occurrences: 4/).waitFor();
     const output = page.locator('pre');
@@ -445,7 +445,7 @@ try {
     await page.getByText(/1 inspected page\(s\) had no supported glossary replacements/).waitFor();
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download glossary text (.txt)' }).click(),
+      page.getByRole('button', { name: 'Download glossary review (.txt)' }).click(),
     ]);
     const translatedText = await readFile(await download.path(), 'utf8');
     assert.match(translatedText, /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
