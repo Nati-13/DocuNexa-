@@ -128,8 +128,31 @@ export async function performPdfOcr(
   let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>;
   try {
     const { createWorker } = await import('tesseract.js');
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    if (!appOrigin) throw new Error('OCR must be started from a browser page.');
+    const languageDataPath =
+      'https://cdn.jsdelivr.net/npm/@tesseract.js-data/' +
+      lang +
+      '@1.0.0/4.0.0_best_int';
+
     worker = await createWorker(lang, 1, {
-      logger: () => {},
+      // Use same-origin worker/core assets copied during prebuild; do not rely
+      // on resolving the worker from a hashed Next.js client chunk URL.
+      workerPath: appOrigin + '/ocr/worker.min.js',
+      corePath: appOrigin + '/ocr/core',
+      workerBlobURL: false,
+      langPath: languageDataPath,
+      logger: (message: { status?: string; progress?: number }) => {
+        const status = (message?.status || 'Preparing OCR engine').trim();
+        const fraction = Number.isFinite(message?.progress)
+          ? Math.max(0, Math.min(1, Number(message.progress)))
+          : null;
+        const percent = fraction === null ? '' : ` (${Math.round(fraction * 100)}%)`;
+        onProgress?.(16, `OCR engine: ${status}${percent}`);
+      },
+      errorHandler: (error: unknown) => {
+        console.error('Tesseract OCR worker error:', error);
+      },
     });
   } catch (cause: any) {
     try { await doc.destroy(); } catch { /* best-effort cleanup */ }
