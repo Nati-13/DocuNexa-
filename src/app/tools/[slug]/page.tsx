@@ -558,6 +558,8 @@ export default function UniversalToolPage() {
           const norm = await normalizePdfInput(f, {
             requirePdfHeader: !isNonPdfInputTool,
             toolName: tool.name,
+            // Repair PDF must inspect the original preamble before normalization strips it.
+            preserveOriginalBytes: tool.id === 'repair-pdf',
           });
           return norm.arrayBuffer;
         })
