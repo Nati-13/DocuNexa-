@@ -366,7 +366,7 @@ export function PdfAccessibilityCheckerTool() {
     if (!selected) return;
     setError(''); setFindings(null);
     try { safePdfFile(selected); setFile(selected); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
+    catch (cause) { setFile(null); setResult(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
   const inspect = async () => {
@@ -766,7 +766,7 @@ export function AiHumanizerTool() {
   return (
     <WorkspaceFrame note="This open beta uses deterministic local editing rules to shorten selected wordy phrases. It does not call an AI model, determine authorship, or help evade AI-detection systems. Review every change for meaning and tone.">
       <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <label className="block space-y-2 text-sm font-semibold text-ink">Text to improve<textarea maxLength={50000} value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste your text here…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
+        <label className="block space-y-2 text-sm font-semibold text-ink">Text to improve<textarea maxLength={50000} value={text} onChange={(e) => { setText(e.target.value); setResult(''); setChangesApplied(0); setError(''); }} rows={8} placeholder="Paste your text here…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
         <ActionButton onClick={run}>Improve clarity and flow</ActionButton>
         {result && <div className="space-y-2"><h3 className="text-sm font-semibold text-ink">Edited text ({changesApplied} supported phrase change(s))</h3><textarea readOnly value={result} rows={8} className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" onClick={() => void navigator.clipboard?.writeText(result)} className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-ink">Copy edited text</button></div>}
         <ErrorNote value={error} />
@@ -811,7 +811,7 @@ export function AiWritingDetectorTool() {
   return (
     <WorkspaceFrame note="This beta reports descriptive writing statistics only. It does not estimate an AI probability or determine whether text was written by a person or an AI system.">
       <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
-        <label className="block space-y-2 text-sm font-semibold text-ink">Text to review<textarea maxLength={100000} value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste at least 40 words…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
+        <label className="block space-y-2 text-sm font-semibold text-ink">Text to review<textarea maxLength={100000} value={text} onChange={(e) => { setText(e.target.value); setSignals(null); setError(''); }} rows={8} placeholder="Paste at least 40 words…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
         <ActionButton onClick={analyze}>Analyze writing patterns</ActionButton>
         {signals && <div className="space-y-2 rounded-lg border border-border bg-paper p-4">{signals.map((item) => <p key={item} className="text-sm leading-relaxed text-ink">{item}</p>)}</div>}
         <ErrorNote value={error} />
@@ -857,7 +857,7 @@ export function AiPdfTranslatorTool() {
           {result && <div className="space-y-3 rounded-lg border border-border bg-paper p-4">
             <p className="text-sm font-semibold text-ink">{result.isSupported ? 'Glossary substitutions applied — review every page marker' : 'No glossary terms matched — original text preserved'}</p>
             <p className="text-xs text-muted">
-              Pages inspected: {result.pagesAnalyzed}/{result.totalPages}. Text pages: {result.pagesWithText}. Pages with glossary replacements: {result.pagesTranslated}. Matched term occurrences: {result.matchedTermsCount}.
+              Pages inspected: {result.pagesAnalyzed}/{result.totalPages}. Text pages: {result.pagesWithText}. No selectable text: {result.pagesWithoutText}. Extraction failures: {result.pagesFailed}. Pages with glossary replacements: {result.pagesTranslated}. Matched term occurrences: {result.matchedTermsCount}.
             </p>
             {result.remainingPages > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">Only the first {result.pagesAnalyzed} pages were inspected. {result.remainingPages} remaining page(s) were not processed in this beta.</p>}
             {result.pagesSkipped > 0 && <p className="text-xs text-muted">{result.pagesSkipped} inspected page(s) had no supported glossary replacements. English text without glossary matches is not translated.</p>}
