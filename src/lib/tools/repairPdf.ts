@@ -68,9 +68,11 @@ export async function verifyPdfWithSecondaryParser(
 }
 
 /**
- * Diagnoses PDF structure, attempts conservative reconstruction of corrupt xref tables
- * and salvageable page dictionaries, verifies output with dual parsers (pdf-lib + PDF.js),
- * and outputs structured recovery diagnostics.
+ * Tests whether PDF-lib can reopen and normalize a document, including PDFs with a
+ * leading preamble or a missing final EOF marker. It does not reconstruct damaged
+ * cross-reference tables, recreate lost page dictionaries, or recover missing streams.
+ * Every candidate output is checked again with PDF-lib and PDF.js before it is labelled
+ * dual-parser verified; an unverified parsed copy is clearly reported as such.
  */
 export async function repairPdf(
   pdfBuffer: ArrayBuffer,
@@ -144,7 +146,7 @@ export async function repairPdf(
   // If standard load succeeded and it was NOT offset/realigned
   if (standardDoc && !isCorrupted && !wasRealigned) {
     const pageCount = standardDoc.getPageCount();
-    diagnostics.push(`Document is structurally healthy (${pageCount} page(s)). Object cross-references validated.`);
+    diagnostics.push(`PDF-lib opened the input and enumerated ${pageCount} page(s). A normalized copy will be independently checked with PDF.js.`);
     onProgress?.(70, 'Verifying document with secondary parser (PDF.js)...');
 
     const cleanBytes = await standardDoc.save();
