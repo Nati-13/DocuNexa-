@@ -812,7 +812,58 @@ try {
     await page.close();
   }
 
-  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, generic Translate PDF and DOCX/PPTX/XLSX route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
+  // 16. Text Annotation Stamp: select page 2, stamp only that page, and inspect the download.
+  {
+    const page = await runOpenBeta('edit-pdf');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'edit-stamp-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', {
+        pages: [
+          'EDIT_STAMP_SOURCE_PAGE_ONE',
+          'EDIT_STAMP_SOURCE_PAGE_TWO',
+          'EDIT_STAMP_SOURCE_PAGE_THREE',
+        ],
+      }),
+    });
+    const pageNumberInput = page.locator('input[type="number"]').first();
+    await pageNumberInput.waitFor({ state: 'visible', timeout: 15000 });
+    await pageNumberInput.fill('2');
+    await pageNumberInput.dispatchEvent('change');
+    await page.getByRole('button', { name: 'Current Page (2) Only' }).click();
+    await page.getByLabel('Annotation Text').fill('EDIT_STAMP_ONLY_PAGE_TWO');
+    await page.getByRole('button', { name: 'Stamp Text onto PDF' }).click();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const outputPages = await extractPdfText(bytes);
+    assert.equal(outputPages.length, 3);
+    assert.doesNotMatch(outputPages[0], /EDIT_STAMP_ONLY_PAGE_TWO/);
+    assert.match(outputPages[1], /EDIT_STAMP_ONLY_PAGE_TWO/);
+    assert.doesNotMatch(outputPages[2], /EDIT_STAMP_ONLY_PAGE_TWO/);
+    await page.close();
+  }
+
+  // 17. OCR PDF: exercise the published route's maximum-page guard without
+  // invoking a live OCR worker or making claims about recognition accuracy.
+  {
+    const page = await runOpenBeta('ocr-pdf');
+    const pages = Array.from({ length: 81 }, (_, index) => 'OCR_PAGE_LIMIT_FIXTURE_' + (index + 1));
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'ocr-page-limit-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', { pages }),
+    });
+    await page.getByRole('button', { name: 'OCR PDF →' }).click();
+    await page.getByRole('alert').getByText(/up to 80 PDF pages/i).waitFor({ timeout: 20000 });
+    await page.close();
+  }
+
+  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, Translate PDF, DOCX/PPTX/XLSX, page-specific Edit PDF and OCR page-limit route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
