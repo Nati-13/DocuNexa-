@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
 import { isUploadsEnabled } from '../security/killSwitches';
