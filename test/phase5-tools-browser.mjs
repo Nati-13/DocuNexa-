@@ -534,7 +534,7 @@ try {
       ]);
       await page.getByRole('button', { name: 'Compress all PDFs' }).click();
       await page.getByRole('heading', { name: 'Batch processing complete' }).waitFor({ timeout: 30000 });
-      await page.getByText(/Original: \\d+ bytes; output: \\d+ bytes; (reduced|grew) by \\d+ bytes/).first().waitFor();
+      await page.getByText(/Original: \d+ bytes; output: \d+ bytes; (reduced|grew) by \d+ bytes|remained the same size/).first().waitFor();
       const archive = await downloadZip(page);
       const pdfNames = Object.keys(archive.files).filter((name) => name.toLowerCase().endsWith('.pdf'));
       assert.equal(pdfNames.length, 2);
