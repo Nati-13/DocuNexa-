@@ -366,7 +366,7 @@ export function PdfAccessibilityCheckerTool() {
     if (!selected) return;
     setError(''); setFindings(null);
     try { safePdfFile(selected); setFile(selected); }
-    catch (cause) { setFile(null); setResult(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
+    catch (cause) { setFile(null); setFindings(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
   const inspect = async () => {
