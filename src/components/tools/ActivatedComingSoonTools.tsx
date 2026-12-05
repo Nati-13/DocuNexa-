@@ -7,7 +7,8 @@ import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
-import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { getPdfJs, getPdfJsDocumentParams, reconstructPageLines } from '@/lib/pdfReader';
+import { downloadFile } from '@/lib/cutter';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { translatePdfDocument, TranslationResult } from '@/lib/tools/translatePdf';
 
@@ -37,6 +38,101 @@ function ErrorNote({ value }: { value: string }) {
 
 function ActionButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return <button type="button" onClick={onClick} disabled={disabled} className="w-full rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50">{children}</button>;
+}
+
+async function resolvePdfImageObject(page: any, objectId: string): Promise<any> {
+  try {
+    const resolved = page.objs.get(objectId);
+    if (resolved) return resolved;
+  } catch {
+    // PDF.js image objects can resolve asynchronously after the operator list is read.
+  }
+
+  return await new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => reject(new Error('Timed out while resolving an embedded PDF image.')), 10000);
+    try {
+      page.objs.get(objectId, (value: any) => {
+        window.clearTimeout(timeout);
+        resolve(value);
+      });
+    } catch (cause) {
+      window.clearTimeout(timeout);
+      reject(cause);
+    }
+  });
+}
+
+async function embeddedPdfImageToPng(image: any): Promise<Blob> {
+  const width = Math.floor(Number(image?.width || image?.w));
+  const height = Math.floor(Number(image?.height || image?.h));
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new Error('The embedded image has invalid dimensions.');
+  }
+  if (width > 8192 || height > 8192 || width * height > 16_000_000) {
+    throw new Error('The embedded image exceeds the 16-million-pixel safety limit.');
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Your browser could not create an image canvas.');
+
+  try {
+    const drawable = image?.bitmap || image?.image;
+    if (drawable && typeof context.drawImage === 'function') {
+      context.drawImage(drawable as CanvasImageSource, 0, 0, width, height);
+    } else if (image?.data) {
+      const source = image.data instanceof Uint8Array || image.data instanceof Uint8ClampedArray
+        ? image.data
+        : new Uint8Array(image.data);
+      const pixels = context.createImageData(width, height);
+      const pixelCount = width * height;
+
+      if (source.length === pixelCount * 4) {
+        pixels.data.set(source.subarray(0, pixelCount * 4));
+      } else if (source.length === pixelCount * 3) {
+        for (let i = 0, j = 0; i < source.length; i += 3, j += 4) {
+          pixels.data[j] = source[i];
+          pixels.data[j + 1] = source[i + 1];
+          pixels.data[j + 2] = source[i + 2];
+          pixels.data[j + 3] = 255;
+        }
+      } else if (source.length === pixelCount) {
+        for (let i = 0, j = 0; i < source.length; i += 1, j += 4) {
+          pixels.data[j] = source[i];
+          pixels.data[j + 1] = source[i];
+          pixels.data[j + 2] = source[i];
+          pixels.data[j + 3] = 255;
+        }
+      } else if (source.length === Math.ceil(width / 8) * height && image.kind === 1) {
+        const rowBytes = Math.ceil(width / 8);
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const bit = (source[y * rowBytes + Math.floor(x / 8)] >> (7 - (x % 8))) & 1;
+            const value = bit ? 0 : 255;
+            const offset = (y * width + x) * 4;
+            pixels.data[offset] = value;
+            pixels.data[offset + 1] = value;
+            pixels.data[offset + 2] = value;
+            pixels.data[offset + 3] = 255;
+          }
+        }
+      } else {
+        throw new Error('The embedded image uses an unsupported PDF image encoding.');
+      }
+      context.putImageData(pixels, 0, 0);
+    } else {
+      throw new Error('PDF.js did not expose decoded pixel data for this embedded image.');
+    }
+
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Could not encode the extracted image as PNG.')), 'image/png');
+    });
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 export function PdfMetadataEditorTool() {
@@ -227,12 +323,13 @@ export function PdfAccessibilityCheckerTool() {
         }
       } finally { await doc.destroy(); }
       const hasLanguage = Boolean(info.Language || xmpLanguage);
-      const hasStructure = taggedPages > 0;
+      const hasCompleteStructureCoverage = doc.numPages > 0 && taggedPages === doc.numPages;
+      const structureDetail = taggedPages + ' of ' + doc.numPages + ' pages exposed a structure tree.' + (hasCompleteStructureCoverage ? '' : ' Partial or absent page tagging is not a pass.');
       setFindings([
         { name: 'Document title', status: info.Title ? 'pass' : 'review', detail: info.Title ? String(info.Title) : 'No title was found in the PDF information dictionary.' },
         { name: 'Document language', status: hasLanguage ? 'pass' : 'review', detail: hasLanguage ? String(info.Language || xmpLanguage) : 'No document language was detected in the inspected metadata.' },
-        { name: 'Tagged structure', status: hasStructure ? 'pass' : 'review', detail: hasStructure ? taggedPages + ' of ' + doc.numPages + ' pages exposed a structure tree.' : 'No page structure tree was detected; reading order and semantic tags need manual inspection.' },
-        { name: 'Heading structure', status: structure.headings > 0 ? 'pass' : hasStructure ? 'review' : 'unknown', detail: structure.headings + ' heading element(s) detected in the exposed structure tree.' },
+        { name: 'Tagged structure', status: hasCompleteStructureCoverage ? 'pass' : 'review', detail: structureDetail },
+        { name: 'Heading structure', status: structure.headings > 0 ? 'pass' : taggedPages > 0 ? 'review' : 'unknown', detail: structure.headings + ' heading element(s) detected across the exposed structure trees.' },
         { name: 'Figure alternative text', status: structure.figures === 0 ? 'unknown' : structure.figuresWithAlt === structure.figures ? 'pass' : 'review', detail: structure.figures === 0 ? 'No tagged figures were detected, or the tree did not expose figure elements.' : structure.figuresWithAlt + ' of ' + structure.figures + ' tagged figure(s) had alternative text.' },
       ]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Accessibility inspection failed.'); }
@@ -275,19 +372,20 @@ export function ExtractImagesFromPdfTool() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
+  const [extractSummary, setExtractSummary] = useState('');
   const [results, setResults] = useState<ResultFileItem[] | null>(null);
 
   const chooseFile = async (files: File[]) => {
     const selected = files[0];
     if (!selected) return;
-    setError(''); setResults(null);
+    setError(''); setResults(null); setExtractSummary('');
     try { safePdfFile(selected); setFile(selected); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
+    catch (cause) { setFile(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
   const extract = async () => {
     if (!file || busy) return;
-    setBusy(true); setProgress(0); setError('');
+    setBusy(true); setProgress(0); setError(''); setExtractSummary('');
     try {
       const access = await assertToolExecutionAccess('extract-images-from-pdf');
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
@@ -295,38 +393,112 @@ export function ExtractImagesFromPdfTool() {
       const task = pdfjs.getDocument(getPdfJsDocumentParams(await file.arrayBuffer()));
       const doc = await task.promise;
       const zip = new JSZip();
+      const seenXObjects = new Set<string>();
       let totalPixels = 0;
+      let extractedCount = 0;
+      let skippedCount = 0;
       try {
         if (doc.numPages > 80) throw new Error('This beta supports up to 80 pages per PDF to keep browser memory use bounded.');
-        for (let index = 1; index <= doc.numPages; index += 1) {
-          const page = await doc.getPage(index);
-          const viewport = page.getViewport({ scale: 1.5 });
-          const pagePixels = viewport.width * viewport.height;
-          totalPixels += pagePixels;
-          if (pagePixels > 16_000_000 || totalPixels > 60_000_000) throw new Error('The page-image export would exceed this browser memory safety limit. Try fewer or smaller pages.');
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-          const context = canvas.getContext('2d');
-          if (!context) throw new Error('Your browser could not create a canvas for image export.');
-          await page.render({ canvasContext: context, viewport }).promise;
-          const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not create a PNG image.')), 'image/png'));
-          zip.file('page-' + String(index).padStart(3, '0') + '.png', blob);
-          canvas.width = 0; canvas.height = 0;
-          setProgress(Math.round(index / doc.numPages * 100));
+        const ops = pdfjs.OPS || {};
+        const xObjectOps = new Set([ops.paintImageXObject, ops.paintImageXObjectRepeat].filter((value: unknown) => typeof value === 'number'));
+        const inlineImageOps = new Set([ops.paintInlineImageXObject, ops.paintInlineImageXObjectGroup].filter((value: unknown) => typeof value === 'number'));
+
+        for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+          const page = await doc.getPage(pageNumber);
+          const operatorList = await page.getOperatorList();
+          let pageImageIndex = 0;
+
+          for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex += 1) {
+            const op = operatorList.fnArray[opIndex];
+            const args = operatorList.argsArray[opIndex] || [];
+            let imageData: any = null;
+
+            if (xObjectOps.has(op)) {
+              const objectId = args[0];
+              if (typeof objectId !== 'string' || !objectId) continue;
+              if (seenXObjects.has(objectId)) continue;
+              seenXObjects.add(objectId);
+              imageData = await resolvePdfImageObject(page, objectId);
+            } else if (inlineImageOps.has(op)) {
+              imageData = args[0];
+            } else {
+              continue;
+            }
+
+            try {
+              const width = Math.floor(Number(imageData?.width || imageData?.w));
+              const height = Math.floor(Number(imageData?.height || imageData?.h));
+              if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+                skippedCount += 1;
+                continue;
+              }
+              const pixels = width * height;
+              totalPixels += pixels;
+              if (pixels > 16_000_000 || totalPixels > 60_000_000) {
+                throw new Error('Embedded image extraction would exceed the 60-million-pixel browser safety limit. Try a smaller PDF.');
+              }
+
+              const png = await embeddedPdfImageToPng(imageData);
+              pageImageIndex += 1;
+              extractedCount += 1;
+              zip.file(
+                'page-' + String(pageNumber).padStart(3, '0') + '-image-' + String(pageImageIndex).padStart(3, '0') + '.png',
+                png
+              );
+            } catch (cause) {
+              if (cause instanceof Error && /60-million-pixel/.test(cause.message)) throw cause;
+              skippedCount += 1;
+            }
+          }
+          setProgress(Math.round(pageNumber / doc.numPages * 100));
+          if (typeof page.cleanup === 'function') page.cleanup();
         }
-      } finally { await doc.destroy(); }
+      } finally {
+        await doc.destroy();
+      }
+
+      if (extractedCount === 0) {
+        throw new Error(skippedCount > 0
+          ? 'No supported embedded raster images could be decoded. The PDF may contain image masks, vector artwork, or an unsupported image encoding.'
+          : 'No embedded raster images were found in this PDF. Text and vector drawings are not image files; use the PDF-to-image tool when you need complete page renderings.');
+      }
+
       const bytes = await zip.generateAsync({ type: 'uint8array' });
-      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - page images', 'zip'), bytes }]);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Image export failed.'); }
-    finally { setBusy(false); }
+      setExtractSummary(
+        extractedCount + ' embedded raster image(s) extracted as PNG.' +
+        (skippedCount > 0 ? ' ' + skippedCount + ' image object(s) were skipped because their encoding is not supported by this beta.' : '') +
+        ' The output contains embedded image objects, not full-page screenshots.'
+      );
+      setResults([{
+        name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - embedded images', 'zip'),
+        bytes,
+      }]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Embedded image extraction failed.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  if (results) return <ResultPanel title="PDF pages exported as images" subtitle="The ZIP contains a PNG rendering of each page, not original embedded image objects." files={results} onReset={() => { setResults(null); setFile(null); setProgress(0); }} />;
+  if (results) return (
+    <WorkspaceFrame note={extractSummary}>
+      <ResultPanel
+        title="Embedded images extracted"
+        subtitle="Download the ZIP containing the decoded raster images found inside the PDF."
+        files={results}
+        onReset={() => { setResults(null); setFile(null); setProgress(0); setExtractSummary(''); }}
+      />
+    </WorkspaceFrame>
+  );
 
   return (
-    <WorkspaceFrame note="This beta exports each complete PDF page as a PNG image. It does not extract original embedded photo/image objects separately. Maximum PDF size: 25 MB.">
-      {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF to export" subtitle="Render its pages to PNG images in one ZIP" supportedFormats="PDF only · up to 25 MB" /> : (
-        <div className="space-y-4 rounded-xl border border-border bg-surface p-5"><p className="text-sm font-semibold text-ink">{file.name}</p>{busy && <ProcessingProgress progress={progress} statusText="Rendering pages to PNG…" />}<ActionButton onClick={extract} disabled={busy}>{busy ? 'Exporting…' : 'Export every page as PNG'}</ActionButton></div>
+    <WorkspaceFrame note="Extracts supported embedded raster image objects from PDF pages and converts them to PNG files. It does not screenshot full pages or extract vector drawings. Maximum PDF size: 25 MB; up to 80 pages and 60 million total image pixels.">
+      {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF containing embedded images" subtitle="Extract original raster image objects into a ZIP archive" supportedFormats="PDF only · up to 25 MB" /> : (
+        <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
+          <p className="text-sm font-semibold text-ink">{file.name}</p>
+          {busy && <ProcessingProgress progress={progress} statusText="Inspecting PDF image objects…" />}
+          <ActionButton onClick={extract} disabled={busy}>{busy ? 'Extracting embedded images…' : 'Extract embedded images'}</ActionButton>
+        </div>
       )}
       <ErrorNote value={error} />
     </WorkspaceFrame>
@@ -346,7 +518,7 @@ export function ChatWithPdfTool() {
   const chooseFile = async (files: File[]) => {
     const selected = files[0];
     if (!selected) return;
-    setError(''); setAnswer(null);
+    setError(''); setAnswer(null); setFile(null); setPages([]);
     try {
       safePdfFile(selected);
       const pdfjs = await getPdfJs();
@@ -357,7 +529,8 @@ export function ChatWithPdfTool() {
         for (let index = 1; index <= doc.numPages; index += 1) {
           const page = await doc.getPage(index);
           const content = await page.getTextContent();
-          extracted.push({ page: index, text: (content.items || []).map((item: any) => item.str || '').join(' ').replace(/\s+/g, ' ').trim() });
+          const reconstructed = reconstructPageLines(content.items || []);
+          extracted.push({ page: index, text: reconstructed.rawText.trim() });
         }
       } finally { await doc.destroy(); }
       setFile(selected); setPages(extracted);
@@ -370,12 +543,40 @@ export function ChatWithPdfTool() {
     try {
       const access = await assertToolExecutionAccess('chat-with-pdf');
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
-      const terms = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
-      const ranked = pages.flatMap((page) => page.text.split(/(?<=[.!?])\s+|\n/).filter(Boolean).map((sentence) => ({
-        page: page.page, sentence, score: terms.filter((term) => sentence.toLowerCase().includes(term)).length,
-      }))).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
-      if (ranked.length === 0) setAnswer({ text: 'No matching passage was found for those key terms. Try words that appear in the document.', pages: [] });
-      else setAnswer({ text: ranked.map((item) => item.sentence).join('\n\n'), pages: [...new Set(ranked.map((item) => item.page))] });
+      const stopWords = new Set(['the', 'and', 'for', 'with', 'what', 'where', 'when', 'who', 'how', 'does', 'did', 'are', 'was', 'were', 'this', 'that', 'from', 'into', 'about', 'can', 'you', 'your', 'pdf', 'document']);
+      const normalizedQuestion = question.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      const terms = [...new Set(normalizedQuestion.split(' ').filter((term) => term.length >= 3 && !stopWords.has(term)))];
+      if (terms.length === 0) {
+        setAnswer({ text: 'Add a specific name, subject, phrase, or other content word from the PDF. Common question words are ignored.', pages: [] });
+        return;
+      }
+
+      const ranked = pages.flatMap((page) => page.text
+        .split(/(?<=[.!?])\s+|\n+/)
+        .map((sentence) => sentence.trim())
+        .filter(Boolean)
+        .map((sentence) => {
+          const normalizedSentence = sentence.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+          const sentenceTerms = new Set(normalizedSentence.split(' '));
+          const matchedTerms = terms.filter((term) => sentenceTerms.has(term));
+          const phraseMatch = normalizedQuestion.length >= 8 && normalizedSentence.includes(normalizedQuestion);
+          return { page: page.page, sentence, score: matchedTerms.length * 2 + (phraseMatch ? 5 : 0), matchedTerms: matchedTerms.length };
+        }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score || b.matchedTerms - a.matchedTerms || a.page - b.page);
+
+      const seen = new Set<string>();
+      const uniqueMatches = ranked.filter((item) => {
+        const key = item.sentence.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 5);
+      if (uniqueMatches.length === 0) {
+        setAnswer({ text: 'No matching passage was found for those content terms. Try a name, subject, or exact phrase that appears in the document.', pages: [] });
+      } else {
+        setAnswer({ text: uniqueMatches.map((item) => item.sentence).join('\n\n'), pages: [...new Set(uniqueMatches.map((item) => item.page))] });
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Question lookup failed.'); }
     finally { setBusy(false); }
   };
@@ -396,13 +597,39 @@ export function ChatWithPdfTool() {
 
 function rewriteText(input: string): string {
   const replacements: Array<[RegExp, string]> = [
-    [/\bin order to\b/gi, 'to'], [/\bat this point in time\b/gi, 'now'],
-    [/\bdue to the fact that\b/gi, 'because'], [/\bwith regard to\b/gi, 'about'],
-    [/\bmake use of\b/gi, 'use'], [/\butilize\b/gi, 'use'],
-    [/\bprior to\b/gi, 'before'], [/\bsubsequent to\b/gi, 'after'],
-    [/\bhas the ability to\b/gi, 'can'], [/\bin the event that\b/gi, 'if'],
+    [/\bin spite of the fact that\b/gi, 'although'],
+    [/\bin the majority of cases\b/gi, 'usually'],
+    [/\bat the present time\b/gi, 'now'],
+    [/\bat this point in time\b/gi, 'now'],
+    [/\bdue to the fact that\b/gi, 'because'],
+    [/\bfor the purpose of\b/gi, 'for'],
+    [/\bin close proximity to\b/gi, 'near'],
+    [/\ba large number of\b/gi, 'many'],
+    [/\bin the event that\b/gi, 'if'],
+    [/\bwith regard to\b/gi, 'about'],
+    [/\bmake use of\b/gi, 'use'],
+    [/\bhas the ability to\b/gi, 'can'],
+    [/\bhave the ability to\b/gi, 'can'],
+    [/\bis able to\b/gi, 'can'],
+    [/\bare able to\b/gi, 'can'],
+    [/\bin order to\b/gi, 'to'],
+    [/\bprior to\b/gi, 'before'],
+    [/\bsubsequent to\b/gi, 'after'],
+    [/\butilize\b/gi, 'use'],
   ];
-  return replacements.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), input).replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  const preserveCase = (matched: string, replacement: string) => {
+    if (matched === matched.toUpperCase()) return replacement.toUpperCase();
+    if (matched[0] === matched[0].toUpperCase()) return replacement[0].toUpperCase() + replacement.slice(1);
+    return replacement;
+  };
+  return replacements
+    .reduce((value, [pattern, replacement]) => value.replace(pattern, (matched) => preserveCase(matched, replacement)), input)
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 }
 
 export function AiHumanizerTool() {
@@ -416,7 +643,7 @@ export function AiHumanizerTool() {
     setResult(rewriteText(text)); setError('');
   };
   return (
-    <WorkspaceFrame note="This open beta uses deterministic local editing rules to shorten common wordy phrases. It does not call an AI model, guarantee a human style, or help evade AI-detection systems. Review every change.">
+    <WorkspaceFrame note="This open beta uses deterministic local editing rules to shorten selected wordy phrases. It does not call an AI model, determine authorship, or help evade AI-detection systems. Review every change for meaning and tone.">
       <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
         <label className="block space-y-2 text-sm font-semibold text-ink">Text to improve<textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste your text here…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
         <ActionButton onClick={run}>Improve clarity and flow</ActionButton>
@@ -437,22 +664,30 @@ export function AiWritingDetectorTool() {
     const access = await assertToolExecutionAccess('ai-writing-detector');
     if (!access.allowed) { setError(access.error || 'Tool access could not be verified.'); return; }
     const sentences = text.split(/[.!?]+/).map((part) => part.trim()).filter(Boolean);
-    const uniqueRatio = new Set(words).size / words.length;
+    const sentenceLengths = sentences.map((sentence) => (sentence.match(/[\p{L}\p{N}']+/gu) || []).length).filter((count) => count > 0);
+    const sortedSentenceLengths = [...sentenceLengths].sort((a, b) => a - b);
     const averageSentenceLength = words.length / Math.max(1, sentences.length);
+    const medianSentenceLength = sortedSentenceLengths.length ? sortedSentenceLengths[Math.floor((sortedSentenceLengths.length - 1) / 2)] : 0;
+    const longestSentence = sortedSentenceLengths.length ? Math.max(...sortedSentenceLengths) : 0;
+    const longSentenceCount = sentenceLengths.filter((count) => count >= 30).length;
+    const paragraphs = text.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+    const uniqueRatio = new Set(words).size / words.length;
     const commonTransitions = ['moreover', 'furthermore', 'in conclusion', 'additionally', 'therefore', 'however'];
-    const transitionCount = commonTransitions.reduce((sum, phrase) => sum + (text.toLowerCase().split(phrase).length - 1), 0);
+    const lowerText = text.toLowerCase();
+    const transitionCount = commonTransitions.reduce((sum, phrase) => sum + (lowerText.split(phrase).length - 1), 0);
     const repeatedWords = words.length - new Set(words).size;
     setSignals([
-      'Word count: ' + words.length + '; sentences: ' + sentences.length + '; average sentence length: ' + averageSentenceLength.toFixed(1) + ' words.',
+      'Word count: ' + words.length + '; character count: ' + text.length + '; paragraphs: ' + paragraphs.length + '.',
+      'Sentence count: ' + sentences.length + '; average length: ' + averageSentenceLength.toFixed(1) + ' words; median length: ' + medianSentenceLength + ' words; longest sentence: ' + longestSentence + ' words.',
+      'Long sentences (30+ words): ' + longSentenceCount + '. Review these for readability where appropriate.',
       'Unique-word ratio: ' + (uniqueRatio * 100).toFixed(1) + '%. This is a descriptive vocabulary measure, not an authorship signal by itself.',
-      'Common transition phrases detected: ' + transitionCount + '. These occur in both human and AI writing.',
-      'Repeated-word count: ' + repeatedWords + '. Repetition may reflect topic, genre, or writing style.',
-      'No reliable AI-authorship verdict can be inferred from these signals. Human and AI writing overlap substantially.',
+      'Repeated-word count: ' + repeatedWords + '; common transition phrases detected: ' + transitionCount + '. Both vary with topic, genre, and writing style.',
+      'No reliable AI-authorship verdict can be inferred from these statistics. Human and AI writing overlap substantially.',
     ]);
     setError('');
   };
   return (
-    <WorkspaceFrame note="This beta reports basic style statistics only. It does not estimate a trustworthy AI probability and cannot prove whether a person or AI wrote the text.">
+    <WorkspaceFrame note="This beta reports descriptive writing statistics only. It does not estimate an AI probability or determine whether text was written by a person or an AI system.">
       <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
         <label className="block space-y-2 text-sm font-semibold text-ink">Text to review<textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder="Paste at least 40 words…" className="w-full rounded-md border border-border bg-paper px-3 py-3 text-sm font-normal text-ink" /></label>
         <ActionButton onClick={analyze}>Analyze writing patterns</ActionButton>
@@ -491,16 +726,27 @@ export function AiPdfTranslatorTool() {
   };
 
   return (
-    <WorkspaceFrame note="The current local engine applies a limited English-to-Amharic glossary and phrase mapping. It is not a general-purpose neural translation model, preserves text rather than original page layout, and does not support every language.">
+    <WorkspaceFrame note="This is a limited English-to-Amharic glossary replacement tool, not an AI translator or full sentence translation system. It replaces matched terms only, analyzes at most 25 pages, and exports text without preserving the PDF page layout.">
       {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF to translate" subtitle="Extract selectable English text and apply supported local Amharic terms" supportedFormats="PDF only · up to 25 MB" /> : (
         <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
           <p className="text-sm font-semibold text-ink">{file.name}</p>
           {busy && <ProcessingProgress progress={progress} statusText={status || 'Translating locally…'} />}
           <ActionButton onClick={translate} disabled={busy}>{busy ? 'Translating…' : 'Translate to Amharic'}</ActionButton>
           {result && <div className="space-y-3 rounded-lg border border-border bg-paper p-4">
-            <p className="text-sm font-semibold text-ink">{result.isSupported ? 'Local glossary translation result' : 'Translation not available for this content'}</p>
+            <p className="text-sm font-semibold text-ink">{result.isSupported ? 'English–Amharic glossary replacement result' : 'No supported glossary replacements found'}</p>
+            <p className="text-xs text-muted">
+              Pages inspected: {result.pagesAnalyzed}/{result.totalPages}. Text pages: {result.pagesWithText}. Pages with glossary replacements: {result.pagesTranslated}. Matched term occurrences: {result.matchedTermsCount}.
+            </p>
+            {result.remainingPages > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">Only the first {result.pagesAnalyzed} pages were inspected. {result.remainingPages} remaining page(s) were not processed in this beta.</p>}
+            {result.pagesSkipped > 0 && <p className="text-xs text-muted">{result.pagesSkipped} inspected page(s) had no supported glossary replacements. English text without glossary matches is not translated.</p>}
             {result.unsupportedMessage && <p className="text-xs text-muted">{result.unsupportedMessage}</p>}
-            {result.translatedText && <><pre className="max-h-96 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-ink">{result.translatedText}</pre><button type="button" onClick={() => void navigator.clipboard?.writeText(result.translatedText)} className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-ink">Copy translated text</button></>}
+            {result.translatedText && <>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-ink">{result.translatedText}</pre>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => downloadFile(new TextEncoder().encode(result.translatedText), sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - Amharic glossary text', 'txt'), 'txt')} className="rounded-md bg-brand px-4 py-2 text-xs font-semibold text-white">Download glossary text (.txt)</button>
+                <button type="button" onClick={() => void navigator.clipboard?.writeText(result.translatedText)} className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-ink">Copy result</button>
+              </div>
+            </>}
           </div>}
         </div>
       )}

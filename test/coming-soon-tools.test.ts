@@ -37,7 +37,12 @@ for (const id of openBetaIds) {
 
 assert.ok(all.available.some((tool) => tool.id === 'batch-pdf-processing'));
 
-const translator = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '  AI PDF TRANSLATOR  ', 'all');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-pdf-translator')?.name, 'English–Amharic Glossary Translator');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-humanizer')?.name, 'Text Clarity Improver');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-writing-detector')?.name, 'Writing Pattern Analyzer');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'chat-with-pdf')?.name, 'Search Inside PDF');
+
+const translator = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '  ENGLISH AMHARIC GLOSSARY  ', 'all');
 assert.deepEqual(translator.available.map((tool) => tool.id), ['ai-pdf-translator']);
 assert.equal(translator.upcoming.length, 0);
 
@@ -50,9 +55,9 @@ for (const [query, id] of [
   ['flatten', 'flatten-pdf'],
   ['accessibility', 'pdf-accessibility-checker'],
   ['extract images', 'extract-images-from-pdf'],
-  ['chat', 'chat-with-pdf'],
-  ['humanizer', 'ai-humanizer'],
-  ['detector', 'ai-writing-detector'],
+  ['search inside PDF', 'chat-with-pdf'],
+  ['text clarity', 'ai-humanizer'],
+  ['writing statistics', 'ai-writing-detector'],
   ['redaction', 'secure-pdf-redaction'],
 ] as const) {
   const result = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, query, 'all');

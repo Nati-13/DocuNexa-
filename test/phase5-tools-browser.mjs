@@ -4,10 +4,67 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { PDFDocument } from 'pdf-lib';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import JSZip from 'jszip';
+import { deflateSync } from 'node:zlib';
 
 const port = Number(process.env.PHASE5_BROWSER_PORT || 3218);
 const baseUrl = 'http://127.0.0.1:' + port;
 const nextBin = new URL('../node_modules/next/dist/bin/next', import.meta.url);
+
+function pngCrc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBytes = Buffer.from(type, 'ascii');
+  const chunk = Buffer.alloc(data.length + 12);
+  chunk.writeUInt32BE(data.length, 0);
+  typeBytes.copy(chunk, 4);
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(pngCrc32(Buffer.concat([typeBytes, data])), data.length + 8);
+  return chunk;
+}
+
+function makeTestPng() {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(2, 0);
+  header.writeUInt32BE(2, 4);
+  header[8] = 8;
+  header[9] = 6;
+  // Each scanline is one filter byte plus two RGBA pixels.
+  const rows = Buffer.from([
+    0, 255, 0, 0, 255, 0, 255, 0, 255,
+    0, 0, 0, 255, 255, 0, 255, 255, 255,
+  ]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(rows)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+async function extractPdfText(bytes) {
+  const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, isEvalSupported: false });
+  const doc = await task.promise;
+  const pages = [];
+  try {
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+      const page = await doc.getPage(pageNumber);
+      const content = await page.getTextContent();
+      pages.push((content.items || []).map((item) => item.str || '').join(' ').trim());
+    }
+  } finally {
+    await doc.destroy();
+  }
+  return pages;
+}
 const server = spawn(process.execPath, [nextBin.pathname, 'start', '-p', String(port)], {
   cwd: process.cwd(),
   env: {
@@ -94,7 +151,7 @@ try {
     assert.equal(await batchTool.getAttribute('href'), '/tools/batch-pdf-processing');
 
     const search = page.locator(searchSelector);
-    await search.fill('AI PDF Translator');
+    await search.fill('English Amharic Glossary Translator');
     await assertCount(grid.locator('[data-tool-status="available"]'), 1);
     assert.equal(await grid.locator('[data-tool-status="coming-soon"]').count(), 0);
     assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').getAttribute('href'), '/tools/ai-pdf-translator');
@@ -183,12 +240,21 @@ try {
     const doc = await PDFDocument.create();
     doc.setTitle(options.title || 'DocuNexa Browser Acceptance');
     doc.setAuthor('Automated Browser Test');
-    const page = doc.addPage([612, 792]);
-    page.drawText(text, { x: 48, y: 700, size: 14 });
-    if (options.fillable) {
+    const pageTexts = options.pages || [text];
+    let firstPage = null;
+    for (const pageText of pageTexts) {
+      const page = doc.addPage([612, 792]);
+      if (!firstPage) firstPage = page;
+      page.drawText(pageText, { x: 48, y: 700, size: 14 });
+    }
+    if (options.fillable && firstPage) {
       const field = doc.getForm().createTextField('acceptance.testField');
       field.setText('Flatten this sample field');
-      field.addToPage(page, { x: 48, y: 640, width: 250, height: 28 });
+      field.addToPage(firstPage, { x: 48, y: 640, width: 250, height: 28 });
+    }
+    if (options.imagePng && firstPage) {
+      const embedded = await doc.embedPng(options.imagePng);
+      firstPage.drawImage(embedded, { x: 90, y: 380, width: 180, height: 180 });
     }
     return Buffer.from(await doc.save());
   };
@@ -215,7 +281,7 @@ try {
     return page;
   };
 
-  // 1. Metadata editor: change a real PDF title and produce a PDF result.
+  // 1. Metadata editor: download and reopen the output, then verify actual PDF properties.
   {
     const page = await runOpenBeta('pdf-metadata-editor');
     await page.locator('input[type="file"]').setInputFiles({
@@ -224,12 +290,20 @@ try {
       buffer: await makePdf('Metadata editor acceptance document'),
     });
     await page.getByLabel('Title').fill('Metadata Edited by DocuNexa');
+    await page.getByLabel('Author').fill('Acceptance Test Author');
     await page.getByRole('button', { name: 'Save metadata to a new PDF' }).click();
     await page.getByRole('heading', { name: 'PDF metadata updated' }).waitFor({ timeout: 15000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('button[aria-label^="Download "]').first().click(),
+    ]);
+    const output = await PDFDocument.load(await readFile(await download.path()));
+    assert.equal(output.getTitle(), 'Metadata Edited by DocuNexa');
+    assert.equal(output.getAuthor(), 'Acceptance Test Author');
     await page.close();
   }
 
-  // 2. Flatten PDF: flatten one actual AcroForm field.
+  // 2. Flatten PDF: exported output must not retain interactive AcroForm fields.
   {
     const page = await runOpenBeta('flatten-pdf');
     await page.locator('input[type="file"]').setInputFiles({
@@ -239,10 +313,20 @@ try {
     });
     await page.getByRole('button', { name: 'Flatten form fields' }).click();
     await page.getByRole('heading', { name: 'Form fields flattened' }).waitFor({ timeout: 15000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('button[aria-label^="Download "]').first().click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const flattened = await PDFDocument.load(bytes);
+    assert.equal(flattened.getForm().getFields().length, 0, 'Flattened PDF must not retain interactive AcroForm fields.');
+    assert.equal(flattened.getPageCount(), 1);
+    const flattenedText = (await extractPdfText(bytes)).join(' ');
+    assert.match(flattenedText, /Flatten this sample field/, 'Flattened field appearance should remain visible in the page content.');
     await page.close();
   }
 
-  // 3. Accessibility checker: inspect PDF metadata and produce findings.
+  // 3. Accessibility checker: the downloaded report must classify an untagged PDF for review.
   {
     const page = await runOpenBeta('pdf-accessibility-checker');
     await page.locator('input[type="file"]').setInputFiles({
@@ -252,83 +336,139 @@ try {
     });
     await page.getByRole('button', { name: 'Run accessibility checks' }).click();
     await page.getByText('Document title', { exact: true }).waitFor({ timeout: 15000 });
-    await page.getByRole('link', { name: 'Download review report' }).waitFor();
+    await page.getByText('Tagged structure', { exact: true }).waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download review report' }).click(),
+    ]);
+    const report = await readFile(await download.path(), 'utf8');
+    assert.match(report, /not a PDF\/UA or WCAG conformance certification/i);
+    assert.match(report, /REVIEW — Tagged structure: 0 of 1 pages exposed a structure tree/);
     await page.close();
   }
 
-  // 4. Extract Images: render a real PDF page and generate its PNG ZIP.
+  // 4. Extract Images: embed a genuine raster object and inspect the resulting PNG ZIP.
   {
     const page = await runOpenBeta('extract-images-from-pdf');
     await page.locator('input[type="file"]').setInputFiles({
-      name: 'page-image-acceptance.pdf',
+      name: 'embedded-image-acceptance.pdf',
       mimeType: 'application/pdf',
-      buffer: await makePdf('Page image export acceptance document'),
+      buffer: await makePdf('Document with an embedded image', { imagePng: makeTestPng() }),
     });
-    await page.getByRole('button', { name: 'Export every page as PNG' }).click();
-    await page.getByRole('heading', { name: 'PDF pages exported as images' }).waitFor({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Extract embedded images' }).click();
+    await page.getByRole('heading', { name: 'Embedded images extracted' }).waitFor({ timeout: 20000 });
+    await page.getByText(/embedded raster image\(s\) extracted as PNG/).waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('button[aria-label^="Download "]').first().click(),
+    ]);
+    const archive = await JSZip.loadAsync(await readFile(await download.path()));
+    const pngNames = Object.keys(archive.files).filter((name) => name.toLowerCase().endsWith('.png'));
+    assert.equal(pngNames.length, 1, 'One embedded raster image should produce one PNG, not one image per page.');
+    assert.match(pngNames[0], /^page-001-image-001\.png$/);
+    const png = await archive.file(pngNames[0]).async('nodebuffer');
+    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(png.readUInt32BE(16), 2, 'Extracted image width should match the embedded object.');
+    assert.equal(png.readUInt32BE(20), 2, 'Extracted image height should match the embedded object.');
     await page.close();
   }
 
-  // 5. Chat with PDF: retrieve a matching passage and its page reference.
+  // 5. Search Inside PDF: find a page-two passage and reject unrelated/stopword-only queries.
   {
     const page = await runOpenBeta('chat-with-pdf');
     await page.locator('input[type="file"]').setInputFiles({
-      name: 'chat-acceptance.pdf',
+      name: 'search-acceptance.pdf',
       mimeType: 'application/pdf',
-      buffer: await makePdf('The reference token DOCUNEXA_CHAT_REFERENCE_7821 appears in this document.'),
+      buffer: await makePdf('First page contains a hydrology overview.', {
+        pages: [
+          'First page contains a hydrology overview.',
+          'The reference token DOCUNEXA_CHAT_REFERENCE_7821 appears on the second page.',
+        ],
+      }),
     });
-    await page.getByPlaceholder('Ask about a topic or phrase in the PDF…').waitFor({ timeout: 15000 });
-    await page.getByPlaceholder('Ask about a topic or phrase in the PDF…').fill('DOCUNEXA_CHAT_REFERENCE_7821');
+    const query = page.getByPlaceholder('Ask about a topic or phrase in the PDF…');
+    await query.waitFor({ timeout: 15000 });
+    await query.fill('DOCUNEXA_CHAT_REFERENCE_7821');
     await page.getByRole('button', { name: 'Ask' }).click();
-    await page.getByText('DOCUNEXA_CHAT_REFERENCE_7821').waitFor({ timeout: 10000 });
-    await page.getByText(/Source page\(s\): 1/).waitFor();
+    await page.getByText(/DOCUNEXA_CHAT_REFERENCE_7821/).waitFor({ timeout: 10000 });
+    await page.getByText(/Source page\(s\): 2/).waitFor();
+    await query.fill('QUANTUM_BICYCLE_NOT_IN_THIS_DOCUMENT');
+    await page.getByRole('button', { name: 'Ask' }).click();
+    await page.getByText(/No matching passage was found/).waitFor();
+    await query.fill('what is the pdf document');
+    await page.getByRole('button', { name: 'Ask' }).click();
+    await page.getByText(/Common question words are ignored/).waitFor();
     await page.close();
   }
 
-  // 6. PDF Translator: process a synthetic PDF containing supported glossary terms.
+  // 6. Glossary translator: validate occurrence/page counts and the downloadable TXT result.
   {
     const page = await runOpenBeta('ai-pdf-translator');
     await page.locator('input[type="file"]').setInputFiles({
       name: 'translation-acceptance.pdf',
       mimeType: 'application/pdf',
-      buffer: await makePdf('The chapter summary includes a lesson and a question.'),
+      buffer: await makePdf('The chapter summary includes a lesson and a question.', {
+        pages: [
+          'The chapter summary includes a lesson and a question.',
+          'This page discusses astronomy without supported glossary terms.',
+        ],
+      }),
     });
     await page.getByRole('button', { name: 'Translate to Amharic' }).click();
-    await page.getByText('Local glossary translation result').waitFor({ timeout: 15000 });
+    await page.getByText('English–Amharic glossary replacement result').waitFor({ timeout: 15000 });
+    await page.getByText(/Pages with glossary replacements: 1/).waitFor();
+    await page.getByText(/Matched term occurrences: 4/).waitFor();
     const output = page.locator('pre');
     await output.waitFor({ state: 'visible' });
     assert.match(await output.innerText(), /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
+    await page.getByText(/1 inspected page\(s\) had no supported glossary replacements/).waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download glossary text (.txt)' }).click(),
+    ]);
+    const translatedText = await readFile(await download.path(), 'utf8');
+    assert.match(translatedText, /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
     await page.close();
   }
 
-  // 7. Humanizer: run a deterministic local edit and inspect its output.
+  // 7. Text Clarity Improver: verify multiple edits and capitalization preservation.
   {
     const page = await runOpenBeta('ai-humanizer');
-    await page.getByLabel('Text to improve').fill('I am doing this in order to finish the task.');
+    await page.getByLabel('Text to improve').fill('IN ORDER TO finish the task. In spite of the fact that it rained, we went. A large number of users arrived.');
     await page.getByRole('button', { name: 'Improve clarity and flow' }).click();
     const output = page.locator('textarea[readonly]');
     await output.waitFor({ state: 'visible' });
-    assert.match(await output.inputValue(), /to finish the task/);
-    assert.doesNotMatch(await output.inputValue(), /in order to/);
+    const edited = await output.inputValue();
+    assert.match(edited, /TO finish the task/);
+    assert.match(edited, /Although it rained/);
+    assert.match(edited, /many users arrived/);
+    assert.doesNotMatch(edited, /IN ORDER TO|in spite of the fact that|a large number of/);
     await page.close();
   }
 
-  // 8. Writing detector: run the descriptive statistics workflow.
+  // 8. Writing Pattern Analyzer: enforce minimum input and inspect actual statistics.
   {
     const page = await runOpenBeta('ai-writing-detector');
+    await page.getByLabel('Text to review').fill('This input is deliberately too short.');
+    await page.getByRole('button', { name: 'Analyze writing patterns' }).click();
+    await page.getByRole('alert').getByText(/at least 40 words/).waitFor();
     const sampleText = Array.from({ length: 48 }, (_, index) => 'Document analysis sample word ' + index + ' explains the process clearly.').join(' ');
     await page.getByLabel('Text to review').fill(sampleText);
     await page.getByRole('button', { name: 'Analyze writing patterns' }).click();
-    await page.getByText(/Word count:/).waitFor({ timeout: 10000 });
+    await page.getByText(/Word count: 432/).waitFor({ timeout: 10000 });
+    await page.getByText(/Sentence count: 48/).waitFor();
+    await page.getByText(/No reliable AI-authorship verdict can be inferred/).waitFor();
     await page.close();
   }
 
-  // 9. Secure redaction: rasterize and redact a real synthetic footer area, then verify the downloaded PDF.
+  // 9. Secure redaction: prove the masked text is absent and unmarked text survives.
   {
     const page = await runOpenBeta('secure-pdf-redaction');
     const fixture = await PDFDocument.create();
     const fixturePage = fixture.addPage([612, 792]);
     fixturePage.drawText('DOCUNEXA_REDACTED_CONTENT_7821', { x: 48, y: 45, size: 14 });
+    const unaffectedPage = fixture.addPage([612, 792]);
+    unaffectedPage.drawText('DOCUNEXA_UNAFFECTED_PAGE_7821', { x: 48, y: 700, size: 14 });
     const fixtureBytes = await fixture.save();
     await page.locator('input[type="file"]').setInputFiles({
       name: 'secure-redaction-acceptance.pdf',
@@ -347,15 +487,100 @@ try {
       page.waitForEvent('download', { timeout: 15000 }),
       page.getByRole('button', { name: /Download secure-redaction-acceptance-redacted\.pdf/ }).first().click(),
     ]);
-    const downloadPath = await download.path();
-    assert.ok(downloadPath, 'Secure redaction must produce a downloadable PDF.');
-    const downloadedBytes = await readFile(downloadPath);
+    const downloadedBytes = await readFile(await download.path());
     const verifiedPdf = await PDFDocument.load(downloadedBytes);
-    assert.equal(verifiedPdf.getPageCount(), 1, 'Downloaded redacted PDF must remain structurally readable.');
+    assert.equal(verifiedPdf.getPageCount(), 2, 'Downloaded redacted PDF must preserve the full page count.');
+    const extracted = (await extractPdfText(downloadedBytes)).join(' ');
+    assert.equal(extracted.includes('DOCUNEXA_REDACTED_CONTENT_7821'), false, 'The selected sensitive text must be absent after redaction.');
+    assert.equal(extracted.includes('DOCUNEXA_UNAFFECTED_PAGE_7821'), true, 'The unmarked page content must remain.');
     await page.close();
   }
 
-  console.log('PASS: homepage and tools directory, 43 open tools, all 9 open-beta routes, nine functional workspace flows, search/filter, mobile layout, and all published routes.'); 
+  // 10. Batch PDF Processing: run compression, splitting, and ordered merge through the interface.
+  {
+    const openBatch = async () => runOpenBeta('batch-pdf-processing');
+    const downloadZip = async (page) => {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Download all files as a ZIP archive' }).click(),
+      ]);
+      return JSZip.loadAsync(await readFile(await download.path()));
+    };
+
+    // Compression: each selected input must produce a readable PDF preserving its text.
+    {
+      const page = await openBatch();
+      await page.locator('input[type="file"]').setInputFiles([
+        { name: 'batch-alpha.pdf', mimeType: 'application/pdf', buffer: await makePdf('BATCH_ALPHA_PAGE_1') },
+        { name: 'batch-beta.pdf', mimeType: 'application/pdf', buffer: await makePdf('BATCH_BETA_PAGE_1') },
+      ]);
+      await page.getByRole('button', { name: 'Compress all PDFs' }).click();
+      await page.getByRole('heading', { name: 'Batch processing complete' }).waitFor({ timeout: 30000 });
+      const archive = await downloadZip(page);
+      const pdfNames = Object.keys(archive.files).filter((name) => name.toLowerCase().endsWith('.pdf'));
+      assert.equal(pdfNames.length, 2);
+      const contents = [];
+      for (const name of pdfNames) {
+        const bytes = await archive.file(name).async('nodebuffer');
+        const output = await PDFDocument.load(bytes);
+        assert.equal(output.getPageCount(), 1);
+        contents.push((await extractPdfText(bytes)).join(' '));
+      }
+      assert.ok(contents.some((value) => value.includes('BATCH_ALPHA_PAGE_1')));
+      assert.ok(contents.some((value) => value.includes('BATCH_BETA_PAGE_1')));
+      await page.close();
+    }
+
+    // Splitting: three pages split into page groups [2, 1], preserving each page's text.
+    {
+      const page = await openBatch();
+      await page.locator('input[type="file"]').setInputFiles({
+        name: 'batch-split.pdf',
+        mimeType: 'application/pdf',
+        buffer: await makePdf('SPLIT_PAGE_1', { pages: ['SPLIT_PAGE_1', 'SPLIT_PAGE_2', 'SPLIT_PAGE_3'] }),
+      });
+      await page.getByRole('button', { name: 'Split each PDF' }).click();
+      await page.getByLabel('Pages per output PDF').fill('2');
+      await page.getByRole('button', { name: 'Split all PDFs' }).click();
+      await page.getByRole('heading', { name: 'Batch processing complete' }).waitFor({ timeout: 30000 });
+      const archive = await downloadZip(page);
+      const parts = Object.keys(archive.files).filter((name) => name.toLowerCase().endsWith('.pdf')).sort();
+      assert.equal(parts.length, 2);
+      const texts = [];
+      const counts = [];
+      for (const name of parts) {
+        const bytes = await archive.file(name).async('nodebuffer');
+        const output = await PDFDocument.load(bytes);
+        counts.push(output.getPageCount());
+        texts.push(...await extractPdfText(bytes));
+      }
+      assert.deepEqual(counts, [2, 1]);
+      assert.deepEqual(texts, ['SPLIT_PAGE_1', 'SPLIT_PAGE_2', 'SPLIT_PAGE_3']);
+      await page.close();
+    }
+
+    // Merge: selected input order and all source page content must be preserved.
+    {
+      const page = await openBatch();
+      await page.locator('input[type="file"]').setInputFiles([
+        { name: 'merge-first.pdf', mimeType: 'application/pdf', buffer: await makePdf('MERGE_INPUT_ONE') },
+        { name: 'merge-second.pdf', mimeType: 'application/pdf', buffer: await makePdf('MERGE_INPUT_TWO', { pages: ['MERGE_INPUT_TWO_PAGE_1', 'MERGE_INPUT_TWO_PAGE_2'] }) },
+      ]);
+      await page.getByRole('button', { name: 'Merge all PDFs' }).click();
+      await page.getByRole('button', { name: 'Merge PDFs' }).click();
+      await page.getByRole('heading', { name: 'Batch processing complete' }).waitFor({ timeout: 30000 });
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('button[aria-label^="Download "]').first().click(),
+      ]);
+      const bytes = await readFile(await download.path());
+      const merged = await PDFDocument.load(bytes);
+      assert.equal(merged.getPageCount(), 3);
+      assert.deepEqual(await extractPdfText(bytes), ['MERGE_INPUT_ONE', 'MERGE_INPUT_TWO_PAGE_1', 'MERGE_INPUT_TWO_PAGE_2']);
+      await page.close();
+    }
+  }
+  console.log('PASS: 43 published tools; 9 beta workflows; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');

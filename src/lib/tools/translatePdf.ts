@@ -1,4 +1,4 @@
-import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
+import { getPdfJs, getPdfJsDocumentParams, reconstructPageLines } from '../pdfReader';
 import { getTranslationProvider } from './translationProvider';
 
 export interface TranslationResult {
@@ -7,113 +7,139 @@ export interface TranslationResult {
   targetLang: string;
   translatedText: string;
   totalPages: number;
+  pagesAnalyzed: number;
+  pagesWithText: number;
   pagesTranslated: number;
+  pagesSkipped: number;
+  remainingPages: number;
+  matchedTermsCount: number;
   isScannedWarning: boolean;
   isSupported: boolean;
   unsupportedMessage?: string;
   progressMessage: string;
-  matchedTermsCount?: number;
 }
 
 /**
- * Performs progressive text extraction and translation across document pages.
- * Honestly labeled as Basic Local Translation (Glossary & Phrase Transformation).
- * Strictly verifies language support; unsupported languages return clear status without fake translation.
+ * Extracts selectable text and applies a deliberately limited local terminology
+ * glossary. This is not machine translation: only pages containing matched
+ * glossary terms are included in the returned text.
  */
 export async function translatePdfDocument(
   pdfBuffer: ArrayBuffer,
   targetLang: string,
   onProgress?: (percent: number, status: string) => void
 ): Promise<TranslationResult> {
-  onProgress?.(5, 'Opening PDF for translation analysis...');
+  onProgress?.(5, 'Opening PDF for glossary analysis...');
 
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
-
   let doc: any;
+
   try {
     doc = await loadingTask.promise;
   } catch (err: any) {
-    loadingTask.destroy();
-    throw new Error(`Failed to parse PDF document for translation: ${err.message || err}`);
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw new Error('Failed to parse PDF document for glossary analysis: ' + (err?.message || err));
   }
 
   const totalPages = doc.numPages;
+  const pagesAnalyzed = Math.min(totalPages, 25);
   const extractedPages: Array<{ pageNumber: number; text: string }> = [];
-  const maxPagesToTranslate = Math.min(totalPages, 25); // Practical limit for client-side processing
+  let failedPages = 0;
 
   try {
-    for (let p = 1; p <= maxPagesToTranslate; p++) {
-      const pct = Math.round(10 + (p / maxPagesToTranslate) * 60);
-      onProgress?.(pct, `Extracting text from page ${p} of ${maxPagesToTranslate}...`);
+    for (let pageNumber = 1; pageNumber <= pagesAnalyzed; pageNumber += 1) {
+      const percent = Math.round(10 + (pageNumber / Math.max(1, pagesAnalyzed)) * 60);
+      onProgress?.(percent, 'Extracting text from page ' + pageNumber + ' of ' + pagesAnalyzed + '...');
 
+      let page: any = null;
       try {
-        const page = await doc.getPage(p);
+        page = await doc.getPage(pageNumber);
         const textContent = await page.getTextContent();
-        const pageStr = (textContent.items || []).map((it: any) => it.str || '').join(' ').trim();
-        if (pageStr) {
-          extractedPages.push({ pageNumber: p, text: pageStr });
-        }
+        const reconstructed = reconstructPageLines(textContent.items || []);
+        const pageText = reconstructed.rawText.trim();
+        if (pageText) extractedPages.push({ pageNumber, text: pageText });
       } catch {
-        // Continue with remaining pages if single page extraction fails
+        failedPages += 1;
+      } finally {
+        if (page && typeof page.cleanup === 'function') {
+          try { page.cleanup(); } catch { /* best-effort cleanup */ }
+        }
       }
     }
   } finally {
-    loadingTask.destroy();
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
   }
 
   const pagesWithText = extractedPages.length;
-  const isScannedWarning = pagesWithText === 0;
+  const remainingPages = totalPages - pagesAnalyzed;
+  const common = {
+    totalPages,
+    pagesAnalyzed,
+    pagesWithText,
+    remainingPages,
+  };
 
-  if (isScannedWarning) {
+  if (pagesWithText === 0) {
     return {
-      engineLabel: 'Basic Local Translation (Glossary & Phrase Transformation)',
+      engineLabel: 'Local English–Amharic Glossary',
       sourceLang: 'English',
       targetLang,
       translatedText: '',
-      totalPages,
+      ...common,
       pagesTranslated: 0,
-      isScannedWarning: true,
+      pagesSkipped: 0,
+      matchedTermsCount: 0,
+      isScannedWarning: failedPages === 0,
       isSupported: false,
-      unsupportedMessage:
-        'This document contains zero selectable text across all analyzed pages. Because it consists of scanned images, please run OCR PDF first to generate an extractable text layer.',
-      progressMessage: '0 selectable text pages detected. OCR required.',
+      unsupportedMessage: failedPages > 0
+        ? 'No selectable text was extracted from the analyzed pages. ' + failedPages + ' page(s) could not be read; retry with a readable PDF. Scanned pages may require OCR first.'
+        : 'No selectable text was found in the analyzed pages. Scanned PDFs require OCR before glossary processing.',
+      progressMessage: 'Text pages found: 0 of ' + pagesAnalyzed + ' analyzed page(s).',
     };
   }
 
-  onProgress?.(75, `Applying translation engine for ${targetLang}...`);
+  onProgress?.(75, 'Applying local terminology substitutions for ' + targetLang + '...');
 
   const provider = getTranslationProvider();
-  let fullTranslatedText = '';
-  let isAnyPageSupported = false;
+  const translatedPages: string[] = [];
+  let matchedTermsCount = 0;
   let lastUnsupportedMessage = '';
 
   for (const pageItem of extractedPages) {
-    const pagePayload = await provider.translateText(pageItem.text, 'English', targetLang);
-    if (!pagePayload.isSupported) {
-      lastUnsupportedMessage = pagePayload.unsupportedMessage || '';
-    } else {
-      isAnyPageSupported = true;
-      fullTranslatedText += `\n--- Page ${pageItem.pageNumber} ---\n` + pagePayload.translatedText;
+    const pageResult = await provider.translateText(pageItem.text, 'English', targetLang);
+    if (!pageResult.isSupported) {
+      lastUnsupportedMessage = pageResult.unsupportedMessage || lastUnsupportedMessage;
+      continue;
+    }
+    if (pageResult.matchedTermsCount > 0) {
+      matchedTermsCount += pageResult.matchedTermsCount;
+      translatedPages.push('\n--- Page ' + pageItem.pageNumber + ' ---\n' + pageResult.translatedText);
     }
   }
 
-  onProgress?.(100, `Pages analyzed: ${pagesWithText} / ${totalPages}`);
+  const pagesTranslated = translatedPages.length;
+  const pagesSkipped = Math.max(0, pagesWithText - pagesTranslated);
+  const progressMessage = 'Pages with glossary matches: ' + pagesTranslated + ' of ' + pagesWithText +
+    '; matched term occurrences: ' + matchedTermsCount + '.';
+  onProgress?.(100, progressMessage);
 
-  if (!isAnyPageSupported) {
+  if (pagesTranslated === 0) {
     return {
       engineLabel: provider.providerName,
       sourceLang: 'English',
       targetLang,
       translatedText: '',
-      totalPages,
+      ...common,
       pagesTranslated: 0,
+      pagesSkipped,
+      matchedTermsCount: 0,
       isScannedWarning: false,
       isSupported: false,
-      unsupportedMessage:
-        lastUnsupportedMessage ||
-        `Language '${targetLang}' has no matching local vocabulary or is not supported locally.`,
-      progressMessage: 'Target language requires an external Translation Provider or has no matching glossary terms.',
+      unsupportedMessage: lastUnsupportedMessage ||
+        'No supported glossary terms were found in the analyzed text. No full-sentence translation was attempted.',
+      progressMessage,
     };
   }
 
@@ -121,11 +147,13 @@ export async function translatePdfDocument(
     engineLabel: provider.providerName,
     sourceLang: 'English',
     targetLang,
-    translatedText: fullTranslatedText.trim(),
-    totalPages,
-    pagesTranslated: pagesWithText,
+    translatedText: translatedPages.join('\n').trim(),
+    ...common,
+    pagesTranslated,
+    pagesSkipped,
+    matchedTermsCount,
     isScannedWarning: false,
     isSupported: true,
-    progressMessage: `Pages translated: ${pagesWithText} / ${totalPages}`,
+    progressMessage,
   };
 }
