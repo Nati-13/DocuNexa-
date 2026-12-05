@@ -323,6 +323,23 @@ async function run() {
     assert.equal(result.summary.studyQuestions.length, 0);
   });
 
+  await test('Document Summarizer extracts real headings, evidence-backed key points, and explicit definitions', async () => {
+    const source = await createTextPdf([
+      'CHAPTER 1 INTRODUCTION',
+      'Photosynthesis is defined as the process by which green plants use sunlight to synthesize food from carbon dioxide and water.',
+      'This important process supports ecosystems and contributes to oxygen production.',
+    ]);
+    const result = await summarizePdfDocument(toArrayBuffer(source), 'grounded-summary');
+    assert.equal(result.summary.sectionSummaries[0]?.title, 'CHAPTER 1 INTRODUCTION');
+    assert.match(result.summary.sectionSummaries[0]?.summary || '', /Photosynthesis is defined as/);
+    assert.ok(result.summary.keyPoints.some((point) => /important process/i.test(point)));
+    assert.ok(result.summary.keyDefinitions.some((definition) =>
+      definition.term === 'Photosynthesis' && /process by which green plants/i.test(definition.definition)
+    ));
+    assert.equal(result.summary.studyQuestions.length, 1);
+    assert.match(result.summary.studyQuestions[0], /CHAPTER 1 INTRODUCTION/);
+  });
+
   await test('Document Summarizer refuses oversized files rather than silently summarizing a prefix', async () => {
     const doc = await PDFDocument.create();
     for (let index = 0; index < 201; index += 1) doc.addPage([100, 100]);
