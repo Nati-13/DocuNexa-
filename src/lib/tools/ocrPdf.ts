@@ -122,13 +122,23 @@ export async function performPdfOcr(
     throw new Error('This browser OCR beta supports up to 80 PDF pages per run. Split the document into smaller parts so pages are not silently omitted.');
   }
 
-  // Lazy-load Tesseract.js in a Web Worker
+  // Lazy-load Tesseract.js in a Web Worker. Release the PDF.js document if
+  // the worker or its first-use language data cannot be initialized.
   onProgress?.(15, `Initializing OCR WebAssembly engine (${lang === 'amh' ? 'Amharic' : 'English'})...`);
-  const { createWorker } = await import('tesseract.js');
-
-  const worker = await createWorker(lang, 1, {
-    logger: () => {},
-  });
+  let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>;
+  try {
+    const { createWorker } = await import('tesseract.js');
+    worker = await createWorker(lang, 1, {
+      logger: () => {},
+    });
+  } catch (cause: any) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw new Error(
+      'The OCR worker or its public language data could not be initialized. Check your connection and retry. ' +
+      (cause?.message || String(cause))
+    );
+  }
 
   try {
     // Set explicit resolution parameter to match 2.0x canvas rendering scale (~150 DPI)
