@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { deflateSync } from 'node:zlib';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
@@ -9,7 +10,7 @@ import { translatePdfDocument } from '../src/lib/tools/translatePdf';
 import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
 import { preparePdfA } from '../src/lib/tools/pdfToPdfA';
-import { performPdfOcr } from '../src/lib/tools/ocrPdf';
+import { performPdfOcr, prepareOcrPdfInput } from '../src/lib/tools/ocrPdf';
 
 function toArrayBuffer(value: Uint8Array | ArrayBuffer): ArrayBuffer {
   if (value instanceof ArrayBuffer) return value;
@@ -36,6 +37,46 @@ async function extractPdfPages(bytes: Uint8Array): Promise<string[]> {
     try { await doc.destroy(); } catch { /* best-effort cleanup */ }
     try { await task.destroy(); } catch { /* best-effort cleanup */ }
   }
+}
+
+function pngCrc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const typeBytes = Buffer.from(type, 'ascii');
+  const chunk = Buffer.alloc(data.length + 12);
+  chunk.writeUInt32BE(data.length, 0);
+  typeBytes.copy(chunk, 4);
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(pngCrc32(Buffer.concat([typeBytes, data])), data.length + 8);
+  return chunk;
+}
+
+function makeTinyPng(): ArrayBuffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(2, 0);
+  header.writeUInt32BE(2, 4);
+  header[8] = 8;
+  header[9] = 6;
+  const pixelRows = Buffer.from([
+    0, 255, 0, 0, 255, 0, 255, 0, 255,
+    0, 0, 0, 255, 255, 255, 255, 255, 255,
+  ]);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(pixelRows)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+  return png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer;
 }
 
 async function makeXlsx(rows: any[][]): Promise<ArrayBuffer> {
@@ -246,6 +287,25 @@ async function run() {
       () => preparePdfA(toArrayBuffer(bytes), 'unembedded-font'),
       /PDF\/A-2b preflight did not pass/i
     );
+  });
+
+  await test('OCR: PNG input is normalized into one valid PDF page before PDF.js processing', async () => {
+    const prepared = await prepareOcrPdfInput(makeTinyPng(), 'ocr-png-input');
+    assert.equal(prepared.inputWasImage, true);
+    const normalized = await PDFDocument.load(prepared.pdfBuffer);
+    assert.equal(normalized.getPageCount(), 1);
+    const pngSignature = new Uint8Array(prepared.pdfBuffer);
+    assert.deepEqual(Array.from(pngSignature.slice(0, 5)), [0x25, 0x50, 0x44, 0x46, 0x2d]);
+  });
+
+  await test('OCR: PDF input passes through without image re-encoding', async () => {
+    const original = await createTextPdf(['OCR PDF pass-through sentinel']);
+    const input = toArrayBuffer(original);
+    const prepared = await prepareOcrPdfInput(input, 'ocr-pdf-input');
+    assert.equal(prepared.inputWasImage, false);
+    assert.equal(prepared.pdfBuffer, input);
+    const normalized = await PDFDocument.load(prepared.pdfBuffer);
+    assert.equal(normalized.getPageCount(), 1);
   });
 
   await test('OCR: page-count limit is enforced before an expensive OCR worker is created', async () => {
