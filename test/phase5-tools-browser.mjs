@@ -157,9 +157,22 @@ try {
   // Every open-beta route must expose a real input/workspace control, not a placeholder page.
   for (const id of openBetaIds) {
     const page = await browser.newPage();
+    // The workspace visibility check should not depend on the live account/access API.
+    // Exercise the tool itself with the documented public-workspace response.
+    await page.route('**/api/tools/*/access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ accessMode: 'public' }),
+      });
+    });
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
-    await page.locator('[role="button"][aria-label*="Choose"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
+    try {
+      await page.locator('[role="button"][aria-label*="Choose"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
+    } catch {
+      throw new Error(id + ' did not render a visible file-picker or text input workspace control');
+    }
     await page.close();
   }
 
@@ -181,6 +194,13 @@ try {
 
   const runOpenBeta = async (id) => {
     const page = await browser.newPage();
+    await page.route('**/api/tools/*/access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ accessMode: 'public' }),
+      });
+    });
     await page.route('**/api/tools/**/verify-access', async (route) => {
       await route.fulfill({
         status: 200,
