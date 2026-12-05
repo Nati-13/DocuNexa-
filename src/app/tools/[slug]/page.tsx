@@ -2222,10 +2222,10 @@ export default function UniversalToolPage() {
               <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                   <label className="text-xs font-semibold text-ink block">
-                    Target Language (25 Languages Matrix)
+                    Target language (local glossary support)
                   </label>
                   <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                    Tiered: EN Primary • AMH Beta • ORM/TIR Experimental
+                    Amharic glossary beta • other target languages are not enabled locally
                   </span>
                 </div>
                 <select
