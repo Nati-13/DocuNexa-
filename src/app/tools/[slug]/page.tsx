@@ -2863,13 +2863,13 @@ export default function UniversalToolPage() {
                     </h3>
                     <span className="text-xs text-muted">{translationResult.engineLabel}</span>
                   </div>
-                  {translationResult.isSupported && (
+                  {translationResult.translatedText && (
                     <div className="flex gap-2">
                       <AnimatedDownloadButton
                         compact
-                        label="Download .txt"
+                        label="Download text review"
                         successLabel="Started"
-                        ariaLabel={`Download translated ${translationResult.targetLang} text`}
+                        ariaLabel={`Download glossary text review for ${translationResult.targetLang}`}
                         onDownload={() => {
                           const cleanBase = sanitizeBaseName(selectedFiles[0]?.name || 'Document');
                           downloadFile(
@@ -2893,13 +2893,11 @@ export default function UniversalToolPage() {
                   )}
                 </div>
 
-                {translationResult.isSupported && (
-                  <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                    This is a local terminology glossary, not full-sentence machine translation. Only matched terms are substituted; unmatched page text is preserved in English and marked NOT TRANSLATED.
-                  </p>
-                )}
+                <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  This is a local terminology glossary, not full-sentence machine translation. Only matched terms are substituted. Original English, blank/scanned pages, and pages with extraction failures are explicitly marked; review the source PDF before relying on this text.
+                </p>
 
-                {translationResult.isSupported ? (
+                {translationResult.translatedText ? (
                   <textarea
                     readOnly
                     value={translationResult.translatedText}
@@ -2908,7 +2906,7 @@ export default function UniversalToolPage() {
                   />
                 ) : (
                   <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-2">
-                    <p className="font-bold">Notice: Translation Unavailable Locally</p>
+                    <p className="font-bold">No text could be exported from the analyzed pages</p>
                     <p>{translationResult.unsupportedMessage}</p>
                   </div>
                 )}
