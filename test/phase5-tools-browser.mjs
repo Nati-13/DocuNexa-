@@ -702,7 +702,7 @@ try {
     await page.getByText(/Text extracted from 2 of 3 pages; 1 page\(s\) had no text and 0 page\(s\) failed extraction/).waitFor();
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download .txt' }).click(),
+      page.getByRole('button', { name: 'Download AI document summary as plain text' }).click(),
     ]);
     const summaryText = await readFile(await download.path(), 'utf8');
     assert.match(summaryText, /Executive overview sentinel|Final conclusion sentinel/i);
