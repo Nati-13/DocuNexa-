@@ -2355,7 +2355,7 @@ export default function UniversalToolPage() {
                   <span>Repair PDF (Beta) — Structural Diagnostic Advisory</span>
                 </div>
                 <p className="text-[11px] text-muted leading-relaxed">
-                  Diagnoses and repairs damaged PDF structures (cross-reference tables, trailers). Handles supported structural fixes; cannot restore completely destroyed or zero-byte streams.
+                  Checks whether PDF parsers can read the file and creates a normalized copy when possible. It can remove leading junk bytes or restore a missing EOF marker; it cannot rebuild damaged cross-reference tables or recover lost page streams.
                 </p>
               </div>
             )}
