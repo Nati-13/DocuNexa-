@@ -210,7 +210,7 @@ export function PdfMetadataEditorTool() {
         const mismatch = expectedStandardFields.some((value, index) => value !== actualStandardFields[index]);
         if (mismatch) throw new Error('The saved standard metadata did not match the values entered. The output was not marked successful.');
       }
-      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\\.pdf$/i, '') + ' - metadata updated', 'pdf'), bytes }]);
+      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - metadata updated', 'pdf'), bytes }]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Metadata update failed.');
     } finally { setBusy(false); }
@@ -281,7 +281,7 @@ export function FlattenPdfTool() {
       if (verificationDoc.getPageCount() !== originalPageCount || remainingFields !== 0) {
         throw new Error('Flatten verification failed: page count changed or supported AcroForm fields remain in the saved PDF.');
       }
-      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\\.pdf$/i, '') + ' - flattened', 'pdf'), bytes }]);
+      setResults([{ name: sanitizeDownloadFilename(file.name.replace(/\.pdf$/i, '') + ' - flattened', 'pdf'), bytes }]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'PDF flattening failed.'); }
     finally { setBusy(false); }
   };
@@ -684,10 +684,10 @@ function rewriteText(input: string): { text: string; changesApplied: number } {
   const rewritten = replacements.reduce((value, [pattern, replacement]) =>
     value.replace(pattern, (matched) => { changesApplied += 1; return preserveCase(matched, replacement); }), input);
   const normalized = rewritten
-    .replace(/[ \\t]+([,.;:!?])/g, '$1')
-    .replace(/[ \\t]{2,}/g, ' ')
-    .replace(/\\n[ \\t]+/g, '\\n')
-    .replace(/\\n{3,}/g, '\\n\\n')
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
   return { text: normalized, changesApplied };
 
