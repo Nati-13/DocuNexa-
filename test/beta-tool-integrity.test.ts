@@ -343,9 +343,13 @@ async function run() {
     assert.equal(result.summary.sectionSummaries[0]?.title, 'CHAPTER 1 INTRODUCTION');
     assert.match(result.summary.sectionSummaries[0]?.summary || '', /Photosynthesis is defined as/);
     assert.ok(result.summary.keyPoints.some((point) => /important process/i.test(point)));
-    assert.ok(result.summary.keyDefinitions.some((definition) =>
-      definition.term === 'Photosynthesis' && /process by which green plants/i.test(definition.definition)
-    ));
+    assert.ok(
+      result.summary.keyDefinitions.some((definition) =>
+        definition.term === 'Photosynthesis' && /process by which green plants/i.test(definition.definition)
+      ),
+      'Extracted definitions were: ' + JSON.stringify(result.summary.keyDefinitions) +
+        '; section summaries: ' + JSON.stringify(result.summary.sectionSummaries)
+    );
     assert.equal(result.summary.studyQuestions.length, 1);
     assert.match(result.summary.studyQuestions[0], /CHAPTER 1 INTRODUCTION/);
   });
