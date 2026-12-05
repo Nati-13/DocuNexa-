@@ -128,6 +128,16 @@ async function createTextPdf(pages: string[]): Promise<Uint8Array> {
   return doc.save();
 }
 
+async function createMultiLineTextPdf(lines: string[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([595, 842]);
+  lines.forEach((text, index) => {
+    page.drawText(text, { x: 42, y: 780 - index * 24, size: 12, font });
+  });
+  return doc.save();
+}
+
 async function run() {
   let passed = 0;
   const failures: string[] = [];
@@ -324,7 +334,7 @@ async function run() {
   });
 
   await test('Document Summarizer extracts real headings, evidence-backed key points, and explicit definitions', async () => {
-    const source = await createTextPdf([
+    const source = await createMultiLineTextPdf([
       'CHAPTER 1 INTRODUCTION',
       'Photosynthesis is defined as the process by which green plants use sunlight to synthesize food from carbon dioxide and water.',
       'This important process supports ecosystems and contributes to oxygen production.',
