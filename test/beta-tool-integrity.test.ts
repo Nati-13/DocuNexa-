@@ -172,6 +172,9 @@ async function run() {
     const stamped = await addWatermarkToPdf(toArrayBuffer(source), {
       text: 'CURRENT_PAGE_SENTINEL',
       targetPages: [3],
+      rotation: 0,
+      opacity: 1,
+      fontSize: 16,
       x: 40,
       y: 500,
       fontSize: 16,
@@ -183,7 +186,7 @@ async function run() {
     assert.ok(!pages[1].includes('CURRENT_PAGE_SENTINEL'));
     assert.ok(pages[2].includes('CURRENT_PAGE_SENTINEL'));
     await assert.rejects(
-      () => addWatermarkToPdf(toArrayBuffer(source), { text: 'አማርኛ', targetPages: [3] }),
+      () => addWatermarkToPdf(toArrayBuffer(source), { text: 'አማርኛ', targetPages: [3], opacity: 1, rotation: 0, fontSize: 16 }),
       /ASCII characters only/i
     );
   });
