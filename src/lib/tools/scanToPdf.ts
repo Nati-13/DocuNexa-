@@ -21,6 +21,7 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
 
   const orderedPdfBuffers: ArrayBuffer[] = [];
   let totalBytes = 0;
+  let expectedPageCount = 0;
 
   for (let index = 0; index < inputs.length; index += 1) {
     const input = inputs[index];
@@ -45,6 +46,7 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
       if (pdf.getPageCount() < 1) {
         throw new Error(name + ': PDF contains no pages.');
       }
+      expectedPageCount += pdf.getPageCount();
       orderedPdfBuffers.push(input.buffer.slice(0));
       continue;
     }
@@ -59,6 +61,7 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
     const imagePdf = await imagesToPdf([
       { buffer: input.buffer, name, type: input.type || '' },
     ]);
+    expectedPageCount += 1;
     orderedPdfBuffers.push(imagePdf.buffer.slice(imagePdf.byteOffset, imagePdf.byteOffset + imagePdf.byteLength) as ArrayBuffer);
   }
 
@@ -68,11 +71,11 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
 
   const result = await mergePdfs(orderedPdfBuffers);
   const verified = await PDFDocument.load(result.slice());
-  const expectedPages = orderedPdfBuffers.reduce((total, bytes) => total, 0); // replaced below with verified per-source counts
-  if (verified.getPageCount() < inputs.length || expectedPages !== 0) {
-    // Every image is one page and every PDF is at least one page; merged page
-    // count must therefore never be below the number of selected files.
-    throw new Error('Scan to PDF verification failed: output page count is smaller than the selected file count.');
+  if (verified.getPageCount() !== expectedPageCount) {
+    throw new Error(
+      'Scan to PDF verification failed: expected ' + expectedPageCount +
+      ' output page(s), but the merged document contains ' + verified.getPageCount() + '.'
+    );
   }
   return result;
 }
