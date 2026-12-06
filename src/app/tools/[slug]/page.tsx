@@ -721,13 +721,24 @@ export default function UniversalToolPage() {
         case 'organize-pdf': {
           setProgress(50);
           setProcessingStatus('Reordering, rotating, and compiling pages...');
+          if (organizeConfigs.some((cfg) =>
+            !Number.isInteger(cfg.pageNumber) ||
+            cfg.pageNumber < 1 ||
+            cfg.pageNumber > totalPages ||
+            !Number.isInteger(cfg.rotation) ||
+            cfg.rotation % 90 !== 0
+          )) {
+            throw new Error('Organize PDF contains an invalid page number or rotation. Review the page order and use only 0°, 90°, 180°, or 270° rotations.');
+          }
+          const configuredPages = organizeConfigs.map((cfg) => cfg.pageNumber);
+          if (new Set(configuredPages).size !== configuredPages.length) {
+            throw new Error('Organize PDF contains a duplicate page. Each source page can appear only once.');
+          }
           const configsToRun =
             organizeConfigs.length > 0
-              ? organizeConfigs
-                .filter((cfg) => Number.isInteger(cfg.pageNumber) && cfg.pageNumber >= 1 && cfg.pageNumber <= totalPages)
-                .map((cfg) => ({
+              ? organizeConfigs.map((cfg) => ({
                   pageIndex: cfg.pageNumber - 1,
-                  rotation: ((cfg.rotation % 360) + 360) % 360,
+                  rotation: cfg.rotation,
                 }))
               : Array.from({ length: totalPages }, (_, i) => ({ pageIndex: i, rotation: 0 }));
 
