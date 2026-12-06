@@ -7,7 +7,7 @@ import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf, convertHtm
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
 import { addWatermarkToPdf, splitPdfByRanges, diffPdfTextTokens, imagesToPdf, removePdfPages, extractPdfPages as extractSelectedPdfPages, organizePdfPages, rotatePdf, addPageNumbersToPdf, cropPdf, applySignatureToPdf } from '../src/lib/pdfEngine';
 import { translatePdfDocument } from '../src/lib/tools/translatePdf';
-import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
+import { LocalRuleBasedTranslationProvider, SUPPORTED_LANGUAGES_MATRIX } from '../src/lib/tools/translationProvider';
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
 import { preparePdfA } from '../src/lib/tools/pdfToPdfA';
 import { performPdfOcr, prepareOcrPdfInput } from '../src/lib/tools/ocrPdf';
@@ -291,6 +291,19 @@ async function run() {
     const result = await provider.translateText('hello world', 'en', 'fra');
     assert.equal(result.isSupported, false);
     assert.match(result.unsupportedMessage || '', /Amharic is the only implemented target language/i);
+  });
+
+  await test('Unimplemented Afaan Oromo and Tigrinya are not labelled experimental or supported', async () => {
+    const provider = new LocalRuleBasedTranslationProvider();
+    for (const code of ['orm', 'tir']) {
+      const language = SUPPORTED_LANGUAGES_MATRIX.find((item) => item.code === code);
+      assert.ok(language, code + ' must remain explicitly listed');
+      assert.equal(language.isLocallySupported, false);
+      assert.equal(language.statusTier, 'Unsupported');
+      const result = await provider.translateText('chapter introduction', 'en', code);
+      assert.equal(result.isSupported, false);
+      assert.equal(result.translatedText, '');
+    }
   });
 
   await test('Translate PDF: blank and failed pages are explicitly reported instead of disappearing', async () => {
