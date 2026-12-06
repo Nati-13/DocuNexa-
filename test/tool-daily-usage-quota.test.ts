@@ -95,6 +95,24 @@ async function main() {
     assert.equal(resolveQuotaTier({ plan: 'yearly_pro', subscription_expires_at: '2026-12-05T00:00:00.000Z' }, now), 'free');
     assert.equal(resolveQuotaTier({ plan: 'ad_free' }, now), 'lifetime');
     assert.equal(resolveQuotaTier({ plan: 'free', is_lifetime_ad_free: true }, now), 'lifetime');
+    assert.equal(
+      resolveQuotaTier({
+        plan: 'weekly_pro',
+        subscription_expires_at: '2026-12-07T00:00:00.000Z',
+        is_lifetime_ad_free: true,
+      }, now),
+      'pro',
+      'An active paid Pro upgrade must receive Pro limits even when lifetime ad-free remains grandfathered.'
+    );
+    assert.equal(
+      resolveQuotaTier({
+        plan: 'weekly_pro',
+        subscription_expires_at: '2026-12-05T00:00:00.000Z',
+        is_lifetime_ad_free: true,
+      }, now),
+      'lifetime',
+      'After Pro expires, the permanent lifetime ad-free entitlement must resume.'
+    );
   });
 
   test('Daily allowance reset is calculated against the next UTC midnight', () => {
