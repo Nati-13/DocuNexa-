@@ -438,6 +438,11 @@ export default function UniversalToolPage() {
     setRepairDiagnostic(null);
     setAccurateCompressStats(null);
     setProcessingStatus('');
+    setPageSelectionErrors({});
+    setPdfToJpgScope('all'); setPdfToJpgPages([]); setPdfToJpgPageInput('all');
+    setPdfToWordScope('all'); setPdfToWordPages([]); setPdfToWordPageInput('all');
+    setPdfToExcelScope('all'); setPdfToExcelPages([]); setPdfToExcelPageInput('all');
+    setPdfToPowerPointScope('all'); setPdfToPowerPointPages([]); setPdfToPowerPointPageInput('all');
 
     try {
       const buffers = await Promise.all(files.map((f) => f.arrayBuffer()));
@@ -1720,6 +1725,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-jpg"
                   totalPages={totalPages}
                   onApplyPdfToImagesConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-jpg', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToJpgScope(cfg.pageScope);
                     setPdfToJpgPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1738,7 +1744,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Pages to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                        {pdfToJpgScope === 'all'
                           ? `All ${totalPages} pages`
                           : `${pdfToJpgPages.length} of ${totalPages} page(s) selected`}
                       </span>
@@ -1748,10 +1754,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToJpgScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-jpg': '' }));
                           setPdfToJpgPages([]);
                           setPdfToJpgPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1766,6 +1773,7 @@ export default function UniversalToolPage() {
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-jpg'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-jpg']}</p>}
                   </div>
 
                   {/* 2. Viewport Scale / Resolution Presets */}
@@ -1830,6 +1838,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-word"
                   totalPages={totalPages}
                   onApplyPdfToWordConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-word', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToWordScope(cfg.pageScope);
                     setPdfToWordPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1839,6 +1848,7 @@ export default function UniversalToolPage() {
                     }
                   }}
                   onApplySelectedPages={(pages) => {
+                    if (!validateSuggestedPageSelection('pdf-to-word', 'custom', pages)) return;
                     setPdfToWordScope('custom');
                     setPdfToWordPages(pages);
                     setPdfToWordPageInput(pages.join(', '));
@@ -1850,7 +1860,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Pages to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                        {pdfToWordScope === 'all'
                           ? `All ${totalPages} pages`
                           : `${pdfToWordPages.length} of ${totalPages} page(s) selected`}
                       </span>
@@ -1860,10 +1870,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToWordScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-word': '' }));
                           setPdfToWordPages([]);
                           setPdfToWordPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1874,6 +1885,7 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToWordScope('single');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-word': '' }));
                           setPdfToWordPages([1]);
                           setPdfToWordPageInput('1');
                         }}
@@ -1892,6 +1904,7 @@ export default function UniversalToolPage() {
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-word'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-word']}</p>}
                   </div>
 
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
@@ -1911,6 +1924,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-excel"
                   totalPages={totalPages}
                   onApplyPdfToExcelConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-excel', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToExcelScope(cfg.pageScope);
                     setPdfToExcelPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1920,6 +1934,7 @@ export default function UniversalToolPage() {
                     }
                   }}
                   onApplySelectedPages={(pages) => {
+                    if (!validateSuggestedPageSelection('pdf-to-excel', 'custom', pages)) return;
                     setPdfToExcelScope('custom');
                     setPdfToExcelPages(pages);
                     setPdfToExcelPageInput(pages.join(', '));
@@ -1931,7 +1946,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Pages to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                        {pdfToExcelScope === 'all'
                           ? `All ${totalPages} pages`
                           : `${pdfToExcelPages.length} of ${totalPages} page(s) selected`}
                       </span>
@@ -1941,10 +1956,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToExcelScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-excel': '' }));
                           setPdfToExcelPages([]);
                           setPdfToExcelPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1955,6 +1971,7 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToExcelScope('single');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-excel': '' }));
                           setPdfToExcelPages([1]);
                           setPdfToExcelPageInput('1');
                         }}
@@ -1973,6 +1990,7 @@ export default function UniversalToolPage() {
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-excel'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-excel']}</p>}
                   </div>
 
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
@@ -1992,6 +2010,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-powerpoint"
                   totalPages={totalPages}
                   onApplyPdfToPowerPointConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-powerpoint', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToPowerPointScope(cfg.pageScope);
                     setPdfToPowerPointPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -2001,6 +2020,7 @@ export default function UniversalToolPage() {
                     }
                   }}
                   onApplySelectedPages={(pages) => {
+                    if (!validateSuggestedPageSelection('pdf-to-powerpoint', 'custom', pages)) return;
                     setPdfToPowerPointScope('custom');
                     setPdfToPowerPointPages(pages);
                     setPdfToPowerPointPageInput(pages.join(', '));
@@ -2012,7 +2032,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Slides to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                        {pdfToPowerPointScope === 'all'
                           ? `All ${totalPages} slides`
                           : `${pdfToPowerPointPages.length} of ${totalPages} slide(s) selected`}
                       </span>
@@ -2022,10 +2042,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToPowerPointScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-powerpoint': '' }));
                           setPdfToPowerPointPages([]);
                           setPdfToPowerPointPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -2036,6 +2057,7 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToPowerPointScope('single');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-powerpoint': '' }));
                           setPdfToPowerPointPages([1]);
                           setPdfToPowerPointPageInput('1');
                         }}
@@ -2054,6 +2076,7 @@ export default function UniversalToolPage() {
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-powerpoint'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-powerpoint']}</p>}
                   </div>
 
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
