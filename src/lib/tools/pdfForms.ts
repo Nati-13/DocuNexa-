@@ -77,16 +77,16 @@ export async function detectPdfFormFields(pdfBuffer: ArrayBuffer): Promise<Detec
       } else if (ctorName === 'PDFCheckBox' || typeof f.isChecked === 'function') {
         type = 'checkbox';
         value = typeof f.isChecked === 'function' ? f.isChecked() : false;
-      } else if (ctorName === 'PDFDropdown' || typeof f.getOptions === 'function') {
-        type = 'dropdown';
-        options = typeof f.getOptions === 'function' ? f.getOptions() : [];
-        const selected = typeof f.getSelected === 'function' ? f.getSelected() : [];
-        value = selected.length > 0 ? selected[0] : '';
       } else if (ctorName === 'PDFRadioGroup') {
         type = 'radio';
         options = typeof f.getOptions === 'function' ? f.getOptions() : [];
         value = typeof f.getSelected === 'function' ? f.getSelected() || '' : '';
-      } else if (ctorName === 'PDFOptionList') {
+      } else if (ctorName === 'PDFDropdown' || ctorName === 'PDFOptionList' || typeof f.getOptions === 'function') {
+        type = 'dropdown';
+        options = typeof f.getOptions === 'function' ? f.getOptions() : [];
+        const selected = typeof f.getSelected === 'function' ? f.getSelected() : [];
+        value = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
+      }
         type = 'dropdown';
         options = typeof f.getOptions === 'function' ? f.getOptions() : [];
         const selected = typeof f.getSelected === 'function' ? f.getSelected() : [];
@@ -219,6 +219,27 @@ export async function fillPdfForm(
       }
 
       if (
+        field.constructor?.name === 'PDFRadioGroup' &&
+        typeof field.getOptions === 'function' &&
+        typeof field.getSelected === 'function' &&
+        typeof field.select === 'function'
+      ) {
+        const selectedValue = String(val ?? '');
+        if (!selectedValue) continue;
+        const options = field.getOptions();
+        if (!Array.isArray(options) || !options.includes(selectedValue)) {
+          throw new Error(
+            'The radio choice "' + selectedValue + '" is not a valid option for form field "' + name + '". The existing selection was not changed.'
+          );
+        }
+        field.select(selectedValue);
+        modifiedValues.set(name, selectedValue);
+        modifiedCount += 1;
+        continue;
+      }
+
+      if (
+        (field.constructor?.name === 'PDFDropdown' || field.constructor?.name === 'PDFOptionList') &&
         typeof field.getOptions === 'function' &&
         typeof field.getSelected === 'function' &&
         typeof field.select === 'function'
@@ -267,6 +288,8 @@ export async function fillPdfForm(
       actualValue = verifiedField.getText();
     } else if (typeof verifiedField.isChecked === 'function') {
       actualValue = verifiedField.isChecked();
+    } else if (verifiedField.constructor?.name === 'PDFRadioGroup') {
+      actualValue = String(verifiedField.getSelected() || '');
     } else if (typeof verifiedField.getSelected === 'function') {
       const selected = verifiedField.getSelected();
       actualValue = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
