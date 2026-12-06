@@ -35,10 +35,10 @@ async function runRuntimeVerification() {
     }
   }
 
-  // 1. Tool Registry Verification (All 34 tools registered)
+  // 1. Tool Registry Verification (44 entries, including hidden tools)
   assert(
-    'All 34 Tools Registered',
-    Object.keys(REGISTERED_TOOLS).length === 34,
+    'All 44 Tools Registered',
+    Object.keys(REGISTERED_TOOLS).length === 44,
     `Registered tool count is exactly ${Object.keys(REGISTERED_TOOLS).length}`
   );
   assert(
