@@ -67,7 +67,7 @@ The current public tools execute locally in the browser and do not consume Nemot
 
 All allowances reset at 00:00 UTC. Limits apply separately to each tool. The current daily counter uses the persistent `public.rate_limits` store and fails closed when the limiter service cannot verify a run.
 
-**Release requirement:** the production project currently has the original `check_rate_limit` function. The version-controlled `20261121000000_atomic_rate_limits.sql` migration hardens the first-use concurrency path but is not recorded as applied in the live project. Apply and verify that migration in a staging database before releasing subscription quota enforcement. Do not apply it directly to Production as part of this PR.
+**Release requirement:** Staging already has the earlier `20261121000000` atomic UPSERT migration, while Production still has the older `SELECT ... FOR UPDATE` implementation. The new additive `20261206090000_harden_atomic_rate_limit_function.sql` migration hardens both with an empty search_path, bounded arguments/counters, and service-role-only execution. It is not applied to either environment in this PR. Apply and concurrency-test it in Staging first; only then schedule Production migration after explicit release approval.
 
 ## Acceptance gates before expanding claims
 
