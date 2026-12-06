@@ -308,11 +308,32 @@ export async function addPageNumbersToPdf(
   options: PageNumberOptions
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
-  const font = await srcDoc.embedFont(StandardFonts.Helvetica);
   const pages = srcDoc.getPages();
   const total = pages.length;
-  const fontSize = options.fontSize || 10;
+  if (total < 1) throw new Error('Add Page Numbers cannot process a document with no pages.');
+  const validPositions = new Set(['bottom-center', 'bottom-right', 'bottom-left', 'top-right', 'top-center', 'top-left']);
+  const validFormats = new Set(['number', 'page-of-total', 'roman']);
+  if (!options || !validPositions.has(options.position) || !validFormats.has(options.format)) {
+    throw new Error('Choose a supported page-number position and format.');
+  }
+  if (!Number.isInteger(options.startNumber) || options.startNumber < 1 || options.startNumber > 1_000_000) {
+    throw new Error('Page numbering must start with a whole number from 1 to 1,000,000.');
+  }
+  if (!Number.isFinite(options.fontSize) || options.fontSize < 6 || options.fontSize > 48) {
+    throw new Error('Page-number font size must be between 6 and 48 points.');
+  }
+  const fontSize = options.fontSize;
   const margin = options.margin ?? 30;
+  if (!Number.isFinite(margin) || margin < 0 || margin > 500) {
+    throw new Error('Page-number margin must be between 0 and 500 points.');
+  }
+  if (options.format === 'roman' && options.startNumber + total - 1 > 3999) {
+    throw new Error('Roman page numbering supports values up to 3,999. Choose a smaller start number or numeric format.');
+  }
+  if (options.colorHex && !/^#([0-9a-f]{6})$/i.test(options.colorHex)) {
+    throw new Error('Page-number color must be a six-digit hexadecimal color such as #336699.');
+  }
+  const font = await srcDoc.embedFont(StandardFonts.Helvetica);
 
   // Parse color if provided
   let color = rgb(0.3, 0.3, 0.3);
@@ -343,7 +364,7 @@ export async function addPageNumbersToPdf(
           num -= v;
         }
       }
-      text = roman || `${currentNum}`;
+      text = roman;
     }
 
     const textWidth = font.widthOfTextAtSize(text, fontSize);
@@ -365,16 +386,19 @@ export async function addPageNumbersToPdf(
         break;
       case 'top-left':
         x = margin;
-        y = height - margin;
+        y = height - margin - fontSize;
         break;
       case 'top-right':
         x = width - textWidth - margin;
-        y = height - margin;
+        y = height - margin - fontSize;
         break;
       case 'top-center':
         x = width / 2 - textWidth / 2;
-        y = height - margin;
+        y = height - margin - fontSize;
         break;
+    }
+    if (x < 0 || y < 0 || x + textWidth > width || y + fontSize > height) {
+      throw new Error('Page number does not fit inside page ' + (idx + 1) + '. Reduce the font size or margin.');
     }
 
     page.drawText(text, {
