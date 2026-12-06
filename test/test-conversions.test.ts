@@ -209,6 +209,11 @@ async function createFormPdf(): Promise<ArrayBuffer> {
   checkBox.check();
   checkBox.addToPage(page, { x: 150, y: 240, width: 20, height: 20 });
 
+  const department = form.createDropdown('department');
+  department.addOptions(['Sales', 'Engineering']);
+  department.select('Sales');
+  department.addToPage(page, { x: 150, y: 200, width: 200, height: 24 });
+
   const bytes = await doc.save();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
@@ -430,15 +435,29 @@ async function runConversionsAndAcceptanceTests() {
     assert('Detects Form Fields', formInspect.hasForm === true, `Found ${formInspect.fields.length} fields`);
     assert('Field Name Identified', formInspect.fields[0].name === 'fullName', `Field 0: ${formInspect.fields[0].name}`);
 
-    // 6C: Fill Form Fields
-    const filledRes = await fillPdfForm(formPdfBytes, { fullName: 'Antigravity QA Engineer' }, 'registration');
+    // 6C: Fill text, checkbox, and a valid dropdown option, then reopen and verify the saved values.
+    const filledRes = await fillPdfForm(
+      formPdfBytes,
+      { fullName: 'Antigravity QA Engineer', agreeTerms: false, department: 'Engineering' },
+      'registration'
+    );
     assert('Filled Form Bytes', filledRes.bytes.byteLength > 1000, `Generated ${filledRes.bytes.byteLength} bytes`);
 
-    // Verify filled value
     const reloaded = await PDFDocument.load(filledRes.bytes);
     const reloadedForm = reloaded.getForm();
     const nameField = reloadedForm.getTextField('fullName');
-    assert('Field Value Persisted', nameField.getText() === 'Antigravity QA Engineer', `Field value: ${nameField.getText()}`);
+    assert('Text field value persisted', nameField.getText() === 'Antigravity QA Engineer', `Field value: ${nameField.getText()}`);
+    assert('Checkbox state persisted', reloadedForm.getCheckBox('agreeTerms').isChecked() === false, 'Checkbox state saved as unchecked');
+    assert('Dropdown selection persisted', reloadedForm.getDropdown('department').getSelected()[0] === 'Engineering', 'Dropdown selected requested valid option');
+
+    await assert.rejects(
+      () => fillPdfForm(formPdfBytes, { department: 'Not a real department' }, 'invalid-option'),
+      /not a valid option/i
+    );
+    await assert.rejects(
+      () => fillPdfForm(formPdfBytes, { fullName: 'አማርኛ' }, 'unsupported-script'),
+      /cannot be represented by this PDF form field font.*no characters were replaced/i
+    );
   } catch (err: any) {
     assert('PDF Forms', false, err.message);
   }
