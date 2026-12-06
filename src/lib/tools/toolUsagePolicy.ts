@@ -3,6 +3,18 @@ import { getPublicTools } from '@/config/tools';
 export type ToolWorkloadClass = 'light' | 'standard' | 'conversion' | 'heavy';
 export type ToolQuotaTier = 'free' | 'standard' | 'pro' | 'lifetime';
 
+export interface ToolDailyQuotaView {
+  available: boolean;
+  toolId: string;
+  tier: ToolQuotaTier;
+  workload: string;
+  limit: number;
+  used: number | null;
+  remaining: number | null;
+  resetAt: string;
+}
+
+
 export const DAILY_TOOL_RUN_LIMITS: Record<ToolQuotaTier, Record<ToolWorkloadClass, number>> = {
   free: { light: 15, standard: 5, conversion: 3, heavy: 1 },
   standard: { light: 60, standard: 25, conversion: 15, heavy: 8 },
