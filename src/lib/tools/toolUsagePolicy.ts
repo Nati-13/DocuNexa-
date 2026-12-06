@@ -69,6 +69,22 @@ const TOOL_WORKLOAD_CLASS: Record<string, ToolWorkloadClass> = {
   'extract-images-from-pdf': 'heavy',
 };
 
+
+/**
+ * Supabase Auth returns AuthSessionMissingError when a visitor is a legitimate
+ * anonymous guest. Treat only that specific condition as guest access; timeouts,
+ * configuration errors, and other auth failures must not downgrade an account
+ * to an IP-based Free quota.
+ */
+export function isMissingSupabaseSessionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { name?: unknown; code?: unknown; message?: unknown };
+  if (candidate.name === 'AuthSessionMissingError' || candidate.code === 'AuthSessionMissingError') {
+    return true;
+  }
+  return typeof candidate.message === 'string' && /^auth session missing!?$/i.test(candidate.message.trim());
+}
+
 export function secondsUntilUtcMidnight(now: Date = new Date()): number {
   const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   return Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000));
