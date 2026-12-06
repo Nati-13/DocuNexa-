@@ -245,23 +245,46 @@ export async function rotatePdf(
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const pages = srcDoc.getPages();
-  const targetSet = targetPages ? new Set(targetPages) : null;
+  if (pages.length === 0) throw new Error('Rotate PDF cannot process a document with no pages.');
+  const validatedTargetPages = targetPages === undefined
+    ? undefined
+    : resolvePdfPageSelection(targetPages, pages.length, 'Rotate PDF');
+  const targetSet = validatedTargetPages ? new Set(validatedTargetPages) : null;
+
+  const isOrthogonalRotation = (value: number) =>
+    Number.isFinite(value) && Number.isInteger(value) && value % 90 === 0;
+
+  if (typeof degreesDelta === 'number') {
+    if (!isOrthogonalRotation(degreesDelta)) {
+      throw new Error('Rotate PDF accepts only whole multiples of 90 degrees.');
+    }
+  } else if (degreesDelta && typeof degreesDelta === 'object' && !Array.isArray(degreesDelta)) {
+    const entries = Object.entries(degreesDelta);
+    if (entries.length === 0) throw new Error('Provide at least one page rotation or an all-pages rotation.');
+    for (const [pageKey, delta] of entries) {
+      const pageNumber = Number(pageKey);
+      if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pages.length) {
+        throw new Error('Rotate PDF received an invalid page number: ' + pageKey + '.');
+      }
+      if (typeof delta !== 'number' || !isOrthogonalRotation(delta)) {
+        throw new Error('Rotate PDF page ' + pageKey + ' must use a whole multiple of 90 degrees.');
+      }
+    }
+  } else {
+    throw new Error('Rotate PDF requires a valid page rotation.');
+  }
 
   pages.forEach((page, idx) => {
     const pageNum = idx + 1;
     let delta = 0;
     if (typeof degreesDelta === 'number') {
-      if (!targetSet || targetSet.has(pageNum)) {
-        delta = degreesDelta;
-      }
-    } else if (degreesDelta && typeof degreesDelta === 'object') {
-      if (pageNum in degreesDelta) {
-        delta = degreesDelta[pageNum];
-      }
+      if (!targetSet || targetSet.has(pageNum)) delta = degreesDelta;
+    } else if (Object.prototype.hasOwnProperty.call(degreesDelta, pageNum)) {
+      delta = degreesDelta[pageNum];
     }
     if (delta !== 0) {
       const current = page.getRotation().angle;
-      page.setRotation(degrees((current + delta + 360) % 360));
+      page.setRotation(degrees(((current + delta) % 360 + 360) % 360));
     }
   });
 
@@ -411,9 +434,36 @@ export async function addWatermarkToPdf(
     color = rgb(r, g, b);
   }
 
-  const safeOpacity = Math.max(0.05, Math.min(1, options.opacity || 0.3));
-  const safeFontSize = Math.max(8, Math.min(120, options.fontSize || 36));
-  const targetSet = options.targetPages && options.targetPages.length > 0 ? new Set(options.targetPages) : null;
+  if (!Number.isFinite(options.opacity) || options.opacity < 0 || options.opacity > 1) {
+    throw new Error('Watermark opacity must be between 0 and 100%.');
+  }
+  if (!Number.isFinite(options.fontSize) || options.fontSize < 8 || options.fontSize > 120) {
+    throw new Error('Watermark font size must be between 8 and 120 points.');
+  }
+  if (!Number.isFinite(options.rotation)) {
+    throw new Error('Watermark rotation must be a finite number of degrees.');
+  }
+  const safeOpacity = options.opacity;
+  const safeFontSize = options.fontSize;
+  const validatedTargetPages = options.targetPages === undefined
+    ? undefined
+    : resolvePdfPageSelection(options.targetPages, pages.length, 'Add Watermark');
+  const targetSet = validatedTargetPages ? new Set(validatedTargetPages) : null;
+
+  if (options.color) {
+    const channels = [options.color.r, options.color.g, options.color.b];
+    if (channels.some((channel) => !Number.isFinite(channel) || channel < 0 || channel > 1)) {
+      throw new Error('Watermark RGB color channels must each be between 0 and 1.');
+    }
+  } else if (options.colorHex && !/^#([0-9a-f]{6})$/i.test(options.colorHex)) {
+    throw new Error('Watermark color must be a six-digit hexadecimal color such as #336699.');
+  }
+
+  if ((options.x === undefined) !== (options.y === undefined) ||
+      (options.x !== undefined && !Number.isFinite(options.x)) ||
+      (options.y !== undefined && !Number.isFinite(options.y))) {
+    throw new Error('Custom watermark coordinates must include finite X and Y values.');
+  }
 
   pages.forEach((page, idx) => {
     const pageNum = idx + 1;
@@ -433,6 +483,9 @@ export async function addWatermarkToPdf(
     } else {
       drawX = Math.max(10, width / 2 - textWidth / 2);
       drawY = height / 2;
+    }
+    if (drawX < 0 || drawY < 0 || drawX + textWidth > width || drawY + safeFontSize > height) {
+      throw new Error('Watermark does not fit within page ' + pageNum + '. Adjust its position or reduce font size.');
     }
 
     page.drawText(safeText, {
