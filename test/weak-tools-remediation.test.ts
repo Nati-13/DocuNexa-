@@ -187,8 +187,14 @@ async function runWeakToolsRemediationAudit() {
   const ocrSeo = getToolSeoData('ocr-pdf');
   assert(
     'OCR PDF Limitations Disclosed',
-    ocrSeo.limitations.some((l) => l.includes('OCR PDF (Beta)') && l.toLowerCase().includes('cpu')),
-    'Discloses client CPU resource usage and scan quality dependency'
+    ocrSeo.limitations.some((l) =>
+      l.includes('OCR PDF (Beta)') &&
+      l.includes('80 pages') &&
+      l.includes('20 million rendered pixels per page') &&
+      l.includes('100 million pixels per run') &&
+      l.toLowerCase().includes('scan')
+    ),
+    'Discloses enforced 80-page, per-page/whole-run pixel budgets and scan quality dependency'
   );
 
   // AI Summarizer
