@@ -440,6 +440,21 @@ async function runTestSuite() {
       assert.ok(getToolWorkloadClass(tool.id), `Public tool ${tool.id} must have a daily quota class`);
     }
 
+    const unitCutterSource = readFileSync(
+      resolve(process.cwd(), 'src/app/tools/pdf-unit-cutter/page.tsx'),
+      'utf8'
+    );
+    const analysisHandlerStart = unitCutterSource.indexOf('const handleAnalyze = async');
+    const analysisHandlerEnd = unitCutterSource.indexOf('// Switch between Level 1', analysisHandlerStart);
+    assert.ok(analysisHandlerStart >= 0 && analysisHandlerEnd > analysisHandlerStart, 'PDF Unit Cutter analysis handler must exist');
+    const analysisHandler = unitCutterSource.slice(analysisHandlerStart, analysisHandlerEnd);
+    const analysisQuotaCheck = analysisHandler.indexOf("assertToolExecutionAccess('pdf-unit-cutter')");
+    const expensiveExtraction = analysisHandler.indexOf('extractPdfTextPages(');
+    assert.ok(
+      analysisQuotaCheck >= 0 && expensiveExtraction > analysisQuotaCheck,
+      'PDF Unit Cutter must consume the daily allowance before full-document page extraction begins'
+    );
+
     const verificationRoute = readFileSync(
       resolve(process.cwd(), 'src/app/api/tools/[slug]/verify-access/route.ts'),
       'utf8'
