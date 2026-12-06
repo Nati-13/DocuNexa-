@@ -38,6 +38,9 @@ jobs:
       - name: Regenerate lockfile without running lifecycle scripts
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
+      - name: Apply compatible security fixes to the lockfile
+        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
+
       - name: Verify lockfile dependency graph
         run: |
           node -e "const p=require('./package.json'); const l=require('./package-lock.json'); for (const n of ['eslint','eslint-config-next']) { const wanted=p.devDependencies[n]; const got=l.packages['node_modules/'+n]?.version; console.log(n+': wanted '+wanted+'; locked '+got); if (!got) process.exitCode=1; }"
