@@ -22,6 +22,7 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
   const orderedPdfBuffers: ArrayBuffer[] = [];
   let totalBytes = 0;
   let expectedPageCount = 0;
+  const MAX_OUTPUT_PAGES = 500;
 
   for (let index = 0; index < inputs.length; index += 1) {
     const input = inputs[index];
@@ -35,7 +36,8 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
     }
 
     const bytes = new Uint8Array(input.buffer);
-    const isPdf = bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+    const hasPdfSignature = bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
+    const isPdf = hasPdfSignature || /\.pdf$/i.test(name) || String(input.type || '').toLowerCase() === 'application/pdf';
     if (isPdf) {
       let pdf: PDFDocument;
       try {
@@ -47,6 +49,9 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
         throw new Error(name + ': PDF contains no pages.');
       }
       expectedPageCount += pdf.getPageCount();
+      if (expectedPageCount > MAX_OUTPUT_PAGES) {
+        throw new Error('Scan to PDF supports up to ' + MAX_OUTPUT_PAGES + ' output pages. Reduce or split the selected PDFs.');
+      }
       orderedPdfBuffers.push(input.buffer.slice(0));
       continue;
     }
@@ -62,6 +67,9 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
       { buffer: input.buffer, name, type: input.type || '' },
     ]);
     expectedPageCount += 1;
+    if (expectedPageCount > MAX_OUTPUT_PAGES) {
+      throw new Error('Scan to PDF supports up to ' + MAX_OUTPUT_PAGES + ' output pages. Reduce the selected images and PDFs.');
+    }
     orderedPdfBuffers.push(imagePdf.buffer.slice(imagePdf.byteOffset, imagePdf.byteOffset + imagePdf.byteLength) as ArrayBuffer);
   }
 
@@ -70,6 +78,9 @@ export async function compileScanFilesToPdf(inputs: ScanToPdfInput[]): Promise<U
   }
 
   const result = await mergePdfs(orderedPdfBuffers);
+  if (result.byteLength > 150 * 1024 * 1024) {
+    throw new Error('Generated Scan to PDF output exceeds the 150 MB safety limit.');
+  }
   const verified = await PDFDocument.load(result.slice());
   if (verified.getPageCount() !== expectedPageCount) {
     throw new Error(
