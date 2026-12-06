@@ -117,10 +117,14 @@ export async function splitPdfEveryNPages(
   n: number,
   baseFilename: string
 ): Promise<{ name: string; bytes: Uint8Array }[]> {
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error('Split every N pages requires a positive whole number (1 or greater).');
+  }
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const totalPages = srcDoc.getPageCount();
+  if (totalPages < 1) throw new Error('The PDF does not contain any pages to split.');
   const results: { name: string; bytes: Uint8Array }[] = [];
-  const safeN = Math.max(1, n);
+  const safeN = n;
   const cleanBase = sanitizeBaseName(baseFilename, 'document');
 
   let chunkIndex = 1;
@@ -153,7 +157,8 @@ export async function removePdfPages(
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const totalPages = srcDoc.getPageCount();
-  const removeSet = new Set(pagesToRemove);
+  const validatedPages = resolvePdfPageSelection(pagesToRemove, totalPages, 'Remove Pages');
+  const removeSet = new Set(validatedPages);
 
   const indicesToKeep: number[] = [];
   for (let p = 1; p <= totalPages; p++) {
@@ -181,17 +186,8 @@ export async function extractPdfPages(
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const totalPages = srcDoc.getPageCount();
-  const indices: number[] = [];
-
-  for (const p of pagesToKeep) {
-    if (p >= 1 && p <= totalPages) {
-      indices.push(p - 1);
-    }
-  }
-
-  if (indices.length === 0) {
-    throw new Error('No valid pages selected to extract.');
-  }
+  const validatedPages = resolvePdfPageSelection(pagesToKeep, totalPages, 'Extract Pages');
+  const indices = validatedPages.map((page) => page - 1);
 
   const newDoc = await PDFDocument.create();
   const copied = await newDoc.copyPages(srcDoc, indices);
@@ -207,12 +203,31 @@ export async function organizePdfPages(
   pageConfigs: { pageIndex: number; rotation: number }[]
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
-  const newDoc = await PDFDocument.create();
+  const sourcePageCount = srcDoc.getPageCount();
+  if (!Array.isArray(pageConfigs) || pageConfigs.length === 0) {
+    throw new Error('Organize PDF requires at least one selected source page.');
+  }
 
+  const seenPages = new Set<number>();
+  for (let index = 0; index < pageConfigs.length; index += 1) {
+    const cfg = pageConfigs[index];
+    if (!Number.isInteger(cfg?.pageIndex) || cfg.pageIndex < 0 || cfg.pageIndex >= sourcePageCount) {
+      throw new Error('Organize PDF page item ' + (index + 1) + ' has an invalid source page index.');
+    }
+    if (seenPages.has(cfg.pageIndex)) {
+      throw new Error('Organize PDF selected source page ' + (cfg.pageIndex + 1) + ' more than once.');
+    }
+    seenPages.add(cfg.pageIndex);
+    if (!Number.isInteger(cfg.rotation) || cfg.rotation % 90 !== 0) {
+      throw new Error('Organize PDF rotations must be whole multiples of 90 degrees.');
+    }
+  }
+
+  const newDoc = await PDFDocument.create();
   for (const cfg of pageConfigs) {
     const [copied] = await newDoc.copyPages(srcDoc, [cfg.pageIndex]);
     const currentRot = copied.getRotation().angle;
-    const finalRot = (currentRot + cfg.rotation) % 360;
+    const finalRot = ((currentRot + cfg.rotation) % 360 + 360) % 360;
     copied.setRotation(degrees(finalRot));
     newDoc.addPage(copied);
   }
