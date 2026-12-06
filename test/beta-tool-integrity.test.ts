@@ -524,7 +524,7 @@ async function run() {
 
   await test('Shared page selection parser rejects malformed, duplicate, reversed, and out-of-range pages', async () => {
     assert.equal(parsePdfPageSelectionInput('all', 4, 'Test Tool'), undefined);
-    assert.throws(() => parsePdfPageSelectionInput('', 4, 'Test Tool'), /selection is empty/i);
+    assert.throws(() => parsePdfPageSelectionInput('', 4, 'Test Tool'), /page selection is empty/i);
     assert.deepEqual(parsePdfPageSelectionInput('1, 3-4', 4, 'Test Tool'), [1, 3, 4]);
     assert.deepEqual(resolvePdfPageSelection(undefined, 3, 'Test Tool'), [1, 2, 3]);
     assert.throws(() => parsePdfPageSelectionInput('1,,3', 4, 'Test Tool'), /empty page selections/i);
@@ -548,7 +548,7 @@ async function run() {
 
   await test('Remove Pages and Extract Pages reject empty, duplicate, and out-of-range selections', async () => {
     const source = toArrayBuffer(await createTextPdf(['ENGINE_PAGE_ONE', 'ENGINE_PAGE_TWO', 'ENGINE_PAGE_THREE']));
-    await assert.rejects(() => removePdfPages(source, []), /selection is empty/i);
+    await assert.rejects(() => removePdfPages(source, []), /choose at least one page/i);
     await assert.rejects(() => removePdfPages(source, [4]), /1 to 3/i);
     await assert.rejects(() => removePdfPages(source, [2, 2]), /more than once/i);
     await assert.rejects(() => removePdfPages(source, [1, 2, 3]), /Cannot remove all pages/i);
@@ -558,7 +558,7 @@ async function run() {
     assert.match(remainingText, /ENGINE_PAGE_THREE/);
     assert.doesNotMatch(remainingText, /ENGINE_PAGE_TWO/);
 
-    await assert.rejects(() => extractSelectedPdfPages(source, []), /selection is empty/i);
+    await assert.rejects(() => extractSelectedPdfPages(source, []), /choose at least one page/i);
     await assert.rejects(() => extractSelectedPdfPages(source, [4]), /1 to 3/i);
     await assert.rejects(() => extractSelectedPdfPages(source, [1, 1]), /more than once/i);
     const extracted = await extractSelectedPdfPages(source, [3, 1]);
@@ -596,7 +596,7 @@ async function run() {
   await test('Rotate PDF rejects arbitrary angles and invalid or empty targets', async () => {
     const source = toArrayBuffer(await createTextPdf(['ROTATE_PAGE_ONE', 'ROTATE_PAGE_TWO']));
     await assert.rejects(() => rotatePdf(source, 45), /multiples of 90/i);
-    await assert.rejects(() => rotatePdf(source, 90, []), /selection is empty/i);
+    await assert.rejects(() => rotatePdf(source, 90, []), /choose at least one page/i);
     await assert.rejects(() => rotatePdf(source, 90, [3]), /1 to 2/i);
     await assert.rejects(() => rotatePdf(source, { 3: 90 }), /invalid page number/i);
     const rotated = await rotatePdf(source, 90, [2]);
@@ -609,7 +609,7 @@ async function run() {
     const source = toArrayBuffer(await createTextPdf(['WATERMARK_PAGE_ONE', 'WATERMARK_PAGE_TWO']));
     await assert.rejects(
       () => addWatermarkToPdf(source, { text: 'SCOPE_SENTINEL', opacity: 0.5, fontSize: 18, rotation: 0, targetPages: [] }),
-      /selection is empty/i
+      /choose at least one page/i
     );
     await assert.rejects(
       () => addWatermarkToPdf(source, { text: 'SCOPE_SENTINEL', opacity: 0.5, fontSize: 18, rotation: 0, targetPages: [3] }),
@@ -649,7 +649,7 @@ async function run() {
     const source = toArrayBuffer(await createTextPdf(['CROP_PAGE_ONE', 'CROP_PAGE_TWO']));
     await assert.rejects(
       () => cropPdf(source, { x: 10, y: 10, width: 100, height: 100 }, []),
-      /selection is empty/i
+      /choose at least one page/i
     );
     await assert.rejects(
       () => cropPdf(source, { x: -1, y: 10, width: 100, height: 100 }),
