@@ -172,7 +172,12 @@ export class AiUsageLedger {
   }
 
   private isPersistentRuntime(): boolean {
-    return process.env.VERCEL_ENV === 'preview' || process.env.VERCEL_ENV === 'production';
+    // Vercel Preview/Production and local production builds must never use the
+    // process-local Map ledger. Local production builds are still constrained
+    // by envGuard to the isolated Staging Supabase project.
+    return process.env.VERCEL_ENV === 'preview' ||
+      process.env.VERCEL_ENV === 'production' ||
+      process.env.NODE_ENV === 'production';
   }
 
   private async callPersistentRpc(functionName: string, args: Record<string, unknown>): Promise<any> {
