@@ -49,7 +49,19 @@ on:
       - ".env.example"
       - "docs/DOCUNEXA_AI_MODEL_ROUTING.md"
       - "test/all-34-tools-execution-access.test.ts"
+      - "test/tool-daily-usage-quota.test.ts"
+      - "test/rate-limit-migration-security.test.ts"
       - "test/phase5-tools-browser.mjs"
+      - "src/lib/tools/toolUsagePolicy.ts"
+      - "src/lib/tools/toolUsageQuota.ts"
+      - "src/lib/tools/clientAccess.ts"
+      - "src/lib/tools/accessControl.ts"
+      - "src/app/api/tools/**"
+      - "src/app/choose-plan/PlanSelection.tsx"
+      - "src/app/admin/plans/page.tsx"
+      - "src/lib/planCatalog.ts"
+      - "supabase/migrations/20261121000000_atomic_rate_limits.sql"
+      - "docs/TOOLS_RESOURCE_ROADMAP.md"
       - "scripts/run-tests.mjs"
 
 permissions:
@@ -83,10 +95,12 @@ jobs:
         run: |
           npm test -- seo-inventory
           npm test -- weak-tools-remediation
-      - name: Tool catalogue and access regression
+      - name: Tool catalogue, daily quotas, and access regression
         run: |
           npm test -- coming-soon-tools
           npm test -- all-34-tools-execution-access
+          npm test -- tool-daily-usage-quota
+          npm test -- rate-limit-migration-security
       - name: NVIDIA model routing regression
         run: npm test -- ai-model-routing
       - name: TypeScript
