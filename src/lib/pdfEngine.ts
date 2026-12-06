@@ -208,16 +208,11 @@ export async function organizePdfPages(
     throw new Error('Organize PDF requires at least one selected source page.');
   }
 
-  const seenPages = new Set<number>();
   for (let index = 0; index < pageConfigs.length; index += 1) {
     const cfg = pageConfigs[index];
     if (!Number.isInteger(cfg?.pageIndex) || cfg.pageIndex < 0 || cfg.pageIndex >= sourcePageCount) {
       throw new Error('Organize PDF page item ' + (index + 1) + ' has an invalid source page index.');
     }
-    if (seenPages.has(cfg.pageIndex)) {
-      throw new Error('Organize PDF selected source page ' + (cfg.pageIndex + 1) + ' more than once.');
-    }
-    seenPages.add(cfg.pageIndex);
     if (!Number.isInteger(cfg.rotation) || cfg.rotation % 90 !== 0) {
       throw new Error('Organize PDF rotations must be whole multiples of 90 degrees.');
     }
