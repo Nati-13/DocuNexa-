@@ -12,6 +12,7 @@ assert.match(sql, /set search_path\s*=\s*''/i, 'SECURITY DEFINER function must u
 assert.match(sql, /insert into public\.rate_limits as rl/i);
 assert.match(sql, /on conflict \(key\) do update/i, 'First-use rate limiting must use one atomic upsert.');
 assert.match(sql, /return v_count <= p_max_requests/i);
+assert.match(sql, /p_window_seconds > 31536000/i, 'Rate-limit windows must have a finite one-year upper bound.');
 assert.match(sql, /revoke all on function public\.check_rate_limit\(text, integer, integer\) from public/i);
 assert.match(sql, /revoke all on function public\.check_rate_limit\(text, integer, integer\) from anon/i);
 assert.match(sql, /revoke all on function public\.check_rate_limit\(text, integer, integer\) from authenticated/i);
