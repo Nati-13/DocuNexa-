@@ -11,8 +11,8 @@ export interface LanguageOption {
 export const SUPPORTED_LANGUAGES_MATRIX: LanguageOption[] = [
   { code: 'amh', name: 'Amharic', nativeName: 'አማርኛ', isLocallySupported: true, statusTier: 'Beta' },
   { code: 'en', name: 'English', nativeName: 'English', isLocallySupported: false, statusTier: 'Primary' },
-  { code: 'orm', name: 'Afaan Oromo', nativeName: 'Afaan Oromoo', isLocallySupported: false, statusTier: 'Experimental' },
-  { code: 'tir', name: 'Tigrinya', nativeName: 'ትግርኛ', isLocallySupported: false, statusTier: 'Experimental' },
+  { code: 'orm', name: 'Afaan Oromo', nativeName: 'Afaan Oromoo', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'tir', name: 'Tigrinya', nativeName: 'ትግርኛ', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'ara', name: 'Arabic', nativeName: 'العربية', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'fra', name: 'French', nativeName: 'Français', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'spa', name: 'Spanish', nativeName: 'Español', isLocallySupported: false, statusTier: 'Unsupported' },
