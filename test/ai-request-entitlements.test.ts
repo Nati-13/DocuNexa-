@@ -34,8 +34,9 @@ assert.match(usageLedger, /if\s*\(process\.env\.NODE_ENV === 'production'\)[\s\S
   'Process-local accounting must not permit billable production inference.');
 
 async function verifyProductionLedgerFailsClosed() {
-  const previousNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const previousNodeEnv = mutableEnv.NODE_ENV;
+  mutableEnv.NODE_ENV = 'production';
   try {
     const ledger = AiUsageLedger.resetInstance();
     await assert.rejects(
@@ -49,8 +50,8 @@ async function verifyProductionLedgerFailsClosed() {
       /Production AI is blocked until durable, atomic Supabase token accounting/
     );
   } finally {
-    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousNodeEnv === undefined) delete mutableEnv.NODE_ENV;
+    else mutableEnv.NODE_ENV = previousNodeEnv;
     AiUsageLedger.resetInstance();
   }
   console.log('PASS: AI routes use server-trusted subscription identity and production rejects the process-local token ledger.');
