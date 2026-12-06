@@ -48,6 +48,12 @@ export async function convertPdfToExcel(
 ): Promise<ExcelConversionResult> {
   onProgress?.(10, 'Initializing PDF parser for layout analysis...');
 
+  // Load SheetJS before opening the source PDF so a package-load failure
+  // cannot leave a PDF.js document alive.
+  const xlsxModule = await import('xlsx');
+  const XLSX = (xlsxModule as any).default || xlsxModule;
+  const workbook = XLSX.utils.book_new();
+
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
   let doc: any;
@@ -58,11 +64,6 @@ export async function convertPdfToExcel(
     throw cause;
   }
   const totalPages = Number(doc.numPages) || 0;
-
-  // Dynamically import SheetJS (XLSX)
-  const xlsxModule = await import('xlsx');
-  const XLSX = (xlsxModule as any).default || xlsxModule;
-  const workbook = XLSX.utils.book_new();
 
   let totalRowsAcrossSheets = 0;
   let maxColsAcrossSheets = 1;
