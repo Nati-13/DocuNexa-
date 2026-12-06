@@ -68,6 +68,32 @@ const TOOL_WORKLOAD_CLASS: Record<string, ToolWorkloadClass> = {
   'extract-images-from-pdf': 'heavy',
 };
 
+export function secondsUntilUtcMidnight(now: Date = new Date()): number {
+  const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000));
+}
+
+export function resolveQuotaTier(profile: {
+  plan?: string | null;
+  subscription_expires_at?: string | null;
+  is_lifetime_ad_free?: boolean | null;
+} | null, now: Date = new Date()): ToolQuotaTier {
+  if (!profile) return 'free';
+  if (profile.is_lifetime_ad_free === true || profile.plan === 'ad_free') return 'lifetime';
+
+  const expiresAt = profile.subscription_expires_at
+    ? new Date(profile.subscription_expires_at).getTime()
+    : 0;
+  const active = Number.isFinite(expiresAt) && expiresAt > now.getTime();
+  if (!active) return 'free';
+
+  if (profile.plan === 'weekly_pro' || profile.plan === 'monthly_pro' || profile.plan === 'yearly_pro') {
+    return 'pro';
+  }
+  if (['weekly', 'monthly', 'yearly'].includes(profile.plan || '')) return 'standard';
+  return 'free';
+}
+
 export function getToolWorkloadClass(toolId: string): ToolWorkloadClass | null {
   return TOOL_WORKLOAD_CLASS[toolId] || null;
 }
