@@ -1,7 +1,11 @@
 /**
  * DocuNexa 2.0 — Server-Side AI Usage Ledger & Quota Control Engine
  *
- * Implements real server-side token quota enforcement and financial spending controls:
+ * Implements process-local token quota and spend reservations for offline tests
+ * and explicitly approved synthetic Preview evaluation. This Map-backed ledger
+ * is NOT durable or shared across serverless instances and is not production-safe.
+ * Production AI is hard-blocked by isAiEnabled() until a persistent ledger exists.
+ * Controls within one process include:
  * 1. Daily per-user token quotas by subscription tier (Free, Standard, Pro, Lifetime).
  * 2. Monthly global platform spending ceiling (USD).
  * 3. Atomic 2-phase usage reservation and settlement.
