@@ -120,12 +120,19 @@ export function SignPdfTool() {
       const buffer = await selected.arrayBuffer();
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(buffer);
-      setTotalPages(doc.numPages);
-      setTargetPage(doc.numPages); // Default to last page for signature
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        const pageCount = Number(doc.numPages) || 0;
+        if (pageCount < 1) throw new Error('The selected PDF contains no pages.');
+        setFile(selected);
+        setFileBuffer(buffer);
+        setTotalPages(pageCount);
+        setTargetPage(pageCount); // Default to last page for signature
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to load PDF for signing:', err);
       setErrorMessage('The selected file could not be read or is corrupted.');

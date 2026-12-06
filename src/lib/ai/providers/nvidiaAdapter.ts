@@ -1,8 +1,8 @@
 /**
  * DocuNexa 2.0 — Primary AI Provider Adapter (NVIDIA API Catalog)
  *
- * Implements the OpenAI-compatible chat completion specification for
- * NVIDIA Nemotron 3.5 Lightning (nvidia/nemotron-3.5-lightning-30b-a3b).
+ * Implements the OpenAI-compatible chat completion specification for the
+ * single configured Nemotron 3 Ultra model used across all NVIDIA AI roles.
  *
  * COMPLIANCE & LEGAL NOTICE:
  * The NVIDIA API Catalog trial is strictly for internal development and synthetic
@@ -28,6 +28,7 @@ import {
   AiKillSwitchError,
 } from '../types';
 import { isAiEnabled } from '../../security/killSwitches';
+import { DEFAULT_NVIDIA_MODEL } from '../modelRouting';
 
 export interface NvidiaAdapterOptions {
   apiKey?: string;
@@ -40,7 +41,7 @@ export interface NvidiaAdapterOptions {
 export class NvidiaProviderAdapter implements AiProviderAdapter {
   public readonly id: AiProviderId = 'nvidia';
   public readonly name = 'NVIDIA API Catalog';
-  public readonly defaultModel = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+  public readonly defaultModel: string;
 
   private readonly apiKey: string | undefined;
   private readonly baseUrl: string;
@@ -50,6 +51,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
 
   constructor(options?: NvidiaAdapterOptions) {
     this.apiKey = options?.apiKey ?? process.env.NVIDIA_API_KEY?.trim();
+    this.defaultModel = DEFAULT_NVIDIA_MODEL;
     const envBase = process.env.NVIDIA_API_BASE_URL?.trim();
     this.baseUrl = (options?.baseUrl ?? envBase ?? 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
     this.defaultTimeoutMs = options?.timeoutMs ?? 15000;
@@ -68,8 +70,39 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
     return 'HEALTHY';
   }
 
+  private isPrototypeEndpoint(): boolean {
+    try {
+      const hostname = new URL(this.baseUrl).hostname.toLowerCase();
+      return hostname === 'integrate.api.nvidia.com' || hostname.endsWith('.integrate.api.nvidia.com');
+    } catch {
+      return false;
+    }
+  }
+
+  private isProductionRuntime(): boolean {
+    // Vercel Preview builds also run with NODE_ENV=production. VERCEL_ENV
+    // distinguishes Preview from the actual Production deployment.
+    if (process.env.VERCEL_ENV === 'production') return true;
+    return !process.env.VERCEL_ENV && process.env.NODE_ENV === 'production';
+  }
+
+  private isApprovedPrototypeEvaluation(): boolean {
+    return (
+      this.isPrototypeEndpoint() &&
+      !this.isProductionRuntime() &&
+      process.env.NVIDIA_ALLOW_PROTOTYPE_ENDPOINT === 'true'
+    );
+  }
+
   public getPricing(model?: string): { inputPricePerM: number; outputPricePerM: number } {
     const targetModel = model || this.defaultModel;
+    if (targetModel !== this.defaultModel) {
+      throw new AiPricingError(
+        `Only the configured NVIDIA model "${this.defaultModel}" is enabled; pricing for "${targetModel}" is not accepted.`,
+        this.id
+      );
+    }
+
     const inputRaw =
       this.optionsInputPrice ??
       process.env.NVIDIA_PRICE_INPUT_PER_MILLION?.trim() ??
@@ -79,9 +112,15 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       process.env.NVIDIA_PRICE_OUTPUT_PER_MILLION?.trim() ??
       process.env.AI_MODEL_OUTPUT_PRICE_PER_MILLION?.trim();
 
+    const zeroCostPrototypeAllowed =
+      this.isApprovedPrototypeEvaluation() && process.env.NVIDIA_PROTOTYPE_ZERO_COST === 'true';
+
     if (inputRaw === undefined || inputRaw === '' || outputRaw === undefined || outputRaw === '') {
+      if (zeroCostPrototypeAllowed && (inputRaw === undefined || inputRaw === '') && (outputRaw === undefined || outputRaw === '')) {
+        return { inputPricePerM: 0, outputPricePerM: 0 };
+      }
       throw new AiPricingError(
-        `Pricing configuration missing for provider "${this.id}" model "${targetModel}". Token pricing must be explicitly configured.`,
+        `Pricing configuration missing for provider "${this.id}" model "${targetModel}". Configure both input and output prices per million tokens.`,
         this.id
       );
     }
@@ -89,9 +128,17 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
     const inputPrice = typeof inputRaw === 'number' ? inputRaw : parseFloat(inputRaw);
     const outputPrice = typeof outputRaw === 'number' ? outputRaw : parseFloat(outputRaw);
 
-    if (!Number.isFinite(inputPrice) || inputPrice <= 0 || !Number.isFinite(outputPrice) || outputPrice <= 0) {
+    const zeroValuesAllowed = zeroCostPrototypeAllowed;
+    const invalidPrice =
+      !Number.isFinite(inputPrice) ||
+      !Number.isFinite(outputPrice) ||
+      inputPrice < 0 ||
+      outputPrice < 0 ||
+      (!zeroValuesAllowed && (inputPrice === 0 || outputPrice === 0));
+
+    if (invalidPrice) {
       throw new AiPricingError(
-        `Invalid pricing configuration for provider "${this.id}" model "${targetModel}". Input ($${inputRaw}) and output ($${outputRaw}) prices per million tokens must be positive finite numbers.`,
+        `Invalid pricing configuration for provider "${this.id}" model "${targetModel}". Prices must be positive finite numbers; zero is permitted only for an explicitly enabled non-production NVIDIA prototype evaluation.`,
         this.id
       );
     }
@@ -126,10 +173,27 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       }
     }
 
-    if (isTrialEndpoint && process.env.NODE_ENV === 'production') {
+    if (isTrialEndpoint && !this.isApprovedPrototypeEvaluation()) {
       throw new AiAuthenticationError(
-        'NVIDIA API Catalog trial endpoint (integrate.api.nvidia.com) is permanently prohibited in production. A commercial enterprise NIM or production agreement endpoint is required.',
+        'NVIDIA API Catalog trial endpoint (integrate.api.nvidia.com) is permanently prohibited in production. It is permitted only for explicitly enabled local or Preview synthetic evaluation. Configure a commercial endpoint for customer traffic.',
         this.id
+      );
+    }
+
+    // The API Catalog prototype is for synthetic evaluation only. This applies to
+    // every task and both configured models: support prompts can also contain personal
+    // information, so a document-task allowlist is not a sufficient privacy boundary.
+    if (isTrialEndpoint && request.metadata?.dataClassification !== 'synthetic') {
+      throw new AiAuthenticationError(
+        'The NVIDIA prototype endpoint accepts synthetic content only. Customer text, document content, and personal data require an approved commercial endpoint.',
+        this.id
+      );
+    }
+
+    const configuredModel = process.env.NVIDIA_MODEL?.trim();
+    if (configuredModel && configuredModel !== this.defaultModel) {
+      throw new AiInvalidInputError(
+        `NVIDIA_MODEL must be "${this.defaultModel}" before AI can run; legacy model configuration is rejected.`
       );
     }
 
@@ -145,9 +209,14 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
       throw new AiInvalidInputError('Chat messages array cannot be empty.');
     }
 
-    const model = request.model || this.defaultModel;
+    if (request.model && request.model !== this.defaultModel) {
+      throw new AiInvalidInputError(
+        `Only the configured NVIDIA model "${this.defaultModel}" is enabled for all tasks.`
+      );
+    }
+    const model = this.defaultModel;
 
-    // 4. Validate model pricing before issuing external request (fail closed if unknown/unpriced)
+    // 4. Validate the single model's pricing before issuing an external request.
     this.getPricing(model);
     const timeoutMs = request.timeoutMs || this.defaultTimeoutMs;
     const attemptId = request.attemptId || `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -169,9 +238,14 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
         max_tokens: request.maxTokens ?? 2048,
       };
 
-      if (request.responseFormat?.type === 'json_object') {
-        payload.response_format = { type: 'json_object' };
-      }
+      const effort = request.metadata?.reasoningEffort;
+      // Ultra supports none/medium/high reasoning. Medium is the default;
+      // structured parsing callers can opt out of extra reasoning tokens.
+      payload.reasoning_effort =
+        effort === 'none' || effort === 'medium' || effort === 'high' ? effort : 'medium';
+
+      // Native JSON response formatting is intentionally omitted for Ultra.
+      // Callers parse the response and validate it against their own schemas.
 
       const res = await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -215,7 +289,7 @@ export class NvidiaProviderAdapter implements AiProviderAdapter {
         promptTokens,
         completionTokens,
         totalTokens,
-        estimatedCostUsd: this.calculateCost(promptTokens, completionTokens),
+        estimatedCostUsd: this.calculateCost(promptTokens, completionTokens, model),
       };
 
       return {

@@ -1,8 +1,8 @@
 /**
- * DocuNexa — All 34 Tools Execution Access & Protection Verification Test Suite
+ * DocuNexa — All 44 Tools Execution Access & Protection Verification Test Suite
  *
  * Verifies:
- *  1. Complete enumeration of all 34 tools defined in src/config/tools.ts.
+ *  1. Complete enumeration of all 44 tools defined in src/config/tools.ts.
  *  2. Mapping of every tool to its exact client execution handler, processing action, and API route.
  *  3. Verification that signup-required access mode is strictly enforced prior to execution.
  *  4. Verification that unauthenticated users are rejected with code 'SIGNUP_REQUIRED'.
@@ -12,12 +12,16 @@
  */
 
 import assert from 'assert';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ALL_TOOLS, getToolBySlug } from '../src/config/tools';
 import { ToolItem } from '../src/types';
 import { assertToolExecutionAccess } from '../src/lib/tools/clientAccess';
+import { getPublicTools } from '../src/config/tools';
+import { getToolWorkloadClass } from '../src/lib/tools/toolUsagePolicy';
 
 console.log('================================================================');
-console.log('   DOCUNEXA — 34 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
+console.log('   DOCUNEXA — 44 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
 console.log('================================================================\n');
 
 interface TestRecord {
@@ -195,6 +199,11 @@ const TOOL_EXECUTION_MAP: Record<
     location: 'src/components/tools/RedactPdfTool.tsx',
     engineAction: 'redactPdfAreas',
   },
+  'batch-pdf-processing': {
+    handler: 'processFiles',
+    location: 'src/components/tools/BatchPdfProcessingTool.tsx',
+    engineAction: 'mergePdfs / splitPdfEveryNPages / performPdfCompression',
+  },
   'compare-pdf': {
     handler: 'handleCompare',
     location: 'src/components/tools/ComparePdfTool.tsx',
@@ -215,16 +224,61 @@ const TOOL_EXECUTION_MAP: Record<
     location: 'src/app/tools/[slug]/page.tsx',
     engineAction: 'convertPdfToMarkdown',
   },
+  'ai-pdf-translator': {
+    handler: 'AiPdfTranslatorTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'translatePdfDocument (local Amharic glossary)',
+  },
+  'ai-humanizer': {
+    handler: 'AiHumanizerTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'deterministic local phrase simplification',
+  },
+  'ai-writing-detector': {
+    handler: 'AiWritingDetectorTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'local writing statistics and descriptive signals',
+  },
+  'chat-with-pdf': {
+    handler: 'ChatWithPdfTool',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'PDF.js text extraction and local passage retrieval',
+  },
+  'secure-pdf-redaction': {
+    handler: 'handleRedactPdf',
+    location: 'src/components/tools/RedactPdfTool.tsx',
+    engineAction: 'trueRedactPdfPages',
+  },
+  'pdf-metadata-editor': {
+    handler: 'save',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'pdf-lib standard metadata setters',
+  },
+  'flatten-pdf': {
+    handler: 'flatten',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'pdf-lib AcroForm flatten',
+  },
+  'pdf-accessibility-checker': {
+    handler: 'inspect',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'PDF.js metadata and tagged structure inspection',
+  },
+  'extract-images-from-pdf': {
+    handler: 'extract',
+    location: 'src/components/tools/ActivatedComingSoonTools.tsx',
+    engineAction: 'PDF.js page rendering and JSZip export',
+  },
 };
 
 async function runTestSuite() {
   // ---------------------------------------------------------------------------
-  // Test 1: Complete inventory of all 34 tools
+  // Test 1: Complete inventory of all 44 tools
   // ---------------------------------------------------------------------------
   try {
-    assert.strictEqual(ALL_TOOLS.length, 34, `Expected exactly 34 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
+    assert.strictEqual(ALL_TOOLS.length, 44, `Expected exactly 44 tools in ALL_TOOLS, found ${ALL_TOOLS.length}`);
     const toolIds = new Set(ALL_TOOLS.map((t) => t.id));
-    assert.strictEqual(toolIds.size, 34, 'All 34 tool IDs must be unique');
+    assert.strictEqual(toolIds.size, 44, 'All 44 tool IDs must be unique');
 
     for (const tool of ALL_TOOLS) {
       assert.ok(tool.name && tool.name.length > 0, `Tool ${tool.id} must have a name`);
@@ -234,14 +288,14 @@ async function runTestSuite() {
       assert.ok(TOOL_EXECUTION_MAP[tool.id], `Tool ${tool.id} must have an execution path mapping`);
     }
 
-    record(1, 'All 34 tools cataloged with valid metadata and unique IDs', true,
-      `Verified exactly 34 unique tools with descriptions, categories, and slugs.`);
+    record(1, 'All 44 tools cataloged with valid metadata and unique IDs', true,
+      `Verified exactly 44 unique tools with descriptions, categories, and slugs.`);
   } catch (err: any) {
-    record(1, 'All 34 tools cataloged with valid metadata and unique IDs', false, err.message);
+    record(1, 'All 44 tools cataloged with valid metadata and unique IDs', false, err.message);
   }
 
   // ---------------------------------------------------------------------------
-  // Test 2: Execution path mapping for all 34 tools
+  // Test 2: Execution path mapping for all 44 tools
   // ---------------------------------------------------------------------------
   try {
     let universalCount = 0;
@@ -260,10 +314,10 @@ async function runTestSuite() {
 
     assert.strictEqual(flagshipCount, 1, 'Exactly 1 flagship tool');
     assert.strictEqual(universalCount, 22, 'Exactly 22 universal page tools');
-    assert.strictEqual(specializedCount, 11, 'Exactly 11 specialized component tools');
+    assert.strictEqual(specializedCount, 21, 'Exactly 21 specialized component tools');
 
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', true,
-      `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 11 specialized components.`);
+      `1 flagship (pdf-unit-cutter), 22 universal handlers (handleProcessTool), 21 specialized components.`);
   } catch (err: any) {
     record(2, 'Every tool mapped to dedicated client execution handler & processing engine', false, err.message);
   }
@@ -345,13 +399,13 @@ async function runTestSuite() {
         assert.strictEqual(result.allowed, true, `Tool ${tool.id} must execute freely in public mode`);
       }
 
-      record(3, 'Client execution guard halts processing across all 34 tools when unauthenticated', true,
-        `Verified assertToolExecutionAccess rejects 34/34 tools when unauthenticated and permits 34/34 when public/authenticated.`);
+      record(3, 'Client execution guard halts processing across all 44 tools when unauthenticated', true,
+        `Verified assertToolExecutionAccess rejects 44/44 tools when unauthenticated and permits 44/44 when public/authenticated.`);
     } finally {
       global.fetch = originalFetch;
     }
   } catch (err: any) {
-    record(3, 'Client execution guard halts processing across all 34 tools when unauthenticated', false, err.message);
+    record(3, 'Client execution guard halts processing across all 44 tools when unauthenticated', false, err.message);
   }
 
   // ---------------------------------------------------------------------------
@@ -364,13 +418,57 @@ async function runTestSuite() {
     }
 
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', true,
-      `All 34 tools maintain descriptive SEO metadata for crawler discovery.`);
+      `All 44 tools maintain descriptive SEO metadata for crawler discovery.`);
   } catch (err: any) {
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', false, err.message);
   }
 
+  // ---------------------------------------------------------------------------
+  // Test 5: Every public execution path must consume a daily quota
+  // ---------------------------------------------------------------------------
+  try {
+    const uniqueLocations = new Set(Object.values(TOOL_EXECUTION_MAP).map((mapping) => mapping.location));
+    for (const location of uniqueLocations) {
+      const source = readFileSync(resolve(process.cwd(), location), 'utf8');
+      assert.ok(
+        source.includes('assertToolExecutionAccess'),
+        `Execution handler family ${location} must call the shared server execution/quota guard`
+      );
+    }
+
+    for (const tool of getPublicTools()) {
+      assert.ok(getToolWorkloadClass(tool.id), `Public tool ${tool.id} must have a daily quota class`);
+    }
+
+    const unitCutterSource = readFileSync(
+      resolve(process.cwd(), 'src/app/tools/pdf-unit-cutter/page.tsx'),
+      'utf8'
+    );
+    const analysisHandlerStart = unitCutterSource.indexOf('const handleAnalyze = async');
+    const analysisHandlerEnd = unitCutterSource.indexOf('// Switch between Level 1', analysisHandlerStart);
+    assert.ok(analysisHandlerStart >= 0 && analysisHandlerEnd > analysisHandlerStart, 'PDF Unit Cutter analysis handler must exist');
+    const analysisHandler = unitCutterSource.slice(analysisHandlerStart, analysisHandlerEnd);
+    const analysisQuotaCheck = analysisHandler.indexOf("assertToolExecutionAccess('pdf-unit-cutter')");
+    const expensiveExtraction = analysisHandler.indexOf('extractPdfTextPages(');
+    assert.ok(
+      analysisQuotaCheck >= 0 && expensiveExtraction > analysisQuotaCheck,
+      'PDF Unit Cutter must consume the daily allowance before full-document page extraction begins'
+    );
+
+    const verificationRoute = readFileSync(
+      resolve(process.cwd(), 'src/app/api/tools/[slug]/verify-access/route.ts'),
+      'utf8'
+    );
+    assert.ok(verificationRoute.includes('consumeToolDailyQuota'), 'The server verification route must consume the daily allowance.');
+
+    record(5, 'All public tools are wired to server-enforced per-tool daily quotas', true,
+      `Verified ${getPublicTools().length} public tools have a quota class and every execution-handler family uses assertToolExecutionAccess.`);
+  } catch (err: any) {
+    record(5, 'All public tools are wired to server-enforced per-tool daily quotas', false, err.message);
+  }
+
   console.log('----------------------------------------------------------------');
-  console.log(`ALL 34 TOOLS TEST RESULTS: ${records.filter((r) => r.passed).length} / ${records.length} PASSED`);
+  console.log(`ALL 44 TOOLS TEST RESULTS: ${records.filter((r) => r.passed).length} / ${records.length} PASSED`);
   console.log('----------------------------------------------------------------\n');
 
   if (records.some((r) => !r.passed)) {

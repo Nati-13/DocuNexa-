@@ -68,3 +68,43 @@ if (fs.existsSync(srcCmaps)) {
 }
 
 console.log(`[copy-pdf-assets] Successfully copied ${copied} standard font assets to public/standard_fonts/`);
+
+/**
+ * Tesseract.js defaults to resolving its worker script through its bundled
+ * module URL. That resolution is fragile in bundled Next.js client chunks.
+ * Copy the worker and every matching WebAssembly core build to stable same-origin
+ * paths so the browser worker can load without depending on the CDN for its code.
+ */
+const ocrPublicDir = path.join(__dirname, '..', 'public', 'ocr');
+const ocrCorePublicDir = path.join(ocrPublicDir, 'core');
+const tesseractPackageDir = path.join(__dirname, '..', 'node_modules', 'tesseract.js');
+const tesseractCoreDir = path.join(__dirname, '..', 'node_modules', 'tesseract.js-core');
+const tesseractWorkerSource = path.join(tesseractPackageDir, 'dist', 'worker.min.js');
+const tesseractWorkerDestination = path.join(ocrPublicDir, 'worker.min.js');
+
+if (fs.existsSync(tesseractWorkerSource) && fs.existsSync(tesseractCoreDir)) {
+  fs.mkdirSync(ocrCorePublicDir, { recursive: true });
+  fs.copyFileSync(tesseractWorkerSource, tesseractWorkerDestination);
+
+  const coreFiles = fs.readdirSync(tesseractCoreDir).filter((file) =>
+    /^tesseract-core.*\.(?:js|wasm)$/.test(file)
+  );
+  for (const file of coreFiles) {
+    fs.copyFileSync(
+      path.join(tesseractCoreDir, file),
+      path.join(ocrCorePublicDir, file)
+    );
+  }
+
+  for (const [source, destination] of [
+    [path.join(tesseractPackageDir, 'LICENSE'), path.join(ocrPublicDir, 'TESSERACT-LICENSE.txt')],
+    [path.join(tesseractCoreDir, 'LICENSE'), path.join(ocrPublicDir, 'TESSERACT-CORE-LICENSE.txt')],
+  ]) {
+    if (fs.existsSync(source)) fs.copyFileSync(source, destination);
+  }
+
+  console.log(`[copy-pdf-assets] Copied Tesseract worker and ${coreFiles.length} WASM core assets to public/ocr/.`);
+} else {
+  console.warn('[copy-pdf-assets] Tesseract OCR assets were not found in node_modules; OCR worker will not be available.');
+}
+

@@ -21,12 +21,14 @@ import {
   AiCircuitBreakerOpenError,
   AiProviderUnavailableError,
   AiInvalidInputError,
+  AiUsageSettlementError,
 } from './types';
 import { CircuitBreaker } from './circuitBreaker';
 import { NvidiaProviderAdapter } from './providers/nvidiaAdapter';
 import { SecondaryProviderAdapter } from './providers/secondaryAdapter';
 import { AiUsageLedger } from './usageLedger';
 import { isAiEnabled } from '../security/killSwitches';
+import { resolveNvidiaModel } from './modelRouting';
 
 export interface GatewayEvent {
   type:
@@ -105,11 +107,17 @@ export class AiGateway {
    * reservation, and policy-guarded dynamic failover.
    */
   public async executeChat(request: AiChatRequest, signal?: AbortSignal): Promise<AiChatResponse> {
+    // Every NVIDIA task resolves to the one configured Nemotron 3 Ultra model.
+    // Per-request model overrides are rejected by resolveNvidiaModel.
+    const routedRequest: AiChatRequest = {
+      ...request,
+      model: resolveNvidiaModel(request.metadata?.task, request.model),
+    };
     const startTime = Date.now();
     this.emitEvent({
       type: 'REQUEST_START',
-      requestId: request.requestId,
-      model: request.model || this.primaryProvider.defaultModel,
+      requestId: routedRequest.requestId,
+      model: routedRequest.model,
       timestamp: startTime,
     });
 
@@ -119,43 +127,45 @@ export class AiGateway {
     }
 
     // 2. Input Validation Check (Fail-fast non-retryable 400)
-    if (!request.requestId || typeof request.requestId !== 'string') {
+    if (!routedRequest.requestId || typeof routedRequest.requestId !== 'string') {
       throw new AiInvalidInputError('Missing or invalid requestId');
     }
-    if (!request.messages || !Array.isArray(request.messages) || request.messages.length === 0) {
+    if (!routedRequest.messages || !Array.isArray(routedRequest.messages) || routedRequest.messages.length === 0) {
       throw new AiInvalidInputError('AI chat request must contain at least one message');
     }
 
-    // 3. Provider Pricing Pre-Flight Check
-    const estimatedTokens = request.maxTokens ? Math.min(request.maxTokens, 2048) : 1000;
-    // Calculate conservative estimated cost using primary provider's pricing (fails fast on unpriced/invalid model)
-    const estimatedCostUsd = this.primaryProvider.calculateCost(estimatedTokens, estimatedTokens, request.model);
+    // 3. Provider Pricing Pre-Flight Check, using the exact model selected for this task.
+    const estimatedTokens = routedRequest.maxTokens ? Math.min(routedRequest.maxTokens, 2048) : 1000;
+    const estimatedCostUsd = this.primaryProvider.calculateCost(estimatedTokens, estimatedTokens, routedRequest.model);
 
     // 4. Token Quota & Spending Ceiling Reservation
     const { reservationId } = await this.usageLedger.reserve({
-      userId: request.userId,
-      requestId: request.requestId,
-      tier: request.planId,
+      userId: routedRequest.userId,
+      requestId: routedRequest.requestId,
+      tier: routedRequest.planId,
       estimatedTokens,
       estimatedCostUsd,
+      provider: this.primaryProvider.id,
+      model: routedRequest.model,
     });
 
     try {
-      // 3. Attempt Primary Provider
-      const response = await this.executeWithPrimary(request, reservationId, signal);
+      const response = await this.executeWithPrimary(routedRequest, reservationId, signal);
       return response;
     } catch (primaryErr: any) {
-      // Determine if error is eligible for fallback failover
       const isEligibleForFailover =
         primaryErr instanceof AiGatewayError ? primaryErr.isFailoverEligible : false;
 
-      // If NOT eligible for failover (e.g. 400 invalid input, 401 auth, prompt injection, quota exceeded), cancel and throw
       if (!isEligibleForFailover) {
-        await this.usageLedger.cancel(reservationId);
+        // A provider may already have returned a billable response. If durable
+        // settlement failed, retain the reservation for reconciliation instead
+        // of releasing quota/spend or sending a duplicate fallback request.
+        if (!(primaryErr instanceof AiUsageSettlementError)) {
+          await this.usageLedger.cancel(reservationId);
+        }
         throw primaryErr;
       }
 
-      // Check if Secondary Provider is configured and circuit breaker allows execution
       const isSecondaryReady =
         this.secondaryProvider.isConfigured() && this.secondaryBreaker.canExecute();
 
@@ -164,16 +174,14 @@ export class AiGateway {
         throw primaryErr;
       }
 
-      // 4. Validate Secondary Pricing and reserve difference before dispatch
       let secondaryEstimatedCost: number;
       try {
         secondaryEstimatedCost = this.secondaryProvider.calculateCost(
           estimatedTokens,
           estimatedTokens,
-          request.model
+          this.secondaryProvider.defaultModel
         );
       } catch (pricingErr: any) {
-        // Missing or invalid secondary pricing -> reject failover safely
         await this.usageLedger.cancel(reservationId);
         throw new AiProviderUnavailableError(
           `Primary provider failed (${primaryErr.message}) and secondary fallback rejected due to invalid pricing: ${pricingErr.message}`,
@@ -182,41 +190,44 @@ export class AiGateway {
         );
       }
 
-      // If secondary is more expensive than initial reservation, atomically reserve difference
       if (secondaryEstimatedCost > estimatedCostUsd) {
         const deltaCost = secondaryEstimatedCost - estimatedCostUsd;
         try {
           await this.usageLedger.increaseReservation(reservationId, deltaCost);
         } catch (budgetErr: any) {
-          // Cannot afford more expensive secondary provider -> cancel and reject fallback
           await this.usageLedger.cancel(reservationId);
           throw budgetErr;
         }
       }
 
-      // 5. Attempt Secondary Provider (Dynamic Fallback)
       this.emitEvent({
         type: 'FALLBACK_TRIGGERED',
-        requestId: request.requestId,
+        requestId: routedRequest.requestId,
         providerId: this.secondaryProvider.id,
         error: primaryErr.message,
         timestamp: Date.now(),
       });
 
       try {
-        const fallbackResponse = await this.executeWithSecondary(request, reservationId, signal);
-        return fallbackResponse;
+        const fallbackRequest: AiChatRequest = {
+          ...routedRequest,
+          model: this.secondaryProvider.defaultModel,
+        };
+        return await this.executeWithSecondary(fallbackRequest, reservationId, signal);
       } catch (secondaryErr: any) {
-        await this.usageLedger.cancel(reservationId);
+        if (!(secondaryErr instanceof AiUsageSettlementError)) {
+          await this.usageLedger.cancel(reservationId);
+        }
         this.emitEvent({
           type: 'FALLBACK_FAILURE',
-          requestId: request.requestId,
+          requestId: routedRequest.requestId,
           providerId: this.secondaryProvider.id,
           error: secondaryErr.message,
           timestamp: Date.now(),
         });
-
-        // Throw descriptive error detailing both failures
+        if (secondaryErr instanceof AiUsageSettlementError) {
+          throw secondaryErr;
+        }
         throw new AiProviderUnavailableError(
           `Primary provider failed (${primaryErr.message}) and secondary fallback failed (${secondaryErr.message}).`,
           this.secondaryProvider.id,
@@ -245,8 +256,15 @@ export class AiGateway {
       const response = await this.primaryProvider.executeChat(request, signal);
       this.primaryBreaker.recordSuccess();
 
-      // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
+      // Settle usage atomically. If settlement fails, preserve the reservation:
+      // the provider may already have charged us, so never release it or fail over.
+      try {
+        await this.usageLedger.settle(reservationId, response.usage, this.primaryProvider.id, response.model);
+      } catch (settlementError: any) {
+        throw new AiUsageSettlementError(
+          `Primary provider returned a response, but durable usage settlement failed. Reservation ${reservationId} remains active for reconciliation: ${settlementError?.message || 'unknown database error'}`
+        );
+      }
 
       this.emitEvent({
         type: 'PRIMARY_SUCCESS',
@@ -286,8 +304,15 @@ export class AiGateway {
       const response = await this.secondaryProvider.executeChat(request, signal);
       this.secondaryBreaker.recordSuccess();
 
-      // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
+      // Settle usage atomically. Preserve the reservation on failure because the
+      // fallback provider may already have charged for this completed response.
+      try {
+        await this.usageLedger.settle(reservationId, response.usage, this.secondaryProvider.id, response.model);
+      } catch (settlementError: any) {
+        throw new AiUsageSettlementError(
+          `Fallback provider returned a response, but durable usage settlement failed. Reservation ${reservationId} remains active for reconciliation: ${settlementError?.message || 'unknown database error'}`
+        );
+      }
 
       this.emitEvent({
         type: 'FALLBACK_SUCCESS',

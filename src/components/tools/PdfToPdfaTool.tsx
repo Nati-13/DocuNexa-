@@ -69,6 +69,13 @@ export function PdfToPdfaTool() {
     setResultFiles(null);
     setValidationReport(null);
     setPreScanReport(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+      try { await pdfJsDocRef.current.destroy(); } catch { /* best-effort cleanup */ }
+      pdfJsDocRef.current = null;
+    }
 
     try {
       const buffer = await selected.arrayBuffer();
@@ -159,11 +166,29 @@ export function PdfToPdfaTool() {
         },
       });
 
+      const preflight = result.validationReport;
+      if (
+        !preflight ||
+        preflight.overallStatus !== 'PREFLIGHT_PASSED_UNVERIFIED' ||
+        preflight.rulesFailed > 0
+      ) {
+        setValidationReport(preflight || null);
+        setResultFiles(null);
+        const failures = preflight?.ruleResults
+          .filter((rule) => rule.status === 'FAIL')
+          .slice(0, 6)
+          .map((rule) => rule.ruleId + ': ' + rule.title + ' — ' + rule.message) || [];
+        throw new Error(
+          'PDF/A-2b preflight did not pass. The candidate file is withheld and cannot be downloaded as a successful archival conversion.' +
+          (failures.length ? ' Failed checks: ' + failures.join(' | ') : ' The preflight report was missing or incomplete.')
+        );
+      }
+
       setProgress(100);
-      setStatusText('Complete!');
+      setStatusText('Preflight passed — external archival certification is still unverified.');
       await new Promise((r) => setTimeout(r, 150));
 
-      setValidationReport(result.validationReport);
+      setValidationReport(preflight);
       setResultFiles([
         {
           name: result.filename,

@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Check, ShieldCheck, Zap, ArrowRight, Loader2, AlertCircle, Tag, Sparkles, Clock, Globe } from 'lucide-react';
 import { PLAN_CATALOG, PlanId, getPlan, isUserAdFree, isUserPro, isPaidPlan } from '@/lib/planCatalog';
 import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
+import { getDailyRunLimitSummary } from '@/lib/tools/toolUsagePolicy';
 
 export function PlanSelection() {
   const router = useRouter();
@@ -346,7 +347,8 @@ export function PlanSelection() {
           <div className="space-y-4">
             <div className="space-y-1">
               <h2 className="font-serif text-xl font-bold text-ink">FREE</h2>
-              <p className="text-xs text-muted">Core tools for everyone.</p>
+              <p className="text-xs text-muted">Ad-supported access to all 43 public tools with per-tool daily run allowances.</p>
+              <p className="rounded-md bg-paper border border-border p-2 text-[11px] text-muted">Daily limits: {getDailyRunLimitSummary('free')}. Each tool has its own allowance; limits reset at 00:00 UTC.</p>
             </div>
 
             <div className="flex items-baseline gap-1">
@@ -357,7 +359,7 @@ export function PlanSelection() {
             <ul className="space-y-2.5 pt-4 border-t border-border text-xs text-ink">
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
-                <span>All 34 core PDF tools</span>
+                <span>All 43 public tools</span>
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
@@ -407,7 +409,8 @@ export function PlanSelection() {
                 <h2 className="font-serif text-xl font-bold text-ink">{standardPlan.name.toUpperCase()}</h2>
                 <span className="text-2xs font-semibold px-1.5 py-0.5 rounded bg-brand/10 text-brand">Ad-Free</span>
               </div>
-              <p className="text-xs text-muted">Distraction-free document processing.</p>
+              <p className="text-xs text-muted">Ad-free access to all 43 public tools, with standard daily processing allowances.</p>
+              <p className="rounded-md bg-paper border border-border p-2 text-[11px] text-muted">Daily limits: {getDailyRunLimitSummary('standard')}. Each tool has its own allowance; limits reset at 00:00 UTC.</p>
             </div>
 
             <div className="space-y-1">
@@ -424,7 +427,7 @@ export function PlanSelection() {
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
-                <span>Full access to all PDF tools</span>
+                <span>All 43 public tools with daily per-tool limits</span>
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
@@ -472,7 +475,8 @@ export function PlanSelection() {
                   Pro Access
                 </span>
               </div>
-              <p className="text-xs text-muted">Early access and priority tools.</p>
+              <p className="text-xs text-muted">Ad-free Pro access, larger daily allowances, and early access to eligible new tools.</p>
+              <p className="rounded-md bg-paper border border-border p-2 text-[11px] text-muted">Daily limits: {getDailyRunLimitSummary('pro')}. Each tool has its own allowance; limits reset at 00:00 UTC.</p>
             </div>
 
             <div className="space-y-1">

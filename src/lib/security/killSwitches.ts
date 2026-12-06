@@ -35,6 +35,14 @@ export interface KillSwitchStatus {
  * 4. Missing, empty, or invalid configuration values fail-closed to disabled.
  */
 export function isAiEnabled(): boolean {
+  // Production hard block: the current usage ledger is process-local and cannot
+  // enforce durable cross-instance quotas or spend ceilings on serverless Vercel.
+  // Keep all Production AI disabled until a persistent shared ledger and the
+  // required commercial/privacy approvals are implemented and reviewed.
+  if (process.env.VERCEL_ENV === 'production') {
+    return false;
+  }
+
   // 1. Emergency kill switch always overrides any enable setting (fail-closed)
   if (process.env.DOCUNEXA_KILL_SWITCH_AI === 'true') {
     return false;

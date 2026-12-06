@@ -518,12 +518,12 @@ async function runTests() {
     assert.strictEqual(wb.SheetNames.length, 3);
   });
 
-  await test('Synthetic Engine: out-of-bounds page filtering resilience', async () => {
+  await test('Synthetic Engine: rejects mixed valid and out-of-bounds page selections', async () => {
     const pdfBuf = await createMultiPageTablePdf(3);
-    // Page 0 and 99 are out of bounds; page 2 is valid
-    const result = await convertPdfToExcel(pdfBuf, 'resilient_ledger', undefined, { pages: [0, 2, 99] });
-    assert.strictEqual(result.success, true);
-    assert.strictEqual(result.pagesProcessed, 1);
+    await assert.rejects(
+      () => convertPdfToExcel(pdfBuf, 'bounded_ledger', undefined, { pages: [0, 2, 99] }),
+      /page selections must be whole numbers from 1 to 3/i
+    );
   });
 
   // =========================================================================

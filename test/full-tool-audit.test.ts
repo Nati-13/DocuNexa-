@@ -142,8 +142,23 @@ async function runFullAudit() {
 
   // 9. Compress PDF
   console.log('\n--- 9. Testing Compress PDF ---');
-  const compressResult = await compressPdf(basePdfBuf, 'balanced');
-  record('Compress PDF', compressResult.bytes.byteLength > 0, `Optimized document streams (size: ${compressResult.newSize} bytes)`);
+  const metadataInput = await PDFDocument.load(basePdfBuf.slice(0));
+  metadataInput.setTitle('COMPRESSION_METADATA_SENTINEL');
+  metadataInput.setAuthor('Compression QA');
+  const metadataBytes = await metadataInput.save();
+  const compressResult = await compressPdf(metadataBytes.buffer.slice(metadataBytes.byteOffset, metadataBytes.byteOffset + metadataBytes.byteLength) as ArrayBuffer, 'balanced');
+  record('Compress PDF', compressResult.bytes.byteLength > 0, `Re-serialized PDF structure (size: ${compressResult.newSize} bytes)`);
+  const compressedVerification = await PDFDocument.load(compressResult.bytes);
+  record(
+    'Compress PDF Preserves Standard Metadata',
+    compressedVerification.getTitle() === 'COMPRESSION_METADATA_SENTINEL' && compressedVerification.getAuthor() === 'Compression QA',
+    'Title and author metadata remain intact after lossless serialization'
+  );
+  record(
+    'Compress PDF Reports Measured Signed Delta',
+    compressResult.reductionPercent === Math.round(((compressResult.originalSize - compressResult.newSize) / compressResult.originalSize) * 100),
+    'Positive is saved bytes; negative is file growth; no fabricated percentage is returned'
+  );
 
   // 10. Crop PDF
   console.log('\n--- 10. Testing Crop PDF ---');
@@ -213,7 +228,10 @@ async function runFullAudit() {
   // 16. AI Document Intelligence
   console.log('\n--- 16. Testing AI Intelligence Provider ---');
   const aiProvider = getAIProvider();
-  const summary = await aiProvider.summarizeDocument('This is a curriculum text about cellular biology and genetics.', 'Biology.pdf');
+  const summary = await aiProvider.summarizeDocument(
+    'The key function of cellular biology is to explain how cells operate. This important field connects genetics with inherited traits.',
+    'Biology.pdf'
+  );
   record('AI Summarizer', summary.overview.length > 0 && summary.keyPoints.length > 0, `Generated structured summary with ${summary.keyPoints.length} key points`);
 
   console.log('\n================================================================');

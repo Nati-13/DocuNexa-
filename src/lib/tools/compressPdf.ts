@@ -44,13 +44,15 @@ export async function performPdfCompression(
 
   const byteDelta = originalSize - newSize;
   const isLarger = newSize > originalSize;
-  const deltaPercent = Math.round(Math.abs((byteDelta / originalSize) * 100));
+  const deltaPercent = Math.round(Math.abs((byteDelta / Math.max(1, originalSize)) * 100));
 
   let summaryText = '';
   if (isLarger) {
-    summaryText = `Output is ${deltaPercent}% larger than the original (original document was already pre-compressed).`;
+    summaryText = `Output is larger by ${Math.abs(byteDelta)} bytes (${deltaPercent}%); no size reduction was achieved.`;
+  } else if (byteDelta === 0) {
+    summaryText = 'Output size was unchanged.';
   } else if (deltaPercent === 0) {
-    summaryText = 'Document is already optimal. No significant size reduction achievable.';
+    summaryText = `Output is ${byteDelta} bytes smaller (less than 1% reduction).`;
   } else {
     summaryText = `Saved ${deltaPercent}% (${Math.round(byteDelta / 1024)} KB reduction).`;
   }
@@ -58,6 +60,8 @@ export async function performPdfCompression(
   // STRICT DUAL-PARSER VERIFICATION:
   // Reopen with both pdf-lib and PDF.js before confirming success
   onProgress?.(80, 'Verifying compressed PDF structure with dual parsers...');
+  let loadingTask: any = null;
+  let pdfjsDoc: any = null;
   try {
     // 1. pdf-lib verification
     const verifyDoc = await PDFDocument.load(newBytes, { ignoreEncryption: true });
@@ -67,13 +71,20 @@ export async function performPdfCompression(
 
     // 2. PDF.js verification
     const pdfjs = await getPdfJs();
-    const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(newBytes.slice(0)));
-    const pdfjsDoc = await loadingTask.promise;
+    loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(newBytes.slice(0)));
+    pdfjsDoc = await loadingTask.promise;
     if (pdfjsDoc.numPages === 0) {
       throw new Error('Compressed PDF failed verification in PDF.js.');
     }
   } catch (err: any) {
     throw new Error(`Compression verification failed: Output file could not be parsed: ${err.message || err}`);
+  } finally {
+    try {
+      if (pdfjsDoc) await pdfjsDoc.destroy();
+      else if (loadingTask) await loadingTask.destroy();
+    } catch {
+      // Parser cleanup is best-effort; it must not turn a verified output into a failure.
+    }
   }
 
   onProgress?.(100, 'Compression complete and verified!');
