@@ -16,6 +16,7 @@ import { convertPdfToPowerPoint as convertPdfToPptx } from '../src/lib/tools/pdf
 import { convertPdfToExcel } from '../src/lib/tools/pdfToExcel';
 import { parsePdfPageSelectionInput, resolvePdfPageSelection } from '../src/lib/tools/pdfPageSelection';
 import { compileScanFilesToPdf } from '../src/lib/tools/scanToPdf';
+import { convertPdfToMarkdown } from '../src/lib/tools/pdfToMarkdown';
 
 function toArrayBuffer(value: Uint8Array | ArrayBuffer): ArrayBuffer {
   if (value instanceof ArrayBuffer) return value;
@@ -330,6 +331,29 @@ async function run() {
     assert.match(result.translatedText, /Cobalt artifact phrase remains exactly as written/);
   });
 
+
+  await test('PDF to Markdown: preserves readable text, marks blank pages, and rejects oversized PDFs', async () => {
+    const source = await createTextPdf([
+      'CHAPTER 1 MARKDOWN HEADING',
+      '',
+      'Final paragraph sentinel must be present in the Markdown output.',
+    ]);
+    const result = await convertPdfToMarkdown(toArrayBuffer(source), 'markdown-integrity');
+    assert.equal(result.totalPages, 3);
+    assert.ok(result.wordCount > 5);
+    assert.match(result.markdown, /CHAPTER 1 MARKDOWN HEADING/);
+    assert.match(result.markdown, /Final paragraph sentinel/);
+    assert.match(result.markdown, /Page 2: no selectable text/);
+    assert.ok(result.bytes.byteLength > 0);
+
+    const oversized = await PDFDocument.create();
+    for (let index = 0; index < 201; index += 1) oversized.addPage([100, 100]);
+    const oversizedBytes = await oversized.save();
+    await assert.rejects(
+      () => convertPdfToMarkdown(toArrayBuffer(oversizedBytes), 'oversized-markdown'),
+      /up to 200 pages/i
+    );
+  });
 
   await test('Document Summarizer reports blank pages and extracts every readable page', async () => {
     const source = await createTextPdf([
