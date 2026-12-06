@@ -207,6 +207,16 @@ async function run() {
     assert.ok(flattened.includes('DOCX_FINAL_PARAGRAPH_SENTINEL'));
   });
 
+  await test('PDF to Word: scanned/image-only PDFs are rejected with an OCR-first message, not a placeholder DOCX', async () => {
+    const blank = await PDFDocument.create();
+    blank.addPage([595, 842]);
+    const bytes = await blank.save();
+    await assert.rejects(
+      () => convertPdfToWord(toArrayBuffer(bytes), 'scanned-only'),
+      /no selectable text.*OCR PDF first/i
+    );
+  });
+
   await test('Word: unsupported Amharic characters fail clearly rather than producing a lossy PDF', async () => {
     const input = await makeDocx(['Amharic አማርኛ']);
     await assert.rejects(() => convertWordToPdf(input, 'amharic-docx'), /U\+1200|unsupported script/i);
@@ -490,6 +500,16 @@ async function run() {
     assert.equal(prepared.pdfBuffer, input);
     const normalized = await PDFDocument.load(prepared.pdfBuffer);
     assert.equal(normalized.getPageCount(), 1);
+  });
+
+  await test('OCR: oversized render dimensions are rejected before creating the OCR WebAssembly worker', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([3200, 3200]); // 2x viewport is 6,400 x 6,400 (above the 20M pixel/page cap)
+    const bytes = await doc.save();
+    await assert.rejects(
+      () => performPdfOcr(toArrayBuffer(bytes), 'oversized-render', 'eng'),
+      /exceeds the safe canvas size/i
+    );
   });
 
   await test('OCR: page-count limit is enforced before an expensive OCR worker is created', async () => {
