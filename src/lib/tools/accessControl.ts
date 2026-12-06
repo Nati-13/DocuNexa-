@@ -84,15 +84,8 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
   const normalized = (toolIdOrSlug || '').toLowerCase().trim();
   const accessMode = await getToolAccessMode(normalized);
 
-  if (accessMode === 'public') {
-    return {
-      allowed: true,
-      toolId: normalized,
-      accessMode: 'public',
-    };
-  }
-
-  // signup_required: enforce verified Supabase authentication
+  // Public tools may run as a guest, but a verified signed-in user must
+  // still be identified so their subscription-specific daily allowance applies.
   try {
     const supabase = await createServerSupabaseClient();
     const {
@@ -100,7 +93,7 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
       error,
     } = await supabase.auth.getUser();
 
-    if (error || !user) {
+    if (accessMode === 'signup_required' && (error || !user)) {
       return {
         allowed: false,
         toolId: normalized,
@@ -111,12 +104,20 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
     }
 
     return {
-      allowed: true,
+      allowed: accessMode === 'public' || Boolean(user && !error),
       toolId: normalized,
-      accessMode: 'signup_required',
-      userId: user.id,
+      accessMode,
+      userId: !error && user ? user.id : null,
     };
   } catch {
+    if (accessMode === 'public') {
+      return {
+        allowed: true,
+        toolId: normalized,
+        accessMode: 'public',
+        userId: null,
+      };
+    }
     return {
       allowed: false,
       toolId: normalized,
