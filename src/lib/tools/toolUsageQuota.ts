@@ -1,7 +1,7 @@
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { getToolBySlug } from '@/config/tools';
 import { getClientIp, hashClientIdentifier, isRateLimited, readInMemoryRateLimitBucket } from '@/lib/security/rateLimit';
-import { getToolDailyRunLimit, getToolWorkloadClass, ToolQuotaTier, ToolDailyQuotaView } from './toolUsagePolicy';
+import { getToolDailyRunLimit, getToolWorkloadClass, resolveQuotaTier, secondsUntilUtcMidnight, ToolQuotaTier, ToolDailyQuotaView } from './toolUsagePolicy';
 
 export type ToolDailyQuota = ToolDailyQuotaView;
 
@@ -16,31 +16,6 @@ function utcDay(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-export function secondsUntilUtcMidnight(now: Date = new Date()): number {
-  const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-  return Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000));
-}
-
-export function resolveQuotaTier(profile: {
-  plan?: string | null;
-  subscription_expires_at?: string | null;
-  is_lifetime_ad_free?: boolean | null;
-} | null, now: Date): ToolQuotaTier {
-  if (!profile) return 'free';
-  if (profile.is_lifetime_ad_free === true || profile.plan === 'ad_free') return 'lifetime';
-
-  const expiresAt = profile.subscription_expires_at
-    ? new Date(profile.subscription_expires_at).getTime()
-    : 0;
-  const active = Number.isFinite(expiresAt) && expiresAt > now.getTime();
-  if (!active) return 'free';
-
-  if (profile.plan === 'weekly_pro' || profile.plan === 'monthly_pro' || profile.plan === 'yearly_pro') {
-    return 'pro';
-  }
-  if (['weekly', 'monthly', 'yearly'].includes(profile.plan || '')) return 'standard';
-  return 'free';
-}
 
 async function resolveQuotaContext(req: Request, toolIdOrSlug: string, now: Date) {
   const toolId = (toolIdOrSlug || '').trim().toLowerCase();
