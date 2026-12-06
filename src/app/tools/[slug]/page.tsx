@@ -2196,6 +2196,7 @@ export default function UniversalToolPage() {
                             <input
                               type="checkbox"
                               checked={Boolean(formValues[f.name])}
+                              disabled={f.isReadOnly}
                               onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.checked })}
                               className="rounded border-border text-brand focus:ring-brand w-4 h-4"
                             />
@@ -2204,6 +2205,7 @@ export default function UniversalToolPage() {
                         ) : f.type === 'dropdown' && f.options && f.options.length > 0 ? (
                           <select
                             value={String(formValues[f.name] || '')}
+                            disabled={f.isReadOnly}
                             onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.value })}
                             className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-xs font-medium text-ink"
                           >
@@ -2217,6 +2219,7 @@ export default function UniversalToolPage() {
                           <input
                             type="text"
                             value={String(formValues[f.name] || '')}
+                            disabled={f.isReadOnly}
                             onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.value })}
                             className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-xs text-ink"
                           />
