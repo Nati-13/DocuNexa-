@@ -21,6 +21,7 @@ import {
   AiCircuitBreakerOpenError,
   AiProviderUnavailableError,
   AiInvalidInputError,
+  AiUsageSettlementError,
 } from './types';
 import { CircuitBreaker } from './circuitBreaker';
 import { NvidiaProviderAdapter } from './providers/nvidiaAdapter';
@@ -144,6 +145,8 @@ export class AiGateway {
       tier: routedRequest.planId,
       estimatedTokens,
       estimatedCostUsd,
+      provider: this.primaryProvider.id,
+      model: routedRequest.model,
     });
 
     try {
@@ -154,7 +157,12 @@ export class AiGateway {
         primaryErr instanceof AiGatewayError ? primaryErr.isFailoverEligible : false;
 
       if (!isEligibleForFailover) {
-        await this.usageLedger.cancel(reservationId);
+        // A provider may already have returned a billable response. If durable
+        // settlement failed, retain the reservation for reconciliation instead
+        // of releasing quota/spend or sending a duplicate fallback request.
+        if (!(primaryErr instanceof AiUsageSettlementError)) {
+          await this.usageLedger.cancel(reservationId);
+        }
         throw primaryErr;
       }
 
@@ -207,7 +215,9 @@ export class AiGateway {
         };
         return await this.executeWithSecondary(fallbackRequest, reservationId, signal);
       } catch (secondaryErr: any) {
-        await this.usageLedger.cancel(reservationId);
+        if (!(secondaryErr instanceof AiUsageSettlementError)) {
+          await this.usageLedger.cancel(reservationId);
+        }
         this.emitEvent({
           type: 'FALLBACK_FAILURE',
           requestId: routedRequest.requestId,
@@ -215,6 +225,9 @@ export class AiGateway {
           error: secondaryErr.message,
           timestamp: Date.now(),
         });
+        if (secondaryErr instanceof AiUsageSettlementError) {
+          throw secondaryErr;
+        }
         throw new AiProviderUnavailableError(
           `Primary provider failed (${primaryErr.message}) and secondary fallback failed (${secondaryErr.message}).`,
           this.secondaryProvider.id,
@@ -243,8 +256,15 @@ export class AiGateway {
       const response = await this.primaryProvider.executeChat(request, signal);
       this.primaryBreaker.recordSuccess();
 
-      // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
+      // Settle usage atomically. If settlement fails, preserve the reservation:
+      // the provider may already have charged us, so never release it or fail over.
+      try {
+        await this.usageLedger.settle(reservationId, response.usage, this.primaryProvider.id, response.model);
+      } catch (settlementError: any) {
+        throw new AiUsageSettlementError(
+          `Primary provider returned a response, but durable usage settlement failed. Reservation ${reservationId} remains active for reconciliation: ${settlementError?.message || 'unknown database error'}`
+        );
+      }
 
       this.emitEvent({
         type: 'PRIMARY_SUCCESS',
@@ -284,8 +304,15 @@ export class AiGateway {
       const response = await this.secondaryProvider.executeChat(request, signal);
       this.secondaryBreaker.recordSuccess();
 
-      // Settle usage atomically
-      await this.usageLedger.settle(reservationId, response.usage);
+      // Settle usage atomically. Preserve the reservation on failure because the
+      // fallback provider may already have charged for this completed response.
+      try {
+        await this.usageLedger.settle(reservationId, response.usage, this.secondaryProvider.id, response.model);
+      } catch (settlementError: any) {
+        throw new AiUsageSettlementError(
+          `Fallback provider returned a response, but durable usage settlement failed. Reservation ${reservationId} remains active for reconciliation: ${settlementError?.message || 'unknown database error'}`
+        );
+      }
 
       this.emitEvent({
         type: 'FALLBACK_SUCCESS',
