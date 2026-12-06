@@ -66,10 +66,10 @@ async function runTests() {
     assert.ok(questions.includes('How can I contact human support?'));
   });
 
-  await test('Tool catalog retrieves 34 registered tools and excludes hidden tools', () => {
+  await test('Tool catalog retrieves all 43 public tools and excludes hidden tools', () => {
     const tools = getVerifiedToolsList();
-    // 34 registered tools minus hidden (e.g. redact-pdf isHidden: true)
-    assert.ok(tools.length >= 33 && tools.length <= 34);
+    // 44 registry entries include one hidden tool (redact-pdf).
+    assert.strictEqual(tools.length, 43);
     for (const tool of tools) {
       assert.ok(tool.name, 'Tool must have name');
       assert.ok(tool.slug, 'Tool must have slug');
