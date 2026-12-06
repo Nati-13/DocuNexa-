@@ -36,7 +36,10 @@ export function resolvePdfPageSelection(
  */
 export function parsePdfPageSelectionInput(input: string, totalPages: number, toolName: string): number[] | undefined {
   const normalized = input.trim();
-  if (!normalized || normalized.toLowerCase() === 'all') return undefined;
+  if (!normalized) {
+    throw new Error(toolName + ': page selection is empty. Choose All Pages explicitly or enter one or more valid page numbers.');
+  }
+  if (normalized.toLowerCase() === 'all') return undefined;
 
   if (!Number.isInteger(totalPages) || totalPages < 1) {
     throw new Error(toolName + ': upload a readable PDF before choosing page numbers.');
