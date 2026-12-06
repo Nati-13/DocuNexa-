@@ -63,7 +63,7 @@ async function main() {
       assert.match(features, /per tool per day/);
       assert.match(features, /runs/);
     }
-    assert.match(getDailyRunLimitSummary('free'), /Light text: 15 runs\/day.*Standard PDF: 5 runs\/day.*Conversions: 3 runs\/day.*Resource-intensive: 1 runs\/day/i);
+    assert.match(getDailyRunLimitSummary('free'), /Light text: 15 runs\/day.*Standard PDF: 5 runs\/day.*Conversions: 3 runs\/day.*Resource-intensive: 1 run\/day/i);
     assert.match(getDailyRunLimitSummary('standard'), /Light text: 60 runs\/day.*Standard PDF: 25 runs\/day.*Conversions: 15 runs\/day.*Resource-intensive: 8 runs\/day/i);
     assert.match(getDailyRunLimitSummary('pro'), /Light text: 120 runs\/day.*Standard PDF: 60 runs\/day.*Conversions: 30 runs\/day.*Resource-intensive: 15 runs\/day/i);
   });
