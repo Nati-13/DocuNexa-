@@ -11,6 +11,10 @@ import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationP
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
 import { preparePdfA } from '../src/lib/tools/pdfToPdfA';
 import { performPdfOcr, prepareOcrPdfInput } from '../src/lib/tools/ocrPdf';
+import { convertPdfToWord } from '../src/lib/tools/pdfToWord';
+import { convertPdfToPowerPoint as convertPdfToPptx } from '../src/lib/tools/pdfToPowerPoint';
+import { convertPdfToExcel } from '../src/lib/tools/pdfToExcel';
+import { parsePdfPageSelectionInput, resolvePdfPageSelection } from '../src/lib/tools/pdfPageSelection';
 
 function toArrayBuffer(value: Uint8Array | ArrayBuffer): ArrayBuffer {
   if (value instanceof ArrayBuffer) return value;
@@ -420,6 +424,30 @@ async function run() {
       () => performPdfOcr(toArrayBuffer(bytes), 'large-ocr-input', 'eng'),
       /up to 80 PDF pages/i
     );
+  });
+
+  await test('Shared page selection parser rejects malformed, duplicate, reversed, and out-of-range pages', async () => {
+    assert.equal(parsePdfPageSelectionInput('all', 4, 'Test Tool'), undefined);
+    assert.equal(parsePdfPageSelectionInput('', 4, 'Test Tool'), undefined);
+    assert.deepEqual(parsePdfPageSelectionInput('1, 3-4', 4, 'Test Tool'), [1, 3, 4]);
+    assert.deepEqual(resolvePdfPageSelection(undefined, 3, 'Test Tool'), [1, 2, 3]);
+    assert.throws(() => parsePdfPageSelectionInput('1,,3', 4, 'Test Tool'), /empty page selections/i);
+    assert.throws(() => parsePdfPageSelectionInput('2-1', 4, 'Test Tool'), /reversed/i);
+    assert.throws(() => parsePdfPageSelectionInput('0,2', 4, 'Test Tool'), /outside the valid page range/i);
+    assert.throws(() => parsePdfPageSelectionInput('1-5', 4, 'Test Tool'), /outside the valid page range/i);
+    assert.throws(() => parsePdfPageSelectionInput('1,1', 4, 'Test Tool'), /appears more than once/i);
+    assert.throws(() => parsePdfPageSelectionInput('first', 4, 'Test Tool'), /invalid page selection/i);
+    assert.throws(() => resolvePdfPageSelection([], 3, 'Test Tool'), /choose at least one page/i);
+    assert.throws(() => resolvePdfPageSelection([4], 3, 'Test Tool'), /1 to 3/i);
+    assert.throws(() => resolvePdfPageSelection([1, 1], 3, 'Test Tool'), /more than once/i);
+  });
+
+  await test('PDF-to-Word, PDF-to-PowerPoint, and PDF-to-Excel reject invalid page selections instead of falling back', async () => {
+    const source = await createTextPdf(['SELECTION_PAGE_ONE', 'SELECTION_PAGE_TWO', 'SELECTION_PAGE_THREE']);
+    const input = toArrayBuffer(source);
+    await assert.rejects(() => convertPdfToWord(input, 'invalid-word', undefined, { pages: [4] }), /1 to 3/i);
+    await assert.rejects(() => convertPdfToPptx(input, 'invalid-pptx', undefined, { pages: [4] }), /1 to 3/i);
+    await assert.rejects(() => convertPdfToExcel(input, 'invalid-xlsx', undefined, { pages: [] }), /choose at least one page/i);
   });
 
   await test('Compare PDF: word-token changes identify additions, removals, and sequence-only changes', async () => {
