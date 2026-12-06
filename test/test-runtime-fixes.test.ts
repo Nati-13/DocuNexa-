@@ -637,10 +637,10 @@ async function runRuntimeVerification() {
   );
   const scanImage = await scannedDoc.embedPng(scanPngBytes);
   scannedPage.drawImage(scanImage, { x: 50, y: 50, width: 300, height: 200 });
-  const scannedPdfBytes = await scannedDoc.save();
-  const scannedPdfBuf = Buffer.from(scannedPdfBytes);
+  const scannedImageOnlyBytes = await scannedDoc.save();
+  const scannedImageOnlyBuffer = Buffer.from(scannedImageOnlyBytes);
   const scTrans = await translatePdfDocument(
-    scannedPdfBuf.buffer.slice(scannedPdfBuf.byteOffset, scannedPdfBuf.byteOffset + scannedPdfBuf.byteLength) as ArrayBuffer,
+    scannedImageOnlyBuffer.buffer.slice(scannedImageOnlyBuffer.byteOffset, scannedImageOnlyBuffer.byteOffset + scannedImageOnlyBuffer.byteLength) as ArrayBuffer,
     'amh'
   );
   assert(
