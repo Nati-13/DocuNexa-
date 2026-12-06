@@ -504,7 +504,7 @@ async function run() {
 
   await test('Shared page selection parser rejects malformed, duplicate, reversed, and out-of-range pages', async () => {
     assert.equal(parsePdfPageSelectionInput('all', 4, 'Test Tool'), undefined);
-    assert.equal(parsePdfPageSelectionInput('', 4, 'Test Tool'), undefined);
+    assert.throws(() => parsePdfPageSelectionInput('', 4, 'Test Tool'), /selection is empty/i);
     assert.deepEqual(parsePdfPageSelectionInput('1, 3-4', 4, 'Test Tool'), [1, 3, 4]);
     assert.deepEqual(resolvePdfPageSelection(undefined, 3, 'Test Tool'), [1, 2, 3]);
     assert.throws(() => parsePdfPageSelectionInput('1,,3', 4, 'Test Tool'), /empty page selections/i);
