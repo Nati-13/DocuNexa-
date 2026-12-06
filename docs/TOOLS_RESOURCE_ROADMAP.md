@@ -79,3 +79,64 @@ All allowances reset at 00:00 UTC. Limits apply separately to each tool. The cur
 - Resource-heavy tools have documented file, page, pixel, CPU, and memory bounds.
 - Standards claims are backed by independent validation and human review where required.
 - AI claims are enabled only after the approved provider, data-processing controls, persistent token accounting, and model-quality tests are in place.
+
+## Public tool-by-tool implementation map (43 public tools)
+
+This is the source-level execution map for the current public catalogue. “Current path” describes the engine the code calls today; it does not imply exact round-trip fidelity for every PDF or Office feature.
+
+| Public tool | Current processing resources | Honest boundary / next improvement |
+|---|---|---|
+| PDF Unit Cutter | PDF.js, pdf-lib, document structure detection, local hierarchy heuristics | Continue benchmarking textbook TOCs, mixed heading styles, duplicate page numbers, and Amharic/English mixed text. Review uncertain hierarchy matches before splitting. |
+| Split PDF | pdf-lib page copying | Verify valid page ranges, reversed ranges, encrypted files, and output page order. |
+| Merge PDF | pdf-lib page copying | Test mixed page sizes, rotation, bookmarks, forms, annotations, and digital signatures; unsupported metadata may not survive. |
+| Remove Pages | pdf-lib page selection/copy | Verify deleting first/last/all pages is rejected safely and retained pages preserve order. |
+| Extract Pages | pdf-lib page selection/copy | Test duplicate, reverse, and sparse page selections; verify output page count. |
+| Organize PDF | PDF.js thumbnails plus pdf-lib page reorder/rotation | Test rotation and reorder together, duplicate pages, and removed-page behavior. |
+| Scan to PDF | Browser image selection/capture, image normalization, pdf-lib image embedding | Test camera formats, EXIF orientation, multi-image ordering, and very large photos. |
+| Compress PDF | pdf-lib structural serialization/object-stream compaction | This is not image-DPI downsampling. Report measured output size, and do not promise every file becomes smaller. |
+| Repair PDF | PDF.js/pdf-lib parse and normalization checks, secondary-parser verification | Current recovery is conservative; it cannot reconstruct missing page streams or arbitrary broken XREF/object graphs. |
+| OCR PDF | PDF.js page rendering, Tesseract.js Web Worker, pdf-lib searchable text-layer output | Up to 80 PDF pages. Keep transcript and searchable-layer verification separate, especially for Amharic/Ethiopic glyphs. Benchmark language/scan quality. |
+| JPG to PDF | Browser image decode/canvas, pdf-lib | Test PNG/JPEG/WEBP/BMP signatures, image rotation, page dimensions, and memory limits. |
+| Word to PDF | DOCX ZIP/XML parsing, pdf-lib | Current output reconstructs supported text/paragraphs; it is not a full Microsoft Word renderer. Evaluate Mammoth for semantic HTML extraction with sanitization before any HTML rendering. |
+| PowerPoint to PDF | PPTX ZIP/XML parsing and pdf-lib layout reconstruction | Does not reproduce all native slide layout, SmartArt, media, charts, transitions, or animations. PptxGenJS is a slide-authoring library, not an arbitrary PPTX importer. |
+| Excel to PDF | SheetJS CE cell parsing, pdf-lib table pagination | Reconstructs supported cell data, not all Excel styles, charts, images, pivots, or formula calculations. Add workbook edge-case tests. |
+| HTML to PDF | Browser HTML parsing/rendering and PDF generation | Sanitize untrusted markup, prevent remote resource fetches, and bound DOM/image complexity. Test fonts, SVG, tables, page breaks, and long pages. |
+| PDF to JPG | PDF.js canvas renderer | Bound page count, output scale, pixel count, and total browser memory. Test transparency, rotation, and mixed page dimensions. |
+| PDF to Word | PDF.js text/coordinate extraction, docx package | Reconstructs editable text, not original Word layout. Test multi-column order, RTL text, tables, fonts, and page breaks. |
+| PDF to PowerPoint | PDF.js page/text extraction, PptxGenJS | Creates a new editable/reconstructed presentation. It is not a pixel-perfect or original-object recovery path. Test slide order and large content. |
+| PDF to Excel | PDF.js text-position extraction, SheetJS CE workbook generation | Table detection is heuristic; expose confidence and warnings for narrative layouts, merged cells, irregular columns, and scans. |
+| PDF to PDF/A | Custom PDF/A preparation and internal preflight engine; XMP/ICC handling | Internal preflight is not independent ISO certification. Add veraPDF to an isolated validation pipeline before making conformance claims. |
+| Rotate PDF | pdf-lib page rotation | Test mixed inherited page rotation and visible orientation after saving/reopening. |
+| Add Page Numbers | pdf-lib vector text placement | Test page ranges, existing rotations, margins, and number formats. |
+| Add Watermark | pdf-lib vector text/image overlay | Test 0°/45° rotation, opacity, placement, page scope, and embedded-font limitations. |
+| Crop PDF | pdf-lib crop-box manipulation | Verify MediaBox/CropBox interaction and visible rendered page dimensions. |
+| Text Annotation Stamp | pdf-lib vector text stamping | It is a text stamp, not general freehand drawing or text reflow. Current explicit 0° rotation default bug has been fixed and regression-tested in source. |
+| PDF Forms | pdf-lib AcroForm detection and field updates | Supports interactive AcroForms, not scanned visual form lines or XFA forms. Verify values and flattened appearance. |
+| Protect PDF | pdf-encrypt library | Test encrypted output with independent readers, password handling, and unsupported encryption variants. |
+| Unlock PDF | pdf-decrypt library | Only for documents the user is authorized to unlock; verify the output opens without the source password. |
+| Sign PDF | Signature drawing/embedding and signpdf signing stack where configured | A visual signature image is not the same as a cryptographic certificate-backed signature. UI must distinguish these modes and validate certificate trust separately. |
+| Compare PDF | PDF text/page extraction and local difference analysis | Reports detected differences; it is not a forensic proof of all visual/object changes. Add image-only, rotated, font, and annotation fixtures. |
+| Document Summarizer | PDF.js extraction plus local rule-based sentence/heading heuristics | Not Nemotron or generative AI today. Improve evidence-grounded section extraction and explicit sparse-text/scanned-page handling. |
+| Translate PDF | PDF.js extraction plus local English/Amharic glossary rules | Terminology substitution only; not full translation. Unsupported languages must stay clearly marked and must not silently fall back to English. |
+| PDF to Markdown | PDF.js extraction plus local heading/list reconstruction | Structural reconstruction is heuristic. Test multi-column, tables, code, RTL, and heading hierarchy. |
+| Batch PDF Processing | pdf-lib merge/split, compression engine, JSZip packaging | Bounded to 10 files, 20 MB each, 50 MB total in the current component. ZIP contents must reopen independently. |
+| English–Amharic Glossary Translator | PDF.js extraction plus local Amharic terminology table | Glossary replacement only and 25-page inspection cap. Expand a reviewed glossary and add terminology QA; do not call it general machine translation. |
+| Text Clarity Improver | Browser-local deterministic phrase rules | Limited known-phrase substitutions. To add generative rewriting, integrate the approved server AI gateway with real token metering and privacy controls; do not turn on inference implicitly. |
+| Writing Pattern Analyzer | Browser-local tokenization and text statistics | Word/sentence/paragraph statistics are descriptive. It cannot identify authorship or produce an academic misconduct score. |
+| Search Inside PDF | PDF.js text extraction and page-aware keyword ranking | Local retrieval, not chat. Improve phrase/Boolean/diacritic normalization and disclose when pages have no selectable text. |
+| Secure PDF Redaction | PDF.js page render, canvas rasterization, pixel masks, pdf-lib PDF rebuild | Review all pages and every output channel; not certified legal/forensic redaction. Maintain security regressions for underlying text and untouched content. |
+| PDF Metadata Editor | pdf-lib Info dictionary setters and output reopen verification | Six standard Info fields only; XMP/custom/embedded metadata are not fully scrubbed. |
+| Flatten PDF | pdf-lib AcroForm appearance generation and flattening | Interactive AcroForms only; not XFA, comments, stamps, or every annotation subtype. |
+| PDF Accessibility Checker | PDF.js metadata and available tagged-structure indicators | Advisory report, not PDF/UA or WCAG certification. Pair automated checks with human review. |
+| Extract Images from PDF | PDF.js operator list/object pools, image decode/canvas, JSZip | Supported embedded raster image objects only. Vector artwork, some masks and image encodings are not exported. Respect page/pixel/archive budgets. |
+
+## Current allowance by workload class
+
+The quota policy assigns one independent cap to **each tool** in its workload class. For example, the Free account can start 5 Merge PDF runs and 5 Split PDF runs on the same UTC day; those are separate counters. It does not share one pool of 5 runs across all standard tools.
+
+- Free: Light text 15/day; Standard PDF 5/day; Conversions 3/day; Resource-intensive 1/day.
+- Standard subscription: Light text 60/day; Standard PDF 25/day; Conversions 15/day; Resource-intensive 8/day.
+- Pro subscription: Light text 120/day; Standard PDF 60/day; Conversions 30/day; Resource-intensive 15/day.
+- Grandfathered Lifetime Ad-Free: same processing caps as Standard; lifetime describes ad-free entitlement, not unlimited compute.
+
+The allowance is a count of accepted processing starts, not token consumption. Local browser processing does not send model tokens to NVIDIA. If an AI tool is later integrated with Nemotron, its model tokens must be metered independently from these run counters using the actual provider usage response and a durable token ledger.
