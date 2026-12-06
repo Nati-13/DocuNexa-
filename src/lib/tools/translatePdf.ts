@@ -1,6 +1,10 @@
 import { getPdfJs, getPdfJsDocumentParams, reconstructPageLines } from '../pdfReader';
 import { getTranslationProvider } from './translationProvider';
 
+class TranslationResourceLimitError extends Error {
+  constructor(message: string) { super(message); this.name = 'TranslationResourceLimitError'; }
+}
+
 export interface TranslationResult {
   engineLabel: string;
   sourceLang: string;
@@ -49,7 +53,16 @@ export async function translatePdfDocument(
   }
 
   const totalPages = Number(doc.numPages) || 0;
+  if (totalPages < 1) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw new Error('Translate PDF cannot process a document with no pages.');
+  }
   const pagesAnalyzed = Math.min(totalPages, 25);
+  const MAX_TEXT_ITEMS_PER_PAGE = 20_000;
+  const MAX_TOTAL_TEXT_ITEMS = 250_000;
+  const MAX_TEXT_CHARACTERS = 10 * 1024 * 1024;
+  let totalTextItems = 0;
   const pageRecords: Array<
     | { pageNumber: number; kind: 'text'; text: string }
     | { pageNumber: number; kind: 'no-text' }
@@ -67,15 +80,26 @@ export async function translatePdfDocument(
       try {
         page = await doc.getPage(pageNumber);
         const textContent = await page.getTextContent();
-        const reconstructed = reconstructPageLines(textContent.items || []);
+        const items = textContent.items || [];
+        totalTextItems += items.length;
+        if (items.length > MAX_TEXT_ITEMS_PER_PAGE || totalTextItems > MAX_TOTAL_TEXT_ITEMS) {
+          throw new TranslationResourceLimitError(
+            'Translate PDF exceeded its text extraction limit (20,000 items per page / 250,000 items per run). Split the PDF into smaller parts.'
+          );
+        }
+        const reconstructed = reconstructPageLines(items);
         const pageText = reconstructed.rawText.trim();
+        if (pageText.length > MAX_TEXT_CHARACTERS) {
+          throw new TranslationResourceLimitError('Translate PDF exceeded its 10 MB extracted-text budget. Split the source PDF.');
+        }
         if (pageText) {
           pageRecords.push({ pageNumber, kind: 'text', text: pageText });
         } else {
           pagesWithoutText += 1;
           pageRecords.push({ pageNumber, kind: 'no-text' });
         }
-      } catch {
+      } catch (cause) {
+        if (cause instanceof TranslationResourceLimitError) throw cause;
         pagesFailed += 1;
         pageRecords.push({ pageNumber, kind: 'failed' });
       } finally {
@@ -179,6 +203,9 @@ export async function translatePdfDocument(
     .map((record) => outputByPage.get(record.pageNumber) || '')
     .filter(Boolean)
     .join('\n\n');
+  if (translatedText.length > MAX_TEXT_CHARACTERS) {
+    throw new TranslationResourceLimitError('Translate PDF output exceeded its 10 MB text budget. Split the source PDF or review fewer pages.');
+  }
 
   const progressMessage = 'Pages with glossary substitutions: ' + pagesTranslated + ' of ' + pagesWithText +
     '; unchanged original text pages: ' + pagesSkipped +
