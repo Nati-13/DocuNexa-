@@ -1047,7 +1047,14 @@ try {
         ],
       }),
     });
-    await page.getByPlaceholder("e.g. 1, 3-5 or 'all'").fill('2');
+    const pageSelectionInput = page.getByPlaceholder("e.g. 1, 3-5 or 'all'");
+    await pageSelectionInput.fill('2');
+    await page.getByText('3 pages', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
+    await page.waitForFunction(() => {
+      const button = Array.from(document.querySelectorAll('button'))
+        .find((candidate) => candidate.textContent?.includes('PDF to PowerPoint'));
+      return Boolean(button && !button.disabled);
+    }, null, { timeout: 20000 });
     await page.getByRole('button', { name: 'PDF to PowerPoint →' }).click();
     const downloadButton = page.locator('button[aria-label^="Download "]').first();
     await downloadButton.waitFor({ state: 'visible', timeout: 25000 });
