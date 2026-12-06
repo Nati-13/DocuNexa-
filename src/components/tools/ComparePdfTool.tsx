@@ -110,8 +110,13 @@ export function ComparePdfTool() {
       `- Page Count Difference: ${comparisonResult.pageCountDiff > 0 ? `+${comparisonResult.pageCountDiff}` : comparisonResult.pageCountDiff}`,
       '',
       '## Detailed Page Discrepancies:',
-      ...comparisonResult.pageDiffs.map((d) => 
-        `- Page ${d.pageNumber} [${d.status.toUpperCase()}]: Chars A: ${d.charCountA}, Chars B: ${d.charCountB}\n  Snippet A: "${d.snippetA}"\n  Snippet B: "${d.snippetB}"`
+      ...comparisonResult.pageDiffs.map((d) =>
+        \`- Page \${d.pageNumber} [\${d.status.toUpperCase()}]: Chars A: \${d.charCountA}, Chars B: \${d.charCountB}\` +
+        \`\\n  Removed text: "\${d.removedText || 'None detected'}"\` +
+        \`\\n  Added text: "\${d.addedText || 'None detected'}"\` +
+        \`\\n  Layout/rotation changed: \${d.layoutChanged ? 'Yes' : 'No'}\` +
+        \`\\n  Text sequence changed without token additions/removals: \${d.textOrderChanged ? 'Yes' : 'No'}\` +
+        \`\\n  Snippet A: "\${d.snippetA}"\\n  Snippet B: "\${d.snippetB}"\`
       ),
     ];
 
@@ -255,7 +260,10 @@ export function ComparePdfTool() {
             </div>
 
             {/* Differences Table */}
-            <div className="border border-border rounded-md overflow-hidden divide-y divide-border">
+            <p className="rounded-md border border-border bg-paper p-3 text-[11px] text-muted">
+                Comparison checks selectable text tokens and page dimensions/rotation. It does not perform pixel-level image comparison or inspect hidden metadata, attachments, or annotations. Scanned pages require OCR before their text can be compared.
+              </p>
+              <div className="border border-border rounded-md overflow-hidden divide-y divide-border">
               {filteredDiffs.length === 0 ? (
                 <div className="p-8 text-center text-muted text-xs">
                   ✓ No differences found for this filter. Both documents appear identical!
@@ -301,6 +309,24 @@ export function ComparePdfTool() {
                             {diff.snippetB || '<Empty or missing page>'}
                           </p>
                         </div>
+                        {(diff.removedText || diff.addedText || diff.layoutChanged || diff.textOrderChanged) && (
+                          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-border p-3 text-[11px]">
+                            <div>
+                              <span className="font-bold text-rose-600 dark:text-rose-400 block mb-1">Removed tokens:</span>
+                              <p className="font-mono text-ink whitespace-pre-wrap">{diff.removedText || 'None detected'}</p>
+                            </div>
+                            <div>
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400 block mb-1">Added tokens:</span>
+                              <p className="font-mono text-ink whitespace-pre-wrap">{diff.addedText || 'None detected'}</p>
+                            </div>
+                            {(diff.layoutChanged || diff.textOrderChanged) && (
+                              <p className="sm:col-span-2 text-muted">
+                                {diff.layoutChanged ? 'Page dimensions or rotation changed. ' : ''}
+                                {diff.textOrderChanged ? 'Text order or spacing changed without a word-token addition/removal.' : ''}
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
