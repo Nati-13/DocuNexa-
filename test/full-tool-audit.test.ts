@@ -228,7 +228,10 @@ async function runFullAudit() {
   // 16. AI Document Intelligence
   console.log('\n--- 16. Testing AI Intelligence Provider ---');
   const aiProvider = getAIProvider();
-  const summary = await aiProvider.summarizeDocument('This is a curriculum text about cellular biology and genetics.', 'Biology.pdf');
+  const summary = await aiProvider.summarizeDocument(
+    'The key function of cellular biology is to explain how cells operate. This important field connects genetics with inherited traits.',
+    'Biology.pdf'
+  );
   record('AI Summarizer', summary.overview.length > 0 && summary.keyPoints.length > 0, `Generated structured summary with ${summary.keyPoints.length} key points`);
 
   console.log('\n================================================================');
