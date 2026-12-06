@@ -995,6 +995,39 @@ try {
     await page.close();
   }
 
+  // PDF to PowerPoint: exercise the browser-only canvas renderer and inspect the real PPTX package.
+  {
+    const page = await runOpenBeta('pdf-to-powerpoint');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'pdf-to-powerpoint-browser-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', {
+        pages: [
+          'PDF_TO_PPTX_PAGE_ONE_SENTINEL',
+          'PDF_TO_PPTX_PAGE_TWO_SENTINEL',
+        ],
+      }),
+    });
+    await page.getByRole('button', { name: 'PDF to PowerPoint →' }).click();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 25000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const archive = await JSZip.loadAsync(await readFile(await download.path()));
+    assert.ok(archive.file('ppt/presentation.xml'), 'PPTX must contain a presentation manifest.');
+    const slideFiles = Object.keys(archive.files)
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+      .sort();
+    assert.equal(slideFiles.length, 2, 'One visual slide must be created for each selected PDF page.');
+    assert.ok(
+      Object.keys(archive.files).some((name) => /^ppt\/media\//i.test(name)),
+      'PDF page artwork must be embedded in the PPTX package.'
+    );
+    await page.close();
+  }
+
   // 15. Excel to PDF: verify cells beyond the first horizontal column group survive.
   {
     const page = await runOpenBeta('excel-to-pdf');
@@ -1116,7 +1149,7 @@ try {
     await page.close();
   }
 
-  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, Translate PDF, DOCX/PPTX/XLSX, page-specific Edit PDF and OCR page-limit route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
+  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, Translate PDF, PDF-to-PPTX browser rendering, DOCX/PPTX/XLSX, page-specific Edit PDF and OCR page-limit route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
