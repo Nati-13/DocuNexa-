@@ -877,7 +877,7 @@ export async function applySignatureToPdf(
   // Preserve the declared PNG/JPEG type. The old implementation accepted JPEG
   // uploads in the UI but always called embedPng(), causing valid JPEG uploads
   // to fail during serialization.
-  const match = /^data:(image\\/(?:png|jpeg));base64,([a-z0-9+/=]+)$/i.exec(signatureDataUrl || '');
+  const match = /^data:(image\/(?:png|jpeg));base64,([a-z0-9+/=]+)$/i.exec(signatureDataUrl || '');
   if (!match) {
     throw new Error('Signature image must be a valid base64 PNG or JPEG data URL.');
   }
