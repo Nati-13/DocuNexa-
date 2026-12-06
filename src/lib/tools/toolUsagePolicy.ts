@@ -96,17 +96,18 @@ export function resolveQuotaTier(profile: {
   is_lifetime_ad_free?: boolean | null;
 } | null, now: Date = new Date()): ToolQuotaTier {
   if (!profile) return 'free';
-  if (profile.is_lifetime_ad_free === true || profile.plan === 'ad_free') return 'lifetime';
 
   const expiresAt = profile.subscription_expires_at
     ? new Date(profile.subscription_expires_at).getTime()
     : 0;
   const active = Number.isFinite(expiresAt) && expiresAt > now.getTime();
-  if (!active) return 'free';
+  const isProPlan = profile.plan === 'weekly_pro' || profile.plan === 'monthly_pro' || profile.plan === 'yearly_pro';
 
-  if (profile.plan === 'weekly_pro' || profile.plan === 'monthly_pro' || profile.plan === 'yearly_pro') {
-    return 'pro';
-  }
+  // An active paid Pro upgrade takes precedence over a grandfathered lifetime
+  // ad-free flag. When Pro expires, the permanent lifetime entitlement resumes.
+  if (active && isProPlan) return 'pro';
+  if (profile.is_lifetime_ad_free === true || profile.plan === 'ad_free') return 'lifetime';
+  if (!active) return 'free';
   if (['weekly', 'monthly', 'yearly'].includes(profile.plan || '')) return 'standard';
   return 'free';
 }
