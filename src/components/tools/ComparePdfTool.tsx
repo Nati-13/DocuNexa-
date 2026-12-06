@@ -111,14 +111,13 @@ export function ComparePdfTool() {
       '',
       '## Detailed Page Discrepancies:',
       ...comparisonResult.pageDiffs.map((d) =>
-        \`- Page \${d.pageNumber} [\${d.status.toUpperCase()}]: Chars A: \${d.charCountA}, Chars B: \${d.charCountB}\` +
-        \`\\n  Removed text: "\${d.removedText || 'None detected'}"\` +
-        \`\\n  Added text: "\${d.addedText || 'None detected'}"\` +
-        \`\\n  Layout/rotation changed: \${d.layoutChanged ? 'Yes' : 'No'}\` +
-        \`\\n  Text sequence changed without token additions/removals: \${d.textOrderChanged ? 'Yes' : 'No'}\` +
-        \`\\n  Snippet A: "\${d.snippetA}"\\n  Snippet B: "\${d.snippetB}"\`
-      ),
-    ];
+        '- Page ' + d.pageNumber + ' [' + d.status.toUpperCase() + ']: Chars A: ' + d.charCountA + ', Chars B: ' + d.charCountB +
+        '\n  Removed text: "' + (d.removedText || 'None detected') + '"' +
+        '\n  Added text: "' + (d.addedText || 'None detected') + '"' +
+        '\n  Layout/rotation changed: ' + (d.layoutChanged ? 'Yes' : 'No') +
+        '\n  Text sequence changed without token additions/removals: ' + (d.textOrderChanged ? 'Yes' : 'No') +
+        '\n  Snippet A: "' + (d.snippetA || '') + '"\n  Snippet B: "' + (d.snippetB || '') + '"'
+      ),    ];
 
     downloadFile(
       new TextEncoder().encode(lines.join('\n')),
