@@ -1,3 +1,5 @@
+import { getDailyRunLimitSummary } from '@/lib/tools/toolUsagePolicy';
+
 /**
  * DocuNexa — Subscription Plans Catalog & Entitlements Engine
  *
@@ -71,7 +73,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isPro: false,
     isAdFree: false,
     features: [
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('free'),
       'Automatic unit and chapter detection',
       'Supported by non-intrusive advertising',
       'Standard processing queue',
@@ -91,7 +94,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     features: [
       '100% ad-free experience across all tools',
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('standard'),
       'Instant client-side unit splitting',
       'Manual renewal via USDT, USDC, or Bybit UID',
       '7 days active entitlement',
@@ -113,7 +117,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     features: [
       '100% ad-free experience across all tools',
       'Early access to new tools and beta features',
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('pro'),
       'Manual renewal via USDT, USDC, or Bybit UID',
       '7 days active entitlement',
     ],
@@ -135,7 +140,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     popular: true,
     features: [
       '100% ad-free experience across all tools',
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('standard'),
       '25% savings compared to weekly rate',
       'Manual renewal via USDT, USDC, or Bybit UID',
       '30 days active entitlement',
@@ -158,7 +164,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     features: [
       '100% ad-free experience across all tools',
       'Early access to new tools and beta features',
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('pro'),
       '25% savings compared to weekly rate',
       'Manual renewal via USDT, USDC, or Bybit UID',
       '30 days active entitlement',
@@ -180,7 +187,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     features: [
       '100% ad-free experience across all tools',
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('standard'),
       'Provisional price (awaiting final authorization)',
       'Equivalent to 25% off 12 monthly payments',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -206,7 +214,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     features: [
       '100% ad-free experience across all tools',
       'Early access to new tools and beta features',
-      'Full access to all PDF tools',
+      'Access to all 43 public tools, subject to per-tool daily run limits',
+      getDailyRunLimitSummary('pro'),
       'Provisional price (awaiting final authorization)',
       'Equivalent to 25% off 12 monthly payments',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -228,7 +237,9 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     features: [
       'Grandfathered one-time purchase entitlement',
-      '100% ad-free experience across all tools',
+      '100% ad-free experience across all public tools',
+      'Lifetime access does not mean unlimited processing',
+      getDailyRunLimitSummary('lifetime'),
       'Never expires',
     ],
     ctaLabel: 'Lifetime Entitlement Active',
