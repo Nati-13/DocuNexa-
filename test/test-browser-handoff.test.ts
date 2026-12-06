@@ -292,7 +292,17 @@ async function runBrowserHandoffAudit() {
   // 5. PDF FORMS BROWSER PIPELINE
   // ----------------------------------------------------
   console.log('\n--- 5. Testing PDF Forms Browser Pipeline ---');
-  const formPdfBuffer = fs.readFileSync(path.join(samplesDir, 'registration-form.pdf'));
+  const registrationDoc = await PDFDocument.create();
+  const registrationPage = registrationDoc.addPage([600, 800]);
+  const registrationForm = registrationDoc.getForm();
+  const fullNameField = registrationForm.createTextField('fullName');
+  fullNameField.addToPage(registrationPage, { x: 50, y: 700, width: 220, height: 24 });
+  const departmentField = registrationForm.createDropdown('department');
+  departmentField.addOptions(['Operations', 'Finance', 'Engineering']);
+  departmentField.addToPage(registrationPage, { x: 50, y: 650, width: 220, height: 24 });
+  const agreeTermsField = registrationForm.createCheckBox('agreeTerms');
+  agreeTermsField.addToPage(registrationPage, { x: 50, y: 600, width: 18, height: 18 });
+  const formPdfBuffer = Buffer.from(await registrationDoc.save());
   const formAb = formPdfBuffer.buffer.slice(
     formPdfBuffer.byteOffset,
     formPdfBuffer.byteOffset + formPdfBuffer.byteLength
