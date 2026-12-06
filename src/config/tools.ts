@@ -181,7 +181,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'OCR PDF',
     slug: 'ocr-pdf',
     category: 'optimize',
-    description: 'Run browser-based OCR on scanned PDFs/images and export a UTF-8 transcript plus an OCR PDF. Searchable PDF text is independently checked; Ethiopic/Amharic may be transcript-only with the bundled fonts. Up to 80 pages (Beta).',
+    description: 'Run browser-based OCR on scanned PDFs/images and export a UTF-8 transcript plus an OCR PDF. Supports up to 80 pages, 20 million rendered pixels per page, and 100 million pixels per document at 2x scale. Ethiopic/Amharic may be transcript-only with the bundled fonts (Beta).',
     iconName: 'FileSearch',
     badge: 'Beta',
     status: 'beta',
