@@ -593,7 +593,7 @@ export default function UniversalToolPage() {
               throw new Error('Enter page ranges such as 1-5, 6-10. Empty ranges are not allowed.');
             }
             const parsedRanges: { start: number; end: number; name: string }[] = parts.map((part, idx) => {
-              const match = /^(\\d+)(?:\\s*-\\s*(\\d+))?$/.exec(part);
+              const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part);
               if (!match) {
                 throw new Error('Invalid page range "' + part + '". Use a whole page number or an inclusive range such as 2-5.');
               }
