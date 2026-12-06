@@ -25,6 +25,10 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
 
   useEffect(() => {
     let isMounted = true;
+    // Do not show the previous route's quota while a different tool is loading.
+    setDailyQuota(null);
+    setAccessMode('public');
+    setCheckingAccess(true);
     async function loadAccess() {
       try {
         const res = await fetch(`/api/tools/${tool.id}/access`, { cache: 'no-store' });
