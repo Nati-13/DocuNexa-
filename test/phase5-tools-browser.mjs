@@ -897,7 +897,7 @@ try {
     assert.match(review, /Cobalt artifact phrase remains exactly as written/);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download text review' }).click(),
+      page.getByRole('button', { name: /Download glossary text review for amh/ }).click(),
     ]);
     const downloadedText = await readFile(await download.path(), 'utf8');
     assert.match(downloadedText, /Cobalt artifact phrase remains exactly as written/);
