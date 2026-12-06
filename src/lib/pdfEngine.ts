@@ -1118,6 +1118,46 @@ export async function cropPdf(
 // ----------------------------------------------------------------------
 // 19. COMPARE PDFS
 // ----------------------------------------------------------------------
+export interface PdfTextTokenDelta {
+  addedText: string;
+  removedText: string;
+  orderChanged: boolean;
+}
+
+/**
+ * Produces an ordered, word-token addition/removal summary without claiming
+ * pixel-level or semantic comparison. Tokens retain their punctuation/case.
+ */
+export function diffPdfTextTokens(textA: string, textB: string): PdfTextTokenDelta {
+  const tokensA = textA.split(/\s+/).filter(Boolean);
+  const tokensB = textB.split(/\s+/).filter(Boolean);
+  const remainingA = new Map<string, number>();
+  const remainingB = new Map<string, number>();
+
+  for (const token of tokensA) remainingA.set(token, (remainingA.get(token) || 0) + 1);
+  for (const token of tokensB) remainingB.set(token, (remainingB.get(token) || 0) + 1);
+
+  const added: string[] = [];
+  for (const token of tokensB) {
+    const count = remainingA.get(token) || 0;
+    if (count > 0) remainingA.set(token, count - 1);
+    else added.push(token);
+  }
+
+  const removed: string[] = [];
+  for (const token of tokensA) {
+    const count = remainingB.get(token) || 0;
+    if (count > 0) remainingB.set(token, count - 1);
+    else removed.push(token);
+  }
+
+  return {
+    addedText: added.join(' '),
+    removedText: removed.join(' '),
+    orderChanged: textA !== textB && added.length === 0 && removed.length === 0,
+  };
+}
+
 export interface PageDiffItem {
   pageNumber: number;
   status: 'identical' | 'modified' | 'added' | 'removed';
@@ -1125,6 +1165,10 @@ export interface PageDiffItem {
   charCountB: number;
   snippetA?: string;
   snippetB?: string;
+  addedText?: string;
+  removedText?: string;
+  layoutChanged?: boolean;
+  textOrderChanged?: boolean;
 }
 
 export interface PdfComparisonResult {
@@ -1150,20 +1194,24 @@ export async function comparePdfs(
     let changesCount = 0;
     const pageDiffs: PageDiffItem[] = [];
 
-    for (let p = 1; p <= maxPages; p++) {
+    for (let p = 1; p <= maxPages; p += 1) {
       let status: 'identical' | 'modified' | 'added' | 'removed' = 'identical';
+      let layoutChanged = false;
       if (p > countA) {
         status = 'added';
-        changesCount++;
+        changesCount += 1;
       } else if (p > countB) {
         status = 'removed';
-        changesCount++;
+        changesCount += 1;
       } else {
         const sizeA = docA.getPage(p - 1).getSize();
         const sizeB = docB.getPage(p - 1).getSize();
-        if (Math.round(sizeA.width) !== Math.round(sizeB.width) || Math.round(sizeA.height) !== Math.round(sizeB.height)) {
+        layoutChanged =
+          Math.abs(sizeA.width - sizeB.width) > 0.5 ||
+          Math.abs(sizeA.height - sizeB.height) > 0.5;
+        if (layoutChanged) {
           status = 'modified';
-          changesCount++;
+          changesCount += 1;
         }
       }
       pageDiffs.push({
@@ -1171,8 +1219,9 @@ export async function comparePdfs(
         status,
         charCountA: 0,
         charCountB: 0,
-        snippetA: `Page ${p} (${p <= countA ? 'Present' : 'N/A'})`,
-        snippetB: `Page ${p} (${p <= countB ? 'Present' : 'N/A'})`,
+        snippetA: `Page ${p} (${p <= countA ? 'Present' : 'N/A'}; text not extracted in non-browser runtime)`,
+        snippetB: `Page ${p} (${p <= countB ? 'Present' : 'N/A'}; text not extracted in non-browser runtime)`,
+        layoutChanged,
       });
     }
 
@@ -1186,64 +1235,102 @@ export async function comparePdfs(
   }
 
   const pdfjs = await getPdfJs();
-
   const taskA = pdfjs.getDocument(getPdfJsDocumentParams(toSafeBuffer(bufferA)));
-  const docA = await taskA.promise;
+  let docA: any = null;
+  let taskB: any = null;
+  let docB: any = null;
 
-  const taskB = pdfjs.getDocument(getPdfJsDocumentParams(toSafeBuffer(bufferB)));
-  const docB = await taskB.promise;
+  try {
+    docA = await taskA.promise;
+    taskB = pdfjs.getDocument(getPdfJsDocumentParams(toSafeBuffer(bufferB)));
+    docB = await taskB.promise;
 
-  const maxPages = Math.max(docA.numPages, docB.numPages);
-  let totalCharsA = 0;
-  let totalCharsB = 0;
-  let changesCount = 0;
-  const pageDiffs: PageDiffItem[] = [];
+    const maxPages = Math.max(docA.numPages, docB.numPages);
+    let totalCharsA = 0;
+    let totalCharsB = 0;
+    let changesCount = 0;
+    const pageDiffs: PageDiffItem[] = [];
 
-  for (let p = 1; p <= maxPages; p++) {
-    let textA = '';
-    let textB = '';
+    for (let p = 1; p <= maxPages; p += 1) {
+      let textA = '';
+      let textB = '';
+      let layoutChanged = false;
 
-    if (p <= docA.numPages) {
-      const pageA = await docA.getPage(p);
-      const textContentA = await pageA.getTextContent();
-      textA = textContentA.items.map((it: any) => it.str || '').join(' ').trim();
-      totalCharsA += textA.length;
+      if (p <= docA.numPages) {
+        const pageA = await docA.getPage(p);
+        try {
+          const [textContentA, viewportA] = await Promise.all([
+            pageA.getTextContent(),
+            Promise.resolve(pageA.getViewport({ scale: 1 })),
+          ]);
+          textA = (textContentA.items || []).map((it: any) => it.str || '').join(' ').trim();
+          totalCharsA += textA.length;
+          if (p <= docB.numPages) {
+            const pageB = await docB.getPage(p);
+            try {
+              const viewportB = pageB.getViewport({ scale: 1 });
+              layoutChanged =
+                Math.abs(viewportA.width - viewportB.width) > 0.5 ||
+                Math.abs(viewportA.height - viewportB.height) > 0.5 ||
+                Number(viewportA.rotation || 0) !== Number(viewportB.rotation || 0);
+            } finally {
+              if (typeof pageB.cleanup === 'function') pageB.cleanup();
+            }
+          }
+        } finally {
+          if (typeof pageA.cleanup === 'function') pageA.cleanup();
+        }
+      }
+
+      if (p <= docB.numPages) {
+        const pageB = await docB.getPage(p);
+        try {
+          const textContentB = await pageB.getTextContent();
+          textB = (textContentB.items || []).map((it: any) => it.str || '').join(' ').trim();
+          totalCharsB += textB.length;
+        } finally {
+          if (typeof pageB.cleanup === 'function') pageB.cleanup();
+        }
+      }
+
+      const tokenDelta = diffPdfTextTokens(textA, textB);
+      let status: 'identical' | 'modified' | 'added' | 'removed' = 'identical';
+      if (p > docA.numPages) {
+        status = 'added';
+        changesCount += 1;
+      } else if (p > docB.numPages) {
+        status = 'removed';
+        changesCount += 1;
+      } else if (textA !== textB || layoutChanged) {
+        status = 'modified';
+        changesCount += 1;
+      }
+
+      pageDiffs.push({
+        pageNumber: p,
+        status,
+        charCountA: textA.length,
+        charCountB: textB.length,
+        snippetA: textA.slice(0, 160) + (textA.length > 160 ? '...' : ''),
+        snippetB: textB.slice(0, 160) + (textB.length > 160 ? '...' : ''),
+        addedText: tokenDelta.addedText,
+        removedText: tokenDelta.removedText,
+        layoutChanged,
+        textOrderChanged: tokenDelta.orderChanged,
+      });
     }
 
-    if (p <= docB.numPages) {
-      const pageB = await docB.getPage(p);
-      const textContentB = await pageB.getTextContent();
-      textB = textContentB.items.map((it: any) => it.str || '').join(' ').trim();
-      totalCharsB += textB.length;
-    }
-
-    let status: 'identical' | 'modified' | 'added' | 'removed' = 'identical';
-    if (p > docA.numPages) {
-      status = 'added';
-      changesCount++;
-    } else if (p > docB.numPages) {
-      status = 'removed';
-      changesCount++;
-    } else if (textA !== textB) {
-      status = 'modified';
-      changesCount++;
-    }
-
-    pageDiffs.push({
-      pageNumber: p,
-      status,
-      charCountA: textA.length,
-      charCountB: textB.length,
-      snippetA: textA.slice(0, 160) + (textA.length > 160 ? '...' : ''),
-      snippetB: textB.slice(0, 160) + (textB.length > 160 ? '...' : ''),
-    });
+    return {
+      docA: { name: nameA, pageCount: docA.numPages, charCount: totalCharsA },
+      docB: { name: nameB, pageCount: docB.numPages, charCount: totalCharsB },
+      pageCountDiff: docB.numPages - docA.numPages,
+      totalChangesCount: changesCount,
+      pageDiffs,
+    };
+  } finally {
+    try { if (docA && typeof docA.destroy === 'function') await docA.destroy(); } catch { /* best effort */ }
+    try { if (docB && typeof docB.destroy === 'function') await docB.destroy(); } catch { /* best effort */ }
+    try { if (taskA && typeof taskA.destroy === 'function') await taskA.destroy(); } catch { /* best effort */ }
+    try { if (taskB && typeof taskB.destroy === 'function') await taskB.destroy(); } catch { /* best effort */ }
   }
-
-  return {
-    docA: { name: nameA, pageCount: docA.numPages, charCount: totalCharsA },
-    docB: { name: nameB, pageCount: docB.numPages, charCount: totalCharsB },
-    pageCountDiff: docB.numPages - docA.numPages,
-    totalChangesCount: changesCount,
-    pageDiffs,
-  };
 }
