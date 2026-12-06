@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf } from '../src/lib/tools/officeToPdf';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
-import { addWatermarkToPdf } from '../src/lib/pdfEngine';
+import { addWatermarkToPdf, splitPdfByRanges } from '../src/lib/pdfEngine';
 import { translatePdfDocument } from '../src/lib/tools/translatePdf';
 import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
@@ -420,6 +420,25 @@ async function run() {
       () => performPdfOcr(toArrayBuffer(bytes), 'large-ocr-input', 'eng'),
       /up to 80 PDF pages/i
     );
+  });
+
+  await test('Split PDF: invalid ranges are rejected instead of silently clamped or replaced with page one', async () => {
+    const source = await createTextPdf(['SPLIT_RANGE_PAGE_ONE', 'SPLIT_RANGE_PAGE_TWO', 'SPLIT_RANGE_PAGE_THREE']);
+    const input = toArrayBuffer(source);
+    await assert.rejects(() => splitPdfByRanges(input, []), /at least one valid page range/i);
+    await assert.rejects(() => splitPdfByRanges(input, [{ start: 0, end: 1, name: 'bad.pdf' }]), /is invalid/i);
+    await assert.rejects(() => splitPdfByRanges(input, [{ start: 2, end: 4, name: 'bad.pdf' }]), /is invalid/i);
+    await assert.rejects(() => splitPdfByRanges(input, [{ start: 3, end: 2, name: 'bad.pdf' }]), /is invalid/i);
+    await assert.rejects(() => splitPdfByRanges(input, [{ start: 1.5, end: 2, name: 'bad.pdf' }]), /whole-number page indexes/i);
+    const outputs = await splitPdfByRanges(input, [
+      { start: 1, end: 2, name: 'first-two.pdf' },
+      { start: 3, end: 3, name: 'last.pdf' },
+    ]);
+    assert.equal(outputs.length, 2);
+    assert.deepEqual((await extractPdfPages(outputs[0].bytes)).length, 1); // one output file opened per range
+    assert.match((await extractPdfPages(outputs[0].bytes)).join(' '), /SPLIT_RANGE_PAGE_ONE/);
+    assert.match((await extractPdfPages(outputs[0].bytes)).join(' '), /SPLIT_RANGE_PAGE_TWO/);
+    assert.match((await extractPdfPages(outputs[1].bytes)).join(' '), /SPLIT_RANGE_PAGE_THREE/);
   });
 
   console.log('Beta tool integrity: ' + passed + ' passed, ' + failures.length + ' failed.');
