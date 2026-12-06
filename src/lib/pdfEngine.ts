@@ -671,9 +671,9 @@ export async function compressPdf(
   });
 
   const newSize = compressedBytes.byteLength;
-  const saved = Math.max(0, originalSize - newSize);
+  // Positive means bytes were saved; negative means serialization grew the file.
   const reductionPercent = originalSize > 0
-    ? Math.round((saved / originalSize) * 100)
+    ? Math.round(((originalSize - newSize) / originalSize) * 100)
     : 0;
 
   return {
