@@ -6,7 +6,7 @@ export type ToolQuotaTier = 'free' | 'standard' | 'pro' | 'lifetime';
 export interface ToolDailyQuotaView {
   available: boolean;
   toolId: string;
-  tier: ToolQuotaTier;
+  tier: ToolQuotaTier | null;
   workload: string;
   limit: number;
   used: number | null;
