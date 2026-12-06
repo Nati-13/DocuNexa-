@@ -588,23 +588,24 @@ export default function UniversalToolPage() {
           setProgress(40);
           setProcessingStatus('Partitioning document pages...');
           if (splitMode === 'ranges') {
-            const parts = rangeInput.split(',').map((s) => s.trim()).filter(Boolean);
-            const parsedRanges: { start: number; end: number; name: string }[] = [];
-            parts.forEach((part, idx) => {
-              if (part.includes('-')) {
-                const [s, e] = part.split('-').map((v) => parseInt(v.trim(), 10));
-                if (!isNaN(s) && !isNaN(e)) {
-                  parsedRanges.push({ start: Math.min(s, e), end: Math.max(s, e), name: `${baseName} - Part ${idx + 1} (pp ${s}-${e}).pdf` });
-                }
-              } else {
-                const p = parseInt(part, 10);
-                if (!isNaN(p)) {
-                  parsedRanges.push({ start: p, end: p, name: `${baseName} - Page ${p}.pdf` });
-                }
+            const parts = rangeInput.split(',').map((value) => value.trim());
+            if (parts.length === 0 || parts.some((part) => part.length === 0)) {
+              throw new Error('Enter page ranges such as 1-5, 6-10. Empty ranges are not allowed.');
+            }
+            const parsedRanges: { start: number; end: number; name: string }[] = parts.map((part, idx) => {
+              const match = /^(\\d+)(?:\\s*-\\s*(\\d+))?$/.exec(part);
+              if (!match) {
+                throw new Error('Invalid page range "' + part + '". Use a whole page number or an inclusive range such as 2-5.');
               }
+              const start = Number(match[1]);
+              const end = Number(match[2] || match[1]);
+              if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > totalPages) {
+                throw new Error('Page range "' + part + '" is invalid. This PDF contains ' + totalPages + ' page(s); ranges must be within 1-' + totalPages + ' and start no later than they end.');
+              }
+              const label = start === end ? 'Page ' + start : 'Part ' + (idx + 1) + ' (pp ' + start + '-' + end + ')';
+              return { start, end, name: `${baseName} - ${label}.pdf` };
             });
-            const validRanges = parsedRanges.length > 0 ? parsedRanges : [{ start: 1, end: 1, name: `${baseName} - Part 1.pdf` }];
-            const splitParts = await splitPdfByRanges(primaryBuf, validRanges);
+            const splitParts = await splitPdfByRanges(primaryBuf, parsedRanges);
             setProgress(100);
             setResultFiles(
               splitParts.map((p) => ({
