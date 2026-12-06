@@ -112,6 +112,7 @@ import { convertPdfToMarkdown, MarkdownResult } from '@/lib/tools/pdfToMarkdown'
 import { getToolDefinition } from '@/lib/tools/toolRegistry';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
+import { parsePdfPageSelectionInput, resolvePdfPageSelection } from '@/lib/tools/pdfPageSelection';
 
 export default function UniversalToolPage() {
   const params = useParams();
@@ -171,6 +172,55 @@ export default function UniversalToolPage() {
   const [pdfToPowerPointScope, setPdfToPowerPointScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
   const [pdfToPowerPointPages, setPdfToPowerPointPages] = useState<number[]>([]);
   const [pdfToPowerPointPageInput, setPdfToPowerPointPageInput] = useState<string>('');
+  const [pageSelectionErrors, setPageSelectionErrors] = useState<Record<string, string>>({});
+
+  type PageSelectionToolId = 'pdf-to-jpg' | 'pdf-to-word' | 'pdf-to-excel' | 'pdf-to-powerpoint';
+  const updatePageSelectionInput = (toolId: PageSelectionToolId, input: string) => {
+    let pages: number[] | undefined;
+    try {
+      pages = parsePdfPageSelectionInput(input, totalPages, toolId);
+      setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+    } catch (cause) {
+      setPageSelectionErrors((previous) => ({
+        ...previous,
+        [toolId]: cause instanceof Error ? cause.message : 'Invalid page selection.',
+      }));
+      pages = [];
+    }
+
+    const scope = pages === undefined ? 'all' : 'custom';
+    if (toolId === 'pdf-to-jpg') {
+      setPdfToJpgScope(scope); setPdfToJpgPages(pages || []); setPdfToJpgPageInput(input);
+    } else if (toolId === 'pdf-to-word') {
+      setPdfToWordScope(scope); setPdfToWordPages(pages || []); setPdfToWordPageInput(input);
+    } else if (toolId === 'pdf-to-excel') {
+      setPdfToExcelScope(scope); setPdfToExcelPages(pages || []); setPdfToExcelPageInput(input);
+    } else {
+      setPdfToPowerPointScope(scope); setPdfToPowerPointPages(pages || []); setPdfToPowerPointPageInput(input);
+    }
+  };
+
+  const validateSuggestedPageSelection = (
+    toolId: PageSelectionToolId,
+    scope: 'all' | 'single' | 'range' | 'custom',
+    pages: number[]
+  ): boolean => {
+    if (scope === 'all') {
+      setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+      return true;
+    }
+    try {
+      resolvePdfPageSelection(pages, totalPages, toolId);
+      setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+      return true;
+    } catch (cause) {
+      setPageSelectionErrors((previous) => ({
+        ...previous,
+        [toolId]: cause instanceof Error ? cause.message : 'Invalid page selection from the instruction.',
+      }));
+      return false;
+    }
+  };
 
   if (!tool || tool.isHidden) {
     notFound();
@@ -506,6 +556,11 @@ export default function UniversalToolPage() {
     if (tool.id === 'split-pdf' && splitMode === 'ranges' && !rangeInput.trim()) {
       return 'Please enter valid page ranges (e.g. 1-5, 6-10)';
     }
+    if (pageSelectionErrors[tool.id]) return pageSelectionErrors[tool.id];
+    if (tool.id === 'pdf-to-jpg' && pdfToJpgScope !== 'all' && pdfToJpgPages.length === 0) return 'Choose at least one valid PDF page to convert.';
+    if (tool.id === 'pdf-to-word' && pdfToWordScope !== 'all' && pdfToWordPages.length === 0) return 'Choose at least one valid PDF page to convert.';
+    if (tool.id === 'pdf-to-excel' && pdfToExcelScope !== 'all' && pdfToExcelPages.length === 0) return 'Choose at least one valid PDF page to convert.';
+    if (tool.id === 'pdf-to-powerpoint' && pdfToPowerPointScope !== 'all' && pdfToPowerPointPages.length === 0) return 'Choose at least one valid PDF page to convert.';
     if (tool.id === 'pdf-forms') {
       if (xfaNotice) {
         return 'Unsupported Form Technology (Adobe XFA)';
