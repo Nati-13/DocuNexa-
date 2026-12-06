@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ALL_TOOLS, getToolBySlug } from '../src/config/tools';
 import { COMING_SOON_TOOLS } from '../src/config/comingSoonTools';
+import { REGISTERED_TOOLS, getTotalRegisteredToolsCount } from '../src/lib/tools/toolRegistry';
 import { filterToolDiscovery, getToolCatalogIssues } from '../src/lib/toolDiscovery';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -25,6 +26,11 @@ assert.deepEqual(all.available.map((tool) => tool.id), expectedAvailable.map((to
 assert.equal(COMING_SOON_TOOLS.length, 0, 'No tool may remain in a non-openable Coming Soon state');
 assert.equal(all.upcoming.length, 0);
 assert.equal(getToolCatalogIssues(ALL_TOOLS, COMING_SOON_TOOLS).length, 0, 'Tool ids and names must be unique');
+assert.equal(getTotalRegisteredToolsCount(), ALL_TOOLS.length, 'Every catalogue tool, including hidden tools, must have a registry entry.');
+for (const tool of ALL_TOOLS) {
+  assert.ok(REGISTERED_TOOLS[tool.id], tool.id + ' must have an execution/verification registry entry');
+  assert.equal(REGISTERED_TOOLS[tool.id].name, tool.name, tool.id + ' registry name must match the public catalogue name');
+}
 
 for (const id of openBetaIds) {
   const tool = ALL_TOOLS.find((candidate) => candidate.id === id);
