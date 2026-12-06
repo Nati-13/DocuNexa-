@@ -39,7 +39,10 @@ export function isAiEnabled(): boolean {
   // enforce durable cross-instance quotas or spend ceilings on serverless Vercel.
   // Keep all Production AI disabled until a persistent shared ledger and the
   // required commercial/privacy approvals are implemented and reviewed.
-  if (process.env.VERCEL_ENV === 'production') {
+  if (
+    process.env.VERCEL_ENV === 'production' ||
+    (process.env.NODE_ENV === 'production' && process.env.VERCEL_ENV !== 'preview')
+  ) {
     return false;
   }
 
