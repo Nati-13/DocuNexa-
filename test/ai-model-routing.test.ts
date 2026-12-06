@@ -6,6 +6,7 @@ import { AiGateway } from '../src/lib/ai/gateway';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { isAiEnabled } from '../src/lib/security/killSwitches';
+import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
 
 const ULTRA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
 const LEGACY_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
@@ -147,6 +148,66 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
   }
 }
 
+async function verifyPersistentSupabaseUsageLedgerPath(): Promise<void> {
+  const keys = ['VERCEL_ENV', 'NODE_ENV', 'AI_DAILY_TOKEN_LIMIT_FREE', 'AI_MONTHLY_SPEND_LIMIT_USD'];
+  const previous: Record<string, string | undefined> = {};
+  for (const key of keys) previous[key] = process.env[key];
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const mockAdmin = {
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      calls.push({ name, args });
+      if (name === 'reserve_ai_usage_v2') return { data: { success: true, reservation_id: '11111111-1111-4111-8111-111111111111' }, error: null };
+      if (name === 'increase_ai_usage_reservation_v2' || name === 'settle_ai_usage_v2' || name === 'cancel_ai_usage_v2') return { data: { success: true }, error: null };
+      if (name === 'get_ai_usage_daily_summary_v2') return { data: { success: true, consumed_tokens: 25, reserved_tokens: 5, total_tokens: 30, quota_limit: 5000, remaining_tokens: 4970 }, error: null };
+      if (name === 'get_ai_usage_monthly_summary_v2') return { data: { success: true, spent_usd: 0.25, reserved_usd: 0.05, budget_limit_usd: 5, is_budget_exceeded: false }, error: null };
+      return { data: { success: false, error: 'UNKNOWN', message: 'Unexpected RPC' }, error: null };
+    },
+  };
+
+  try {
+    process.env.VERCEL_ENV = 'preview';
+    process.env.NODE_ENV = 'production';
+    process.env.AI_DAILY_TOKEN_LIMIT_FREE = '5000';
+    process.env.AI_MONTHLY_SPEND_LIMIT_USD = '5';
+    setMockAdminSupabaseClient(mockAdmin);
+    const ledger = new AiUsageLedger();
+    const reserved = await ledger.reserve({
+      userId: 'anonymous:synthetic-actor-hash',
+      requestId: 'synthetic-persistent-ledger-test',
+      tier: 'free',
+      estimatedTokens: 10,
+      estimatedCostUsd: 0.01,
+      provider: 'nvidia',
+      model: ULTRA_MODEL,
+    });
+    assert.equal(reserved.reservationId, '11111111-1111-4111-8111-111111111111');
+    await ledger.increaseReservation(reserved.reservationId, 0.005);
+    await ledger.settle(reserved.reservationId, {
+      promptTokens: 8, completionTokens: 4, totalTokens: 12, estimatedCostUsd: 0.012,
+    }, 'nvidia', ULTRA_MODEL);
+    const daily = await ledger.getUserDailySummaryPersistent('anonymous:synthetic-actor-hash', 'free');
+    assert.equal(daily.totalTokens, 30);
+    assert.equal(daily.remainingTokens, 4970);
+    const monthly = await ledger.getPlatformMonthlySummaryPersistent();
+    assert.equal(monthly.totalSpendUsd, 0.25);
+    assert.equal(monthly.budgetLimitUsd, 5);
+    assert.deepEqual(calls.map((call) => call.name), [
+      'reserve_ai_usage_v2', 'increase_ai_usage_reservation_v2', 'settle_ai_usage_v2',
+      'get_ai_usage_daily_summary_v2', 'get_ai_usage_monthly_summary_v2',
+    ]);
+    assert.equal(calls[0].args.p_user_id, null);
+    assert.equal(calls[0].args.p_actor_id, 'anonymous:synthetic-actor-hash');
+    assert.equal(calls[2].args.p_provider, 'nvidia');
+    assert.equal(calls[2].args.p_model, ULTRA_MODEL);
+  } finally {
+    setMockAdminSupabaseClient(null);
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key]!;
+    }
+  }
+}
+
 async function verifyEveryGatewayTaskUsesOneModelAndFallbackRemainsProviderSpecific(): Promise<void> {
   const previous = {
     DOCUNEXA_AI_ENABLED: process.env.DOCUNEXA_AI_ENABLED,
@@ -274,6 +335,7 @@ async function runModelRoutingTests(): Promise<void> {
 
   verifyUltraJsonExtraction();
   await verifyPrototypePreviewAndProductionBoundary();
+  await verifyPersistentSupabaseUsageLedgerPath();
   await verifyEveryGatewayTaskUsesOneModelAndFallbackRemainsProviderSpecific();
   console.log('AI single-model routing tests passed.');
 }
