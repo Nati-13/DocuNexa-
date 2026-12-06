@@ -34,6 +34,7 @@ export async function convertPdfToMarkdown(
     const MAX_ITEMS_PER_PAGE = 100_000;
     const MAX_TOTAL_TEXT_ITEMS = 1_000_000;
     const MAX_MARKDOWN_BYTES = 20 * 1024 * 1024;
+    const encoder = new TextEncoder();
 
     if (totalPages < 1) throw new Error('PDF to Markdown could not find any pages in this file.');
     if (totalPages > MAX_PAGES) {
@@ -69,6 +70,7 @@ export async function convertPdfToMarkdown(
 
         // Group text items by Y coordinate into approximate visual lines.
         const lineBuckets: { y: number; fontSize: number; text: string }[] = [];
+        const bucketsByY = new Map<number, (typeof lineBuckets)[number]>();
         const yTolerance = 5;
 
         for (const item of items) {
@@ -77,12 +79,18 @@ export async function convertPdfToMarkdown(
           const transform = Array.isArray(item.transform) ? item.transform : [];
           const y = Math.round(Number(transform[5]) || 0);
           const fontSize = Math.round(Math.hypot(Number(transform[0]) || 12, Number(transform[1]) || 0));
-          const existing = lineBuckets.find((bucket) => Math.abs(bucket.y - y) <= yTolerance);
+          let existing: (typeof lineBuckets)[number] | undefined;
+          for (let offset = -yTolerance; offset <= yTolerance; offset += 1) {
+            const candidate = bucketsByY.get(y + offset);
+            if (candidate) { existing = candidate; break; }
+          }
           if (existing) {
             existing.text += ' ' + text;
             if (fontSize > existing.fontSize) existing.fontSize = fontSize;
           } else {
-            lineBuckets.push({ y, fontSize, text });
+            const bucket = { y, fontSize, text };
+            lineBuckets.push(bucket);
+            bucketsByY.set(y, bucket);
           }
         }
 
@@ -104,7 +112,7 @@ export async function convertPdfToMarkdown(
             mdOutput += text + '\\n\\n';
           }
 
-          if (new TextEncoder().encode(mdOutput).byteLength > MAX_MARKDOWN_BYTES) {
+          if (mdOutput.length > MAX_MARKDOWN_BYTES) {
             throw new Error('PDF to Markdown would exceed the 20 MB output limit. Split the PDF into smaller parts; no partial download was produced.');
           }
         }
@@ -114,7 +122,7 @@ export async function convertPdfToMarkdown(
     }
 
     onProgress?.(95, 'Verifying Markdown output...');
-    const bytes = new TextEncoder().encode(mdOutput);
+    const bytes = encoder.encode(mdOutput);
     if (bytes.byteLength > MAX_MARKDOWN_BYTES) {
       throw new Error('PDF to Markdown output exceeded the 20 MB safety limit. No partial download was produced.');
     }
