@@ -87,11 +87,6 @@ export async function detectPdfFormFields(pdfBuffer: ArrayBuffer): Promise<Detec
         const selected = typeof f.getSelected === 'function' ? f.getSelected() : [];
         value = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
       }
-        type = 'dropdown';
-        options = typeof f.getOptions === 'function' ? f.getOptions() : [];
-        const selected = typeof f.getSelected === 'function' ? f.getSelected() : [];
-        value = selected.length > 0 ? selected[0] : '';
-      }
 
       fields.push({
         name,
