@@ -141,6 +141,12 @@ The quota policy assigns one independent cap to **each tool** in its workload cl
 
 The allowance is a count of accepted processing starts, not token consumption. Local browser processing does not send model tokens to NVIDIA. If an AI tool is later integrated with Nemotron, its model tokens must be metered independently from these run counters using the actual provider usage response and a durable token ledger.
 
+### Enforcement boundary (important)
+
+The guard counts normal DocuNexa application starts on the server before the browser begins each tool operation. The document bytes and transformations still run in the user's browser. This is a per-account/per-IP product fair-use gate for the supported app workflow; it is **not a tamper-proof compute meter**. A technically capable visitor who bypasses the website's JavaScript can run browser-local PDF code outside the app and avoid the counter. Anonymous users are keyed to the trusted Vercel client IP; people sharing a NAT/public IP share that guest allowance.
+
+Do not market these counters as cryptographic enforcement, GPU-token billing, or a guarantee that every possible offline copy of client code is blocked. If DocuNexa needs strictly enforceable contractual quotas, the relevant processing must move to a server-side/worker job service that authenticates each job, records a signed/idempotent job ID, reserves quota atomically before execution, settles measured work after execution, and rejects replay. That architecture is a separate product/infra change, not implied by this browser-side processing gate.
+
 
 ### Exact daily run cap for every public tool
 
