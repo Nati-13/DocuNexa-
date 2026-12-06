@@ -1,6 +1,7 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
+import { resolvePdfPageSelection } from './pdfPageSelection';
 
 export interface PowerPointConversionResult {
   filename: string;
@@ -30,13 +31,7 @@ export async function convertPdfToPowerPoint(
   const doc = await loadingTask.promise;
   const totalPages = doc.numPages;
 
-  // Filter targeted pages for selective conversion
-  const pagesToProcess =
-    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
-      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
-      : Array.from({ length: totalPages }, (_, i) => i + 1);
-
-  const effectivePages = pagesToProcess.length > 0 ? pagesToProcess : Array.from({ length: totalPages }, (_, i) => i + 1);
+  const effectivePages = resolvePdfPageSelection(options?.pages, totalPages, 'PDF to PowerPoint');
 
   // Import pptxgenjs dynamically
   const pptxModule = await import('pptxgenjs');
