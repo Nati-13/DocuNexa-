@@ -344,15 +344,22 @@ export function FlattenPdfTool() {
 
 type AuditFinding = { name: string; status: 'pass' | 'review' | 'unknown'; detail: string };
 
-function collectStructure(node: any, state: { headings: number; figures: number; figuresWithAlt: number }) {
+function collectStructure(
+  node: any,
+  state: { headings: number; figures: number; figuresWithAlt: number; nodes: number },
+  depth = 0
+) {
   if (!node || typeof node !== 'object') return;
+  if (depth > 100) throw new Error('Accessibility tagged structure is too deeply nested to inspect safely.');
+  state.nodes += 1;
+  if (state.nodes > 100_000) throw new Error('Accessibility review exceeded the 100,000-node tagged-structure safety limit.');
   const role = String(node.role || '').toLowerCase();
   if (/^h([1-6])?$/.test(role)) state.headings += 1;
   if (role === 'figure' || role === 'fig') {
     state.figures += 1;
     if (typeof node.alt === 'string' && node.alt.trim()) state.figuresWithAlt += 1;
   }
-  if (Array.isArray(node.children)) node.children.forEach((child: any) => collectStructure(child, state));
+  if (Array.isArray(node.children)) node.children.forEach((child: any) => collectStructure(child, state, depth + 1));
 }
 
 export function PdfAccessibilityCheckerTool() {
@@ -377,14 +384,32 @@ export function PdfAccessibilityCheckerTool() {
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(await file.arrayBuffer()));
-      const doc = await task.promise;
+      let doc: any;
+      try {
+        doc = await task.promise;
+      } catch (cause) {
+        try { await task.destroy(); } catch { /* best-effort cleanup */ }
+        throw cause;
+      }
       const pageCount = Number(doc.numPages) || 0;
-      const meta = await doc.getMetadata();
+      if (pageCount < 1 || pageCount > 300) {
+        try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { await task.destroy(); } catch { /* best-effort cleanup */ }
+        throw new Error('PDF Accessibility Checker supports between 1 and 300 pages per review.');
+      }
+      let meta: any;
+      try {
+        meta = await doc.getMetadata();
+      } catch (cause) {
+        try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { await task.destroy(); } catch { /* best-effort cleanup */ }
+        throw cause;
+      }
       const info = meta?.info || {};
       const xmp = meta?.metadata;
       const xmpLanguage = typeof xmp?.get === 'function' ? xmp.get('dc:language') : null;
       let taggedPages = 0;
-      const structure = { headings: 0, figures: 0, figuresWithAlt: 0 };
+      const structure = { headings: 0, figures: 0, figuresWithAlt: 0, nodes: 0 };
       try {
         for (let index = 1; index <= pageCount; index += 1) {
           const page = await doc.getPage(index);
@@ -396,8 +421,8 @@ export function PdfAccessibilityCheckerTool() {
           } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
         }
       } finally {
-        await doc.destroy();
-        if (typeof task.destroy === 'function') await task.destroy();
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
       }
       const hasLanguage = Boolean(info.Language || xmpLanguage);
       const hasCompleteStructureCoverage = pageCount > 0 && taggedPages === pageCount;
@@ -436,7 +461,7 @@ export function PdfAccessibilityCheckerTool() {
 
   return (
     <WorkspaceFrame note="Checks available document metadata and tagged structure indicators. It does not certify PDF/UA or WCAG compliance.">
-      {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF to review" subtitle="Inspect tags, language, headings, and image alternative text" supportedFormats="PDF only · up to 25 MB" /> : (
+      {!file ? <PdfDropzone onFilesSelected={chooseFile} title="Choose a PDF to review" subtitle="Inspect tags, language, headings, and image alternative text" supportedFormats="PDF only · up to 25 MB · up to 300 pages" /> : (
         <div className="space-y-4 rounded-xl border border-border bg-surface p-5"><p className="text-sm font-semibold text-ink">{file.name}</p><ActionButton onClick={inspect} disabled={busy}>{busy ? 'Inspecting document…' : 'Run accessibility checks'}</ActionButton></div>
       )}
       <ErrorNote value={error} />
