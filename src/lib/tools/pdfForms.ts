@@ -262,7 +262,20 @@ export async function fillPdfForm(
     }
   }
 
-  const filledBytes = await doc.save();
+  let filledBytes: Uint8Array;
+  try {
+    filledBytes = await doc.save();
+  } catch (cause: any) {
+    const message = String(cause?.message || cause || 'Unknown PDF form export error');
+    if (/WinAnsi cannot encode|cannot encode.*unicode|unsupported.*glyph/i.test(message)) {
+      throw new Error(
+        'The text for one or more fields cannot be represented by this PDF form field font. ' +
+        'No characters were replaced or discarded. Use a PDF form with an embedded font that supports the required script. ' +
+        message
+      );
+    }
+    throw new Error('Could not safely export the filled PDF form. No output file was produced. ' + message);
+  }
   const verifyDoc = await PDFDocument.load(filledBytes);
   if (verifyDoc.getPageCount() !== doc.getPageCount()) {
     throw new Error('Form export verification failed: Output page count changed during form filling.');
