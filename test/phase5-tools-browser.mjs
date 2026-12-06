@@ -1046,6 +1046,48 @@ try {
     await page.close();
   }
 
+  // Daily quota indicator: actual workspace view reflects the server's allowance
+  // and refreshes after an execution guard consumes one run.
+  {
+    const page = await browser.newPage();
+    let used = 2;
+    const quotaPayload = () => ({
+      available: true,
+      toolId: 'ai-humanizer',
+      tier: 'free',
+      workload: 'light',
+      limit: 15,
+      used,
+      remaining: Math.max(0, 15 - used),
+      resetAt: '2026-12-07T00:00:00.000Z',
+    });
+    await page.route('**/api/tools/ai-humanizer/access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify({ success: true, accessMode: 'public', dailyQuota: quotaPayload() }),
+      });
+    });
+    await page.route('**/api/tools/ai-humanizer/verify-access', async (route) => {
+      used += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify({ success: true, allowed: true, accessMode: 'public', dailyQuota: quotaPayload() }),
+      });
+    });
+    const response = await page.goto(baseUrl + '/tools/ai-humanizer', { waitUntil: 'domcontentloaded' });
+    assert.equal(response?.status(), 200);
+    await page.getByText('13 of 15 runs remaining for this tool', { exact: false }).waitFor({ timeout: 15000 });
+    await page.getByLabel('Text to improve').fill('IN ORDER TO finish the quota acceptance task.');
+    await page.getByRole('button', { name: 'Improve clarity and flow' }).click();
+    await page.locator('textarea[readonly]').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByText('12 of 15 runs remaining for this tool', { exact: false }).waitFor({ timeout: 15000 });
+    await page.close();
+  }
+
   console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, Translate PDF, DOCX/PPTX/XLSX, page-specific Edit PDF and OCR page-limit route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
 } finally {
   if (browser) await browser.close();
