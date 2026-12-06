@@ -38,6 +38,8 @@ on:
       - "test/beta-tool-integrity.test.ts"
       - "test/test-conversions.test.ts"
       - "test/full-tool-audit.test.ts"
+      - "test/test-runtime-fixes.test.ts"
+      - "test/test-browser-handoff.test.ts"
       - "src/config/seoInventory.ts"
       - "test/true-pdf-redaction.test.ts"
       - "test/seo-inventory.test.ts"
