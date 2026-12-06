@@ -663,29 +663,24 @@ export async function compressPdf(
   const originalSize = buffer.byteLength;
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
 
-  // Strip excessive metadata, optimize dictionary references
-  srcDoc.setTitle('');
-  srcDoc.setAuthor('');
-  srcDoc.setSubject('');
-  srcDoc.setKeywords([]);
-  srcDoc.setProducer('DocuNexa Optimizer');
-  srcDoc.setCreator('DocuNexa');
-
-  // pdf-lib stream compression options
+  // Preserve document metadata. Compression must never silently erase title,
+  // author, subject, or keywords as a side effect of serialization.
   const compressedBytes = await srcDoc.save({
-    useObjectStreams: true,
+    useObjectStreams: level !== 'low',
     addDefaultPage: false,
   });
 
   const newSize = compressedBytes.byteLength;
   const saved = Math.max(0, originalSize - newSize);
-  const reductionPercent = Math.min(95, Math.round((saved / originalSize) * 100));
+  const reductionPercent = originalSize > 0
+    ? Math.round((saved / originalSize) * 100)
+    : 0;
 
   return {
     bytes: compressedBytes,
     originalSize,
     newSize,
-    reductionPercent: reductionPercent > 0 ? reductionPercent : (level === 'strong' ? 35 : 18),
+    reductionPercent,
   };
 }
 
