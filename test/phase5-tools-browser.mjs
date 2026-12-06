@@ -1028,6 +1028,35 @@ try {
     await page.close();
   }
 
+  // PDF to PowerPoint custom page selection: only the requested page should become a slide.
+  {
+    const page = await runOpenBeta('pdf-to-powerpoint');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'pdf-to-powerpoint-page-selection.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('', {
+        pages: [
+          'PDF_TO_PPTX_SELECTION_PAGE_ONE',
+          'PDF_TO_PPTX_SELECTION_PAGE_TWO',
+          'PDF_TO_PPTX_SELECTION_PAGE_THREE',
+        ],
+      }),
+    });
+    await page.getByPlaceholder("e.g. 1, 3-5 or 'all'").fill('2');
+    await page.getByRole('button', { name: 'PDF to PowerPoint →' }).click();
+    const downloadButton = page.locator('button[aria-label^="Download "]').first();
+    await downloadButton.waitFor({ state: 'visible', timeout: 25000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      downloadButton.click(),
+    ]);
+    const archive = await JSZip.loadAsync(await readFile(await download.path()));
+    const slideFiles = Object.keys(archive.files)
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name));
+    assert.equal(slideFiles.length, 1, 'Selecting page 2 must produce exactly one PowerPoint slide.');
+    await page.close();
+  }
+
   // 15. Excel to PDF: verify cells beyond the first horizontal column group survive.
   {
     const page = await runOpenBeta('excel-to-pdf');
