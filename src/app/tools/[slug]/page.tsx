@@ -2177,6 +2177,24 @@ export default function UniversalToolPage() {
                             />
                             <span className="text-xs text-ink">Checked</span>
                           </label>
+                        ) : f.type === 'radio' && f.options && f.options.length > 0 ? (
+                          <fieldset className="space-y-2" disabled={f.isReadOnly}>
+                            <legend className="sr-only">{f.name} choices</legend>
+                            {f.options.map((option, optionIndex) => (
+                              <label key={optionIndex} className="flex items-center gap-2 cursor-pointer text-xs text-ink">
+                                <input
+                                  type="radio"
+                                  name={'pdf-form-' + f.name}
+                                  value={option}
+                                  checked={String(formValues[f.name] || '') === option}
+                                  disabled={f.isReadOnly}
+                                  onChange={() => setFormValues({ ...formValues, [f.name]: option })}
+                                  className="h-4 w-4 border-border text-brand focus:ring-brand"
+                                />
+                                <span>{option}</span>
+                              </label>
+                            ))}
+                          </fieldset>
                         ) : f.type === 'dropdown' && f.options && f.options.length > 0 ? (
                           <select
                             value={String(formValues[f.name] || '')}
