@@ -166,12 +166,12 @@ async function verifyPersistentSupabaseUsageLedgerPath(): Promise<void> {
 
   try {
     process.env.VERCEL_ENV = 'preview';
-    process.env.NODE_ENV = 'production';
+    (process.env as any).NODE_ENV = 'production';
     process.env.DOCUNEXA_TEST_ENV = 'true';
     process.env.AI_DAILY_TOKEN_LIMIT_FREE = '5000';
     process.env.AI_MONTHLY_SPEND_LIMIT_USD = '5';
     setMockAdminSupabaseClient(mockAdmin);
-    const ledger = new AiUsageLedger();
+    const ledger = AiUsageLedger.resetInstance();
     const reserved = await ledger.reserve({
       userId: 'anonymous:synthetic-actor-hash',
       requestId: 'synthetic-persistent-ledger-test',
