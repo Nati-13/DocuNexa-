@@ -214,6 +214,11 @@ async function createFormPdf(): Promise<ArrayBuffer> {
   department.select('Sales');
   department.addToPage(page, { x: 150, y: 200, width: 200, height: 24 });
 
+  const preferredContact = form.createRadioGroup('preferredContact');
+  preferredContact.addOptionToPage('Email', page, { x: 150, y: 155, width: 80, height: 20 });
+  preferredContact.addOptionToPage('Phone', page, { x: 250, y: 155, width: 80, height: 20 });
+  preferredContact.select('Email');
+
   const bytes = await doc.save();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
@@ -434,11 +439,19 @@ async function runConversionsAndAcceptanceTests() {
     const formInspect = await detectPdfFormFields(formPdfBytes);
     assert('Detects Form Fields', formInspect.hasForm === true, `Found ${formInspect.fields.length} fields`);
     assert('Field Name Identified', formInspect.fields[0].name === 'fullName', `Field 0: ${formInspect.fields[0].name}`);
+    const contactInfo = formInspect.fields.find((field) => field.name === 'preferredContact');
+    assert('Radio group is detected as radio, not dropdown', contactInfo?.type === 'radio', `Detected field type: ${contactInfo?.type}`);
+    assert('Radio group options exposed to the UI', contactInfo?.options?.join(',') === 'Email,Phone', `Detected options: ${contactInfo?.options?.join(',')}`);
 
     // 6C: Fill text, checkbox, and a valid dropdown option, then reopen and verify the saved values.
     const filledRes = await fillPdfForm(
       formPdfBytes,
-      { fullName: 'Antigravity QA Engineer', agreeTerms: false, department: 'Engineering' },
+      {
+        fullName: 'Antigravity QA Engineer',
+        agreeTerms: false,
+        department: 'Engineering',
+        preferredContact: 'Phone',
+      },
       'registration'
     );
     assert('Filled Form Bytes', filledRes.bytes.byteLength > 1000, `Generated ${filledRes.bytes.byteLength} bytes`);
@@ -449,7 +462,12 @@ async function runConversionsAndAcceptanceTests() {
     assert('Text field value persisted', nameField.getText() === 'Antigravity QA Engineer', `Field value: ${nameField.getText()}`);
     assert('Checkbox state persisted', reloadedForm.getCheckBox('agreeTerms').isChecked() === false, 'Checkbox state saved as unchecked');
     assert('Dropdown selection persisted', reloadedForm.getDropdown('department').getSelected()[0] === 'Engineering', 'Dropdown selected requested valid option');
+    assert('Radio group selection persisted', reloadedForm.getRadioGroup('preferredContact').getSelected() === 'Phone', 'Radio group selected requested valid option');
 
+    await assert.rejects(
+      () => fillPdfForm(formPdfBytes, { preferredContact: 'Fax' }, 'invalid-radio-choice'),
+      /radio choice.*not a valid option/i
+    );
     await assert.rejects(
       () => fillPdfForm(formPdfBytes, { department: 'Not a real department' }, 'invalid-option'),
       /not a valid option/i
