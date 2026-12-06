@@ -149,7 +149,7 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
 }
 
 async function verifyPersistentSupabaseUsageLedgerPath(): Promise<void> {
-  const keys = ['VERCEL_ENV', 'NODE_ENV', 'AI_DAILY_TOKEN_LIMIT_FREE', 'AI_MONTHLY_SPEND_LIMIT_USD'];
+  const keys = ['VERCEL_ENV', 'NODE_ENV', 'DOCUNEXA_TEST_ENV', 'AI_DAILY_TOKEN_LIMIT_FREE', 'AI_MONTHLY_SPEND_LIMIT_USD'];
   const previous: Record<string, string | undefined> = {};
   for (const key of keys) previous[key] = process.env[key];
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -167,6 +167,7 @@ async function verifyPersistentSupabaseUsageLedgerPath(): Promise<void> {
   try {
     process.env.VERCEL_ENV = 'preview';
     process.env.NODE_ENV = 'production';
+    process.env.DOCUNEXA_TEST_ENV = 'true';
     process.env.AI_DAILY_TOKEN_LIMIT_FREE = '5000';
     process.env.AI_MONTHLY_SPEND_LIMIT_USD = '5';
     setMockAdminSupabaseClient(mockAdmin);
