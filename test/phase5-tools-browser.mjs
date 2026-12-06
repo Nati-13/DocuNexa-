@@ -1049,7 +1049,7 @@ try {
     });
     const pageSelectionInput = page.getByPlaceholder("e.g. 1, 3-5 or 'all'");
     await pageSelectionInput.fill('2');
-    await page.getByText('3 pages', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
+    await page.getByText('3 pages', { exact: false }).first().waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForFunction(() => {
       const button = Array.from(document.querySelectorAll('button'))
         .find((candidate) => candidate.textContent?.includes('PDF to PowerPoint'));
