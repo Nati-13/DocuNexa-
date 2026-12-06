@@ -409,7 +409,7 @@ export async function addWatermarkToPdf(
       font,
       color,
       opacity: safeOpacity,
-      rotate: degrees(options.rotation || 45),
+      rotate: degrees(options.rotation ?? 45),
     });
   });
 
