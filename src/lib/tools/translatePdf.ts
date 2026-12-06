@@ -63,6 +63,7 @@ export async function translatePdfDocument(
   const MAX_TOTAL_TEXT_ITEMS = 250_000;
   const MAX_TEXT_CHARACTERS = 10 * 1024 * 1024;
   let totalTextItems = 0;
+  let totalExtractedCharacters = 0;
   const pageRecords: Array<
     | { pageNumber: number; kind: 'text'; text: string }
     | { pageNumber: number; kind: 'no-text' }
@@ -89,7 +90,8 @@ export async function translatePdfDocument(
         }
         const reconstructed = reconstructPageLines(items);
         const pageText = reconstructed.rawText.trim();
-        if (pageText.length > MAX_TEXT_CHARACTERS) {
+        totalExtractedCharacters += pageText.length;
+        if (totalExtractedCharacters > MAX_TEXT_CHARACTERS) {
           throw new TranslationResourceLimitError('Translate PDF exceeded its 10 MB extracted-text budget. Split the source PDF.');
         }
         if (pageText) {
