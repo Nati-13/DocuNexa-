@@ -227,6 +227,30 @@ export class AiQuotaExceededError extends AiGatewayError {
   }
 }
 
+export class AiRequestInProgressError extends AiGatewayError {
+  constructor(message = 'An AI request with this id is already in progress') {
+    super(message, {
+      code: 'GATEWAY_ERROR',
+      isRetryable: false,
+      isFailoverEligible: false,
+      statusCode: 409,
+    });
+    this.name = 'AiRequestInProgressError';
+  }
+}
+
+export class AiUsageSettlementError extends AiGatewayError {
+  constructor(message = 'The provider returned a response, but durable usage settlement failed. The reservation is retained for reconciliation.') {
+    super(message, {
+      code: 'GATEWAY_ERROR',
+      isRetryable: false,
+      isFailoverEligible: false,
+      statusCode: 503,
+    });
+    this.name = 'AiUsageSettlementError';
+  }
+}
+
 export class AiBudgetExceededError extends AiGatewayError {
   constructor(message = 'Monthly platform AI spending ceiling has been reached') {
     super(message, {
