@@ -134,7 +134,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.pdf', '.jpg', '.png'],
     outputType: '.pdf',
     classification: 'PARTIALLY WORKING',
-    limitations: 'OCR PDF (Beta): In-browser WebAssembly OCR. Memory and CPU intensive; recognition accuracy is contingent on image DPI and scan alignment.',
+    limitations: 'OCR PDF (Beta): In-browser WebAssembly OCR. Supports up to 80 pages, 20 million rendered pixels per page and 100 million pixels per run at 2x scale. Recognition accuracy depends on scan DPI, skew and contrast; Amharic is preserved in the transcript but is not fully searchable in the generated PDF.',
     verificationMethod: 'Re-opens output with PDF.js and asserts extractable text characters exist',
   },
 
