@@ -29,6 +29,9 @@ export async function assertToolExecutionAccess(
     const data = await res.json();
 
     if (!res.ok || !data.allowed) {
+      if (data.dailyQuota && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('docunexa-tool-usage-updated', { detail: { toolId: normalized } }));
+      }
       return {
         allowed: false,
         code: data.code || (res.status === 429 ? 'TOOL_DAILY_LIMIT_REACHED' : 'SIGNUP_REQUIRED'),
