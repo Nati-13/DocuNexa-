@@ -1,4 +1,5 @@
 name: DocuNexa Development Dependency Remediation Validation
+# Re-run the complete verification suite for the patched lockfile.
 
 on:
   pull_request:
