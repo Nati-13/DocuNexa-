@@ -1213,10 +1213,27 @@ export async function cropPdf(
   if (pages.length === 0) {
     throw new Error('PDF document has 0 pages to crop.');
   }
+  const validatedTargetPages = targetPages === undefined
+    ? undefined
+    : resolvePdfPageSelection(targetPages, pages.length, 'Crop PDF');
+  const targetSet = validatedTargetPages ? new Set(validatedTargetPages) : null;
+
+  if ('marginPercent' in cropInput && cropInput.marginPercent !== undefined &&
+      (!Number.isFinite(cropInput.marginPercent) || cropInput.marginPercent < 0 || cropInput.marginPercent > 45)) {
+    throw new Error('Crop margin must be between 0% and 45%.');
+  }
+  if ('trimTopPercent' in cropInput && cropInput.trimTopPercent !== undefined &&
+      (!Number.isFinite(cropInput.trimTopPercent) || cropInput.trimTopPercent < 0 || cropInput.trimTopPercent > 90)) {
+    throw new Error('Top crop must be between 0% and 90%.');
+  }
+  if ('trimBottomPercent' in cropInput && cropInput.trimBottomPercent !== undefined &&
+      (!Number.isFinite(cropInput.trimBottomPercent) || cropInput.trimBottomPercent < 0 || cropInput.trimBottomPercent > 90)) {
+    throw new Error('Bottom crop must be between 0% and 90%.');
+  }
 
   pages.forEach((page, idx) => {
     const pageNum = idx + 1;
-    if (!targetPages || targetPages.length === 0 || targetPages.includes(pageNum)) {
+    if (!targetSet || targetSet.has(pageNum)) {
       const { width: pWidth, height: pHeight } = page.getSize();
       let x = 0;
       let y = 0;
@@ -1247,11 +1264,27 @@ export async function cropPdf(
           'cropBox' in cropInput && cropInput.cropBox
             ? cropInput.cropBox
             : (cropInput as CropBoxDimensions);
-        // Clamp custom box coordinates to page dimensions
-        x = Math.max(0, Math.min(box.x, pWidth - 10));
-        y = Math.max(0, Math.min(box.y, pHeight - 10));
-        w = Math.max(10, Math.min(box.width, pWidth - x));
-        h = Math.max(10, Math.min(box.height, pHeight - y));
+        if (
+          !Number.isFinite(box.x) || !Number.isFinite(box.y) ||
+          !Number.isFinite(box.width) || !Number.isFinite(box.height) ||
+          box.x < 0 || box.y < 0 || box.width < 10 || box.height < 10 ||
+          box.x + box.width > pWidth || box.y + box.height > pHeight
+        ) {
+          throw new Error('Custom crop box for page ' + pageNum + ' must be at least 10×10 points and remain entirely inside the page.');
+        }
+        x = box.x;
+        y = box.y;
+        w = box.width;
+        h = box.height;
+      }
+
+      if (
+        !Number.isFinite(x) || !Number.isFinite(y) ||
+        !Number.isFinite(w) || !Number.isFinite(h) ||
+        x < 0 || y < 0 || w < 10 || h < 10 ||
+        x + w > pWidth || y + h > pHeight
+      ) {
+        throw new Error('Crop bounds for page ' + pageNum + ' are invalid or outside the page. No page was silently clamped.');
       }
 
       page.setCropBox(x, y, w, h);
@@ -1269,9 +1302,15 @@ export async function cropPdf(
 
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(croppedBytes.slice(0)));
-  const pdfjsDoc = await loadingTask.promise;
-  if (pdfjsDoc.numPages === 0) {
-    throw new Error('Cropped PDF document verification failed in PDF.js.');
+  let pdfjsDoc: any = null;
+  try {
+    pdfjsDoc = await loadingTask.promise;
+    if (pdfjsDoc.numPages !== pages.length) {
+      throw new Error('Cropped PDF document verification failed: page count changed from ' + pages.length + ' to ' + pdfjsDoc.numPages + '.');
+    }
+  } finally {
+    try { if (pdfjsDoc && typeof pdfjsDoc.destroy === 'function') await pdfjsDoc.destroy(); } catch { /* best effort */ }
+    try { if (typeof loadingTask.destroy === 'function') await loadingTask.destroy(); } catch { /* best effort */ }
   }
 
   return croppedBytes;
