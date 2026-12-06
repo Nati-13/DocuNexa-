@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf, convertHtmlToPdf } from '../src/lib/tools/officeToPdf';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
-import { addWatermarkToPdf, splitPdfByRanges, diffPdfTextTokens, imagesToPdf } from '../src/lib/pdfEngine';
+import { addWatermarkToPdf, splitPdfByRanges, diffPdfTextTokens, imagesToPdf, removePdfPages, extractPdfPages as extractSelectedPdfPages, organizePdfPages, rotatePdf, addPageNumbersToPdf, cropPdf, applySignatureToPdf } from '../src/lib/pdfEngine';
 import { translatePdfDocument } from '../src/lib/tools/translatePdf';
 import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
@@ -544,6 +544,134 @@ async function run() {
     await assert.rejects(() => convertPdfToWord(input, 'invalid-word', undefined, { pages: [4] }), /1 to 3/i);
     await assert.rejects(() => convertPdfToPptx(input, 'invalid-pptx', undefined, { pages: [4] }), /1 to 3/i);
     await assert.rejects(() => convertPdfToExcel(input, 'invalid-xlsx', undefined, { pages: [] }), /choose at least one page/i);
+  });
+
+  await test('Remove Pages and Extract Pages reject empty, duplicate, and out-of-range selections', async () => {
+    const source = toArrayBuffer(await createTextPdf(['ENGINE_PAGE_ONE', 'ENGINE_PAGE_TWO', 'ENGINE_PAGE_THREE']));
+    await assert.rejects(() => removePdfPages(source, []), /selection is empty/i);
+    await assert.rejects(() => removePdfPages(source, [4]), /1 to 3/i);
+    await assert.rejects(() => removePdfPages(source, [2, 2]), /more than once/i);
+    await assert.rejects(() => removePdfPages(source, [1, 2, 3]), /Cannot remove all pages/i);
+    const removed = await removePdfPages(source, [2]);
+    const remainingText = (await extractPdfPages(removed)).join(' ');
+    assert.match(remainingText, /ENGINE_PAGE_ONE/);
+    assert.match(remainingText, /ENGINE_PAGE_THREE/);
+    assert.doesNotMatch(remainingText, /ENGINE_PAGE_TWO/);
+
+    await assert.rejects(() => extractSelectedPdfPages(source, []), /selection is empty/i);
+    await assert.rejects(() => extractSelectedPdfPages(source, [4]), /1 to 3/i);
+    await assert.rejects(() => extractSelectedPdfPages(source, [1, 1]), /more than once/i);
+    const extracted = await extractSelectedPdfPages(source, [3, 1]);
+    const extractedText = await extractPdfPages(extracted);
+    assert.equal(extractedText.length, 2);
+    assert.match(extractedText[0], /ENGINE_PAGE_THREE/);
+    assert.match(extractedText[1], /ENGINE_PAGE_ONE/);
+  });
+
+  await test('Split every N pages rejects zero, negative, and fractional group sizes', async () => {
+    const source = toArrayBuffer(await createTextPdf(['SPLIT_N_ONE', 'SPLIT_N_TWO']));
+    await assert.rejects(() => import('../src/lib/pdfEngine').then((engine) => engine.splitPdfEveryNPages(source, 0, 'bad')), /positive whole number/i);
+    await assert.rejects(() => import('../src/lib/pdfEngine').then((engine) => engine.splitPdfEveryNPages(source, -1, 'bad')), /positive whole number/i);
+    await assert.rejects(() => import('../src/lib/pdfEngine').then((engine) => engine.splitPdfEveryNPages(source, 1.5, 'bad')), /positive whole number/i);
+  });
+
+  await test('Organize PDF rejects duplicate/invalid indexes and rotations, and preserves requested order', async () => {
+    const source = toArrayBuffer(await createTextPdf(['ORGANIZE_PAGE_ONE', 'ORGANIZE_PAGE_TWO', 'ORGANIZE_PAGE_THREE']));
+    await assert.rejects(() => organizePdfPages(source, []), /at least one selected source page/i);
+    await assert.rejects(() => organizePdfPages(source, [{ pageIndex: 3, rotation: 0 }]), /invalid source page index/i);
+    await assert.rejects(() => organizePdfPages(source, [{ pageIndex: 0, rotation: 45 }]), /multiples of 90/i);
+    await assert.rejects(() => organizePdfPages(source, [{ pageIndex: 0, rotation: 0 }, { pageIndex: 0, rotation: 90 }]), /more than once/i);
+    const organized = await organizePdfPages(source, [
+      { pageIndex: 2, rotation: 90 },
+      { pageIndex: 0, rotation: 0 },
+    ]);
+    const doc = await PDFDocument.load(organized);
+    assert.equal(doc.getPageCount(), 2);
+    assert.equal(doc.getPage(0).getRotation().angle, 90);
+    const text = await extractPdfPages(organized);
+    assert.match(text[0], /ORGANIZE_PAGE_THREE/);
+    assert.match(text[1], /ORGANIZE_PAGE_ONE/);
+  });
+
+  await test('Rotate PDF rejects arbitrary angles and invalid or empty targets', async () => {
+    const source = toArrayBuffer(await createTextPdf(['ROTATE_PAGE_ONE', 'ROTATE_PAGE_TWO']));
+    await assert.rejects(() => rotatePdf(source, 45), /multiples of 90/i);
+    await assert.rejects(() => rotatePdf(source, 90, []), /selection is empty/i);
+    await assert.rejects(() => rotatePdf(source, 90, [3]), /1 to 2/i);
+    await assert.rejects(() => rotatePdf(source, { 3: 90 }), /invalid page number/i);
+    const rotated = await rotatePdf(source, 90, [2]);
+    const doc = await PDFDocument.load(rotated);
+    assert.equal(doc.getPage(0).getRotation().angle, 0);
+    assert.equal(doc.getPage(1).getRotation().angle, 90);
+  });
+
+  await test('Add Watermark rejects an empty page scope instead of watermarking every page', async () => {
+    const source = toArrayBuffer(await createTextPdf(['WATERMARK_PAGE_ONE', 'WATERMARK_PAGE_TWO']));
+    await assert.rejects(
+      () => addWatermarkToPdf(source, { text: 'SCOPE_SENTINEL', opacity: 0.5, fontSize: 18, rotation: 0, targetPages: [] }),
+      /selection is empty/i
+    );
+    await assert.rejects(
+      () => addWatermarkToPdf(source, { text: 'SCOPE_SENTINEL', opacity: 0.5, fontSize: 18, rotation: 0, targetPages: [3] }),
+      /1 to 2/i
+    );
+    const stamped = await addWatermarkToPdf(source, {
+      text: 'SCOPE_SENTINEL', opacity: 0.5, fontSize: 18, rotation: 0, targetPages: [2],
+    });
+    const pageText = await extractPdfPages(stamped);
+    assert.doesNotMatch(pageText[0], /SCOPE_SENTINEL/);
+    assert.match(pageText[1], /SCOPE_SENTINEL/);
+  });
+
+  await test('Add Page Numbers rejects invalid sizes and keeps page labels within bounds', async () => {
+    const source = toArrayBuffer(await createTextPdf(['NUMBER_PAGE_ONE', 'NUMBER_PAGE_TWO']));
+    await assert.rejects(() => addPageNumbersToPdf(source, {
+      position: 'bottom-center', format: 'number', startNumber: 0, fontSize: 10,
+    }), /start with a whole number/i);
+    await assert.rejects(() => addPageNumbersToPdf(source, {
+      position: 'bottom-center', format: 'number', startNumber: 1, fontSize: 100,
+    }), /font size must be between/i);
+    await assert.rejects(() => addPageNumbersToPdf(source, {
+      position: 'top-center', format: 'number', startNumber: 1, fontSize: 10, margin: 1000,
+    }), /margin must be between/i);
+    await assert.rejects(() => addPageNumbersToPdf(source, {
+      position: 'bottom-center', format: 'roman', startNumber: 3999, fontSize: 10,
+    }), /Roman page numbering supports values up to 3,999/i);
+    const output = await addPageNumbersToPdf(source, {
+      position: 'bottom-center', format: 'page-of-total', startNumber: 1, fontSize: 10, margin: 20,
+    });
+    const text = (await extractPdfPages(output)).join(' ');
+    assert.match(text, /Page 1 of 2/);
+    assert.match(text, /Page 2 of 2/);
+  });
+
+  await test('Crop PDF rejects empty scopes and out-of-page custom crop boxes', async () => {
+    const source = toArrayBuffer(await createTextPdf(['CROP_PAGE_ONE', 'CROP_PAGE_TWO']));
+    await assert.rejects(
+      () => cropPdf(source, { x: 10, y: 10, width: 100, height: 100 }, []),
+      /selection is empty/i
+    );
+    await assert.rejects(
+      () => cropPdf(source, { x: -1, y: 10, width: 100, height: 100 }),
+      /crop box.*inside the page/i
+    );
+    await assert.rejects(
+      () => cropPdf(source, { marginPercent: 60 }),
+      /between 0% and 45%/i
+    );
+    const cropped = await cropPdf(source, { cropBox: { x: 10, y: 10, width: 500, height: 800 } }, [1]);
+    const verified = await PDFDocument.load(cropped);
+    assert.equal(verified.getPageCount(), 2);
+  });
+
+  await test('Sign PDF accepts PNG data URLs and rejects clamped invalid page numbers and out-of-bounds placements', async () => {
+    const source = toArrayBuffer(await createTextPdf(['SIGN_PAGE_ONE', 'SIGN_PAGE_TWO']));
+    const pngData = 'data:image/png;base64,' + Buffer.from(new Uint8Array(makeTinyPng())).toString('base64');
+    await assert.rejects(() => applySignatureToPdf(source, pngData, 3, 10, 10, 40, 40), /between 1 and 2/i);
+    await assert.rejects(() => applySignatureToPdf(source, pngData, 1, 590, 10, 40, 40), /entirely inside/i);
+    const signed = await applySignatureToPdf(source, pngData, 2, 10, 10, 40, 40);
+    const verified = await PDFDocument.load(signed);
+    assert.equal(verified.getPageCount(), 2);
   });
 
   await test('Compare PDF: word-token changes identify additions, removals, and sequence-only changes', async () => {
