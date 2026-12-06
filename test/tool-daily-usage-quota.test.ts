@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { getPublicTools, ALL_TOOLS } from '../src/config/tools';
+import { PLAN_CATALOG } from '../src/lib/planCatalog';
+import {
+  DAILY_TOOL_RUN_LIMITS,
+  getDailyRunLimitSummary,
+  getToolDailyRunLimit,
+  getToolQuotaPolicyCoverage,
+  getToolWorkloadClass,
+  resolveQuotaTier,
+  secondsUntilUtcMidnight,
+} from '../src/lib/tools/toolUsagePolicy';
+import { isRateLimited, resetInMemoryRateLimits } from '../src/lib/security/rateLimit';
+
+function test(name: string, fn: () => void): void {
+  fn();
+  console.log('PASS ' + name);
+}
+
+async function main() {
+  const publicTools = getPublicTools();
+  const coverage = getToolQuotaPolicyCoverage();
+
+  test('Daily quota policy covers every public tool exactly once', () => {
+    assert.equal(publicTools.length, 43);
+    assert.equal(coverage.publicTools, 43);
+    assert.deepEqual(coverage.missing, []);
+    assert.deepEqual(coverage.extra, []);
+    for (const tool of publicTools) {
+      assert.ok(getToolWorkloadClass(tool.id), tool.id + ' must have a workload class');
+      for (const tier of Object.keys(DAILY_TOOL_RUN_LIMITS) as Array<keyof typeof DAILY_TOOL_RUN_LIMITS>) {
+        assert.ok(getToolDailyRunLimit(tool.id, tier) > 0, tool.id + ' must have a positive daily allowance for ' + tier);
+      }
+    }
+    assert.equal(getToolDailyRunLimit('redact-pdf', 'free'), 0, 'The hidden legacy redact-pdf route must not be exposed as a public quota tool.');
+  });
+
+  test('Workload classes separate cheap text tasks from resource-intensive tools', () => {
+    assert.equal(getToolWorkloadClass('ai-humanizer'), 'light');
+    assert.equal(getToolWorkloadClass('ai-writing-detector'), 'light');
+    assert.equal(getToolWorkloadClass('ocr-pdf'), 'heavy');
+    assert.equal(getToolWorkloadClass('secure-pdf-redaction'), 'heavy');
+    assert.equal(getToolWorkloadClass('extract-images-from-pdf'), 'heavy');
+    assert.equal(getToolWorkloadClass('batch-pdf-processing'), 'heavy');
+    assert.equal(getToolWorkloadClass('word-to-pdf'), 'conversion');
+  });
+
+  test('Free, Standard, Pro and Lifetime daily limits match the published policy', () => {
+    assert.deepEqual(DAILY_TOOL_RUN_LIMITS.free, { light: 15, standard: 5, conversion: 3, heavy: 1 });
+    assert.deepEqual(DAILY_TOOL_RUN_LIMITS.standard, { light: 60, standard: 25, conversion: 15, heavy: 8 });
+    assert.deepEqual(DAILY_TOOL_RUN_LIMITS.pro, { light: 120, standard: 60, conversion: 30, heavy: 15 });
+    assert.deepEqual(DAILY_TOOL_RUN_LIMITS.lifetime, { light: 60, standard: 25, conversion: 15, heavy: 8 });
+  });
+
+  test('Subscription plan descriptions publish the corresponding daily limits', () => {
+    for (const id of ['free', 'weekly', 'monthly', 'yearly', 'ad_free'] as const) {
+      const features = PLAN_CATALOG[id].features.join(' ').toLowerCase();
+      assert.match(features, /per tool per day/);
+      assert.match(features, /runs/);
+    }
+    for (const id of ['weekly_pro', 'monthly_pro', 'yearly_pro'] as const) {
+      const features = PLAN_CATALOG[id].features.join(' ').toLowerCase();
+      assert.match(features, /per tool per day/);
+      assert.match(features, /runs/);
+    }
+    assert.match(getDailyRunLimitSummary('free'), /15 light-text.*5 standard PDF.*3 conversion.*1 resource-intensive/i);
+    assert.match(getDailyRunLimitSummary('standard'), /60 light-text.*25 standard PDF.*15 conversion.*8 resource-intensive/i);
+    assert.match(getDailyRunLimitSummary('pro'), /120 light-text.*60 standard PDF.*30 conversion.*15 resource-intensive/i);
+  });
+
+  test('Subscription tier resolution rejects expired paid access and recognises grandfathered lifetime', () => {
+    const now = new Date('2026-12-06T12:00:00.000Z');
+    assert.equal(resolveQuotaTier(null, now), 'free');
+    assert.equal(resolveQuotaTier({ plan: 'free' }, now), 'free');
+    assert.equal(resolveQuotaTier({ plan: 'monthly', subscription_expires_at: '2026-12-07T00:00:00.000Z' }, now), 'standard');
+    assert.equal(resolveQuotaTier({ plan: 'monthly_pro', subscription_expires_at: '2026-12-07T00:00:00.000Z' }, now), 'pro');
+    assert.equal(resolveQuotaTier({ plan: 'yearly_pro', subscription_expires_at: '2026-12-05T00:00:00.000Z' }, now), 'free');
+    assert.equal(resolveQuotaTier({ plan: 'ad_free' }, now), 'lifetime');
+    assert.equal(resolveQuotaTier({ plan: 'free', is_lifetime_ad_free: true }, now), 'lifetime');
+  });
+
+  test('Daily allowance reset is calculated against the next UTC midnight', () => {
+    assert.equal(secondsUntilUtcMidnight(new Date('2026-12-06T12:00:00.000Z')), 43200);
+    assert.equal(secondsUntilUtcMidnight(new Date('2026-12-06T23:59:59.500Z')), 1);
+    assert.equal(secondsUntilUtcMidnight(new Date('2026-12-06T00:00:00.000Z')), 86400);
+  });
+
+  test('Daily run limiter blocks starts beyond the per-tool cap in the offline harness', async () => {
+    process.env.DOCUNEXA_TEST_ENV = 'true';
+    resetInMemoryRateLimits();
+    const limit = getToolDailyRunLimit('merge-pdf', 'free');
+    for (let index = 0; index < limit; index += 1) {
+      const result = await isRateLimited('docunexa-quota-test-free-merge-pdf', limit, 86400, { failClosedOnUnavailable: true });
+      assert.equal(result.limited, false, 'run ' + (index + 1) + ' should be accepted');
+    }
+    const denied = await isRateLimited('docunexa-quota-test-free-merge-pdf', limit, 86400, { failClosedOnUnavailable: true });
+    assert.equal(denied.limited, true, 'the next run must be denied');
+    resetInMemoryRateLimits();
+  });
+
+  test('The tool registry and published catalogue counts are consistent', () => {
+    assert.equal(ALL_TOOLS.length, 44);
+    assert.equal(publicTools.length, 43);
+  });
+
+  console.log('PASS: per-tool policy coverage, tier limits, active subscription resolution, UTC reset, daily cap enforcement, and plan-description consistency.');
+}
+
+void main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
