@@ -236,10 +236,18 @@ async function runBrowserHandoffAudit() {
   );
 
   // Category D: Entirely Scanned / Image-Only Document
-  const scannedPdfBuffer = fs.readFileSync(path.join(samplesDir, 'scanned-document.pdf'));
-  const scannedAb = scannedPdfBuffer.buffer.slice(
-    scannedPdfBuffer.byteOffset,
-    scannedPdfBuffer.byteOffset + scannedPdfBuffer.byteLength
+  const scannedDoc = await PDFDocument.create();
+  const scannedPage = scannedDoc.addPage([612, 792]);
+  const scanPngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const scanImage = await scannedDoc.embedPng(scanPngBytes);
+  scannedPage.drawImage(scanImage, { x: 60, y: 300, width: 360, height: 360 });
+  const scannedPdfBytes = await scannedDoc.save();
+  const scannedAb = scannedPdfBytes.buffer.slice(
+    scannedPdfBytes.byteOffset,
+    scannedPdfBytes.byteOffset + scannedPdfBytes.byteLength
   ) as ArrayBuffer;
 
   const scannedExcelRes = await convertPdfToExcel(scannedAb, 'scanned-document');
