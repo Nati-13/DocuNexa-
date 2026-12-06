@@ -218,7 +218,7 @@ async function run() {
     assert.ok(pages.join(' ').includes('PRESENTATION_LAST_BODY_SENTINEL'), 'Continuation content was omitted.');
   });
 
-  await test('Text stamp: Current Page Only targets the selected page, and unsupported scripts are not stripped', async () => {
+  await test('Text stamp: Current Page Only targets the selected page, respects 0-degree rotation, and rejects unsupported scripts', async () => {
     const source = await createTextPdf(['STAMP_SOURCE_PAGE_ONE', 'STAMP_SOURCE_PAGE_TWO', 'STAMP_SOURCE_PAGE_THREE']);
     const stamped = await addWatermarkToPdf(toArrayBuffer(source), {
       text: 'CURRENT_PAGE_SENTINEL',
@@ -234,6 +234,22 @@ async function run() {
     assert.ok(!pages[0].includes('CURRENT_PAGE_SENTINEL'));
     assert.ok(!pages[1].includes('CURRENT_PAGE_SENTINEL'));
     assert.ok(pages[2].includes('CURRENT_PAGE_SENTINEL'));
+
+    const pdfjs = await getPdfJs();
+    const task = pdfjs.getDocument(getPdfJsDocumentParams(stamped.slice()));
+    const document = await task.promise;
+    try {
+      const page = await document.getPage(3);
+      const items = (await page.getTextContent()).items as Array<{ str?: string; transform?: number[] }>;
+      const stamp = items.find((item) => item.str === 'CURRENT_PAGE_SENTINEL');
+      assert.ok(stamp?.transform, 'The zero-degree stamp should expose a text transform.');
+      const angle = Math.atan2(stamp.transform[1], stamp.transform[0]) * 180 / Math.PI;
+      assert.ok(Math.abs(angle) < 0.1, 'An explicit rotation of 0 degrees must render horizontally, not at the default 45 degrees.');
+    } finally {
+      await document.destroy();
+      await task.destroy();
+    }
+
     await assert.rejects(
       () => addWatermarkToPdf(toArrayBuffer(source), { text: 'አማርኛ', targetPages: [3], opacity: 1, rotation: 0, fontSize: 16 }),
       /ASCII characters only/i
