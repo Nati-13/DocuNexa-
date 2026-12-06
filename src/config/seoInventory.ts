@@ -283,14 +283,14 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     whatItDoes:
       'Compress PDF optimizes internal PDF structures, stream dictionaries, and embedded objects to reduce overall file size for easier sharing.',
     capabilities: [
-      'Three selectable compression profiles: Low, Balanced, and Strong',
-      'Stream optimization and redundant object deduplication via pdf-lib',
+      'Two selectable lossless serialization profiles: standard PDF serialization and object-stream compaction',
+      'PDF object-stream compaction without rasterizing pages or downsampling embedded images',
       'Dual-parser verification (PDF.js + pdf-lib) ensuring structural document validity',
-      'Honest, unfabricated reporting of original bytes, compressed bytes, and actual reduction delta',
+      'Measured original and output byte counts; reports when the file is unchanged or becomes larger',
     ],
     limitations: [
-      'Files that already contain pre-compressed raster images or zero redundant metadata may yield minimal size reduction (0% delta reported honestly)',
-      'Does not downsample high-resolution images below readable thresholds client-side',
+      'This browser engine does not recompress or downsample embedded images; image-heavy PDFs may see little or no savings',
+      'Lossless re-serialization may produce an output file that is larger than the input; the measured byte delta is shown',
     ],
     howToSteps: [
       'Upload your PDF file into the dropzone.',
