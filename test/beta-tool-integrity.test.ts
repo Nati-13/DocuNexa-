@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf } from '../src/lib/tools/officeToPdf';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
-import { addWatermarkToPdf, splitPdfByRanges } from '../src/lib/pdfEngine';
+import { addWatermarkToPdf, splitPdfByRanges, diffPdfTextTokens } from '../src/lib/pdfEngine';
 import { translatePdfDocument } from '../src/lib/tools/translatePdf';
 import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
@@ -420,6 +420,18 @@ async function run() {
       () => performPdfOcr(toArrayBuffer(bytes), 'large-ocr-input', 'eng'),
       /up to 80 PDF pages/i
     );
+  });
+
+  await test('Compare PDF: word-token changes identify additions, removals, and sequence-only changes', async () => {
+    const delta = diffPdfTextTokens('The old value remains here.', 'The new value remains here.');
+    assert.equal(delta.addedText, 'new');
+    assert.equal(delta.removedText, 'old');
+    assert.equal(delta.orderChanged, false);
+
+    const reordered = diffPdfTextTokens('alpha beta gamma', 'gamma beta alpha');
+    assert.equal(reordered.addedText, '');
+    assert.equal(reordered.removedText, '');
+    assert.equal(reordered.orderChanged, true);
   });
 
   await test('Split PDF: invalid ranges are rejected instead of silently clamped or replaced with page one', async () => {
