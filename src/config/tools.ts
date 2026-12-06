@@ -247,7 +247,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'HTML to PDF',
     slug: 'html-to-pdf',
     category: 'convert-to',
-    description: 'Convert raw HTML code or web page markup into a structured PDF document.',
+    description: 'Extract readable text from an HTML file into a wrapped PDF. This does not render CSS, images, webpage layout, or JavaScript.',
     iconName: 'Code',
     clientSide: true,
     supportedInputTypes: ['.html', '.htm'],
