@@ -138,7 +138,25 @@ async function runBrowserHandoffAudit() {
   // 3. PDF TO WORD BROWSER PIPELINE
   // ----------------------------------------------------
   console.log('\n--- 3. Testing PDF to Word Browser Pipeline ---');
-  const pdfTableBuffer = fs.readFileSync(path.join(samplesDir, 'financial-table.pdf'));
+  const financialTableDoc = await PDFDocument.create();
+  const financialTablePage = financialTableDoc.addPage([612, 792]);
+  const financialRegular = await financialTableDoc.embedFont(StandardFonts.Helvetica);
+  const financialBold = await financialTableDoc.embedFont(StandardFonts.HelveticaBold);
+  financialTablePage.drawText('Financial Summary', { x: 48, y: 735, size: 18, font: financialBold });
+  financialTablePage.drawText('Quarter', { x: 48, y: 690, size: 11, font: financialBold });
+  financialTablePage.drawText('Revenue', { x: 210, y: 690, size: 11, font: financialBold });
+  financialTablePage.drawText('Status', { x: 390, y: 690, size: 11, font: financialBold });
+  for (const [index, row] of [
+    ['Q1 2026', '$250,000', 'Approved'],
+    ['Q2 2026', '$275,000', 'Approved'],
+    ['Q3 2026', '$300,000', 'Pending'],
+  ].entries()) {
+    const y = 655 - index * 28;
+    financialTablePage.drawText(row[0], { x: 48, y, size: 10, font: financialRegular });
+    financialTablePage.drawText(row[1], { x: 210, y, size: 10, font: financialRegular });
+    financialTablePage.drawText(row[2], { x: 390, y, size: 10, font: financialRegular });
+  }
+  const pdfTableBuffer = Buffer.from(await financialTableDoc.save());
   const pdfTableAb = pdfTableBuffer.buffer.slice(
     pdfTableBuffer.byteOffset,
     pdfTableBuffer.byteOffset + pdfTableBuffer.byteLength
