@@ -122,7 +122,11 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 </span>
               ) : (
                 <span>
-                  Daily allowance: {dailyQuota.limit} runs per tool per day. Current usage is temporarily unavailable; each run is still checked by the server.
+                  {dailyQuota.message
+                    ? `Daily allowance unavailable: ${dailyQuota.message}`
+                    : dailyQuota.limit > 0
+                      ? `Daily allowance: ${dailyQuota.limit} runs for this tool. The current usage counter is temporarily unavailable; each run is checked by the server.`
+                      : 'Daily allowance could not be loaded. The server will verify your allowance before processing.'}
                 </span>
               )}
             </div>
