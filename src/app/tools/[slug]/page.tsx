@@ -736,10 +736,6 @@ export default function UniversalToolPage() {
           )) {
             throw new Error('Organize PDF contains an invalid page number or rotation. Review the page order and use only 0°, 90°, 180°, or 270° rotations.');
           }
-          const configuredPages = organizeConfigs.map((cfg) => cfg.pageNumber);
-          if (new Set(configuredPages).size !== configuredPages.length) {
-            throw new Error('Organize PDF contains a duplicate page. Each source page can appear only once.');
-          }
           if (organizeConfigs.length === 0) {
             throw new Error('Organize PDF has no pages selected. Restore at least one page before processing.');
           }
