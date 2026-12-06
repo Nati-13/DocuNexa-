@@ -107,7 +107,8 @@ export function getToolDailyRunLimit(toolId: string, tier: ToolQuotaTier): numbe
 
 export function getDailyRunLimitSummary(tier: ToolQuotaTier): string {
   const limits = DAILY_TOOL_RUN_LIMITS[tier];
-  return `Light text: ${limits.light} runs/day · Standard PDF: ${limits.standard} runs/day · Conversions: ${limits.conversion} runs/day · Resource-intensive: ${limits.heavy} runs/day (each tool has its own allowance; resets at 00:00 UTC)`;
+  const perDay = (count: number) => `${count} run${count === 1 ? '' : 's'}/day`;
+  return `Light text: ${perDay(limits.light)} · Standard PDF: ${perDay(limits.standard)} · Conversions: ${perDay(limits.conversion)} · Resource-intensive: ${perDay(limits.heavy)} (each tool has its own allowance; resets at 00:00 UTC)`;
 }
 
 export function getToolQuotaPolicyCoverage(): { publicTools: number; missing: string[]; extra: string[] } {
