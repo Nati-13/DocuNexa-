@@ -435,7 +435,7 @@ async function run() {
       { start: 3, end: 3, name: 'last.pdf' },
     ]);
     assert.equal(outputs.length, 2);
-    assert.deepEqual((await extractPdfPages(outputs[0].bytes)).length, 1); // one output file opened per range
+    assert.equal((await extractPdfPages(outputs[0].bytes)).length, 2);
     assert.match((await extractPdfPages(outputs[0].bytes)).join(' '), /SPLIT_RANGE_PAGE_ONE/);
     assert.match((await extractPdfPages(outputs[0].bytes)).join(' '), /SPLIT_RANGE_PAGE_TWO/);
     assert.match((await extractPdfPages(outputs[1].bytes)).join(' '), /SPLIT_RANGE_PAGE_THREE/);
