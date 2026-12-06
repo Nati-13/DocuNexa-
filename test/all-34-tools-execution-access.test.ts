@@ -12,9 +12,13 @@
  */
 
 import assert from 'assert';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ALL_TOOLS, getToolBySlug } from '../src/config/tools';
 import { ToolItem } from '../src/types';
 import { assertToolExecutionAccess } from '../src/lib/tools/clientAccess';
+import { getPublicTools } from '../src/config/tools';
+import { getToolWorkloadClass } from '../src/lib/tools/toolUsagePolicy';
 
 console.log('================================================================');
 console.log('   DOCUNEXA — 44 TOOLS EXECUTION ACCESS VERIFICATION TEST SUITE   ');
@@ -417,6 +421,35 @@ async function runTestSuite() {
       `All 44 tools maintain descriptive SEO metadata for crawler discovery.`);
   } catch (err: any) {
     record(4, 'SEO metadata and descriptions preserved for search engine crawlers', false, err.message);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 5: Every public execution path must consume a daily quota
+  // ---------------------------------------------------------------------------
+  try {
+    const uniqueLocations = new Set(Object.values(TOOL_EXECUTION_MAP).map((mapping) => mapping.location));
+    for (const location of uniqueLocations) {
+      const source = readFileSync(resolve(process.cwd(), location), 'utf8');
+      assert.ok(
+        source.includes('assertToolExecutionAccess'),
+        `Execution handler family ${location} must call the shared server execution/quota guard`
+      );
+    }
+
+    for (const tool of getPublicTools()) {
+      assert.ok(getToolWorkloadClass(tool.id), `Public tool ${tool.id} must have a daily quota class`);
+    }
+
+    const verificationRoute = readFileSync(
+      resolve(process.cwd(), 'src/app/api/tools/[slug]/verify-access/route.ts'),
+      'utf8'
+    );
+    assert.ok(verificationRoute.includes('consumeToolDailyQuota'), 'The server verification route must consume the daily allowance.');
+
+    record(5, 'All public tools are wired to server-enforced per-tool daily quotas', true,
+      `Verified ${getPublicTools().length} public tools have a quota class and every execution-handler family uses assertToolExecutionAccess.`);
+  } catch (err: any) {
+    record(5, 'All public tools are wired to server-enforced per-tool daily quotas', false, err.message);
   }
 
   console.log('----------------------------------------------------------------');
