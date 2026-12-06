@@ -614,8 +614,10 @@ async function runRuntimeVerification() {
   const noMatchTrans = await translatePdfDocument(noMatchBuffer, 'amh');
   assert(
     'Translate PDF Zero-Match Honesty',
-    noMatchTrans.isSupported === false && noMatchTrans.translatedText === '',
-    `Honestly refused fake translation when 0 glossary terms matched: "${noMatchTrans.unsupportedMessage?.slice(0, 60)}..."`
+    noMatchTrans.isSupported === false &&
+      /NOT TRANSLATED/i.test(noMatchTrans.translatedText) &&
+      noMatchTrans.translatedText.includes('Xylophone quantum kaleidoscope'),
+    `Preserved source text for review with an explicit NOT TRANSLATED marker: "${noMatchTrans.unsupportedMessage?.slice(0, 60)}..."`
   );
 
   // 33. Translate PDF: Unsupported language rejection (Spanish / French / etc.)
@@ -627,8 +629,16 @@ async function runRuntimeVerification() {
   );
 
   // 34. Translate PDF: Scanned-only PDF rejection (0 selectable text)
-  const samplesDir = path.join(__dirname, 'samples');
-  const scannedPdfBuf = fs.readFileSync(path.join(samplesDir, 'scanned-document.pdf'));
+  const scannedDoc = await PDFDocument.create();
+  const scannedPage = scannedDoc.addPage([600, 400]);
+  const scanPngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const scanImage = await scannedDoc.embedPng(scanPngBytes);
+  scannedPage.drawImage(scanImage, { x: 50, y: 50, width: 300, height: 200 });
+  const scannedPdfBytes = await scannedDoc.save();
+  const scannedPdfBuf = Buffer.from(scannedPdfBytes);
   const scTrans = await translatePdfDocument(
     scannedPdfBuf.buffer.slice(scannedPdfBuf.byteOffset, scannedPdfBuf.byteOffset + scannedPdfBuf.byteLength) as ArrayBuffer,
     'amh'
