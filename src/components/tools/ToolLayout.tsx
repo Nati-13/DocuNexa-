@@ -118,7 +118,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             >
               {dailyQuota.available && dailyQuota.remaining !== null ? (
                 <span>
-                  **Daily allowance:** {dailyQuota.remaining} of {dailyQuota.limit} runs remaining for this tool · resets at 00:00 UTC
+                  <strong>Daily allowance:</strong> {dailyQuota.remaining} of {dailyQuota.limit} runs remaining for this tool · resets at 00:00 UTC
                 </span>
               ) : (
                 <span>
