@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { ALL_TOOLS, getToolBySlug, getPublicTools } from '../src/config/tools';
 import { SEO_TOOL_RECORDS, getToolSeoData } from '../src/config/seoInventory';
 import { REGISTERED_TOOLS } from '../src/lib/tools/toolRegistry';
@@ -26,6 +27,19 @@ async function runWeakToolsRemediationAudit() {
   // --------------------------------------------------------------------------
   // 1. ALL 10 TARGET TOOLS STATUS & BADGE INTEGRITY
   // --------------------------------------------------------------------------
+  const splitRouteSource = readFileSync('src/app/tools/[slug]/page.tsx', 'utf8');
+  const splitEngineSource = readFileSync('src/lib/pdfEngine.ts', 'utf8');
+  assert(
+    'Split route rejects malformed page-range input',
+    splitRouteSource.includes('Invalid page range') && !splitRouteSource.includes('const validRanges = parsedRanges.length > 0 ? parsedRanges :'),
+    'Malformed user input can no longer silently export page one'
+  );
+  assert(
+    'Split engine rejects out-of-range pages instead of clamping them',
+    splitEngineSource.includes('Page range ') && !splitEngineSource.includes('Math.max(1, Math.min(r.start, totalPages))'),
+    'The engine rejects invalid ranges before copying pages'
+  );
+
   console.log('--- 1. TARGET 10 WEAK TOOLS STATUS & BADGING ---');
 
   const betaSlugs = [
