@@ -55,13 +55,13 @@ async function main() {
   test('Subscription plan descriptions publish the corresponding daily limits', () => {
     for (const id of ['free', 'weekly', 'monthly', 'yearly', 'ad_free'] as const) {
       const features = PLAN_CATALOG[id].features.join(' ').toLowerCase();
-      assert.match(features, /per tool per day/);
-      assert.match(features, /runs/);
+      assert.match(features, /per-tool daily run limits/);
+      assert.match(features, /runs\/day/);
     }
     for (const id of ['weekly_pro', 'monthly_pro', 'yearly_pro'] as const) {
       const features = PLAN_CATALOG[id].features.join(' ').toLowerCase();
-      assert.match(features, /per tool per day/);
-      assert.match(features, /runs/);
+      assert.match(features, /per-tool daily run limits/);
+      assert.match(features, /runs\/day/);
     }
     assert.match(getDailyRunLimitSummary('free'), /Light text: 15 runs\/day.*Standard PDF: 5 runs\/day.*Conversions: 3 runs\/day.*Resource-intensive: 1 run\/day/i);
     assert.match(getDailyRunLimitSummary('standard'), /Light text: 60 runs\/day.*Standard PDF: 25 runs\/day.*Conversions: 15 runs\/day.*Resource-intensive: 8 runs\/day/i);
