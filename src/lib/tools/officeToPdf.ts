@@ -662,10 +662,10 @@ export async function convertHtmlToPdf(
   // This tool extracts readable text only. It does not execute scripts, load
   // external resources, or render CSS/layout. Preserve all extracted text.
   const extractedText = htmlText
-    .replace(/<!--[\\s\\S]*?-->/g, ' ')
-    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, ' ')
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style\\s*>/gi, ' ')
-    .replace(/<(?:br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/tr|\\/section|\\/article)\\b[^>]*>/gi, '\\n')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\b[^>]*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;|&#160;/gi, ' ')
     .replace(/&amp;/gi, '&')
@@ -673,7 +673,7 @@ export async function convertHtmlToPdf(
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&apos;|&#39;/gi, "'")
-    .replace(/&#(\\d+);/g, (_match, decimal: string) => {
+    .replace(/&#(\d+);/g, (_match, decimal: string) => {
       const codePoint = Number(decimal);
       return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
         ? String.fromCodePoint(codePoint)
