@@ -63,9 +63,9 @@ async function main() {
       assert.match(features, /per tool per day/);
       assert.match(features, /runs/);
     }
-    assert.match(getDailyRunLimitSummary('free'), /15 light-text.*5 standard PDF.*3 conversion.*1 resource-intensive/i);
-    assert.match(getDailyRunLimitSummary('standard'), /60 light-text.*25 standard PDF.*15 conversion.*8 resource-intensive/i);
-    assert.match(getDailyRunLimitSummary('pro'), /120 light-text.*60 standard PDF.*30 conversion.*15 resource-intensive/i);
+    assert.match(getDailyRunLimitSummary('free'), /Light text: 15 runs\/day.*Standard PDF: 5 runs\/day.*Conversions: 3 runs\/day.*Resource-intensive: 1 runs\/day/i);
+    assert.match(getDailyRunLimitSummary('standard'), /Light text: 60 runs\/day.*Standard PDF: 25 runs\/day.*Conversions: 15 runs\/day.*Resource-intensive: 8 runs\/day/i);
+    assert.match(getDailyRunLimitSummary('pro'), /Light text: 120 runs\/day.*Standard PDF: 60 runs\/day.*Conversions: 30 runs\/day.*Resource-intensive: 15 runs\/day/i);
   });
 
   test('Subscription tier resolution rejects expired paid access and recognises grandfathered lifetime', () => {
