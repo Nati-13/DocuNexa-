@@ -511,7 +511,7 @@ try {
       buffer: await makePdf('PDF Forms radio acceptance', { fillable: true, radio: true }),
     });
     await page.getByRole('radio', { name: 'Phone' }).last().check();
-    await page.getByRole('button', { name: 'PDF Forms →' }).click();
+    await page.getByRole('button', { name: 'Export Completed PDF Form' }).click();
     await page.getByRole('heading', { name: /Download|Results/i }).waitFor({ timeout: 15000 }).catch(() => {});
     const [download] = await Promise.all([
       page.waitForEvent('download'),
