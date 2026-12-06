@@ -156,7 +156,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Compress PDF',
     slug: 'compress-pdf',
     category: 'optimize',
-    description: 'Reduce file size while preserving high visual quality for emailing and sharing.',
+    description: 'Losslessly re-serialize PDF structure and report the measured size change. Embedded images are not downsampled, so a file may not shrink.',
     iconName: 'FileArchive',
     badge: 'Popular',
     clientSide: true,
