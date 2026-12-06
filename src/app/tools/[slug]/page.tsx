@@ -1160,7 +1160,7 @@ export default function UniversalToolPage() {
           break;
         }
 
-        // 26. SCAN TO PDF (Compile an ordered mix of captured         // 26. SCAN TO PDF (Compile camera / scanner images into PDF)
+        // 26. SCAN TO PDF (Compile camera / scanner images into PDF)
         case 'scan-to-pdf': {
           setProgress(40);
           setProcessingStatus('Converting scan captures into PDF document...');
