@@ -7,6 +7,7 @@ import {
   getToolDailyRunLimit,
   getToolQuotaPolicyCoverage,
   getToolWorkloadClass,
+  isMissingSupabaseSessionError,
   resolveQuotaTier,
   secondsUntilUtcMidnight,
 } from '../src/lib/tools/toolUsagePolicy';
@@ -75,6 +76,14 @@ async function main() {
     assert.match(getDailyRunLimitSummary('free'), /Light text: 15 runs\/day.*Standard PDF: 5 runs\/day.*Conversions: 3 runs\/day.*Resource-intensive: 1 run\/day/i);
     assert.match(getDailyRunLimitSummary('standard'), /Light text: 60 runs\/day.*Standard PDF: 25 runs\/day.*Conversions: 15 runs\/day.*Resource-intensive: 8 runs\/day/i);
     assert.match(getDailyRunLimitSummary('pro'), /Light text: 120 runs\/day.*Standard PDF: 60 runs\/day.*Conversions: 30 runs\/day.*Resource-intensive: 15 runs\/day/i);
+  });
+
+  test('Only an explicit missing Supabase session qualifies for anonymous Free quota', () => {
+    assert.equal(isMissingSupabaseSessionError({ name: 'AuthSessionMissingError', message: 'Auth session missing!' }), true);
+    assert.equal(isMissingSupabaseSessionError({ code: 'AuthSessionMissingError' }), true);
+    assert.equal(isMissingSupabaseSessionError({ name: 'AuthRetryableFetchError', message: 'Network request failed' }), false);
+    assert.equal(isMissingSupabaseSessionError({ message: 'Invalid JWT' }), false);
+    assert.equal(isMissingSupabaseSessionError(null), false);
   });
 
   test('Subscription tier resolution rejects expired paid access and recognises grandfathered lifetime', () => {
