@@ -295,9 +295,16 @@ try {
       if (embeddedImage) page.drawImage(embeddedImage, { x: 90, y: 380, width: 180, height: 180 });
     }
     if (options.fillable && firstPage) {
-      const field = doc.getForm().createTextField('acceptance.testField');
+      const form = doc.getForm();
+      const field = form.createTextField('acceptance.testField');
       field.setText('Flatten this sample field');
       field.addToPage(firstPage, { x: 48, y: 640, width: 250, height: 28 });
+      if (options.radio) {
+        const contact = form.createRadioGroup('acceptance.contact');
+        contact.addOptionToPage('Email', firstPage, { x: 48, y: 590, width: 90, height: 20 });
+        contact.addOptionToPage('Phone', firstPage, { x: 150, y: 590, width: 90, height: 20 });
+        contact.select('Email');
+      }
     }
     return Buffer.from(await doc.save());
   };
@@ -495,7 +502,28 @@ try {
     await page.close();
   }
 
-  // 2. Flatten PDF: exported output must not retain interactive AcroForm fields.
+  // 2. PDF Forms: edit a real AcroForm radio group and verify the selected value in the downloaded PDF.
+  {
+    const page = await runOpenBeta('pdf-forms');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'radio-form-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: await makePdf('PDF Forms radio acceptance', { fillable: true, radio: true }),
+    });
+    await page.getByRole('radio', { name: 'Phone' }).check();
+    await page.getByRole('button', { name: 'PDF Forms →' }).click();
+    await page.getByRole('heading', { name: /Download|Results/i }).waitFor({ timeout: 15000 }).catch(() => {});
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('button[aria-label^="Download "]').first().click(),
+    ]);
+    const bytes = await readFile(await download.path());
+    const output = await PDFDocument.load(bytes);
+    assert.equal(output.getForm().getRadioGroup('acceptance.contact').getSelected(), 'Phone');
+    await page.close();
+  }
+
+  // 3. Flatten PDF: exported output must not retain interactive AcroForm fields.
   {
     const page = await runOpenBeta('flatten-pdf');
     await page.locator('input[type="file"]').setInputFiles({
