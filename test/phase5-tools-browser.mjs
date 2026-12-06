@@ -918,7 +918,17 @@ try {
     });
     await page.getByRole('button', { name: 'Word to PDF →' }).click();
     const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
+    try {
+      await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
+    } catch (cause) {
+      const alerts = await page.getByRole('alert').allInnerTexts().catch(() => []);
+      const visibleWorkspace = await page.locator('main').innerText().catch(() => '');
+      throw new Error(
+        'Edit PDF did not reach its downloadable result state. Alerts: ' +
+        JSON.stringify(alerts) + '. Workspace: ' + visibleWorkspace.slice(-2400) +
+        '. Original wait: ' + (cause instanceof Error ? cause.message : String(cause))
+      );
+    }
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       downloadButton.click(),
