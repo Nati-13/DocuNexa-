@@ -140,3 +140,54 @@ The quota policy assigns one independent cap to **each tool** in its workload cl
 - Grandfathered Lifetime Ad-Free: same processing caps as Standard; lifetime describes ad-free entitlement, not unlimited compute.
 
 The allowance is a count of accepted processing starts, not token consumption. Local browser processing does not send model tokens to NVIDIA. If an AI tool is later integrated with Nemotron, its model tokens must be metered independently from these run counters using the actual provider usage response and a durable token ledger.
+
+
+### Exact daily run cap for every public tool
+
+These are the exact independent counters used by the code. “Standard / Lifetime” means Weekly, Monthly, Yearly and grandfathered Lifetime Ad-Free plans. All counters reset at 00:00 UTC.
+
+| Tool | Workload | Free | Standard / Lifetime | Pro |
+|---|---|---:|---:|---:|
+| PDF Unit Cutter | standard | 5/day | 25/day | 60/day |
+| Split PDF | standard | 5/day | 25/day | 60/day |
+| Merge PDF | standard | 5/day | 25/day | 60/day |
+| Remove Pages | standard | 5/day | 25/day | 60/day |
+| Extract Pages | standard | 5/day | 25/day | 60/day |
+| Organize PDF | standard | 5/day | 25/day | 60/day |
+| Scan to PDF | conversion | 3/day | 15/day | 30/day |
+| Compress PDF | standard | 5/day | 25/day | 60/day |
+| Repair PDF | standard | 5/day | 25/day | 60/day |
+| OCR PDF | heavy | 1/day | 8/day | 15/day |
+| JPG to PDF | conversion | 3/day | 15/day | 30/day |
+| Word to PDF | conversion | 3/day | 15/day | 30/day |
+| PowerPoint to PDF | conversion | 3/day | 15/day | 30/day |
+| Excel to PDF | conversion | 3/day | 15/day | 30/day |
+| HTML to PDF | conversion | 3/day | 15/day | 30/day |
+| PDF to JPG | heavy | 1/day | 8/day | 15/day |
+| PDF to Word | conversion | 3/day | 15/day | 30/day |
+| PDF to PowerPoint | conversion | 3/day | 15/day | 30/day |
+| PDF to Excel | conversion | 3/day | 15/day | 30/day |
+| PDF to PDF/A | conversion | 3/day | 15/day | 30/day |
+| Rotate PDF | standard | 5/day | 25/day | 60/day |
+| Add Page Numbers | standard | 5/day | 25/day | 60/day |
+| Add Watermark | standard | 5/day | 25/day | 60/day |
+| Crop PDF | standard | 5/day | 25/day | 60/day |
+| Text Annotation Stamp (Beta) | standard | 5/day | 25/day | 60/day |
+| PDF Forms | standard | 5/day | 25/day | 60/day |
+| Protect PDF | standard | 5/day | 25/day | 60/day |
+| Unlock PDF | standard | 5/day | 25/day | 60/day |
+| Sign PDF | standard | 5/day | 25/day | 60/day |
+| Compare PDF | heavy | 1/day | 8/day | 15/day |
+| Document Summarizer | standard | 5/day | 25/day | 60/day |
+| Translate PDF | standard | 5/day | 25/day | 60/day |
+| PDF to Markdown | standard | 5/day | 25/day | 60/day |
+| Batch PDF Processing | heavy | 1/day | 8/day | 15/day |
+| English–Amharic Glossary Translator | standard | 5/day | 25/day | 60/day |
+| Text Clarity Improver | light | 15/day | 60/day | 120/day |
+| Writing Pattern Analyzer | light | 15/day | 60/day | 120/day |
+| Search Inside PDF | standard | 5/day | 25/day | 60/day |
+| Secure PDF Redaction | heavy | 1/day | 8/day | 15/day |
+| PDF Metadata Editor | standard | 5/day | 25/day | 60/day |
+| Flatten PDF | standard | 5/day | 25/day | 60/day |
+| PDF Accessibility Checker | standard | 5/day | 25/day | 60/day |
+| Extract Images from PDF | heavy | 1/day | 8/day | 15/day |
