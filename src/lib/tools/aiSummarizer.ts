@@ -24,11 +24,12 @@ export interface ChunkedSummaryResult {
 export async function summarizePdfDocument(
   pdfBuffer: ArrayBuffer,
   baseName: string,
-  onProgress?: (percent: number, status: string) => void
+  onProgress?: (percent: number, status: string) => void,
+  loadPdfJs: typeof getPdfJs = getPdfJs
 ): Promise<ChunkedSummaryResult> {
   onProgress?.(5, 'Opening PDF for progressive layout analysis...');
 
-  const pdfjs = await getPdfJs();
+  const pdfjs = await loadPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
 
   let doc: any;
