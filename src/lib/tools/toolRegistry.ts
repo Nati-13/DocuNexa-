@@ -231,7 +231,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
   },
   'pdf-to-pdfa': {
     id: 'pdf-to-pdfa',
-    name: 'PDF to PDF/A (Beta)',
+    name: 'PDF to PDF/A',
     category: 'convert-from',
     inputType: ['.pdf'],
     outputType: '.pdf',
@@ -349,7 +349,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
   // 7. PDF Intelligence (3 tools)
   'ai-summarizer': {
     id: 'ai-summarizer',
-    name: 'Document Summarizer (Beta)',
+    name: 'Document Summarizer',
     category: 'intelligence',
     inputType: ['.pdf'],
     outputType: 'summary / .md',
@@ -359,7 +359,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
   },
   'translate-pdf': {
     id: 'translate-pdf',
-    name: 'Translate PDF (Beta)',
+    name: 'Translate PDF',
     category: 'intelligence',
     inputType: ['.pdf'],
     outputType: 'text / .txt',
