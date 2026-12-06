@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const sql = readFileSync(
-  new URL('../supabase/migrations/20261121000000_atomic_rate_limits.sql', import.meta.url),
+  new URL('../supabase/migrations/20261206090000_harden_atomic_rate_limit_function.sql', import.meta.url),
   'utf8'
 );
 
