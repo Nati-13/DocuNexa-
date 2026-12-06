@@ -642,12 +642,24 @@ async function run() {
     await assert.rejects(() => import('../src/lib/pdfEngine').then((engine) => engine.splitPdfEveryNPages(source, 1.5, 'bad')), /positive whole number/i);
   });
 
-  await test('Organize PDF rejects duplicate/invalid indexes and rotations, and preserves requested order', async () => {
+  await test('Organize PDF supports intentional duplicate pages and rejects invalid indexes/rotations', async () => {
     const source = toArrayBuffer(await createTextPdf(['ORGANIZE_PAGE_ONE', 'ORGANIZE_PAGE_TWO', 'ORGANIZE_PAGE_THREE']));
     await assert.rejects(() => organizePdfPages(source, []), /at least one selected source page/i);
     await assert.rejects(() => organizePdfPages(source, [{ pageIndex: 3, rotation: 0 }]), /invalid source page index/i);
     await assert.rejects(() => organizePdfPages(source, [{ pageIndex: 0, rotation: 45 }]), /multiples of 90/i);
-    await assert.rejects(() => organizePdfPages(source, [{ pageIndex: 0, rotation: 0 }, { pageIndex: 0, rotation: 90 }]), /more than once/i);
+
+    const duplicated = await organizePdfPages(source, [
+      { pageIndex: 0, rotation: 0 },
+      { pageIndex: 0, rotation: 90 },
+    ]);
+    const duplicatedDoc = await PDFDocument.load(duplicated);
+    assert.equal(duplicatedDoc.getPageCount(), 2);
+    assert.equal(duplicatedDoc.getPage(0).getRotation().angle, 0);
+    assert.equal(duplicatedDoc.getPage(1).getRotation().angle, 90);
+    const duplicatedText = await extractPdfPages(duplicated);
+    assert.match(duplicatedText[0], /ORGANIZE_PAGE_ONE/);
+    assert.match(duplicatedText[1], /ORGANIZE_PAGE_ONE/);
+
     const organized = await organizePdfPages(source, [
       { pageIndex: 2, rotation: 90 },
       { pageIndex: 0, rotation: 0 },
