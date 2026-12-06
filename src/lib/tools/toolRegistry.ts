@@ -216,7 +216,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.pdf'],
     outputType: '.pptx',
     classification: 'PARTIALLY WORKING',
-    limitations: 'Prioritizes high-res slide visual fidelity; individual page elements may have limited text editability.',
+    limitations: 'Each selected PDF page is rendered as one full-slide image; slide content is not editable as native PowerPoint objects. Extracted selectable text is placed in speaker notes. Requires browser canvas support, supports up to 75 slides and 100 MB output.',
     verificationMethod: 'Verifies PK ZIP header and presence of ppt/presentation.xml in package',
   },
   'pdf-to-excel': {
