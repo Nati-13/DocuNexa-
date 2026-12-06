@@ -1,18 +1,9 @@
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { getToolBySlug } from '@/config/tools';
 import { getClientIp, hashClientIdentifier, isRateLimited, readInMemoryRateLimitBucket } from '@/lib/security/rateLimit';
-import { getToolDailyRunLimit, getToolWorkloadClass, ToolQuotaTier } from './toolUsagePolicy';
+import { getToolDailyRunLimit, getToolWorkloadClass, ToolQuotaTier, ToolDailyQuotaView } from './toolUsagePolicy';
 
-export interface ToolDailyQuota {
-  available: boolean;
-  toolId: string;
-  tier: ToolQuotaTier;
-  workload: string;
-  limit: number;
-  used: number | null;
-  remaining: number | null;
-  resetAt: string;
-}
+export type ToolDailyQuota = ToolDailyQuotaView;
 
 export interface ToolDailyQuotaDecision {
   allowed: boolean;
