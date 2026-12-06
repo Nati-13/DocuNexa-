@@ -51,6 +51,12 @@ on:
       - "test/all-34-tools-execution-access.test.ts"
       - "test/tool-daily-usage-quota.test.ts"
       - "test/rate-limit-migration-security.test.ts"
+      - "test/ai-request-entitlements.test.ts"
+      - "src/lib/ai/requestEntitlements.ts"
+      - "src/lib/ai/usageLedger.ts"
+      - "src/app/api/ai/support-chat/route.ts"
+      - "src/app/api/ai/tool-planner/route.ts"
+      - "src/app/api/ai/instruction-parser/route.ts"
       - "test/phase5-tools-browser.mjs"
       - "src/lib/tools/toolUsagePolicy.ts"
       - "src/lib/tools/toolUsageQuota.ts"
@@ -102,6 +108,7 @@ jobs:
           npm test -- all-34-tools-execution-access
           npm test -- tool-daily-usage-quota
           npm test -- rate-limit-migration-security
+          npm test -- ai-request-entitlements
       - name: NVIDIA model routing regression
         run: npm test -- ai-model-routing
       - name: TypeScript
