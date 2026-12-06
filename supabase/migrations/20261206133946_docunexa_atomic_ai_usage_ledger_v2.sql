@@ -361,6 +361,7 @@ BEGIN
     SET reserved_usd = GREATEST(0, reserved_usd - v_reservation.reserved_cost_usd), updated_at = v_now
     WHERE usage_month = v_reservation.usage_month;
     UPDATE public.ai_usage_reservations_v2 SET status = 'cancelled', settled_at = v_now WHERE id = p_reservation_id;
+    v_reservation.status := 'cancelled';
   END IF;
 
   RETURN jsonb_build_object('success', true, 'status', v_reservation.status);
