@@ -359,7 +359,7 @@ export function PlanSelection() {
             <ul className="space-y-2.5 pt-4 border-t border-border text-xs text-ink">
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
-                <span>All 43 public PDF tools</span>
+                <span>All 43 public tools</span>
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
