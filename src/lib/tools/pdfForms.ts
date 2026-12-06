@@ -166,75 +166,112 @@ export async function fillPdfForm(
     throw new Error('All form fields in this document are marked read-only and cannot be modified.');
   }
 
+  const fieldsByName = new Map<string, any>();
+  for (const field of rawFields) {
+    const name = typeof field.getName === 'function' ? field.getName() : '';
+    if (!name || fieldsByName.has(name)) {
+      throw new Error('The PDF contains an unnamed or duplicate AcroForm field. Form filling was stopped to avoid modifying the wrong field.');
+    }
+    fieldsByName.set(name, field);
+  }
+
+  const modifiedValues = new Map<string, string | boolean>();
   let modifiedCount = 0;
 
   for (const [name, val] of Object.entries(fieldValues)) {
+    const field = fieldsByName.get(name);
+    if (!field) {
+      throw new Error('The requested form field "' + name + '" does not exist in this PDF. No successful output was produced.');
+    }
+    if (typeof field.isReadOnly === 'function' && field.isReadOnly()) {
+      continue;
+    }
+
     try {
-      // Try text field
-      try {
-        const tf = form.getTextField(name);
-        if (typeof tf.isReadOnly === 'function' && tf.isReadOnly()) continue;
-        const strVal = String(val ?? '');
+      if (typeof field.getText === 'function' && typeof field.setText === 'function') {
+        const textValue = String(val ?? '');
         try {
-          tf.setText(strVal);
-        } catch {
-          tf.setText(strVal.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, ' '));
+          field.setText(textValue);
+        } catch (cause: any) {
+          throw new Error(
+            'The text for field "' + name + '" cannot be represented by this PDF form field font. ' +
+            'No characters were replaced or discarded. Use a PDF form with a font that supports the required script. ' +
+            (cause?.message || String(cause))
+          );
         }
-        modifiedCount++;
+        modifiedValues.set(name, textValue);
+        modifiedCount += 1;
         continue;
-      } catch {}
+      }
 
-      // Try checkbox
-      try {
-        const cb = form.getCheckBox(name);
-        if (typeof cb.isReadOnly === 'function' && cb.isReadOnly()) continue;
+      if (typeof field.isChecked === 'function' && typeof field.check === 'function' && typeof field.uncheck === 'function') {
         if (val === true || val === 'true' || val === '1' || val === 'on') {
-          cb.check();
+          field.check();
+          modifiedValues.set(name, true);
+        } else if (val === false || val === 'false' || val === '0' || val === 'off') {
+          field.uncheck();
+          modifiedValues.set(name, false);
         } else {
-          cb.uncheck();
+          throw new Error('Checkbox field "' + name + '" requires a true/false value.');
         }
-        modifiedCount++;
+        modifiedCount += 1;
         continue;
-      } catch {}
+      }
 
-      // Try dropdown
-      try {
-        const dd = form.getDropdown(name);
-        if (typeof dd.isReadOnly === 'function' && dd.isReadOnly()) continue;
-        if (typeof val === 'string' && val.length > 0) {
-          const opts = dd.getOptions();
-          if (opts.includes(val)) {
-            dd.select(val);
-          } else if (opts.length > 0) {
-            dd.select(opts[0]);
-          }
+      if (
+        typeof field.getOptions === 'function' &&
+        typeof field.getSelected === 'function' &&
+        typeof field.select === 'function'
+      ) {
+        const selectedValue = String(val ?? '');
+        if (selectedValue.length === 0) {
+          // An empty UI value means "leave the existing selection unchanged".
+          continue;
         }
-        modifiedCount++;
+        const options = field.getOptions();
+        if (!Array.isArray(options) || !options.includes(selectedValue)) {
+          throw new Error(
+            'The value "' + selectedValue + '" is not a valid option for form field "' + name + '". The existing selection was not changed.'
+          );
+        }
+        field.select(selectedValue);
+        modifiedValues.set(name, selectedValue);
+        modifiedCount += 1;
         continue;
-      } catch {}
+      }
 
-      // Try radio group
-      try {
-        const rg = form.getRadioGroup(name);
-        if (typeof rg.isReadOnly === 'function' && rg.isReadOnly()) continue;
-        if (typeof val === 'string' && val.length > 0) {
-          const opts = rg.getOptions();
-          if (opts.includes(val)) {
-            rg.select(val);
-          }
-        }
-        modifiedCount++;
-        continue;
-      } catch {}
-    } catch {
-      // Ignore failures on individual fields
+      throw new Error('Form field "' + name + '" uses an unsupported AcroForm field type and was not modified.');
+    } catch (cause: any) {
+      throw new Error('Could not safely update form field "' + name + '": ' + (cause?.message || String(cause)));
     }
   }
 
   const filledBytes = await doc.save();
   const verifyDoc = await PDFDocument.load(filledBytes);
-  if (verifyDoc.getPageCount() === 0) {
-    throw new Error('Form export verification failed: Output PDF contains 0 pages.');
+  if (verifyDoc.getPageCount() !== doc.getPageCount()) {
+    throw new Error('Form export verification failed: Output page count changed during form filling.');
+  }
+  const verificationForm = verifyDoc.getForm();
+
+  for (const [name, expectedValue] of modifiedValues.entries()) {
+    const originalField = fieldsByName.get(name);
+    let actualValue: string | boolean | undefined;
+    if (typeof originalField.getText === 'function') {
+      actualValue = verificationForm.getTextField(name).getText();
+    } else if (typeof originalField.isChecked === 'function') {
+      actualValue = verificationForm.getCheckBox(name).isChecked();
+    } else if (typeof originalField.getOptions === 'function' && typeof originalField.getSelected === 'function') {
+      const selected = typeof originalField.isChecked === 'function'
+        ? verificationForm.getRadioGroup(name).getSelected()
+        : verificationForm.getDropdown(name).getSelected();
+      actualValue = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
+    }
+
+    if (actualValue !== expectedValue) {
+      throw new Error(
+        'Form export verification failed: Saved value for field "' + name + '" did not match the requested value. The output was not marked successful.'
+      );
+    }
   }
 
   return {
