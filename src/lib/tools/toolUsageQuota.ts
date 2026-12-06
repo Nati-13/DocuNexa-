@@ -31,7 +31,10 @@ async function resolveQuotaContext(req: Request, toolIdOrSlug: string, now: Date
   try {
     const supabase = await createServerSupabaseClient();
     const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (!authError && authData?.user) {
+    if (authError) {
+      return { error: 'Your account and subscription could not be verified. Please retry when account services are available.', code: 'TOOL_QUOTA_UNAVAILABLE' as const };
+    }
+    if (authData?.user) {
       userId = authData.user.id;
       const { data, error } = await supabase
         .from('profiles')
@@ -44,7 +47,7 @@ async function resolveQuotaContext(req: Request, toolIdOrSlug: string, now: Date
       profile = data || { plan: 'free' };
     }
   } catch {
-    // Public tools can be used without signing in. Such requests use the trusted-IP free allowance.
+    return { error: 'Account and daily usage services are temporarily unavailable. Your document was not processed. Please retry shortly.', code: 'TOOL_QUOTA_UNAVAILABLE' as const };
   }
 
   const tier = resolveQuotaTier(profile, now);
@@ -95,7 +98,20 @@ export async function getToolDailyQuotaSnapshot(
   now: Date = new Date()
 ): Promise<ToolDailyQuota | null> {
   const context = await resolveQuotaContext(req, toolId, now);
-  if ('error' in context) return null;
+  if ('error' in context) {
+    if (context.code === 'TOOL_QUOTA_NOT_CONFIGURED') return null;
+    return {
+      available: false,
+      toolId: toolId.trim().toLowerCase(),
+      tier: null,
+      workload: 'unavailable',
+      limit: 0,
+      used: null,
+      remaining: null,
+      resetAt: new Date(now.getTime() + secondsUntilUtcMidnight(now) * 1000).toISOString(),
+      message: context.error,
+    };
+  }
   const snapshot = await readUsageSnapshot(context.key);
   if (!snapshot) {
     return {
@@ -141,12 +157,13 @@ export async function consumeToolDailyQuota(
       quota: {
         available: false,
         toolId: toolId.trim().toLowerCase(),
-        tier: 'free',
-        workload: 'unconfigured',
+        tier: null,
+        workload: 'unavailable',
         limit: 0,
         used: null,
         remaining: null,
         resetAt: new Date(now.getTime() + secondsUntilUtcMidnight(now) * 1000).toISOString(),
+        message: context.error,
       },
     };
   }
