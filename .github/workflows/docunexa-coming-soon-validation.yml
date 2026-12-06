@@ -61,6 +61,7 @@ on:
       - "src/app/admin/plans/page.tsx"
       - "src/lib/planCatalog.ts"
       - "supabase/migrations/20261121000000_atomic_rate_limits.sql"
+      - "supabase/migrations/20261206090000_harden_atomic_rate_limit_function.sql"
       - "docs/TOOLS_RESOURCE_ROADMAP.md"
       - "scripts/run-tests.mjs"
 
