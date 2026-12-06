@@ -1,7 +1,7 @@
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { getToolBySlug } from '@/config/tools';
 import { getClientIp, hashClientIdentifier, isRateLimited, readInMemoryRateLimitBucket } from '@/lib/security/rateLimit';
-import { getToolDailyRunLimit, getToolWorkloadClass, resolveQuotaTier, secondsUntilUtcMidnight, ToolQuotaTier, ToolDailyQuotaView } from './toolUsagePolicy';
+import { getToolDailyRunLimit, getToolWorkloadClass, isMissingSupabaseSessionError, resolveQuotaTier, secondsUntilUtcMidnight, ToolQuotaTier, ToolDailyQuotaView } from './toolUsagePolicy';
 
 export type ToolDailyQuota = ToolDailyQuotaView;
 
@@ -31,10 +31,12 @@ async function resolveQuotaContext(req: Request, toolIdOrSlug: string, now: Date
   try {
     const supabase = await createServerSupabaseClient();
     const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (authError) {
+    if (authError && !isMissingSupabaseSessionError(authError)) {
       return { error: 'Your account and subscription could not be verified. Please retry when account services are available.', code: 'TOOL_QUOTA_UNAVAILABLE' as const };
     }
-    if (authData?.user) {
+    // A missing session is a legitimate guest visit. It uses a per-IP Free quota.
+    // Other auth errors fail closed and must never downgrade a signed-in user.
+    if (!authError && authData?.user) {
       userId = authData.user.id;
       const { data, error } = await supabase
         .from('profiles')
