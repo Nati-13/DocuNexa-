@@ -37,6 +37,7 @@ on:
       - "test/repair-pdf-verification.test.ts"
       - "test/beta-tool-integrity.test.ts"
       - "test/test-conversions.test.ts"
+      - "test/full-tool-audit.test.ts"
       - "src/config/seoInventory.ts"
       - "test/true-pdf-redaction.test.ts"
       - "test/seo-inventory.test.ts"
@@ -96,7 +97,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,6 +129,8 @@ jobs:
           npm test -- ai-request-entitlements
       - name: NVIDIA model routing regression
         run: npm test -- ai-model-routing
+      - name: Complete offline regression suite (all registered test suites)
+        run: npm test
       - name: TypeScript
         run: npm run typecheck
       - name: ESLint
