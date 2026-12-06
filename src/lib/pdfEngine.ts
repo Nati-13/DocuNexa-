@@ -595,7 +595,11 @@ export async function imagesToPdf(
   if (pdfDoc.getPageCount() !== imageFiles.length) {
     throw new Error('Image to PDF verification failed: expected ' + imageFiles.length + ' output pages but created ' + pdfDoc.getPageCount() + '.');
   }
-  return await pdfDoc.save();
+  const outputBytes = await pdfDoc.save();
+  if (outputBytes.byteLength > 150 * 1024 * 1024) {
+    throw new Error('Image to PDF output exceeds the 150 MB safety limit. Reduce image dimensions or split the batch.');
+  }
+  return outputBytes;
 }
 
 // ----------------------------------------------------------------------
@@ -649,7 +653,11 @@ export async function pdfToImages(
     const pagesToProcess = resolvePdfPageSelection(selectedPages, totalPages, 'PDF to JPG');
     const MAX_PAGES_PER_EXPORT = 100;
     const MAX_CANVAS_PIXELS = 45_000_000;
+    const MAX_TOTAL_CANVAS_PIXELS = 150_000_000;
+    const MAX_OUTPUT_BYTES = 150 * 1024 * 1024;
     const MAX_CANVAS_SIDE = 10_000;
+    let totalRenderedPixels = 0;
+    let totalEncodedBytes = 0;
     if (pagesToProcess.length > MAX_PAGES_PER_EXPORT) {
       throw new Error('PDF to JPG supports up to ' + MAX_PAGES_PER_EXPORT + ' output pages per run. Choose a smaller page range to protect browser memory.');
     }
@@ -667,8 +675,13 @@ export async function pdfToImages(
       let canvas: HTMLCanvasElement | null = null;
       try {
         const viewport = page.getViewport({ scale });
-        if (viewport.width > MAX_CANVAS_SIDE || viewport.height > MAX_CANVAS_SIDE || viewport.width * viewport.height > MAX_CANVAS_PIXELS) {
+        const pagePixels = Math.ceil(viewport.width) * Math.ceil(viewport.height);
+        if (viewport.width > MAX_CANVAS_SIDE || viewport.height > MAX_CANVAS_SIDE || pagePixels > MAX_CANVAS_PIXELS) {
           throw new Error('Page ' + pageNum + ' at ' + scale + 'x exceeds the safe canvas dimensions. Lower the resolution preset or select fewer pages.');
+        }
+        totalRenderedPixels += pagePixels;
+        if (totalRenderedPixels > MAX_TOTAL_CANVAS_PIXELS) {
+          throw new Error('PDF to JPG exceeded the 150-million-pixel whole-job budget. Reduce pages or resolution to protect browser memory.');
         }
         canvas = document.createElement('canvas');
         canvas.width = Math.ceil(viewport.width);
@@ -685,6 +698,10 @@ export async function pdfToImages(
         });
         const dataUrl = skipDataUrl ? '' : canvas.toDataURL(mimeType, quality);
         if (blob.size === 0) throw new Error('Image export for page ' + pageNum + ' produced an empty file.');
+        totalEncodedBytes += blob.size;
+        if (totalEncodedBytes > MAX_OUTPUT_BYTES) {
+          throw new Error('PDF to JPG exceeded the 150 MB combined output budget. Reduce pages, resolution, or select JPEG instead of PNG.');
+        }
         images.push({ pageNumber: pageNum, blob, dataUrl });
       } finally {
         if (canvas) {
