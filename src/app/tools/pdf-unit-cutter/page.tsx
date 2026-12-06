@@ -264,6 +264,15 @@ export default function PdfUnitCutterPage() {
   // Analyze PDF Page-by-Page
   const handleAnalyze = async () => {
     if (!fileInfo || isAnalyzing || isCancellingAnalysis) return;
+
+    // Full-document text extraction and unit detection are a billable tool run.
+    // Consume the server-authorized daily allowance before reading any pages.
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Your daily PDF Unit Cutter allowance or account access could not be verified.');
+      return;
+    }
+
     const activeBuf = await getActiveBuffer();
     if (!activeBuf) {
       alert('Could not access PDF document data. Please re-select the file.');
