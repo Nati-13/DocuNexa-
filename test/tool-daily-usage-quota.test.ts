@@ -53,11 +53,20 @@ async function main() {
   });
 
   test('Subscription plan descriptions publish the corresponding daily limits', () => {
-    for (const id of ['free', 'weekly', 'monthly', 'yearly', 'ad_free'] as const) {
+    for (const id of ['free', 'weekly', 'monthly', 'yearly'] as const) {
       const features = PLAN_CATALOG[id].features.join(' ').toLowerCase();
       assert.match(features, /per-tool daily run limits/);
       assert.match(features, /runs\/day/);
     }
+
+    // Grandfathered lifetime is an ad-free entitlement, not an unlimited compute plan.
+    const lifetimeFeatures = PLAN_CATALOG.ad_free.features.join(' ').toLowerCase();
+    assert.match(lifetimeFeatures, /lifetime access does not mean unlimited processing/);
+    assert.match(lifetimeFeatures, /100% ad-free experience/);
+    assert.match(lifetimeFeatures, /60 runs\/day/);
+    assert.match(lifetimeFeatures, /25 runs\/day/);
+    assert.match(lifetimeFeatures, /15 runs\/day/);
+    assert.match(lifetimeFeatures, /8 runs\/day/);
     for (const id of ['weekly_pro', 'monthly_pro', 'yearly_pro'] as const) {
       const features = PLAN_CATALOG[id].features.join(' ').toLowerCase();
       assert.match(features, /per-tool daily run limits/);
