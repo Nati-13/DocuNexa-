@@ -37,7 +37,7 @@ begin
      or p_max_requests > 100000
      or p_window_seconds is null
      or p_window_seconds < 1
-     or p_window_seconds > 604800 then
+     or p_window_seconds > 31536000 then
     raise exception 'Invalid rate-limit arguments'
       using errcode = '22023';
   end if;
