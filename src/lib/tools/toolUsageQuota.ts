@@ -21,7 +21,7 @@ export function secondsUntilUtcMidnight(now: Date = new Date()): number {
   return Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000));
 }
 
-function resolveQuotaTier(profile: {
+export function resolveQuotaTier(profile: {
   plan?: string | null;
   subscription_expires_at?: string | null;
   is_lifetime_ad_free?: boolean | null;
