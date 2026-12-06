@@ -197,3 +197,15 @@ These are the exact independent counters used by the code. “Standard / Lifetim
 | Flatten PDF | standard | 5/day | 25/day | 60/day |
 | PDF Accessibility Checker | standard | 5/day | 25/day | 60/day |
 | Extract Images from PDF | heavy | 1/day | 8/day | 15/day |
+
+
+## Additional resources to evaluate (do not install without a measured comparison)
+
+| Tool gap | Candidate | What it adds | Adoption condition |
+|---|---|---|---|
+| OCR of PDFs and complex scans | [Scribe.js](https://github.com/scribeocr/scribe.js/) | JavaScript OCR/text extraction for images and PDFs; its guide also describes searchable PDF, text, hOCR, Word and Excel outputs. | Prototype beside Tesseract.js using the same labelled English and Amharic document corpus. Compare accuracy, memory, model download size, bundle impact, and output preservation. Do not replace the current engine based on a feature list alone. |
+| Independent PDF/A and PDF/UA preflight | [veraPDF](https://docs.verapdf.org/validation/) | Formalized validation profiles for PDF/A and PDF/UA; produces machine-readable validation results. | Run as an isolated Java validation worker or CI sidecar. For PDF/UA, machine checks do not replace the required human checkpoints. |
+| PDF table extraction | [pdfplumber](https://github.com/jsvine/pdfplumber) | Geometry-aware character/line/rectangle inspection, text extraction, and table detection for machine-generated PDFs. | Evaluate in a sandboxed Python worker against the current PDF.js coordinate pipeline for PDF-to-Excel. It is not the scan/OCR solution and should not be embedded in the Next.js browser bundle. |
+| High-fidelity Office rendering | LibreOffice headless conversion in an isolated worker | A full Office-compatible document renderer is a stronger path for preserving DOCX/XLSX/PPTX layouts than rebuilding every file from XML/text. | Prototype as a resource-limited server worker with timeouts, no network access from document conversion, per-job filesystem isolation, and malicious-document tests. It is a separate infrastructure feature, not a browser dependency. |
+
+The official project documentation confirms these are different classes of resources: Tesseract.js itself does not parse PDF files; Scribe.js documents direct image/PDF text extraction; Mammoth intentionally preserves semantic structure rather than exact Word styling and warns that source HTML needs sanitization; PptxGenJS creates presentations; and veraPDF reports machine-checkable conformance findings. Keep each library assigned to the job it actually supports.
