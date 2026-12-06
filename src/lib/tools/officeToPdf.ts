@@ -647,54 +647,108 @@ export async function convertHtmlToPdf(
     throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
   }
 
+  const MAX_HTML_INPUT_BYTES = 5 * 1024 * 1024;
+  const MAX_HTML_PDF_PAGES = 200;
+  const htmlText = typeof htmlInput === 'string'
+    ? htmlInput
+    : new TextDecoder('utf-8', { fatal: true }).decode(htmlInput);
+
+  const inputByteLength = new TextEncoder().encode(htmlText).byteLength;
+  if (inputByteLength === 0) throw new Error('HTML input is empty. Paste or upload an HTML document first.');
+  if (inputByteLength > MAX_HTML_INPUT_BYTES) {
+    throw new Error('HTML to PDF supports up to 5 MB of HTML source per run. Reduce the source size; no partial PDF was generated.');
+  }
+
+  // This tool extracts readable text only. It does not execute scripts, load
+  // external resources, or render CSS/layout. Preserve all extracted text.
+  const extractedText = htmlText
+    .replace(/<!--[\\s\\S]*?-->/g, ' ')
+    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, ' ')
+    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style\\s*>/gi, ' ')
+    .replace(/<(?:br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/tr|\\/section|\\/article)\\b[^>]*>/gi, '\\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&#(\\d+);/g, (_match, decimal: string) => {
+      const codePoint = Number(decimal);
+      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint)
+        : ' ';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => {
+      const codePoint = Number.parseInt(hex, 16);
+      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint)
+        : ' ';
+    });
+
+  const cleanLines = extractedText
+    .split(/\\r?\\n/)
+    .map((line) => sanitizeOfficeText(line))
+    .filter((line) => line.length > 0);
+
+  if (cleanLines.length === 0) {
+    throw new Error('No readable text was found in the HTML source. This text-extraction tool does not render visual HTML/CSS.');
+  }
+
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+  const pages: any[] = [];
+  let page: any = null;
+  let yPos = 765;
 
-  const htmlText = typeof htmlInput === 'string' ? htmlInput : new TextDecoder().decode(htmlInput);
-
-  // Strip HTML tags for readable text stream
-  const cleanLines = htmlText
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<\/?[^>]+(>|$)/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-
-  const linesPerPage = 38;
-  const totalPages = Math.max(1, Math.ceil(cleanLines.length / linesPerPage));
-
-  for (let p = 0; p < totalPages; p++) {
-    const page = doc.addPage([595, 842]);
-    const slice = cleanLines.slice(p * linesPerPage, (p + 1) * linesPerPage);
-
-    page.drawText(`${baseName} (HTML Document)`, {
-      x: 50,
-      y: 800,
-      size: 12,
-      font: boldFont,
-      color: rgb(0.2, 0.3, 0.5),
-    });
-
-    let yPos = 765;
-    for (const line of slice) {
-      page.drawText(line.slice(0, 85), {
-        x: 50,
-        y: yPos,
-        size: 10,
-        font,
-        color: rgb(0.15, 0.15, 0.15),
-      });
-      yPos -= 18;
+  const createPage = () => {
+    if (pages.length >= MAX_HTML_PDF_PAGES) {
+      throw new Error('HTML text conversion would exceed ' + MAX_HTML_PDF_PAGES + ' PDF pages. Shorten the HTML source; no partial PDF was generated.');
     }
+    page = doc.addPage([595, 842]);
+    pages.push(page);
+    page.drawText(sanitizeOfficeText(baseName || 'HTML Document').slice(0, 70), {
+      x: 50, y: 800, size: 12, font: boldFont, color: rgb(0.2, 0.3, 0.5),
+    });
+    page.drawLine({
+      start: { x: 50, y: 790 },
+      end: { x: 545, y: 790 },
+      thickness: 0.5,
+      color: rgb(0.85, 0.87, 0.9),
+    });
+    yPos = 765;
+  };
+
+  createPage();
+  for (const sourceLine of cleanLines) {
+    const wrappedLines = wrapTextToWidth(sourceLine, font, 10, 495);
+    for (const wrappedLine of wrappedLines) {
+      if (yPos < 55) createPage();
+      page.drawText(wrappedLine, {
+        x: 50, y: yPos, size: 10, font, color: rgb(0.15, 0.15, 0.15),
+      });
+      yPos -= 17;
+    }
+    yPos -= 3;
   }
 
+  pages.forEach((outputPage, index) => {
+    outputPage.drawText('Page ' + (index + 1) + ' of ' + pages.length, {
+      x: 260, y: 30, size: 9, font, color: rgb(0.55, 0.55, 0.55),
+    });
+  });
+
   const outputBytes = await doc.save();
+  const verified = await PDFDocument.load(outputBytes);
+  if (verified.getPageCount() !== pages.length || verified.getPageCount() === 0) {
+    throw new Error('HTML to PDF verification failed: saved page count does not match the generated pages.');
+  }
+
   return {
     filename: sanitizeDownloadFilename(baseName, 'pdf'),
     bytes: outputBytes,
-    pageCount: doc.getPageCount(),
-    disclaimer: 'HTML document rendered into structured printable PDF.',
+    pageCount: verified.getPageCount(),
+    disclaimer: 'Text-only HTML extraction. Readable text is wrapped and preserved, but CSS styling, layout, fonts, images, SVG, links, scripts, and external resources are not rendered or executed.',
   };
 }
