@@ -39,7 +39,40 @@ export async function translatePdfDocument(
   onProgress?: (percent: number, status: string) => void,
   loadPdfJs: typeof getPdfJs = getPdfJs
 ): Promise<TranslationResult> {
-  onProgress?.(5, 'Opening PDF for glossary analysis...');
+  onProgress?.(5, 'Checking local glossary language support...');
+
+  const provider = getTranslationProvider();
+  const normalizedTarget = targetLang.toLowerCase().trim();
+  const targetOption = provider.supportedLanguages().find((language) =>
+    language.code.toLowerCase() === normalizedTarget ||
+    language.name.toLowerCase() === normalizedTarget
+  );
+  if (!targetOption || !targetOption.isLocallySupported || targetOption.code !== 'amh') {
+    const message = 'Language ' + (targetOption?.name || targetLang) +
+      ' is not available in this local glossary. Amharic is the only implemented target language.';
+    onProgress?.(100, message);
+    return {
+      engineLabel: provider.providerName,
+      sourceLang: 'English',
+      targetLang,
+      translatedText: '',
+      totalPages: 0,
+      pagesAnalyzed: 0,
+      pagesWithText: 0,
+      pagesWithoutText: 0,
+      pagesFailed: 0,
+      pagesTranslated: 0,
+      pagesSkipped: 0,
+      remainingPages: 0,
+      matchedTermsCount: 0,
+      isScannedWarning: false,
+      isSupported: false,
+      unsupportedMessage: message,
+      progressMessage: message,
+    };
+  }
+
+  onProgress?.(10, 'Opening PDF for glossary analysis...');
 
   const pdfjs = await loadPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
@@ -156,7 +189,6 @@ export async function translatePdfDocument(
 
   onProgress?.(75, 'Applying local terminology substitutions for ' + targetLang + '...');
 
-  const provider = getTranslationProvider();
   const outputByPage = new Map<number, string>();
   let pagesTranslated = 0;
   let pagesSkipped = 0;
