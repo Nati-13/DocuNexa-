@@ -11,6 +11,7 @@ import {
   parseToolInstructionLocally,
 } from '@/lib/ai/toolPlanner';
 import { AiGateway } from '@/lib/ai/gateway';
+import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
 import { parseJsonObjectResponse } from '@/lib/ai/jsonResponse';
 import {
   AiGatewayError,
@@ -479,9 +480,25 @@ Rules:
       userContext = `Tool: scan-to-pdf\nScan Count: ${validatedImageCount}\nInstruction: ${instruction}`;
     }
 
+    let requester;
+    try {
+      requester = await getAiRequesterEntitlement(req);
+    } catch {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'AI_ENTITLEMENT_UNAVAILABLE',
+          message: 'Your account and AI token allowance could not be verified. No AI request was sent. Please retry shortly.',
+        },
+        { status: 503 },
+        requestId
+      );
+    }
+
     const chatResponse = await gateway.executeChat({
       requestId: `tool-plan-${requestId}`,
-      planId: 'free',
+      userId: requester.userId,
+      planId: requester.planId,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userContext },
