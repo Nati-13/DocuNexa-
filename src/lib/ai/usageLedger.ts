@@ -252,8 +252,10 @@ export class AiUsageLedger {
       throw new AiInvalidInputError('AI usage reservation parameters are invalid.');
     }
 
-    const dailyLimit = this.getDailyQuotaForTier(tier);
+    // Validate the platform-wide spending ceiling first so an unconfigured
+    // global budget always fails with the platform-budget error before tier checks.
     const monthlySpendLimit = this.getMonthlySpendCeiling();
+    const dailyLimit = this.getDailyQuotaForTier(tier);
 
     if (this.isPersistentRuntime()) {
       const result = await this.callPersistentRpc('reserve_ai_usage_v2', {
