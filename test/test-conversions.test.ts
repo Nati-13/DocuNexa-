@@ -532,7 +532,7 @@ async function runConversionsAndAcceptanceTests() {
     // 9D: Local Translation Execution (Amharic)
     const amhTransRes = await translatePdfDocument(samplePdf, 'amh');
     assert('Amharic Translation Flag', amhTransRes.isSupported === true, 'Amharic is marked isSupported: true');
-    assert('Amharic Engine Label', amhTransRes.engineLabel.includes('Basic Local Translation'), `Engine: ${amhTransRes.engineLabel}`);
+    assert('Amharic Engine Label', amhTransRes.engineLabel.includes('Local English–Amharic Glossary (Rule-Based)'), `Engine: ${amhTransRes.engineLabel}`);
     assert('Amharic Output Generated', amhTransRes.translatedText.length > 0, `Translated length: ${amhTransRes.translatedText.length}`);
 
     // 9E: Unsupported Language Honest Behavior (e.g. Spanish 'es')
