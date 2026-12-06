@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { readFileSync } from 'node:fs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -32,4 +33,30 @@ assert.doesNotMatch(instructionParser, /headers\.get\(['"]x-(user|plan)-id/i, 'C
 assert.match(usageLedger, /if\s*\(process\.env\.NODE_ENV === 'production'\)[\s\S]*?Production AI is blocked until durable, atomic Supabase token accounting/i,
   'Process-local accounting must not permit billable production inference.');
 
-console.log('PASS: AI API routes use server-verified identity and subscription tiers; process-local token ledger cannot authorize production inference.');
+async function verifyProductionLedgerFailsClosed() {
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const ledger = AiUsageLedger.resetInstance();
+    await assert.rejects(
+      () => ledger.reserve({
+        userId: 'test-user',
+        requestId: 'production-in-memory-ledger-must-not-reserve',
+        tier: 'pro',
+        estimatedTokens: 100,
+        estimatedCostUsd: 0.001,
+      }),
+      /Production AI is blocked until durable, atomic Supabase token accounting/
+    );
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    AiUsageLedger.resetInstance();
+  }
+  console.log('PASS: AI routes use server-trusted subscription identity and production rejects the process-local token ledger.');
+}
+
+void verifyProductionLedgerFailsClosed().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
