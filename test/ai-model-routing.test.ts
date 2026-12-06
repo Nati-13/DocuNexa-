@@ -5,6 +5,7 @@ import { NvidiaProviderAdapter } from '../src/lib/ai/providers/nvidiaAdapter';
 import { AiGateway } from '../src/lib/ai/gateway';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
+import { isAiEnabled } from '../src/lib/security/killSwitches';
 
 const ULTRA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
 const LEGACY_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
@@ -128,6 +129,7 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
     );
 
     process.env.VERCEL_ENV = 'production';
+    assert.equal(isAiEnabled(), false, 'Production AI must remain disabled until a durable shared usage ledger and approvals exist, even when the general enable flag is true.');
     await assert.rejects(
       () => previewAdapter.executeChat({
         requestId: 'synthetic-production-block',
