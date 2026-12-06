@@ -28,6 +28,8 @@ export async function convertPdfToWord(
 ): Promise<WordConversionResult> {
   onProgress?.(10, 'Extracting text and structure from PDF...');
 
+  // Load the DOCX writer before opening the PDF so a missing package cannot leak a parser document.
+  const { Document, Paragraph, TextRun, HeadingLevel, Packer } = await import('docx');
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
   let doc: any;
@@ -38,8 +40,6 @@ export async function convertPdfToWord(
     throw cause;
   }
   const totalPages = Number(doc.numPages) || 0;
-
-  const { Document, Paragraph, TextRun, HeadingLevel, Packer } = await import('docx');
 
   const docxChildren: any[] = [];
   let totalParagraphs = 0;
@@ -186,11 +186,7 @@ export async function convertPdfToWord(
   }
 
   if (docxChildren.length === 0) {
-    docxChildren.push(
-      new Paragraph({
-        text: 'Document conversion completed. No extractable text detected in source document.',
-      })
-    );
+    throw new Error('PDF to Word found no selectable text in the selected pages. Scanned or image-only pages require OCR PDF first; no placeholder Word document was generated.');
   }
 
   onProgress?.(80, 'Compiling Open XML (.docx) package...');
