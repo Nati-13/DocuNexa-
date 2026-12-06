@@ -1,3 +1,4 @@
+import { strict as strictAssert } from 'node:assert';
 import { PDFDocument, rgb } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
@@ -209,6 +210,16 @@ async function createFormPdf(): Promise<ArrayBuffer> {
   checkBox.check();
   checkBox.addToPage(page, { x: 150, y: 240, width: 20, height: 20 });
 
+  const department = form.createDropdown('department');
+  department.addOptions(['Sales', 'Engineering']);
+  department.select('Sales');
+  department.addToPage(page, { x: 150, y: 200, width: 200, height: 24 });
+
+  const preferredContact = form.createRadioGroup('preferredContact');
+  preferredContact.addOptionToPage('Email', page, { x: 150, y: 155, width: 80, height: 20 });
+  preferredContact.addOptionToPage('Phone', page, { x: 250, y: 155, width: 80, height: 20 });
+  preferredContact.select('Email');
+
   const bytes = await doc.save();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
@@ -357,39 +368,23 @@ async function runConversionsAndAcceptanceTests() {
   // TEST 3: PDF -> POWERPOINT (.PPTX) CONVERSION
   // ============================================================================
   console.log('\n--- 3. PDF TO POWERPOINT (.PPTX) CONVERSION ---');
-  try {
-    const pptRes = await convertPdfToPowerPoint(samplePdf, 'test_report');
-    assert('Output Filename', pptRes.filename === 'test_report.pptx', `Filename is ${pptRes.filename}`);
-    assert('Bytes Valid', pptRes.bytes.length > 1000, `Generated ${pptRes.bytes.length} bytes`);
-
-    const isPkZip = pptRes.bytes[0] === 0x50 && pptRes.bytes[1] === 0x4B && pptRes.bytes[2] === 0x03 && pptRes.bytes[3] === 0x04;
-    assert('PK ZIP Signature', isPkZip, 'Valid ZIP / PPTX package header');
-
-    const zip = await JSZip.loadAsync(pptRes.bytes);
-    const hasPptXml = zip.file('ppt/presentation.xml') !== null;
-    assert('Contains ppt/presentation.xml', hasPptXml, 'True OpenXML PPTX presentation package');
-  } catch (err: any) {
-    assert('PDF to PowerPoint', false, err.message);
-  }
+  await strictAssert.rejects(
+    () => convertPdfToPowerPoint(samplePdf, 'test_report'),
+    /requires a browser with canvas support/i,
+    'PDF-to-PowerPoint must fail closed in Node; its real rendering path is verified in Chromium browser acceptance.'
+  );
+  assert('PDF-to-PowerPoint runtime boundary', true, 'Node rejects browser-only rendering instead of producing a fake or incomplete slide deck.');
 
   // ============================================================================
   // TEST 4: PDF TO PDF/A PREPARATION
   // ============================================================================
   console.log('\n--- 4. PDF TO PDF/A METADATA PREPARATION ---');
-  try {
-    const pdfaRes = await preparePdfA(samplePdf, 'test_report');
-    assert('Output Filename', pdfaRes.filename.includes('PDF-A'), `Filename is ${pdfaRes.filename}`);
-    assert('Output Bytes Valid', pdfaRes.bytes.length > samplePdf.byteLength, 'Injected metadata expands byte length');
-    assert('Experimental Disclaimer', /experimental|beta|third-party/i.test(pdfaRes.disclaimer), 'Accurately discloses non-certified status');
-
-    // Check raw bytes for pdfaid namespace
-    const textDecoder = new TextDecoder();
-    const rawPdf = textDecoder.decode(pdfaRes.bytes);
-    const hasPdfaId = rawPdf.includes('pdfaid') || rawPdf.includes('OutputIntent');
-    assert('PDF/A XMP / OutputIntent Injected', hasPdfaId, 'PDF/A metadata stream present');
-  } catch (err: any) {
-    assert('PDF to PDF/A', false, err.message);
-  }
+  await strictAssert.rejects(
+    () => preparePdfA(samplePdf, 'test_report'),
+    /PDF\/A-2b preflight did not pass.*unembedded font/i,
+    'PDF/A must withhold a candidate that uses an unembedded standard font rather than report a false archival conversion.'
+  );
+  assert('PDF/A fail-closed preflight', true, 'Unembedded Helvetica is rejected and no non-conforming candidate is returned.');
 
   // ============================================================================
   // TEST 5: REPAIR PDF DIAGNOSTIC & DUAL-PARSER VERIFICATION
@@ -429,16 +424,43 @@ async function runConversionsAndAcceptanceTests() {
     const formInspect = await detectPdfFormFields(formPdfBytes);
     assert('Detects Form Fields', formInspect.hasForm === true, `Found ${formInspect.fields.length} fields`);
     assert('Field Name Identified', formInspect.fields[0].name === 'fullName', `Field 0: ${formInspect.fields[0].name}`);
+    const contactInfo = formInspect.fields.find((field) => field.name === 'preferredContact');
+    assert('Radio group is detected as radio, not dropdown', contactInfo?.type === 'radio', `Detected field type: ${contactInfo?.type}`);
+    assert('Radio group options exposed to the UI', contactInfo?.options?.join(',') === 'Email,Phone', `Detected options: ${contactInfo?.options?.join(',')}`);
 
-    // 6C: Fill Form Fields
-    const filledRes = await fillPdfForm(formPdfBytes, { fullName: 'Antigravity QA Engineer' }, 'registration');
+    // 6C: Fill text, checkbox, and a valid dropdown option, then reopen and verify the saved values.
+    const filledRes = await fillPdfForm(
+      formPdfBytes,
+      {
+        fullName: 'Antigravity QA Engineer',
+        agreeTerms: false,
+        department: 'Engineering',
+        preferredContact: 'Phone',
+      },
+      'registration'
+    );
     assert('Filled Form Bytes', filledRes.bytes.byteLength > 1000, `Generated ${filledRes.bytes.byteLength} bytes`);
 
-    // Verify filled value
     const reloaded = await PDFDocument.load(filledRes.bytes);
     const reloadedForm = reloaded.getForm();
     const nameField = reloadedForm.getTextField('fullName');
-    assert('Field Value Persisted', nameField.getText() === 'Antigravity QA Engineer', `Field value: ${nameField.getText()}`);
+    assert('Text field value persisted', nameField.getText() === 'Antigravity QA Engineer', `Field value: ${nameField.getText()}`);
+    assert('Checkbox state persisted', reloadedForm.getCheckBox('agreeTerms').isChecked() === false, 'Checkbox state saved as unchecked');
+    assert('Dropdown selection persisted', reloadedForm.getDropdown('department').getSelected()[0] === 'Engineering', 'Dropdown selected requested valid option');
+    assert('Radio group selection persisted', reloadedForm.getRadioGroup('preferredContact').getSelected() === 'Phone', 'Radio group selected requested valid option');
+
+    await strictAssert.rejects(
+      () => fillPdfForm(formPdfBytes, { preferredContact: 'Fax' }, 'invalid-radio-choice'),
+      /not a valid option for form field/i
+    );
+    await strictAssert.rejects(
+      () => fillPdfForm(formPdfBytes, { department: 'Not a real department' }, 'invalid-option'),
+      /not a valid option/i
+    );
+    await strictAssert.rejects(
+      () => fillPdfForm(formPdfBytes, { fullName: 'አማርኛ' }, 'unsupported-script'),
+      /cannot be represented by this PDF form field font.*no characters were replaced/i
+    );
   } catch (err: any) {
     assert('PDF Forms', false, err.message);
   }
@@ -510,7 +532,7 @@ async function runConversionsAndAcceptanceTests() {
     // 9D: Local Translation Execution (Amharic)
     const amhTransRes = await translatePdfDocument(samplePdf, 'amh');
     assert('Amharic Translation Flag', amhTransRes.isSupported === true, 'Amharic is marked isSupported: true');
-    assert('Amharic Engine Label', amhTransRes.engineLabel.includes('Basic Local Translation'), `Engine: ${amhTransRes.engineLabel}`);
+    assert('Amharic Engine Label', amhTransRes.engineLabel.includes('Local English–Amharic Glossary (Rule-Based)'), `Engine: ${amhTransRes.engineLabel}`);
     assert('Amharic Output Generated', amhTransRes.translatedText.length > 0, `Translated length: ${amhTransRes.translatedText.length}`);
 
     // 9E: Unsupported Language Honest Behavior (e.g. Spanish 'es')

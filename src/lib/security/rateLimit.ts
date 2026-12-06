@@ -209,6 +209,17 @@ function checkInMemoryBucket(
   };
 }
 
+
+/**
+ * Reads an in-process bucket for isolated tests and local preview diagnostics.
+ * Production usage snapshots must come from the persistent rate_limits table.
+ */
+export function readInMemoryRateLimitBucket(key: string): { count: number; resetAt: number } | null {
+  const record = memoryRateLimits.get(key);
+  if (!record || record.resetAt <= Date.now()) return null;
+  return { count: record.count, resetAt: record.resetAt };
+}
+
 /**
  * Resets in-memory rate limit records (used in test suites).
  */

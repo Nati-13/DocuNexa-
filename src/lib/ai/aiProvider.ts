@@ -26,7 +26,19 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
     // Extract probable section headings (short lines with title case or all caps or unit/chapter markers)
     const headings: string[] = [];
     const paragraphs: string[] = [];
+    const sections: Array<{ title: string; body: string[] }> = [];
+    let currentSection: { title: string; body: string[] } | null = null;
     let currentPara: string[] = [];
+
+    const flushParagraph = () => {
+      if (currentPara.length === 0) return;
+      const paragraph = currentPara.join(' ').trim();
+      if (paragraph) {
+        paragraphs.push(paragraph);
+        if (currentSection) currentSection.body.push(paragraph);
+      }
+      currentPara = [];
+    };
 
     for (const line of lines) {
       const isHeading =
@@ -36,35 +48,29 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
           (line === line.toUpperCase() && line.length > 4));
 
       if (isHeading) {
+        flushParagraph();
         headings.push(line);
-        if (currentPara.length > 0) {
-          paragraphs.push(currentPara.join(' '));
-          currentPara = [];
-        }
+        currentSection = { title: line, body: [] };
+        sections.push(currentSection);
       } else {
         currentPara.push(line);
         if (line.endsWith('.') || line.endsWith('!') || line.endsWith('?')) {
-          paragraphs.push(currentPara.join(' '));
-          currentPara = [];
+          flushParagraph();
         }
       }
     }
-    if (currentPara.length > 0) {
-      paragraphs.push(currentPara.join(' '));
-    }
+    flushParagraph();
 
-    // Heuristic overview: take first few informative paragraphs
+    // Only summarize text actually extracted from the source document.
     const overviewSentences = paragraphs
       .filter((p) => p.length > 40 && p.length < 300)
       .slice(0, 3);
     const overview =
       overviewSentences.length > 0
         ? overviewSentences.join(' ')
-        : `This document contains structured instructional and reference content covering ${
-            headings.slice(0, 3).join(', ') || 'key technical topics'
-          }.`;
+        : 'The extracted text did not contain enough readable paragraph content to produce a grounded overview.';
 
-    // Key points: identify sentences with indicative keywords
+    // Key points are included only when the source contains explicit indicator language.
     const candidatePoints = paragraphs
       .filter((p) =>
         /\b(important|crucial|essential|key|primary|function|role|defined as|consists of|responsible for)\b/i.test(
@@ -73,57 +79,39 @@ class LocalDocumentIntelligenceProvider implements AIProvider {
       )
       .map((p) => (p.length > 180 ? p.slice(0, 180) + '...' : p))
       .slice(0, 6);
+    const keyPoints = candidatePoints;
 
-    const keyPoints =
-      candidatePoints.length >= 3
-        ? candidatePoints
-        : [
-            `Covers foundational principles and core definitions across ${headings.length || 3} primary sections.`,
-            `Emphasizes practical workflows, structured methodologies, and key requirements.`,
-            `Provides contextual examples and references for systematic study.`,
-            `Structured for self-directed learning and comprehensive subject mastery.`,
-          ];
+    // A section summary uses extracted body text from that same section only.
+    const sectionSummaries = sections.slice(0, 5).map((section) => {
+      const body = section.body.join(' ');
+      return {
+        title: section.title,
+        summary: body
+          ? (body.length > 200 ? body.slice(0, 200) + '...' : body)
+          : 'No readable body text was extracted under this heading.',
+      };
+    });
 
-    // Section summaries
-    const sectionSummaries =
-      headings.slice(0, 5).map((h, idx) => ({
-        title: h,
-        summary:
-          paragraphs[idx + 1] && paragraphs[idx + 1].length > 50
-            ? paragraphs[idx + 1].slice(0, 200) + '...'
-            : `Detailed examination of concepts, classifications, and methodologies introduced in ${h}.`,
-      })) || [];
-
-    // Key definitions: look for "is defined as", "refers to", "is a"
-    const defMatches = text.match(/([A-Z][a-zA-Z\s]{2,25})\s+(is defined as|is a|refers to)\s+([^.\n]{15,150}\.)/g);
+    // Run definition detection against reconstructed paragraphs so sentences
+    // wrapped across PDF text lines are evaluated as one piece of evidence.
     const keyDefinitions: { term: string; definition: string }[] = [];
-
-    if (defMatches) {
-      defMatches.slice(0, 5).forEach((m) => {
-        const parts = m.split(/\s+(?:is defined as|is a|refers to)\s+/i);
-        if (parts.length === 2) {
-          keyDefinitions.push({
-            term: parts[0].trim(),
-            definition: parts[1].trim(),
-          });
-        }
-      });
+    const definitionPattern = /\b([A-Z][A-Za-z-]{2,25})\s+(?:is defined as|refers to|is an?)\s+([^.!?]{15,300}[.!?])/;
+    for (const paragraph of paragraphs) {
+      if (keyDefinitions.length >= 5) break;
+      const normalizedParagraph = paragraph.replace(/\s+/g, ' ').trim();
+      const match = normalizedParagraph.match(definitionPattern);
+      if (match) {
+        keyDefinitions.push({
+          term: match[1].trim(),
+          definition: match[2].trim(),
+        });
+      }
     }
 
-    if (keyDefinitions.length === 0) {
-      keyDefinitions.push(
-        { term: title, definition: 'Primary subject matter investigated and detailed within the document.' },
-        { term: 'Methodology', definition: 'Systematic approaches and evaluation criteria specified in the text.' }
-      );
-    }
-
-    // Study questions
-    const studyQuestions = [
-      `What are the central themes and core arguments developed in ${title}?`,
-      `How do the sections interconnect to form a cohesive understanding of the subject?`,
-      `What key distinctions or definitions are critical to remember for assessment?`,
-      `How can the principles detailed in this document be applied to practical problem solving?`,
-    ];
+    // Questions are tied to actual extracted section headings; no headings means none.
+    const studyQuestions = headings.slice(0, 4).map(
+      (heading) => `What does the document state in the section “${heading}”?`
+    );
 
     return {
       overview,

@@ -82,8 +82,7 @@ export default function PrivacyPolicyPage() {
             <strong> your PDF documents and file contents are processed entirely inside your local device RAM</strong> via modern WebAssembly (Wasm) and JavaScript.
           </p>
           <p className="leading-relaxed">
-            DocuNexa does NOT upload, transfer, cache, inspect, or retain your document files on our cloud servers or database.
-            No remote server ever reads or stores your confidential documents.
+            The core document-processing code is designed to process files locally and does not intentionally upload document bytes to DocuNexa servers for supported client-side tools. This is not a guarantee that every third-party script on the page is isolated from application state. In particular, consented advertising tags execute as ordinary page scripts rather than sandboxed iframes; see the advertising disclosure in Section 9. For highly sensitive documents, reject advertising consent or use an Ad-Free plan.
           </p>
         </div>
       </section>
@@ -214,7 +213,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
           <li><strong>Essential Authentication Cookies:</strong> <code>sb-*-auth-token</code> cookies issued by Supabase Auth to maintain secure authenticated sessions for logged-in users.</li>
           <li><strong>Local Browser Storage:</strong> HTML5 <code>localStorage</code> is used to persist your dark/light theme preference and UI workspace states. No personal trackers are placed in local storage.</li>
-          <li><strong>Advertising Cookies (Free Plan Only):</strong> For non-upgraded users, third-party advertising scripts (Monetag) may place cookies to prevent ad fraud and serve relevant ad impressions. Upgrading to an Ad-Free subscription plan completely disables all advertising scripts. Grandfathered lifetime purchasers retain permanent ad suppression.</li>
+          <li><strong>Advertising (Opt-In):</strong> For visitors who affirmatively enable advertising in Cookie Preferences, third-party Monetag scripts may process standard network request metadata, browser/device signals, and ad impression or interaction signals, and may use cookies or similar storage. Advertising tags are designed to remain off before consent and are suppressed for Ad-Free accounts and excluded sensitive routes. See Section 9 and the Cookie Policy for the execution-boundary disclosure.</li>
         </ul>
       </section>
 
@@ -267,6 +266,7 @@ export default function PrivacyPolicyPage() {
           <li><strong>Google Workspace / SMTP:</strong> Transactional password recovery and security notification dispatch.</li>
           <li><strong>jsDelivr CDN (ProspectOne SP. Z O.O.):</strong> Open-source public CDN utilized solely for client-side download of static OCR dictionary model weights. Zero document data transmitted.</li>
           <li><strong>Google Fonts (Google LLC):</strong> Static web typography asset delivery. Zero document data transmitted.</li>
+          <li><strong>Monetag Advertising Network (scripts served from <code>al5sm.com</code> and <code>quge5.com</code>):</strong> Consent-gated advertising for visitors who opt in on the free plan. The network and its demand partners may receive standard network request metadata, browser/device signals, and ad impression or interaction signals, and may use cookies or similar storage for delivery and fraud prevention. These are ordinary page scripts, not sandboxed iframes; DocuNexa does not claim they are technically isolated from page DOM or application state. Advertising is suppressed before consent, for Ad-Free accounts, and on excluded sensitive routes.</li>
           <li><strong>Zero Third-Party AI Subprocessors:</strong> DocuNexa does NOT engage OpenAI, Anthropic, Google Gemini API, or any external generative AI subprocessor to analyze or process user documents.</li>
         </ul>
       </section>

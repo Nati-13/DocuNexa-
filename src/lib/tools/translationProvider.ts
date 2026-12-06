@@ -11,8 +11,8 @@ export interface LanguageOption {
 export const SUPPORTED_LANGUAGES_MATRIX: LanguageOption[] = [
   { code: 'amh', name: 'Amharic', nativeName: 'አማርኛ', isLocallySupported: true, statusTier: 'Beta' },
   { code: 'en', name: 'English', nativeName: 'English', isLocallySupported: false, statusTier: 'Primary' },
-  { code: 'orm', name: 'Afaan Oromo', nativeName: 'Afaan Oromoo', isLocallySupported: false, statusTier: 'Experimental' },
-  { code: 'tir', name: 'Tigrinya', nativeName: 'ትግርኛ', isLocallySupported: false, statusTier: 'Experimental' },
+  { code: 'orm', name: 'Afaan Oromo', nativeName: 'Afaan Oromoo', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'tir', name: 'Tigrinya', nativeName: 'ትግርኛ', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'ara', name: 'Arabic', nativeName: 'العربية', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'fra', name: 'French', nativeName: 'Français', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'spa', name: 'Spanish', nativeName: 'Español', isLocallySupported: false, statusTier: 'Unsupported' },
@@ -30,7 +30,7 @@ export const SUPPORTED_LANGUAGES_MATRIX: LanguageOption[] = [
   { code: 'hin', name: 'Hindi', nativeName: 'हिन्दी', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'ben', name: 'Bengali', nativeName: 'বাংলা', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'urd', name: 'Urdu', nativeName: 'اردو', isLocallySupported: false, statusTier: 'Unsupported' },
-  { code: 'fas', name: 'Persian', nativeName: 'فارሲ', isLocallySupported: false, statusTier: 'Unsupported' },
+  { code: 'fas', name: 'Persian', nativeName: 'فارسی', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'swa', name: 'Swahili', nativeName: 'Kiswahili', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'som', name: 'Somali', nativeName: 'Soomaali', isLocallySupported: false, statusTier: 'Unsupported' },
   { code: 'ell', name: 'Greek', nativeName: 'Ελληνικά', isLocallySupported: false, statusTier: 'Unsupported' },
@@ -40,7 +40,7 @@ export const SUPPORTED_TRANSLATION_LANGUAGES = SUPPORTED_LANGUAGES_MATRIX;
 
 export function getLanguageInfo(code: string): LanguageOption | undefined {
   return SUPPORTED_LANGUAGES_MATRIX.find(
-    (l) => l.code.toLowerCase() === code.toLowerCase() || l.code.toLowerCase().startsWith(code.toLowerCase())
+    (language) => language.code.toLowerCase() === code.toLowerCase() || language.code.toLowerCase().startsWith(code.toLowerCase())
   );
 }
 
@@ -53,6 +53,7 @@ export interface TranslationResultPayload {
   isSupported: boolean;
   unsupportedMessage?: string;
   engineLabel: string;
+  matchedTermsCount: number;
 }
 
 export interface TranslationProvider {
@@ -67,12 +68,12 @@ export interface TranslationProvider {
 }
 
 /**
- * Local rule-based translation provider.
- * Strictly limits local transformation to languages with authentic implementations (Amharic).
- * Explicitly rejects unsupported languages rather than returning fake or unchanged source text.
+ * A bounded terminology substitution engine, not a general machine-translation
+ * system. It replaces known English terms with their Amharic glossary entries
+ * and reports the number of occurrences changed.
  */
 export class LocalRuleBasedTranslationProvider implements TranslationProvider {
-  providerName = 'Basic Local Translation (Glossary & Phrase Transformation)';
+  providerName = 'Local English–Amharic Glossary (Rule-Based)';
   isLocalOnly = true;
 
   supportedLanguages(): LanguageOption[] {
@@ -86,7 +87,6 @@ export class LocalRuleBasedTranslationProvider implements TranslationProvider {
   ): Promise<TranslationResultPayload> {
     const langNormalized = targetLangCode.toLowerCase().trim();
 
-    // Only Amharic has a genuine local glossary transformation engine
     if (langNormalized === 'amh' || langNormalized === 'amharic') {
       const amharicGlossary: Record<string, string> = {
         unit: 'ምዕራፍ',
@@ -112,45 +112,47 @@ export class LocalRuleBasedTranslationProvider implements TranslationProvider {
         overview: 'አጠቃላይ እይታ',
       };
 
-      let result = text;
-      let matchedCount = 0;
+      let translatedText = text;
+      let matchedTermsCount = 0;
 
-      for (const [en, am] of Object.entries(amharicGlossary)) {
-        const regex = new RegExp(`\\b${en}\\b`, 'gi');
-        if (regex.test(result)) {
-          result = result.replace(regex, am);
-          matchedCount++;
+      for (const [englishTerm, amharicTerm] of Object.entries(amharicGlossary)) {
+        const expression = new RegExp('\\b' + englishTerm + '\\b', 'gi');
+        const matches = translatedText.match(expression);
+        if (matches?.length) {
+          matchedTermsCount += matches.length;
+          translatedText = translatedText.replace(expression, amharicTerm);
         }
       }
 
-      if (matchedCount === 0) {
+      if (matchedTermsCount === 0) {
         return {
           translatedText: '',
           isSupported: false,
+          matchedTermsCount: 0,
           unsupportedMessage:
-            'No matching terminology found in this document for local Amharic glossary translation. The original source text was preserved without claiming translation.',
+            'No matching terminology was found for the local Amharic glossary. The original English text was not presented as a translation.',
           engineLabel: this.providerName,
         };
       }
 
       return {
-        translatedText: result,
+        translatedText,
         isSupported: true,
-        engineLabel: `${this.providerName} (${matchedCount} term${matchedCount > 1 ? 's' : ''} translated)`,
+        matchedTermsCount,
+        engineLabel: this.providerName + ' (' + matchedTermsCount + ' term occurrence(s) replaced)',
       };
     }
 
-    // Explicitly reject all other languages without a genuine local engine
-    // NEVER return source text disguised as translation
     const targetOption = SUPPORTED_LANGUAGES_MATRIX.find(
-      (l) => l.code.toLowerCase() === langNormalized || l.name.toLowerCase() === langNormalized
+      (language) => language.code.toLowerCase() === langNormalized || language.name.toLowerCase() === langNormalized
     );
-    const targetLabel = targetOption ? `${targetOption.name} (${targetOption.nativeName})` : targetLangCode;
+    const targetLabel = targetOption ? targetOption.name + ' (' + targetOption.nativeName + ')' : targetLangCode;
 
     return {
       translatedText: '',
       isSupported: false,
-      unsupportedMessage: `Language '${targetLabel}' is not available in the current local translation engine. Please select a locally supported language (Amharic) or configure an external Translation Provider.`,
+      matchedTermsCount: 0,
+      unsupportedMessage: 'Language ' + targetLabel + ' is not available in this local glossary. Amharic is the only implemented target language.',
       engineLabel: this.providerName,
     };
   }

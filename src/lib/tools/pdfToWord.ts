@@ -2,6 +2,7 @@ import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
 import { sanitizeXml10Text } from '../xmlSanitizer';
+import { resolvePdfPageSelection } from './pdfPageSelection';
 
 export interface WordConversionResult {
   filename: string;
@@ -27,22 +28,36 @@ export async function convertPdfToWord(
 ): Promise<WordConversionResult> {
   onProgress?.(10, 'Extracting text and structure from PDF...');
 
+  // Load the DOCX writer before opening the PDF so a missing package cannot leak a parser document.
+  const { Document, Paragraph, TextRun, HeadingLevel, Packer } = await import('docx');
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
-  const doc = await loadingTask.promise;
-  const totalPages = doc.numPages;
-
-  const { Document, Paragraph, TextRun, HeadingLevel, Packer } = await import('docx');
+  let doc: any;
+  try {
+    doc = await loadingTask.promise;
+  } catch (cause) {
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw cause;
+  }
+  const totalPages = Number(doc.numPages) || 0;
 
   const docxChildren: any[] = [];
   let totalParagraphs = 0;
   let totalHeadings = 0;
 
-  const pagesToProcess =
-    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
-      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
-      : Array.from({ length: totalPages }, (_, i) => i + 1);
+  let pagesToProcess: number[];
+  try {
+    pagesToProcess = resolvePdfPageSelection(options?.pages, totalPages, 'PDF to Word');
+    if (pagesToProcess.length > 200) {
+      throw new Error('PDF to Word supports up to 200 selected pages per run. Choose a smaller page range.');
+    }
+  } catch (cause) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw cause;
+  }
 
+  let totalTextItems = 0;
   let processedCount = 0;
   try {
     for (const pageNum of pagesToProcess) {
@@ -56,17 +71,21 @@ export async function convertPdfToWord(
       const page = await doc.getPage(pageNum);
       try {
         const content = await page.getTextContent();
-        const items = content.items as any[];
+        const items = (content.items || []) as any[];
+        totalTextItems += items.length;
+        if (items.length > 20_000 || totalTextItems > 500_000) {
+          throw new Error('PDF to Word exceeded its text-item safety limit (20,000 per page / 500,000 per run). Select fewer pages or split the source.');
+        }
+        if (items.length === 0) continue;
 
-        if (!items || items.length === 0) continue;
-
-    // Group items by Y coordinate into lines
+    // Group items by Y coordinate into lines using a bounded nearby-Y lookup.
     interface LineItem {
       x: number;
       width: number;
       text: string;
     }
     const lineBuckets: { y: number; fontSize: number; items: LineItem[] }[] = [];
+    const bucketsByY = new Map<number, (typeof lineBuckets)[number]>();
     const yTolerance = 5;
 
     for (const it of items) {
@@ -77,12 +96,18 @@ export async function convertPdfToWord(
       const width = Math.round(it.width || 0);
       const fontSize = Math.round(Math.hypot(it.transform[0] || 12, it.transform[1] || 0));
 
-      const existing = lineBuckets.find((b) => Math.abs(b.y - y) <= yTolerance);
+      let existing: (typeof lineBuckets)[number] | undefined;
+      for (let offset = -yTolerance; offset <= yTolerance; offset += 1) {
+        const candidate = bucketsByY.get(y + offset);
+        if (candidate) { existing = candidate; break; }
+      }
       if (existing) {
         existing.items.push({ x, width, text });
         if (fontSize > existing.fontSize) existing.fontSize = fontSize;
       } else {
-        lineBuckets.push({ y, fontSize, items: [{ x, width, text }] });
+        const bucket = { y, fontSize, items: [{ x, width, text }] };
+        lineBuckets.push(bucket);
+        bucketsByY.set(y, bucket);
       }
     }
 
@@ -156,15 +181,12 @@ export async function convertPdfToWord(
       }
     }
   } finally {
-    await doc.destroy();
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
   }
 
   if (docxChildren.length === 0) {
-    docxChildren.push(
-      new Paragraph({
-        text: 'Document conversion completed. No extractable text detected in source document.',
-      })
-    );
+    throw new Error('PDF to Word found no selectable text in the selected pages. Scanned or image-only pages require OCR PDF first; no placeholder Word document was generated.');
   }
 
   onProgress?.(80, 'Compiling Open XML (.docx) package...');
@@ -184,6 +206,9 @@ export async function convertPdfToWord(
   // Pack to arrayBuffer (browser-safe, does not require Node.js Buffer)
   const docxArrayBuffer = await Packer.toArrayBuffer(docxDoc);
   const outputBytes = new Uint8Array(docxArrayBuffer);
+  if (outputBytes.byteLength > 50 * 1024 * 1024) {
+    throw new Error('PDF to Word output exceeds the 50 MB safety limit. Select fewer pages; no partial download was produced.');
+  }
 
   // 4. STRICT VERIFICATION: Verify valid PK ZIP and word/document.xml
   onProgress?.(92, 'Verifying Word package structure...');

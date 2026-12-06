@@ -45,7 +45,10 @@ export function AnimatedDownloadButton({
 
     try {
       await onDownload();
-    } catch {
+    } catch (error) {
+      // Keep the accessible retry state while preserving the underlying failure
+      // in browser diagnostics for reliable production troubleshooting.
+      console.error('Download action failed:', error);
       setIsActive(false);
       setHasError(true);
       inFlightRef.current = false;

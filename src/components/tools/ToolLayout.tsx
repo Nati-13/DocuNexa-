@@ -9,6 +9,7 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '@/config/tools';
 import { useAuth } from '@/context/AuthContext';
 import { ToolSeoSection } from './ToolSeoSection';
+import type { ToolDailyQuotaView } from '@/lib/tools/toolUsagePolicy';
 
 interface ToolLayoutProps {
   tool: ToolItem;
@@ -20,27 +21,36 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const { user, loading: authLoading } = useAuth();
   const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
   const [checkingAccess, setCheckingAccess] = useState(true);
+  const [dailyQuota, setDailyQuota] = useState<ToolDailyQuotaView | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+    // Do not show the previous route's quota while a different tool is loading.
+    setDailyQuota(null);
+    setAccessMode('public');
+    setCheckingAccess(true);
     async function loadAccess() {
       try {
-        const res = await fetch(`/api/tools/${tool.id}/access`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data.accessMode) {
-            setAccessMode(data.accessMode);
-          }
+        const res = await fetch(`/api/tools/${tool.id}/access`, { cache: 'no-store' });
+        const data = await res.json();
+        if (isMounted && res.ok) {
+          if (data.accessMode) setAccessMode(data.accessMode);
+          if (data.dailyQuota) setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
+        } else if (isMounted && data.code === 'TOOL_QUOTA_NOT_CONFIGURED') {
+          setDailyQuota(null);
         }
       } catch {
-        // Fallback to public
+        // Keep the workspace visible; execution still fails closed at the POST quota guard.
       } finally {
         if (isMounted) setCheckingAccess(false);
       }
     }
+    const refresh = () => { void loadAccess(); };
     loadAccess();
+    window.addEventListener('docunexa-tool-usage-updated', refresh);
     return () => {
       isMounted = false;
+      window.removeEventListener('docunexa-tool-usage-updated', refresh);
     };
   }, [tool.id]);
 
@@ -104,6 +114,27 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             <ShieldCheck size={14} className="text-brand shrink-0" />
             <span>Client-Side Processing: Zero document uploads, processed locally in your browser memory.</span>
           </div>
+          {dailyQuota && (
+            <div
+              className="mx-auto w-fit max-w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {dailyQuota.available && dailyQuota.remaining !== null ? (
+                <span>
+                  <strong>Daily allowance:</strong> {dailyQuota.remaining} of {dailyQuota.limit} runs remaining for this tool · resets at 00:00 UTC
+                </span>
+              ) : (
+                <span>
+                  {dailyQuota.message
+                    ? `Daily allowance unavailable: ${dailyQuota.message}`
+                    : dailyQuota.limit > 0
+                      ? `Daily allowance: ${dailyQuota.limit} runs for this tool. The current usage counter is temporarily unavailable; each run is checked by the server.`
+                      : 'Daily allowance could not be loaded. The server will verify your allowance before processing.'}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Primary Interactive Workspace Area or Protected Sign-in Required Prompt */}
@@ -172,7 +203,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 href="/tools"
                 className="text-xs font-semibold text-brand hover:underline flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-brand rounded px-1"
               >
-                <span>View all 34 tools</span>
+                <span>View all 43 tools</span>
                 <ArrowRight size={13} />
               </Link>
             </div>

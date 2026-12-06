@@ -4,7 +4,7 @@ import { ALL_TOOLS } from '@/config/tools';
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
 // Stable release timestamp reflecting authentic content updates (Google Search Central best practice)
-const RELEASE_DATE = new Date('2026-11-01T00:00:00.000Z');
+const RELEASE_DATE = new Date('2026-12-04T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = RELEASE_DATE;

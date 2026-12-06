@@ -1,0 +1,52 @@
+name: DocuNexa Phase 6 Analytics Globe Validation
+
+on:
+  push:
+    branches:
+      - feat/admin-analytics-globe-native
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/app/admin/analytics/page.tsx"
+      - "src/app/api/admin/analytics/route.ts"
+      - "src/components/admin/AnalyticsGlobe.tsx"
+      - "src/components/originkit/ui/globe.tsx"
+      - "src/lib/analytics/globe.ts"
+      - "src/app/globals.css"
+      - "test/admin-analytics-globe.test.ts"
+      - "test/phase6-admin-globe-browser.mjs"
+      - "scripts/run-tests.mjs"
+      - ".github/workflows/docunexa-phase6-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase6-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Privacy and globe regression
+        run: npm test -- admin-analytics-globe
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Admin authorization browser acceptance
+        run: node test/phase6-admin-globe-browser.mjs

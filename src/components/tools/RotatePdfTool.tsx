@@ -45,11 +45,16 @@ export function RotatePdfTool() {
       const norm = await normalizePdfInput(selected, { toolName: 'Rotate PDF' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(norm.arrayBuffer);
-      setTotalPages(doc.numPages);
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        setFile(selected);
+        setFileBuffer(norm.arrayBuffer);
+        setTotalPages(doc.numPages);
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to load PDF for rotation:', err);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');

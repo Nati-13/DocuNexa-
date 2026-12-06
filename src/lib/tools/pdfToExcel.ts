@@ -1,5 +1,6 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import { sanitizeDownloadFilename } from '../downloadContract';
+import { resolvePdfPageSelection } from './pdfPageSelection';
 
 export interface ExcelConversionResult {
   success: boolean;
@@ -47,15 +48,22 @@ export async function convertPdfToExcel(
 ): Promise<ExcelConversionResult> {
   onProgress?.(10, 'Initializing PDF parser for layout analysis...');
 
-  const pdfjs = await getPdfJs();
-  const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
-  const doc = await loadingTask.promise;
-  const totalPages = doc.numPages;
-
-  // Dynamically import SheetJS (XLSX)
+  // Load SheetJS before opening the source PDF so a package-load failure
+  // cannot leave a PDF.js document alive.
   const xlsxModule = await import('xlsx');
   const XLSX = (xlsxModule as any).default || xlsxModule;
   const workbook = XLSX.utils.book_new();
+
+  const pdfjs = await getPdfJs();
+  const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
+  let doc: any;
+  try {
+    doc = await loadingTask.promise;
+  } catch (cause) {
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw cause;
+  }
+  const totalPages = Number(doc.numPages) || 0;
 
   let totalRowsAcrossSheets = 0;
   let maxColsAcrossSheets = 1;
@@ -65,11 +73,19 @@ export async function convertPdfToExcel(
   const allPreviewRows: string[][] = [];
   const warnings: string[] = [];
 
-  const pagesToProcess =
-    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
-      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
-      : Array.from({ length: totalPages }, (_, i) => i + 1);
+  let pagesToProcess: number[];
+  try {
+    pagesToProcess = resolvePdfPageSelection(options?.pages, totalPages, 'PDF to Excel');
+    if (pagesToProcess.length > 200) {
+      throw new Error('PDF to Excel supports up to 200 selected pages per run. Choose a smaller page range.');
+    }
+  } catch (cause) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw cause;
+  }
 
+  let totalTextItems = 0;
   let processedCount = 0;
   try {
     for (const pageNum of pagesToProcess) {
@@ -84,6 +100,10 @@ export async function convertPdfToExcel(
       try {
         const content = await page.getTextContent();
     const items = (content.items || []) as any[];
+    totalTextItems += items.length;
+    if (items.length > 20_000 || totalTextItems > 500_000) {
+      throw new Error('PDF to Excel exceeded its text-item safety limit (20,000 per page / 500,000 per run). Select fewer pages or split the source.');
+    }
 
     // Filter valid text items that have coordinates
     const validItems: { text: string; x: number; y: number; width: number }[] = [];
@@ -109,13 +129,19 @@ export async function convertPdfToExcel(
 
     // 1. Group text items by Y-coordinate into horizontal row bands (tolerance: 6pt)
     const rowBuckets: { y: number; items: { x: number; text: string; width: number }[] }[] = [];
+    const rowsByY = new Map<number, (typeof rowBuckets)[number]>();
     const yTolerance = 6;
 
     for (const item of validItems) {
-      let bucket = rowBuckets.find((b) => Math.abs(b.y - item.y) <= yTolerance);
+      let bucket: (typeof rowBuckets)[number] | undefined;
+      for (let offset = -yTolerance; offset <= yTolerance; offset += 1) {
+        const candidate = rowsByY.get(item.y + offset);
+        if (candidate) { bucket = candidate; break; }
+      }
       if (!bucket) {
         bucket = { y: item.y, items: [] };
         rowBuckets.push(bucket);
+        rowsByY.set(item.y, bucket);
       }
       bucket.items.push(item);
     }
@@ -131,12 +157,14 @@ export async function convertPdfToExcel(
     // Cluster X coordinates to find candidate column positions (tolerance: 15pt)
     const colClusters: number[] = [];
     for (const x of allXCoords) {
-      const match = colClusters.find((c) => Math.abs(c - x) <= 15);
-      if (!match) {
+      const previous = colClusters[colClusters.length - 1];
+      if (previous === undefined || Math.abs(previous - x) > 15) {
         colClusters.push(x);
       }
+      if (colClusters.length > 256) {
+        throw new Error('Page ' + pageNum + ' contains more than 256 candidate table columns. Narrow the source or simplify the table before conversion.');
+      }
     }
-    colClusters.sort((a, b) => a - b);
 
     // STRENGTHENED TABLE EVIDENCE:
     let multiItemRowsCount = 0;
@@ -210,6 +238,9 @@ export async function convertPdfToExcel(
 
       XLSX.utils.book_append_sheet(workbook, ws, `Page ${pageNum}`.slice(0, 31));
       totalRowsAcrossSheets += aoa.length;
+      if (totalRowsAcrossSheets > 100_000) {
+        throw new Error('PDF to Excel would exceed 100,000 exported rows. Select fewer pages or split the source; no partial workbook was produced.');
+      }
 
       // Capture first 10 rows for live in-browser preview
       if (allPreviewRows.length < 10) {
@@ -228,7 +259,8 @@ export async function convertPdfToExcel(
       }
     }
   } finally {
-    await doc.destroy();
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
   }
 
   // Entirely scanned/image-only document handling
@@ -258,7 +290,7 @@ export async function convertPdfToExcel(
   }
 
   // Global confidence calculation
-  const overallConfidence = totalPages > 0 ? Math.round(totalConfidenceSum / totalPages) : 0;
+  const overallConfidence = pagesToProcess.length > 0 ? Math.round(totalConfidenceSum / pagesToProcess.length) : 0;
   const isTableStructured = structuredPagesCount > 0;
 
   if (!isTableStructured) {
@@ -272,6 +304,9 @@ export async function convertPdfToExcel(
   }) as ArrayBuffer;
 
   const outputBytes = new Uint8Array(xlsxBytes);
+  if (outputBytes.byteLength > 50 * 1024 * 1024) {
+    throw new Error('PDF to Excel output exceeds the 50 MB safety limit. Select fewer pages or split the source; no partial workbook was produced.');
+  }
 
   // 4. STRICT VERIFICATION: Verify workbook with XLSX.read()
   onProgress?.(95, 'Verifying Excel workbook structure and worksheets...');

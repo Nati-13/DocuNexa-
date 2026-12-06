@@ -89,7 +89,7 @@ export function ToolInstructionBar({
       : toolId === 'crop-pdf'
       ? "e.g. 'trim 5% margins', 'trim header on all pages', 'trim footer', '10% margins on current page'"
       : toolId === 'compress-pdf'
-      ? "e.g. 'high compaction', 'balanced standard', 'gentle compression', 'compress for email'"
+      ? "e.g. 'object-stream compaction', 'standard serialization', 'compress for email'"
       : toolId === 'jpg-to-pdf'
       ? "e.g. 'put image 3 first', 'reverse order', 'arrange as 3, 1, 2', 'move first to end'"
       : toolId === 'pdf-to-jpg'

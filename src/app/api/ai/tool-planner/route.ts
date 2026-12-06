@@ -11,6 +11,8 @@ import {
   parseToolInstructionLocally,
 } from '@/lib/ai/toolPlanner';
 import { AiGateway } from '@/lib/ai/gateway';
+import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
+import { parseJsonObjectResponse } from '@/lib/ai/jsonResponse';
 import {
   AiGatewayError,
   AiKillSwitchError,
@@ -478,22 +480,39 @@ Rules:
       userContext = `Tool: scan-to-pdf\nScan Count: ${validatedImageCount}\nInstruction: ${instruction}`;
     }
 
+    let requester;
+    try {
+      requester = await getAiRequesterEntitlement(req);
+    } catch {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'AI_ENTITLEMENT_UNAVAILABLE',
+          message: 'Your account and AI token allowance could not be verified. No AI request was sent. Please retry shortly.',
+        },
+        { status: 503 },
+        requestId
+      );
+    }
+
     const chatResponse = await gateway.executeChat({
       requestId: `tool-plan-${requestId}`,
-      planId: 'free',
+      userId: requester.userId,
+      planId: requester.planId,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userContext },
       ],
-      maxTokens: 500,
+      maxTokens: 1600,
       temperature: 0.1,
+      // Ultra returns prompted JSON; validate the extracted object against the tool schema below.
+      metadata: { task: 'tool_planning', reasoningEffort: 'medium' },
     });
 
-    const rawContent = chatResponse.content?.trim();
+    const rawContent = chatResponse.content?.trim() || '';
     let parsed: any;
     try {
-      const sanitized = rawContent.replace(/^```json/i, '').replace(/```$/i, '').trim();
-      parsed = JSON.parse(sanitized);
+      parsed = parseJsonObjectResponse(rawContent);
     } catch {
       return secureJsonResponse(
         {

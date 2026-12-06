@@ -1,58 +1,61 @@
 /**
  * DocuNexa — Client-Side Tool Execution Guard
  *
- * Enforces that tool processing actions verify authentication before execution
- * if that tool is configured with access_mode = 'signup_required'.
- *
- * Verifies directly against /api/tools/[slug]/verify-access.
+ * Verifies access and consumes one server-authorized daily run before document
+ * processing begins. Run allowances are per tool, per actor, and reset at 00:00 UTC.
  */
+import type { ToolDailyQuotaView } from './toolUsagePolicy';
 
 export interface ToolAccessVerificationResult {
   allowed: boolean;
   code?: string;
   error?: string;
   toolId?: string;
+  dailyQuota?: ToolDailyQuotaView;
 }
 
 export async function assertToolExecutionAccess(
   toolIdOrSlug: string
 ): Promise<ToolAccessVerificationResult> {
   const normalized = (toolIdOrSlug || '').toLowerCase().trim();
-  if (!normalized) {
-    return { allowed: true };
-  }
+  if (!normalized) return { allowed: true };
 
   try {
     const res = await fetch(`/api/tools/${encodeURIComponent(normalized)}/verify-access`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
     });
-
     const data = await res.json();
 
     if (!res.ok || !data.allowed) {
+      if (data.dailyQuota && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('docunexa-tool-usage-updated', { detail: { toolId: normalized } }));
+      }
       return {
         allowed: false,
-        code: data.code || 'SIGNUP_REQUIRED',
-        error: data.error || 'Authentication required to process documents with this tool.',
+        code: data.code || (res.status === 429 ? 'TOOL_DAILY_LIMIT_REACHED' : 'SIGNUP_REQUIRED'),
+        error: data.error || 'Tool access or daily usage could not be verified.',
         toolId: normalized,
+        dailyQuota: data.dailyQuota,
       };
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docunexa-tool-usage-updated', { detail: { toolId: normalized } }));
     }
 
     return {
       allowed: true,
       toolId: normalized,
+      dailyQuota: data.dailyQuota,
     };
-  } catch (err: any) {
-    // If network check fails, fail closed with error
+  } catch {
     return {
       allowed: false,
       code: 'VERIFICATION_FAILED',
-      error: 'Unable to verify tool access. Please refresh the page and try again.',
+      error: 'Unable to verify tool access and daily allowance. Your document was not processed. Please refresh and try again.',
       toolId: normalized,
     };
   }
 }
-

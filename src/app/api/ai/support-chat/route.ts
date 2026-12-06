@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/security/apiGuard';
 import { isWebsiteAiSupportEnabled } from '@/lib/security/killSwitches';
-import { getCurrentProfile } from '@/lib/supabase/server';
+import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
 import { AiGateway } from '@/lib/ai/gateway';
 import { AiGatewayError } from '@/lib/ai/types';
 import {
@@ -165,11 +165,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // 9. Resolve requester identity and subscription tier
-  const profile = await getCurrentProfile().catch(() => null);
-  const userId = profile?.id;
-  const planId = profile?.plan || 'free';
-
   // 10. Construct grounded prompt with strict delimiter boundaries
   const systemPrompt = buildSupportChatSystemPrompt({ language: payload?.language });
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
@@ -180,11 +175,26 @@ export async function POST(req: NextRequest) {
 
   // 11. Dispatch strictly through the unified AI Gateway
   try {
+    let requester;
+    try {
+      requester = await getAiRequesterEntitlement(req);
+    } catch {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'AI_ENTITLEMENT_UNAVAILABLE',
+          message: 'Your account and AI token allowance could not be verified. No AI request was sent. Please retry shortly.',
+        },
+        { status: 503 },
+        requestId
+      );
+    }
+
     const gateway = AiGateway.getInstance();
     const chatResponse = await gateway.executeChat({
       requestId,
-      userId,
-      planId,
+      userId: requester.userId,
+      planId: requester.planId,
       messages,
       temperature: 0.1, // Near-deterministic factual grounding
       maxTokens: 400,

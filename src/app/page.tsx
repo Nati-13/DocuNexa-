@@ -30,6 +30,7 @@ import {
   TOOL_CATEGORIES, 
   getPopularTools 
 } from '@/config/tools';
+import { filterToolDiscovery } from '@/lib/toolDiscovery';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ToolCategory } from '@/types';
 import { createSampleTextbookPdf } from '@/lib/sampleGenerator';
@@ -115,18 +116,7 @@ export default function HomePage() {
     }
   };
 
-  // Filter tools
-  const filteredTools = ALL_TOOLS.filter((tool) => {
-    if (tool.isHidden) return false;
-    const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      tool.name.toLowerCase().includes(q) ||
-      tool.description.toLowerCase().includes(q) ||
-      tool.keywords.some((k) => k.toLowerCase().includes(q));
-    return matchesCat && matchesSearch;
-  });
+  const { available: filteredTools } = filterToolDiscovery(ALL_TOOLS, [], searchQuery, activeCategory);
 
   const popularTools = getPopularTools();
 
@@ -190,7 +180,7 @@ export default function HomePage() {
             href="#all-tools"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-surface hover:bg-paper border border-border text-ink font-semibold text-sm transition-colors cursor-pointer"
           >
-            <span>Explore All 34 Tools</span>
+            <span>Explore All 43 Tools</span>
           </a>
         </div>
 
@@ -426,7 +416,7 @@ export default function HomePage() {
             href="#all-tools"
             className="text-xs sm:text-sm font-semibold text-brand hover:underline inline-flex items-center gap-1"
           >
-            <span>Explore all 34 tools</span>
+            <span>Explore all 43 tools</span>
             <ArrowRight size={13} />
           </a>
         </div>
@@ -438,7 +428,7 @@ export default function HomePage() {
               <Link
                 key={tool.id}
                 href={`/tools/${tool.slug}`}
-                className={`group p-5 rounded-md transition-colors flex flex-col justify-between ${
+                className={`dnx-tool-card group p-5 rounded-md transition-colors flex flex-col justify-between ${
                   isFlagship
                     ? 'bg-surface border-2 border-brand'
                     : 'bg-surface border border-border hover:border-brand/60'
@@ -561,20 +551,20 @@ export default function HomePage() {
             Complete Toolbox
           </span>
           <h2 className="text-3xl sm:text-4xl font-serif font-bold text-ink">
-            All 34 PDF Tools
+            Explore the DocuNexa Toolbox
           </h2>
           <p className="text-xs sm:text-sm text-muted">
-            Find the exact tool you need by keyword, category, or workflow.
+            Explore live PDF tools and open-beta workspaces. Every listed tool opens a working workflow; beta tools clearly disclose their limits.
           </p>
 
           {/* Search Input */}
           <div className="relative max-w-md mx-auto pt-1">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 pointer-events-none" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
               id="search-tools-input"
-              aria-label="Search all 34 PDF tools"
-              placeholder="Search PDF tools... (e.g. split, word, unit, compress)"
+              aria-label="Search available DocuNexa tools"
+              placeholder="Search tools by name, category, or capability..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-11 pr-4 py-2.5 rounded-md bg-surface border border-border text-sm text-ink placeholder:text-muted focus:outline-hidden focus:ring-2 focus:ring-brand transition-colors"
@@ -583,10 +573,11 @@ export default function HomePage() {
         </div>
 
         {/* Category Pills */}
-        <div role="tablist" aria-label="Tool categories" className="flex items-center gap-2 overflow-x-auto pb-2 justify-start sm:justify-center scrollbar-none px-1">
+        <div role="group" aria-label="Filter tools by category" className="flex items-center gap-2 overflow-x-auto pb-2 justify-start sm:justify-center scrollbar-none px-1">
           <button
-            role="tab"
-            aria-selected={activeCategory === 'all'}
+            type="button"
+            data-tool-filter="all"
+            aria-pressed={activeCategory === 'all'}
             onClick={() => setActiveCategory('all')}
             className={`px-3.5 py-2 rounded-md text-xs font-semibold shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
               activeCategory === 'all'
@@ -594,13 +585,14 @@ export default function HomePage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
+            All Tools ({ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length} available)
           </button>
           {TOOL_CATEGORIES.map((c) => (
             <button
               key={c.id}
-              role="tab"
-              aria-selected={activeCategory === c.id}
+              type="button"
+              data-tool-filter={c.id}
+              aria-pressed={activeCategory === c.id}
               onClick={() => setActiveCategory(c.id)}
               className={`px-3.5 py-2 rounded-md text-xs font-semibold shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                 activeCategory === c.id
@@ -614,7 +606,7 @@ export default function HomePage() {
         </div>
 
         {/* Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div data-tool-discovery-grid="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredTools.map((tool) => {
             const isFav = favorites.includes(tool.id);
             const isFlagship = tool.id === 'pdf-unit-cutter';
@@ -622,8 +614,10 @@ export default function HomePage() {
             return (
               <Link
                 key={tool.id}
+                data-tool-id={tool.id}
+                data-tool-status="available"
                 href={`/tools/${tool.slug}`}
-                className={`group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
+                className={`dnx-tool-card group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                   isFlagship
                     ? 'bg-surface border-2 border-brand'
                     : 'bg-surface border border-border hover:border-brand/60'
@@ -677,7 +671,7 @@ export default function HomePage() {
                 <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs font-semibold text-brand">
                   <span className="text-[11px] font-medium text-brand flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-brand" />
-                    Client-Side
+                    {tool.status === 'beta' ? 'Open beta' : 'Client-Side'}
                   </span>
                   <span className="flex items-center gap-1">
                     <span>Open</span>
@@ -687,6 +681,25 @@ export default function HomePage() {
               </Link>
             );
           })}
+          
+          {filteredTools.length === 0 && (
+            <div
+              data-tool-discovery-empty="true"
+              role="status"
+              aria-live="polite"
+              className="col-span-full p-10 text-center rounded-md bg-surface border border-border space-y-3"
+            >
+              <p className="text-base font-bold text-ink">No matching tools found</p>
+              <p className="text-xs text-muted">Try another keyword or reset the category filter.</p>
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setActiveCategory('all'); }}
+                className="px-4 py-2 rounded-md bg-brand text-brand-fg text-xs font-semibold focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden"
+              >
+                Reset filters
+              </button>
+            </div>
+          )}
         </div>
       </Reveal>
 
@@ -955,7 +968,7 @@ export default function HomePage() {
               href="/tools"
               className="w-full py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-xs text-center transition-colors"
             >
-              Explore All 34 Tools
+              Explore All 43 Tools
             </Link>
           </div>
 

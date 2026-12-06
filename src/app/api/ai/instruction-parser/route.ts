@@ -4,6 +4,8 @@ import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/secu
 import { validateModelParseResult } from '@/lib/instructionParser';
 import { mockUnitCutterPlan } from '@/lib/ai/unitCutterPlanner';
 import { AiGateway } from '@/lib/ai/gateway';
+import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
+import { parseJsonObjectResponse } from '@/lib/ai/jsonResponse';
 import {
   AiGatewayError,
   AiKillSwitchError,
@@ -237,11 +239,26 @@ JSON Schema:
 }`;
 
   try {
+    let requester;
+    try {
+      requester = await getAiRequesterEntitlement(req);
+    } catch {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'AI_ENTITLEMENT_UNAVAILABLE',
+          message: 'Your account and AI token allowance could not be verified. No AI request was sent. Please retry shortly.',
+        },
+        { status: 503 },
+        requestId
+      );
+    }
+
     const gateway = AiGateway.getInstance();
     const chatResponse = await gateway.executeChat({
       requestId,
-      userId: req.headers.get('x-user-id') || 'anonymous',
-      planId: req.headers.get('x-plan-id') || 'free',
+      userId: requester.userId,
+      planId: requester.planId,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: instruction },
@@ -249,7 +266,8 @@ JSON Schema:
       temperature: 0.1,
       maxTokens: 2048,
       timeoutMs: 15000,
-      responseFormat: { type: 'json_object' },
+      // Nemotron Ultra uses prompted JSON plus strict local parsing/schema validation.
+      metadata: { task: 'tool_instruction_parser', reasoningEffort: 'medium' },
     });
 
     const rawContent = chatResponse.content;
@@ -265,16 +283,11 @@ JSON Schema:
       );
     }
 
-    // Clean JSON of any codeblock markdown fences if present
-    const cleaned = rawContent
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
-
+    // Ultra does not use native JSON mode; extract the balanced object first,
+    // then pass the untrusted result through the existing strict schema validator.
     let parsedResult: any;
     try {
-      parsedResult = JSON.parse(cleaned);
+      parsedResult = parseJsonObjectResponse(rawContent);
     } catch {
       return secureJsonResponse(
         {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { ALL_TOOLS, getToolBySlug, getPublicTools } from '../src/config/tools';
 import { SEO_TOOL_RECORDS, getToolSeoData } from '../src/config/seoInventory';
 import { REGISTERED_TOOLS } from '../src/lib/tools/toolRegistry';
@@ -26,6 +27,19 @@ async function runWeakToolsRemediationAudit() {
   // --------------------------------------------------------------------------
   // 1. ALL 10 TARGET TOOLS STATUS & BADGE INTEGRITY
   // --------------------------------------------------------------------------
+  const splitRouteSource = readFileSync('src/app/tools/[slug]/page.tsx', 'utf8');
+  const splitEngineSource = readFileSync('src/lib/pdfEngine.ts', 'utf8');
+  assert(
+    'Split route rejects malformed page-range input',
+    splitRouteSource.includes('Invalid page range') && !splitRouteSource.includes('const validRanges = parsedRanges.length > 0 ? parsedRanges :'),
+    'Malformed user input can no longer silently export page one'
+  );
+  assert(
+    'Split engine rejects out-of-range pages instead of clamping them',
+    splitEngineSource.includes('Page range ') && !splitEngineSource.includes('Math.max(1, Math.min(r.start, totalPages))'),
+    'The engine rejects invalid ranges before copying pages'
+  );
+
   console.log('--- 1. TARGET 10 WEAK TOOLS STATUS & BADGING ---');
 
   const betaSlugs = [
@@ -66,7 +80,7 @@ async function runWeakToolsRemediationAudit() {
   assert(
     'Redact PDF Excluded From Public Tools',
     !publicSlugs.includes('redact-pdf'),
-    `Public tools count: ${publicTools.length} (33 public tools expected)`
+    `Public tools count: ${publicTools.length} (43 public tools expected)`
   );
 
   const sitemapItems = sitemap();
@@ -78,8 +92,8 @@ async function runWeakToolsRemediationAudit() {
   );
 
   assert(
-    'Public Sitemap Contains Exactly 33 Tool URLs',
-    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 33,
+    'Public Sitemap Contains Exactly 43 Tool URLs',
+    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 43,
     `Found ${sitemapItems.filter((i) => i.url.includes('/tools/')).length} tool URLs in sitemap`
   );
 
@@ -171,10 +185,15 @@ async function runWeakToolsRemediationAudit() {
 
   // OCR PDF
   const ocrSeo = getToolSeoData('ocr-pdf');
+  const ocrLimitations = ocrSeo.limitations.join(' ').toLowerCase();
   assert(
     'OCR PDF Limitations Disclosed',
-    ocrSeo.limitations.some((l) => l.includes('OCR PDF (Beta)') && l.toLowerCase().includes('cpu')),
-    'Discloses client CPU resource usage and scan quality dependency'
+    ocrLimitations.includes('ocr pdf (beta)') &&
+      ocrLimitations.includes('80 pages') &&
+      ocrLimitations.includes('20 million rendered pixels per page') &&
+      ocrLimitations.includes('100 million total rendered pixels') &&
+      ocrLimitations.includes('scan quality'),
+    'Discloses enforced 80-page, per-page/whole-run pixel budgets and scan quality dependency'
   );
 
   // AI Summarizer
@@ -212,24 +231,24 @@ async function runWeakToolsRemediationAudit() {
 
   const ormLang = getLanguageInfo('orm');
   assert(
-    'Afaan Oromo Classified as Experimental',
-    ormLang?.statusTier === 'Experimental' && ormLang?.isLocallySupported === false,
+    'Afaan Oromo Classified as Unsupported',
+    ormLang?.statusTier === 'Unsupported' && ormLang?.isLocallySupported === false,
     `Afaan Oromo statusTier: ${ormLang?.statusTier}, isLocallySupported: ${ormLang?.isLocallySupported}`
   );
 
   const tirLang = getLanguageInfo('tir');
   assert(
-    'Tigrinya Classified as Experimental',
-    tirLang?.statusTier === 'Experimental' && tirLang?.isLocallySupported === false,
+    'Tigrinya Classified as Unsupported',
+    tirLang?.statusTier === 'Unsupported' && tirLang?.isLocallySupported === false,
     `Tigrinya statusTier: ${tirLang?.statusTier}, isLocallySupported: ${tirLang?.isLocallySupported}`
   );
 
   const unsupportedLanguages = SUPPORTED_LANGUAGES_MATRIX.filter(
-    (l) => !['en', 'amh', 'orm', 'tir'].includes(l.code)
+    (l) => !['en', 'amh'].includes(l.code)
   );
   assert(
-    'Remaining 21 Languages Classified as Unsupported',
-    unsupportedLanguages.length === 21 && unsupportedLanguages.every((l) => l.statusTier === 'Unsupported'),
+    'Remaining 23 Languages Classified as Unsupported',
+    unsupportedLanguages.length === 23 && unsupportedLanguages.every((l) => l.statusTier === 'Unsupported'),
     `All ${unsupportedLanguages.length} other languages have statusTier: 'Unsupported'`
   );
 
