@@ -253,17 +253,22 @@ export async function fillPdfForm(
   }
   const verificationForm = verifyDoc.getForm();
 
+  const verifiedFields = new Map<string, any>(
+    verificationForm.getFields().map((field: any) => [field.getName(), field])
+  );
   for (const [name, expectedValue] of modifiedValues.entries()) {
-    const originalField = fieldsByName.get(name);
+    const verifiedField = verifiedFields.get(name);
+    if (!verifiedField) {
+      throw new Error('Form export verification failed: Field "' + name + '" is missing from the saved PDF.');
+    }
+
     let actualValue: string | boolean | undefined;
-    if (typeof originalField.getText === 'function') {
-      actualValue = verificationForm.getTextField(name).getText();
-    } else if (typeof originalField.isChecked === 'function') {
-      actualValue = verificationForm.getCheckBox(name).isChecked();
-    } else if (typeof originalField.getOptions === 'function' && typeof originalField.getSelected === 'function') {
-      const selected = typeof originalField.isChecked === 'function'
-        ? verificationForm.getRadioGroup(name).getSelected()
-        : verificationForm.getDropdown(name).getSelected();
+    if (typeof verifiedField.getText === 'function') {
+      actualValue = verifiedField.getText();
+    } else if (typeof verifiedField.isChecked === 'function') {
+      actualValue = verifiedField.isChecked();
+    } else if (typeof verifiedField.getSelected === 'function') {
+      const selected = verifiedField.getSelected();
       actualValue = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
     }
 
