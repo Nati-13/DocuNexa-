@@ -451,7 +451,7 @@ async function runConversionsAndAcceptanceTests() {
 
     await strictAssert.rejects(
       () => fillPdfForm(formPdfBytes, { preferredContact: 'Fax' }, 'invalid-radio-choice'),
-      /radio choice.*not a valid option/i
+      /not a valid option for form field/i
     );
     await strictAssert.rejects(
       () => fillPdfForm(formPdfBytes, { department: 'Not a real department' }, 'invalid-option'),
