@@ -29,6 +29,8 @@ The former `NVIDIA_DOCUMENT_MODEL` and `NVIDIA_DOCUMENT_PRICE_*` settings are re
 
 ## Privacy and release gates
 
+**Production AI is currently hard-blocked in code.** `isAiEnabled()` returns `false` whenever `VERCEL_ENV=production`, even if `DOCUNEXA_AI_ENABLED=true`. The current `AiUsageLedger` uses in-memory Maps and is process-local; it cannot provide durable, cross-instance token quotas or a reliable platform spend ceiling on serverless infrastructure. Do not remove this hard block until a persistent shared ledger (with atomic reservations, idempotency, settlement, and concurrency tests), commercial provider terms/pricing, privacy/data-processing review, and an explicit release approval are complete.
+
 The NVIDIA API Catalog prototype is for internal evaluation with synthetic, non-customer content only. The adapter enforces this on every prototype request: trusted server metadata must set `dataClassification: 'synthetic'`. Customer prompts or support text, document text, PDF bytes, and personal data must not be sent to the prototype endpoint. Production always rejects the prototype hostname and requires an approved commercial endpoint, applicable data-processing terms, pricing, quotas and documented consent before customer content is sent externally.
 
 The AI kill switch remains fail-closed. Do not enable AI in a deployed environment until provider access, pricing/accounting, quotas, security review and data-flow disclosure are approved. Model routing alone does not activate AI or permit sending document contents.
