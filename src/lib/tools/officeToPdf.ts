@@ -687,7 +687,7 @@ export async function convertHtmlToPdf(
     });
 
   const cleanLines = extractedText
-    .split(/\\r?\\n/)
+    .split(/\r?\n/)
     .map((line) => sanitizeOfficeText(line))
     .filter((line) => line.length > 0);
 
