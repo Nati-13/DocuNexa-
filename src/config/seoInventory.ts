@@ -356,8 +356,9 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Provides selectable text transcript and searchable document output',
     ],
     limitations: [
-      'OCR PDF (Beta): Browser resource usage is intensive on large multi-page files. Processing speed depends entirely on client CPU capabilities',
+      'OCR PDF (Beta): Supports up to 80 pages, 20 million rendered pixels per page and 100 million total rendered pixels at 2x scale; larger page dimensions are rejected before the OCR worker starts',
       'Accuracy depends on scan quality; handwritten, low-contrast, or skewed scans have lower recognition accuracy than clean typography',
+      'Amharic/Ethiopic text is preserved in the UTF-8 transcript, but the searchable PDF text layer currently supports Latin/WinAnsi characters only',
     ],
     howToSteps: [
       'Upload your scanned PDF document or page image.',
