@@ -552,7 +552,7 @@ export function ExtractImagesFromPdfTool() {
                 png
               );
             } catch (cause) {
-              if (cause instanceof Error && /60-million-pixel/.test(cause.message)) throw cause;
+              if (cause instanceof Error && /60-million-pixel|100 MB combined output limit/.test(cause.message)) throw cause;
               skippedCount += 1;
             }
           }
@@ -635,21 +635,39 @@ export function ChatWithPdfTool() {
       safePdfFile(selected);
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(await selected.arrayBuffer()));
-      const doc = await task.promise;
+      let doc: any;
+      try {
+        doc = await task.promise;
+      } catch (cause) {
+        try { await task.destroy(); } catch { /* best-effort cleanup */ }
+        throw cause;
+      }
       const extracted: PageText[] = [];
+      let totalTextItems = 0;
+      let totalExtractedCharacters = 0;
       try {
         if (doc.numPages > 120) throw new Error('This local search beta supports up to 120 pages per PDF to avoid excessive browser memory use. Split the PDF and search each part.');
         for (let index = 1; index <= doc.numPages; index += 1) {
           const page = await doc.getPage(index);
           try {
             const content = await page.getTextContent();
-            const reconstructed = reconstructPageLines(content.items || []);
-            extracted.push({ page: index, text: reconstructed.rawText.trim() });
+            const items = (content.items || []) as any[];
+            totalTextItems += items.length;
+            if (items.length > 20_000 || totalTextItems > 500_000) {
+              throw new Error('Search Inside PDF exceeded its text-item safety limit (20,000 per page / 500,000 per run). Split the source PDF and retry.');
+            }
+            const reconstructed = reconstructPageLines(items);
+            const pageText = reconstructed.rawText.trim();
+            totalExtractedCharacters += pageText.length;
+            if (totalExtractedCharacters > 20 * 1024 * 1024) {
+              throw new Error('Search Inside PDF exceeded its 20 MB extracted-text budget. Split the PDF into smaller parts.');
+            }
+            extracted.push({ page: index, text: pageText });
           } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
         }
       } finally {
-        await doc.destroy();
-        if (typeof task.destroy === 'function') await task.destroy();
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
       }
       if (!extracted.some((page) => page.text.length > 0)) {
         throw new Error('No selectable text was found in this PDF. Scanned or image-only pages need OCR before keyword search can work.');
@@ -660,6 +678,7 @@ export function ChatWithPdfTool() {
 
   const ask = async () => {
     if (!question.trim() || busy || !file) return;
+    if (question.length > 1000) { setError('Search query is limited to 1,000 characters.'); return; }
     setBusy(true); setError('');
     try {
       const access = await assertToolExecutionAccess('chat-with-pdf');
@@ -717,7 +736,7 @@ export function ChatWithPdfTool() {
               Change PDF
             </button>
           </div>
-          <div className="flex gap-2"><input value={question} onChange={(e) => { setQuestion(e.target.value); setAnswer(null); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }} placeholder="Search for a name, topic, or phrase in the PDF…" className="min-w-0 flex-1 rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" disabled={busy || !question.trim()} onClick={ask} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Search'}</button></div>
+          <div className="flex gap-2"><input maxLength={1000} value={question} onChange={(e) => { setQuestion(e.target.value); setAnswer(null); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }} placeholder="Search for a name, topic, or phrase in the PDF…" className="min-w-0 flex-1 rounded-md border border-border bg-paper px-3 py-3 text-sm text-ink" /><button type="button" disabled={busy || !question.trim()} onClick={ask} className="rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Search'}</button></div>
           {answer && <div className="space-y-2 rounded-lg border border-border bg-paper p-4"><p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{answer.text}</p>{answer.pages.length > 0 && <p className="text-xs font-semibold text-brand">Source page(s): {answer.pages.join(', ')}</p>}</div>}
         </div>
       )}
