@@ -1,6 +1,10 @@
 import { getPdfJs, getPdfJsDocumentParams, reconstructPageLines } from '../pdfReader';
 import { getAIProvider, DocumentSummaryResult } from '../ai/aiProvider';
 
+class SummaryResourceLimitError extends Error {
+  constructor(message: string) { super(message); this.name = 'SummaryResourceLimitError'; }
+}
+
 export interface ChunkedSummaryResult {
   engineLabel: string;
   summary: DocumentSummaryResult;
@@ -31,11 +35,16 @@ export async function summarizePdfDocument(
   try {
     doc = await loadingTask.promise;
   } catch (err: any) {
-    loadingTask.destroy();
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
     throw new Error(`Failed to parse PDF document for summarization: ${err.message || err}`);
   }
 
-  const totalPages = doc.numPages;
+  const totalPages = Number(doc.numPages) || 0;
+  if (totalPages < 1) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw new Error('Document Summarizer cannot process a PDF with no pages.');
+  }
   const MAX_SUMMARY_PAGES = 200;
   if (totalPages > MAX_SUMMARY_PAGES) {
     try { await doc.destroy(); } catch { /* best-effort cleanup */ }
@@ -44,6 +53,10 @@ export async function summarizePdfDocument(
   }
   const chunkSize = 10;
   const totalChunks = Math.ceil(totalPages / chunkSize);
+  const MAX_TEXT_ITEMS_PER_PAGE = 20_000;
+  const MAX_TOTAL_TEXT_ITEMS = 500_000;
+  const MAX_AGGREGATED_TEXT_CHARACTERS = 20 * 1024 * 1024;
+  let totalTextItems = 0;
   let aggregatedText = '';
   let pagesAnalyzed = 0;
   let pagesFailed = 0;
@@ -63,15 +76,26 @@ export async function summarizePdfDocument(
           const page = await doc.getPage(p);
           try {
             const textContent = await page.getTextContent();
-            const pageStr = reconstructPageLines(textContent.items || []).rawText.trim();
+            const items = textContent.items || [];
+            totalTextItems += items.length;
+            if (items.length > MAX_TEXT_ITEMS_PER_PAGE || totalTextItems > MAX_TOTAL_TEXT_ITEMS) {
+              throw new SummaryResourceLimitError(
+                'Document Summarizer exceeded its text extraction limit (20,000 items per page / 500,000 items per run). Split the PDF into smaller parts.'
+              );
+            }
+            const pageStr = reconstructPageLines(items).rawText.trim();
             if (pageStr) {
               aggregatedText += `\n[Page ${p}]\n` + pageStr;
+              if (aggregatedText.length > MAX_AGGREGATED_TEXT_CHARACTERS) {
+                throw new SummaryResourceLimitError('Document Summarizer exceeded its 20 MB extracted-text budget. Split the PDF into smaller parts.');
+              }
               pagesAnalyzed++;
             } else {
               pagesWithoutText++;
             }
           } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
-        } catch {
+        } catch (cause) {
+          if (cause instanceof SummaryResourceLimitError) throw cause;
           pagesFailed++;
         }
       }
