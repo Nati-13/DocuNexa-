@@ -815,16 +815,18 @@ async function runDownloadContractAudit() {
     bytes: redactedBytes,
   });
 
-  // 26. PDF/A
-  const pdfaRes = await preparePdfA(pdfBuf, 'archive-record.pdf');
-  await auditToolOutput({
-    toolNumber: 26,
-    toolId: 'pdf-to-pdfa',
-    toolName: 'PDF to PDF/A',
-    advertisedFormat: 'pdf',
-    rawFilename: pdfaRes.filename,
-    bytes: pdfaRes.bytes,
-  });
+  // 26. PDF/A: unembedded Helvetica must be withheld by the conformance preflight.
+  let pdfaCandidateWithheld = false;
+  try {
+    await preparePdfA(pdfBuf, 'archive-record.pdf');
+  } catch (cause: any) {
+    pdfaCandidateWithheld = /PDF\/A-2b preflight did not pass.*unembedded font/i.test(String(cause?.message || cause));
+  }
+  assert(
+    '[Tool 26/34: pdf-to-pdfa] Rejects non-conforming source',
+    pdfaCandidateWithheld,
+    'Unembedded Helvetica is rejected; no false archival download is released.'
+  );
 
   // 27. Compare PDF (Outputs .md report)
   const compareRes = await comparePdfs(pdfBuf, 'docA.pdf', pdfBuf, 'docB.pdf');
@@ -870,16 +872,18 @@ async function runDownloadContractAudit() {
     bytes: pdfToWordRes.bytes,
   });
 
-  // 31. PDF to PowerPoint (.pptx)
-  const pdfToPptRes = await convertPdfToPowerPoint(pdfBuf, 'grade-10-history.pptx.pdf');
-  await auditToolOutput({
-    toolNumber: 31,
-    toolId: 'pdf-to-powerpoint',
-    toolName: 'PDF to PowerPoint',
-    advertisedFormat: 'pptx',
-    rawFilename: pdfToPptRes.filename,
-    bytes: pdfToPptRes.bytes,
-  });
+  // 31. PDF to PowerPoint: Node must refuse browser-only canvas rendering.
+  let pptxBrowserGuardPassed = false;
+  try {
+    await convertPdfToPowerPoint(pdfBuf, 'grade-10-history.pptx.pdf');
+  } catch (cause: any) {
+    pptxBrowserGuardPassed = /requires a browser with canvas support/i.test(String(cause?.message || cause));
+  }
+  assert(
+    '[Tool 31/34: pdf-to-powerpoint] Enforces browser rendering boundary',
+    pptxBrowserGuardPassed,
+    'Node refuses to fabricate a deck; Chromium acceptance validates the real PPTX output.'
+  );
 
   // 32. PDF to Excel (.xlsx)
   const tablePdfBuf = await createTablePdf();
