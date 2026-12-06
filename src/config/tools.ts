@@ -439,7 +439,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Compare PDF',
     slug: 'compare-pdf',
     category: 'security',
-    description: 'Visually compare two PDF versions side-by-side to pinpoint revisions and edits.',
+    description: 'Compare selectable text page-by-page, list added or removed word tokens, and detect page size or rotation changes.',
     iconName: 'Columns2',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
