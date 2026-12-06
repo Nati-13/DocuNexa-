@@ -185,7 +185,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.html', '.htm'],
     outputType: '.pdf',
     classification: 'LIMITED BY TECHNICAL CONSTRAINT',
-    limitations: 'HTML markup text reconstruction. External CSS or JavaScript execution not guaranteed.',
+    limitations: 'Extracts and wraps readable HTML text only. CSS, layout, images, SVG, links, scripts, and external resources are not rendered or executed; unsupported font glyphs are rejected.',
     verificationMethod: 'HTML tag stripping and readable page pagination check',
   },
 
