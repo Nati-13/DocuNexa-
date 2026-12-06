@@ -136,7 +136,7 @@ async function verifyPrototypePreviewAndProductionBoundary(): Promise<void> {
         messages: [{ role: 'user', content: 'synthetic only' }],
         metadata: { dataClassification: 'synthetic' },
       }),
-      /permanently prohibited in production/
+      /AI is disabled by policy/
     );
   } finally {
     globalThis.fetch = originalFetch;
