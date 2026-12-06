@@ -59,10 +59,22 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.ai_usage_reservations_v2 TO
 
 -- Disable the older Phase 2 aggregate-based RPCs. They are not safe for concurrent
 -- reservations and must not remain callable as SECURITY DEFINER API endpoints.
-REVOKE ALL ON FUNCTION public.reserve_ai_tokens(text, uuid, text, integer, integer, numeric, numeric) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.settle_ai_tokens(text, text, text, integer, integer, numeric) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.cancel_ai_tokens(text) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.increase_ai_reservation(text, numeric, numeric) FROM PUBLIC, anon, authenticated, service_role;
+DO $legacy_rpc_lockdown$
+BEGIN
+  IF to_regprocedure('public.reserve_ai_tokens(text,uuid,text,integer,integer,numeric,numeric)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.reserve_ai_tokens(text, uuid, text, integer, integer, numeric, numeric) FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+  IF to_regprocedure('public.settle_ai_tokens(text,text,text,integer,integer,numeric)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.settle_ai_tokens(text, text, text, integer, integer, numeric) FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+  IF to_regprocedure('public.cancel_ai_tokens(text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.cancel_ai_tokens(text) FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+  IF to_regprocedure('public.increase_ai_reservation(text,numeric,numeric)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.increase_ai_reservation(text, numeric, numeric) FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+END;
+$legacy_rpc_lockdown$;
 
 CREATE OR REPLACE FUNCTION public.reserve_ai_usage_v2(
   p_request_id text,
@@ -143,6 +155,10 @@ BEGIN
     UPDATE public.ai_usage_monthly_counters_v2
     SET reserved_usd = GREATEST(0, reserved_usd - v_expired_cost), updated_at = v_now
     WHERE usage_month = v_month;
+    SELECT * INTO v_month_row
+    FROM public.ai_usage_monthly_counters_v2
+    WHERE usage_month = v_month
+    FOR UPDATE;
   END IF;
 
   -- Recheck idempotency after acquiring the global lock. Active duplicates are
