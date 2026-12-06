@@ -2,6 +2,7 @@ import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import JSZip from 'jszip';
 import { sanitizeDownloadFilename } from '../downloadContract';
 import { sanitizeXml10Text } from '../xmlSanitizer';
+import { resolvePdfPageSelection } from './pdfPageSelection';
 
 export interface WordConversionResult {
   filename: string;
@@ -38,10 +39,7 @@ export async function convertPdfToWord(
   let totalParagraphs = 0;
   let totalHeadings = 0;
 
-  const pagesToProcess =
-    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
-      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
-      : Array.from({ length: totalPages }, (_, i) => i + 1);
+  const pagesToProcess = resolvePdfPageSelection(options?.pages, totalPages, 'PDF to Word');
 
   let processedCount = 0;
   try {
