@@ -3,9 +3,9 @@ import { deflateSync } from 'node:zlib';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
-import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf } from '../src/lib/tools/officeToPdf';
+import { convertExcelToPdf, convertWordToPdf, convertPowerPointToPdf, convertHtmlToPdf } from '../src/lib/tools/officeToPdf';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
-import { addWatermarkToPdf, splitPdfByRanges, diffPdfTextTokens } from '../src/lib/pdfEngine';
+import { addWatermarkToPdf, splitPdfByRanges, diffPdfTextTokens, imagesToPdf } from '../src/lib/pdfEngine';
 import { translatePdfDocument } from '../src/lib/tools/translatePdf';
 import { LocalRuleBasedTranslationProvider } from '../src/lib/tools/translationProvider';
 import { summarizePdfDocument } from '../src/lib/tools/aiSummarizer';
@@ -394,6 +394,38 @@ async function run() {
     await assert.rejects(
       () => preparePdfA(toArrayBuffer(bytes), 'unembedded-font'),
       /PDF\/A-2b preflight did not pass/i
+    );
+  });
+
+  await test('JPG to PDF: rejects invalid/empty selections and emits one page for every accepted PNG', async () => {
+    await assert.rejects(() => imagesToPdf([]), /at least one image/i);
+    await assert.rejects(() => imagesToPdf([{ buffer: new ArrayBuffer(0), name: 'empty.png' }]), /empty/i);
+    await assert.rejects(() => imagesToPdf([{ buffer: new TextEncoder().encode('not-an-image').buffer, name: 'bad.png' }]), /unsupported or invalid image format/i);
+
+    const output = await imagesToPdf([
+      { buffer: makeTinyPng(), name: 'first.png', type: 'image/png' },
+      { buffer: makeTinyPng(), name: 'second.png', type: 'image/png' },
+    ]);
+    const verified = await PDFDocument.load(output);
+    assert.equal(verified.getPageCount(), 2, 'Every accepted image must produce exactly one page.');
+  });
+
+  await test('HTML to PDF: long source text is wrapped and preserved without executing scripts or truncating lines', async () => {
+    const longToken = 'HTML_LONG_IDENTIFIER_' + 'H'.repeat(230);
+    const html = '<html><head><style>.hidden { color: red; }</style><script>EXECUTABLE_SCRIPT_SENTINEL</script></head>' +
+      '<body><h1>HTML_TEXT_HEADING</h1><p>' + longToken + '</p><p>Entities &amp; punctuation must remain readable.</p></body></html>';
+    const result = await convertHtmlToPdf(html, 'html-integrity');
+    const pages = await extractPdfPages(result.bytes);
+    const text = pages.join(' ');
+    assert.match(text, /HTML_TEXT_HEADING/);
+    assert.ok(text.replace(/\s+/g, '').includes(longToken), 'Long unbroken HTML text must not be clipped.');
+    assert.match(text, /Entities & punctuation must remain readable/);
+    assert.doesNotMatch(text, /EXECUTABLE_SCRIPT_SENTINEL|hidden \{ color/);
+    assert.match(result.disclaimer, /text-only HTML extraction/i);
+
+    await assert.rejects(
+      () => convertHtmlToPdf('<p>አማርኛ</p>', 'unsupported-script'),
+      /outside the bundled PDF font support/i
     );
   });
 
