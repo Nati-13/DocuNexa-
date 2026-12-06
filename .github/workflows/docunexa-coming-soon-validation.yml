@@ -26,6 +26,8 @@ on:
       - "src/components/tools/WatermarkPdfTool.tsx"
       - "src/components/tools/ComparePdfTool.tsx"
       - "src/components/pdf/PdfWorkspace.tsx"
+      - "src/components/pdf/PdfOverlayLayer.tsx"
+      - "src/components/tools/PdfFormsTool.tsx"
       - "src/components/tools/EditPdfTool.tsx"
       - "src/components/tools/PdfToPdfaTool.tsx"
       - "src/lib/tools/repairPdf.ts"
