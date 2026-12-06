@@ -220,27 +220,6 @@ export async function fillPdfForm(
       }
 
       if (
-        field.constructor?.name === 'PDFRadioGroup' &&
-        typeof field.getOptions === 'function' &&
-        typeof field.getSelected === 'function' &&
-        typeof field.select === 'function'
-      ) {
-        const selectedValue = String(val ?? '');
-        if (!selectedValue) continue;
-        const options = field.getOptions();
-        if (!Array.isArray(options) || !options.includes(selectedValue)) {
-          throw new Error(
-            'The radio choice "' + selectedValue + '" is not a valid option for form field "' + name + '". The existing selection was not changed.'
-          );
-        }
-        field.select(selectedValue);
-        modifiedValues.set(name, selectedValue);
-        modifiedCount += 1;
-        continue;
-      }
-
-      if (
-        (field.constructor?.name === 'PDFDropdown' || field.constructor?.name === 'PDFOptionList') &&
         typeof field.getOptions === 'function' &&
         typeof field.getSelected === 'function' &&
         typeof field.select === 'function'
@@ -255,6 +234,12 @@ export async function fillPdfForm(
           throw new Error(
             'The value "' + selectedValue + '" is not a valid option for form field "' + name + '". The existing selection was not changed.'
           );
+        }
+        // Radio groups return one selected string (or undefined); dropdown/list
+        // fields return an array. Avoid constructor.name, which minifiers can rename.
+        const currentSelection = field.getSelected();
+        if (!Array.isArray(currentSelection) && typeof currentSelection !== 'string' && currentSelection !== undefined) {
+          throw new Error('The selection type for form field "' + name + '" could not be verified.');
         }
         field.select(selectedValue);
         modifiedValues.set(name, selectedValue);
@@ -302,8 +287,6 @@ export async function fillPdfForm(
       actualValue = verifiedField.getText();
     } else if (typeof verifiedField.isChecked === 'function') {
       actualValue = verifiedField.isChecked();
-    } else if (verifiedField.constructor?.name === 'PDFRadioGroup') {
-      actualValue = String(verifiedField.getSelected() || '');
     } else if (typeof verifiedField.getSelected === 'function') {
       const selected = verifiedField.getSelected();
       actualValue = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
