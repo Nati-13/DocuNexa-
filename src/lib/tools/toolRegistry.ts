@@ -103,7 +103,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['image/*', '.pdf'],
     outputType: '.pdf',
     classification: 'FULLY WORKING',
-    verificationMethod: 'Camera canvas snapshot compiled to high-res PDF page',
+    verificationMethod: 'Browser tests verify mixed PDFs/images preserve selection order, every image creates one page, and merged output page count matches source content.',
   },
 
   // 2. Optimize PDF (3 tools)
