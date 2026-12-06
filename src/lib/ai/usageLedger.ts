@@ -183,6 +183,16 @@ export class AiUsageLedger {
     estimatedTokens?: number;
     estimatedCostUsd?: number;
   }): Promise<{ reservationId: string; allowed: boolean }> {
+    // This class is currently process-local. It is adequate for isolated unit
+    // tests, but it is NOT a durable or cross-instance production token ledger.
+    // Do not allow billable production inference until the Supabase reservation
+    // RPC is wired, hardened, and verified under concurrency.
+    if (process.env.NODE_ENV === 'production') {
+      throw new AiQuotaExceededError(
+        'Production AI is blocked until durable, atomic Supabase token accounting is enabled and verified. No model request was sent.'
+      );
+    }
+
     const { requestId } = params;
     const userId = params.userId || 'anonymous';
     const tier = params.tier || 'free';
