@@ -231,24 +231,24 @@ async function runWeakToolsRemediationAudit() {
 
   const ormLang = getLanguageInfo('orm');
   assert(
-    'Afaan Oromo Classified as Experimental',
-    ormLang?.statusTier === 'Experimental' && ormLang?.isLocallySupported === false,
+    'Afaan Oromo Classified as Unsupported',
+    ormLang?.statusTier === 'Unsupported' && ormLang?.isLocallySupported === false,
     `Afaan Oromo statusTier: ${ormLang?.statusTier}, isLocallySupported: ${ormLang?.isLocallySupported}`
   );
 
   const tirLang = getLanguageInfo('tir');
   assert(
-    'Tigrinya Classified as Experimental',
-    tirLang?.statusTier === 'Experimental' && tirLang?.isLocallySupported === false,
+    'Tigrinya Classified as Unsupported',
+    tirLang?.statusTier === 'Unsupported' && tirLang?.isLocallySupported === false,
     `Tigrinya statusTier: ${tirLang?.statusTier}, isLocallySupported: ${tirLang?.isLocallySupported}`
   );
 
   const unsupportedLanguages = SUPPORTED_LANGUAGES_MATRIX.filter(
-    (l) => !['en', 'amh', 'orm', 'tir'].includes(l.code)
+    (l) => !['en', 'amh'].includes(l.code)
   );
   assert(
-    'Remaining 21 Languages Classified as Unsupported',
-    unsupportedLanguages.length === 21 && unsupportedLanguages.every((l) => l.statusTier === 'Unsupported'),
+    'Remaining 23 Languages Classified as Unsupported',
+    unsupportedLanguages.length === 23 && unsupportedLanguages.every((l) => l.statusTier === 'Unsupported'),
     `All ${unsupportedLanguages.length} other languages have statusTier: 'Unsupported'`
   );
 
