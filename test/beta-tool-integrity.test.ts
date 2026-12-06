@@ -522,6 +522,73 @@ async function run() {
     );
   });
 
+  await test('Document Summarizer and Translate PDF fail clearly on excessive text-item counts and release PDF.js resources', async () => {
+    let summarizerDocDestroyed = false;
+    let summarizerTaskDestroyed = false;
+    const syntheticItems = Array.from({ length: 20_001 }, () => ({
+      str: 'DENSE_TEXT',
+      transform: [1, 0, 0, 1, 40, 760],
+      width: 40,
+    }));
+    const makeFakePdfJs = (onDestroy: () => void) => {
+      const documentProxy = {
+        numPages: 1,
+        async getPage() {
+          return {
+            async getTextContent() { return { items: syntheticItems }; },
+            cleanup() {},
+          };
+        },
+        async destroy() { onDestroy(); },
+      };
+      return {
+        getDocument() {
+          return {
+            promise: Promise.resolve(documentProxy),
+            async destroy() { /* task cleanup observed separately below */ },
+          };
+        },
+      };
+    };
+    const summarizerPdfJs = makeFakePdfJs(() => { summarizerDocDestroyed = true; });
+    const summarizerLoader = async () => ({
+      ...summarizerPdfJs,
+      getDocument: () => {
+        const task = summarizerPdfJs.getDocument();
+        return {
+          promise: task.promise,
+          async destroy() { summarizerTaskDestroyed = true; },
+        };
+      },
+    }) as any;
+    await assert.rejects(
+      () => summarizePdfDocument(new ArrayBuffer(1), 'dense-text', undefined, summarizerLoader),
+      /text extraction limit/i
+    );
+    assert.equal(summarizerDocDestroyed, true, 'Summarizer must release its document after a resource-limit failure.');
+    assert.equal(summarizerTaskDestroyed, true, 'Summarizer must release its loading task after a resource-limit failure.');
+
+    let translatorDocDestroyed = false;
+    let translatorTaskDestroyed = false;
+    const translatorPdfJs = makeFakePdfJs(() => { translatorDocDestroyed = true; });
+    const translatorLoader = async () => ({
+      ...translatorPdfJs,
+      getDocument: () => {
+        const task = translatorPdfJs.getDocument();
+        return {
+          promise: task.promise,
+          async destroy() { translatorTaskDestroyed = true; },
+        };
+      },
+    }) as any;
+    await assert.rejects(
+      () => translatePdfDocument(new ArrayBuffer(1), 'amh', undefined, translatorLoader),
+      /text extraction limit/i
+    );
+    assert.equal(translatorDocDestroyed, true, 'Translator must release its document after a resource-limit failure.');
+    assert.equal(translatorTaskDestroyed, true, 'Translator must release its loading task after a resource-limit failure.');
+  });
+
   await test('Shared page selection parser rejects malformed, duplicate, reversed, and out-of-range pages', async () => {
     assert.equal(parsePdfPageSelectionInput('all', 4, 'Test Tool'), undefined);
     assert.throws(() => parsePdfPageSelectionInput('', 4, 'Test Tool'), /page selection is empty/i);
