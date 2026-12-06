@@ -72,13 +72,30 @@ export async function splitPdfByRanges(
   buffer: ArrayBuffer,
   ranges: { start: number; end: number; name: string }[]
 ): Promise<{ name: string; bytes: Uint8Array }[]> {
+  if (!Array.isArray(ranges) || ranges.length === 0) {
+    throw new Error('Enter at least one valid page range before splitting.');
+  }
+
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const totalPages = srcDoc.getPageCount();
+  if (totalPages < 1) {
+    throw new Error('The PDF does not contain any pages to split.');
+  }
   const results: { name: string; bytes: Uint8Array }[] = [];
 
-  for (const r of ranges) {
-    const safeStart = Math.max(1, Math.min(r.start, totalPages));
-    const safeEnd = Math.max(safeStart, Math.min(r.end, totalPages));
+  for (let index = 0; index < ranges.length; index += 1) {
+    const r = ranges[index];
+    if (!Number.isInteger(r?.start) || !Number.isInteger(r?.end)) {
+      throw new Error('Page range ' + (index + 1) + ' must use whole-number page indexes.');
+    }
+    if (r.start < 1 || r.end < r.start || r.end > totalPages) {
+      throw new Error(
+        'Page range ' + (index + 1) + ' (' + r.start + '-' + r.end +
+        ') is invalid. Use a start page of at least 1, an end page no earlier than the start, and a maximum of ' + totalPages + '.'
+      );
+    }
+    const safeStart = r.start;
+    const safeEnd = r.end;
     const indices: number[] = [];
     for (let p = safeStart; p <= safeEnd; p++) {
       indices.push(p - 1);
