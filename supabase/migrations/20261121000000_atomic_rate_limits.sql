@@ -48,7 +48,7 @@ begin
   on conflict (key) do update
   set count = case
                 when rl.reset_at <= v_now then 1
-                else pg_catalog.least(rl.count + 1, p_max_requests + 1)
+                else case when rl.count >= p_max_requests then p_max_requests + 1 else rl.count + 1 end
               end,
       reset_at = case
                    when rl.reset_at <= v_now then excluded.reset_at
