@@ -5,6 +5,7 @@ import { getPdfJs, getPdfJsDocumentParams } from './pdfReader';
 import { encryptPDF, EncryptPDFOptions } from '@pdfsmaller/pdf-encrypt';
 import { decryptPDF, isEncrypted } from '@pdfsmaller/pdf-decrypt';
 import { sanitizeBaseName, sanitizeDownloadFilename } from './downloadContract';
+import { resolvePdfPageSelection } from './tools/pdfPageSelection';
 import {
   trueRedactPdfPages,
   TrueRedactOptions,
@@ -443,123 +444,157 @@ export async function addWatermarkToPdf(
 
 export type ImageInputItem = File | Blob | { buffer: ArrayBuffer | Uint8Array; name?: string; type?: string };
 
+const MAX_IMAGES_PER_PDF = 100;
+const MAX_IMAGE_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_BYTES = 100 * 1024 * 1024;
+const MAX_IMAGE_PIXELS = 16_000_000;
+
+function assertSafeImageDimensions(width: number, height: number, label: string): void {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new Error(label + ': image dimensions are invalid.');
+  }
+  if (width > 8192 || height > 8192 || width * height > MAX_IMAGE_PIXELS) {
+    throw new Error(label + ': decoded image exceeds the safe 16-million-pixel limit. Resize it before compiling the PDF.');
+  }
+}
+
 export async function imagesToPdf(
   imageFiles: ImageInputItem[],
   onProgress?: (current: number, total: number) => void
 ): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.create();
+  if (!Array.isArray(imageFiles) || imageFiles.length === 0) {
+    throw new Error('Choose at least one image before creating a PDF.');
+  }
+  if (imageFiles.length > MAX_IMAGES_PER_PDF) {
+    throw new Error('Image to PDF supports up to ' + MAX_IMAGES_PER_PDF + ' images per document.');
+  }
 
-  for (let idx = 0; idx < imageFiles.length; idx++) {
+  const pdfDoc = await PDFDocument.create();
+  let combinedInputBytes = 0;
+
+  for (let idx = 0; idx < imageFiles.length; idx += 1) {
     const item = imageFiles[idx];
+    const label = (item && typeof item === 'object' && 'name' in item && item.name)
+      ? String(item.name)
+      : 'Image ' + (idx + 1);
     onProgress?.(idx + 1, imageFiles.length);
 
     let rawBuffer: ArrayBuffer;
     let mimeType = '';
-    let itemName = '';
-
-    if (typeof (item as any)?.arrayBuffer === 'function') {
+    let itemName = label;
+    if (item && typeof (item as any).arrayBuffer === 'function') {
       rawBuffer = await (item as any).arrayBuffer();
-      mimeType = (item as any).type || '';
-      itemName = (item as any).name || 'image.png';
+      mimeType = String((item as any).type || '').toLowerCase();
     } else if (item && typeof item === 'object' && 'buffer' in item) {
-      rawBuffer =
-        item.buffer instanceof Uint8Array
-          ? (item.buffer.buffer.slice(item.buffer.byteOffset, item.buffer.byteOffset + item.buffer.byteLength) as ArrayBuffer)
-          : (item.buffer as ArrayBuffer);
-      mimeType = (item as any).type || '';
-      itemName = (item as any).name || 'image.png';
+      const source = item.buffer;
+      rawBuffer = source instanceof Uint8Array
+        ? source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) as ArrayBuffer
+        : source;
+      mimeType = String((item as any).type || '').toLowerCase();
     } else {
-      continue;
+      throw new Error(label + ': the selected item is not a readable image file.');
     }
 
     const bytes = new Uint8Array(rawBuffer);
-    if (bytes.byteLength === 0) continue;
+    if (bytes.byteLength === 0) {
+      throw new Error(label + ': image file is empty. No selected item was silently skipped.');
+    }
+    if (bytes.byteLength > MAX_IMAGE_FILE_BYTES) {
+      throw new Error(label + ': image exceeds the 20 MB per-file limit.');
+    }
+    combinedInputBytes += bytes.byteLength;
+    if (combinedInputBytes > MAX_TOTAL_IMAGE_BYTES) {
+      throw new Error('Selected images exceed the 100 MB combined input limit. Split the images into smaller PDF batches.');
+    }
 
-    // Check PNG signature: 0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A
-    const isPngSignature =
-      bytes.length > 8 &&
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47 &&
-      bytes[4] === 0x0d &&
-      bytes[5] === 0x0a &&
-      bytes[6] === 0x1a &&
-      bytes[7] === 0x0a;
+    const isPng =
+      bytes.length > 24 &&
+      bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+    const isJpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp =
+      bytes.length > 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+    const isBmp = bytes.length > 2 && bytes[0] === 0x42 && bytes[1] === 0x4d;
+    const isGif = bytes.length > 6 && String.fromCharCode(...bytes.slice(0, 6)).startsWith('GIF8');
+    const isTiff =
+      bytes.length > 4 &&
+      ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+       (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a));
+
+    if (!isPng && !isJpeg && !isWebp && !isBmp && !isGif && !isTiff) {
+      throw new Error(label + ': unsupported or invalid image format. Use PNG, JPEG, WEBP, BMP, GIF, or TIFF.');
+    }
 
     let embeddedImage: any = null;
-
-    // In browser environment, use createImageBitmap or Canvas to normalize orientation & format
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    if (isPng) {
+      const view = new DataView(rawBuffer);
+      assertSafeImageDimensions(view.getUint32(16), view.getUint32(20), label);
       try {
-        let bitmap: ImageBitmap | null = null;
-        const blob = new Blob([bytes], { type: mimeType || (isPngSignature ? 'image/png' : 'image/jpeg') });
+        embeddedImage = await pdfDoc.embedPng(bytes);
+      } catch (cause: any) {
+        throw new Error(label + ': PNG decoding failed. ' + (cause?.message || String(cause)));
+      }
+    } else if (isJpeg && (typeof window === 'undefined' || typeof document === 'undefined')) {
+      try {
+        embeddedImage = await pdfDoc.embedJpg(bytes);
+      } catch (cause: any) {
+        throw new Error(label + ': JPEG decoding failed. ' + (cause?.message || String(cause)));
+      }
+    } else {
+      if (typeof window === 'undefined' || typeof document === 'undefined' || typeof createImageBitmap === 'undefined') {
+        throw new Error(label + ': this image format requires browser image decoding. Open DocuNexa in a modern browser and retry.');
+      }
 
-        if (typeof createImageBitmap !== 'undefined') {
-          try {
-            bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-          } catch {
-            bitmap = await createImageBitmap(blob);
-          }
+      let bitmap: ImageBitmap | null = null;
+      let canvas: HTMLCanvasElement | null = null;
+      try {
+        const blob = new Blob([bytes], { type: mimeType || (isJpeg ? 'image/jpeg' : isWebp ? 'image/webp' : isBmp ? 'image/bmp' : isGif ? 'image/gif' : 'image/tiff') });
+        try {
+          bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        } catch {
+          bitmap = await createImageBitmap(blob);
         }
+        assertSafeImageDimensions(bitmap.width, bitmap.height, label);
 
-        if (bitmap) {
-          const canvas = document.createElement('canvas');
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(bitmap, 0, 0);
+        canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Your browser could not create an image processing canvas.');
+        context.fillStyle = '#FFFFFF';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0);
 
-            const jpegBytes = await new Promise<Uint8Array>((resolve, reject) => {
-              canvas.toBlob(
-                (b) => {
-                  if (!b) return reject(new Error('Canvas toBlob failed'));
-                  b.arrayBuffer()
-                    .then((buf) => resolve(new Uint8Array(buf)))
-                    .catch(reject);
-                },
-                'image/jpeg',
-                0.95
-              );
-            });
-
-            embeddedImage = await pdfDoc.embedJpg(jpegBytes);
-          }
-          bitmap.close();
+        const jpegBytes = await new Promise<Uint8Array>((resolve, reject) => {
+          canvas!.toBlob((result) => {
+            if (!result) {
+              reject(new Error('The browser failed to encode the decoded image.'));
+              return;
+            }
+            result.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer))).catch(reject);
+          }, 'image/jpeg', 0.95);
+        });
+        embeddedImage = await pdfDoc.embedJpg(jpegBytes);
+      } catch (cause: any) {
+        throw new Error(label + ': image decoding or normalization failed. ' + (cause?.message || String(cause)));
+      } finally {
+        if (bitmap) bitmap.close();
+        if (canvas) {
           canvas.width = 0;
           canvas.height = 0;
         }
-      } catch (browserErr) {
-        console.warn('Browser canvas image normalization fallback:', browserErr);
-      }
-    }
-
-    // Direct embedding fallback (or in Node.js test environment)
-    if (!embeddedImage) {
-      if (isPngSignature || mimeType.includes('png') || itemName.toLowerCase().endsWith('.png')) {
-        embeddedImage = await pdfDoc.embedPng(bytes);
-      } else {
-        embeddedImage = await pdfDoc.embedJpg(bytes);
       }
     }
 
     const { width, height } = embeddedImage.scale(1);
     const page = pdfDoc.addPage([width, height]);
-    page.drawImage(embeddedImage, {
-      x: 0,
-      y: 0,
-      width,
-      height,
-    });
+    page.drawImage(embeddedImage, { x: 0, y: 0, width, height });
   }
 
-  if (pdfDoc.getPageCount() === 0) {
-    throw new Error('No valid images could be compiled into the PDF document.');
+  if (pdfDoc.getPageCount() !== imageFiles.length) {
+    throw new Error('Image to PDF verification failed: expected ' + imageFiles.length + ' output pages but created ' + pdfDoc.getPageCount() + '.');
   }
-
   return await pdfDoc.save();
 }
 
@@ -582,75 +617,93 @@ export async function pdfToImages(
 ): Promise<{ pageNumber: number; blob: Blob; dataUrl: string }[]> {
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(toSafeBuffer(buffer)));
-  const pdfDoc = await loadingTask.promise;
-  const totalPages = pdfDoc.numPages;
-
-  let scale = 1.5;
-  let targetPages: number[] | null = null;
-  let mimeType = 'image/jpeg';
-  let quality = 0.92;
-
-  if (typeof scaleOrOptions === 'number') {
-    scale = scaleOrOptions;
-  } else if (scaleOrOptions && typeof scaleOrOptions === 'object') {
-    if (typeof scaleOrOptions.scale === 'number' && scaleOrOptions.scale > 0) {
-      scale = scaleOrOptions.scale;
-    }
-    if (Array.isArray(scaleOrOptions.pages) && scaleOrOptions.pages.length > 0) {
-      targetPages = scaleOrOptions.pages;
-    }
-    if (scaleOrOptions.format === 'image/png') {
-      mimeType = 'image/png';
-    }
-    if (typeof scaleOrOptions.quality === 'number' && scaleOrOptions.quality >= 0 && scaleOrOptions.quality <= 1) {
-      quality = scaleOrOptions.quality;
-    }
-  }
-
-  const images: { pageNumber: number; blob: Blob; dataUrl: string }[] = [];
-  const pagesToProcess = targetPages
-    ? targetPages.filter((p) => p >= 1 && p <= totalPages)
-    : Array.from({ length: totalPages }, (_, i) => i + 1);
-
-  let processedCount = 0;
-  const signal = typeof scaleOrOptions === 'object' ? scaleOrOptions?.signal : undefined;
-  const skipDataUrl = typeof scaleOrOptions === 'object' ? Boolean(scaleOrOptions?.skipDataUrl) : false;
+  let pdfDoc: any = null;
 
   try {
-    for (const pageNum of pagesToProcess) {
-      if (signal?.aborted) {
+    pdfDoc = await loadingTask.promise;
+    const totalPages = Number(pdfDoc.numPages) || 0;
+    let scale = 1.5;
+    let selectedPages: number[] | undefined;
+    let mimeType = 'image/jpeg';
+    let quality = 0.92;
+
+    if (typeof scaleOrOptions === 'number') {
+      scale = scaleOrOptions;
+    } else if (scaleOrOptions && typeof scaleOrOptions === 'object') {
+      if (scaleOrOptions.scale !== undefined) scale = scaleOrOptions.scale;
+      if (scaleOrOptions.pages !== undefined) selectedPages = scaleOrOptions.pages;
+      if (scaleOrOptions.format === 'image/png') mimeType = 'image/png';
+      if (scaleOrOptions.format !== undefined && scaleOrOptions.format !== 'image/png' && scaleOrOptions.format !== 'image/jpeg') {
+        throw new Error('PDF to JPG supports JPEG or PNG output only.');
+      }
+      if (scaleOrOptions.quality !== undefined) quality = scaleOrOptions.quality;
+    }
+
+    if (!Number.isFinite(scale) || scale < 0.5 || scale > 3) {
+      throw new Error('PDF to JPG resolution scale must be between 0.5x and 3.0x.');
+    }
+    if (!Number.isFinite(quality) || quality < 0 || quality > 1) {
+      throw new Error('PDF to JPG image quality must be between 0 and 1.');
+    }
+
+    const pagesToProcess = resolvePdfPageSelection(selectedPages, totalPages, 'PDF to JPG');
+    const MAX_PAGES_PER_EXPORT = 100;
+    const MAX_CANVAS_PIXELS = 45_000_000;
+    const MAX_CANVAS_SIDE = 10_000;
+    if (pagesToProcess.length > MAX_PAGES_PER_EXPORT) {
+      throw new Error('PDF to JPG supports up to ' + MAX_PAGES_PER_EXPORT + ' output pages per run. Choose a smaller page range to protect browser memory.');
+    }
+
+    const images: { pageNumber: number; blob: Blob; dataUrl: string }[] = [];
+    const skipDataUrl = typeof scaleOrOptions === 'object' ? Boolean(scaleOrOptions?.skipDataUrl) : false;
+
+    for (let index = 0; index < pagesToProcess.length; index += 1) {
+      if (typeof scaleOrOptions === 'object' && scaleOrOptions?.signal?.aborted) {
         throw new DOMException('Conversion cancelled', 'AbortError');
       }
-      processedCount++;
-      if (onProgress) onProgress(processedCount, pagesToProcess.length);
+      const pageNum = pagesToProcess[index];
+      onProgress?.(index + 1, pagesToProcess.length);
       const page = await pdfDoc.getPage(pageNum);
+      let canvas: HTMLCanvasElement | null = null;
       try {
         const viewport = page.getViewport({ scale });
-        const canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          await page.render({ canvasContext: ctx, viewport }).promise;
-          const dataUrl = skipDataUrl ? '' : canvas.toDataURL(mimeType, quality);
-          const blob = await new Promise<Blob>((resolve) =>
-            canvas.toBlob((b) => resolve(b || new Blob()), mimeType, quality)
-          );
-          images.push({ pageNumber: pageNum, blob, dataUrl });
+        if (viewport.width > MAX_CANVAS_SIDE || viewport.height > MAX_CANVAS_SIDE || viewport.width * viewport.height > MAX_CANVAS_PIXELS) {
+          throw new Error('Page ' + pageNum + ' at ' + scale + 'x exceeds the safe canvas dimensions. Lower the resolution preset or select fewer pages.');
         }
-        canvas.width = 0;
-        canvas.height = 0;
+        canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Your browser could not create a rendering canvas for page ' + pageNum + '.');
+        await page.render({ canvasContext: context, viewport }).promise;
+
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          canvas!.toBlob((result) => {
+            if (result) resolve(result);
+            else reject(new Error('The browser failed to encode page ' + pageNum + ' as ' + mimeType + '.'));
+          }, mimeType, quality);
+        });
+        const dataUrl = skipDataUrl ? '' : canvas.toDataURL(mimeType, quality);
+        if (blob.size === 0) throw new Error('Image export for page ' + pageNum + ' produced an empty file.');
+        images.push({ pageNumber: pageNum, blob, dataUrl });
       } finally {
-        page.cleanup();
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        if (typeof page.cleanup === 'function') page.cleanup();
       }
-      // Yield to event loop so UI remains responsive and cancellation works on 300+ page PDFs
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-  } finally {
-    await pdfDoc.destroy();
-  }
 
-  return images;
+    if (images.length !== pagesToProcess.length) {
+      throw new Error('PDF to JPG verification failed: generated ' + images.length + ' of ' + pagesToProcess.length + ' requested page images.');
+    }
+    return images;
+  } finally {
+    try { if (pdfDoc && typeof pdfDoc.destroy === 'function') await pdfDoc.destroy(); } catch { /* best effort */ }
+    try { if (loadingTask && typeof loadingTask.destroy === 'function') await loadingTask.destroy(); } catch { /* best effort */ }
+  }
 }
 
 // ----------------------------------------------------------------------
