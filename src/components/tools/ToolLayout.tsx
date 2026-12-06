@@ -9,6 +9,7 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '@/config/tools';
 import { useAuth } from '@/context/AuthContext';
 import { ToolSeoSection } from './ToolSeoSection';
+import type { ToolDailyQuotaView } from '@/lib/tools/toolUsagePolicy';
 
 interface ToolLayoutProps {
   tool: ToolItem;
@@ -20,27 +21,32 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const { user, loading: authLoading } = useAuth();
   const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
   const [checkingAccess, setCheckingAccess] = useState(true);
+  const [dailyQuota, setDailyQuota] = useState<ToolDailyQuotaView | null>(null);
 
   useEffect(() => {
     let isMounted = true;
     async function loadAccess() {
       try {
-        const res = await fetch(`/api/tools/${tool.id}/access`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data.accessMode) {
-            setAccessMode(data.accessMode);
-          }
+        const res = await fetch(`/api/tools/${tool.id}/access`, { cache: 'no-store' });
+        const data = await res.json();
+        if (isMounted && res.ok) {
+          if (data.accessMode) setAccessMode(data.accessMode);
+          if (data.dailyQuota) setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
+        } else if (isMounted && data.code === 'TOOL_QUOTA_NOT_CONFIGURED') {
+          setDailyQuota(null);
         }
       } catch {
-        // Fallback to public
+        // Keep the workspace visible; execution still fails closed at the POST quota guard.
       } finally {
         if (isMounted) setCheckingAccess(false);
       }
     }
+    const refresh = () => { void loadAccess(); };
     loadAccess();
+    window.addEventListener('docunexa-tool-usage-updated', refresh);
     return () => {
       isMounted = false;
+      window.removeEventListener('docunexa-tool-usage-updated', refresh);
     };
   }, [tool.id]);
 
@@ -104,6 +110,23 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             <ShieldCheck size={14} className="text-brand shrink-0" />
             <span>Client-Side Processing: Zero document uploads, processed locally in your browser memory.</span>
           </div>
+          {dailyQuota && (
+            <div
+              className="mx-auto w-fit max-w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {dailyQuota.available && dailyQuota.remaining !== null ? (
+                <span>
+                  **Daily allowance:** {dailyQuota.remaining} of {dailyQuota.limit} runs remaining for this tool · resets at 00:00 UTC
+                </span>
+              ) : (
+                <span>
+                  Daily allowance: {dailyQuota.limit} runs per tool per day. Current usage is temporarily unavailable; each run is still checked by the server.
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Primary Interactive Workspace Area or Protected Sign-in Required Prompt */}
