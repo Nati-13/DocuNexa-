@@ -860,26 +860,57 @@ export async function applySignatureToPdf(
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(toSafeBuffer(buffer));
   const pages = srcDoc.getPages();
-  const safePageNum = Math.max(1, Math.min(pageNumber, pages.length));
-  const targetPage = pages[safePageNum - 1];
+  if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pages.length) {
+    throw new Error('Signature page must be a whole page number between 1 and ' + pages.length + '.');
+  }
+  const targetPage = pages[pageNumber - 1];
+  const pageSize = targetPage.getSize();
+  if (
+    !Number.isFinite(x) || !Number.isFinite(y) ||
+    !Number.isFinite(width) || !Number.isFinite(height) ||
+    x < 0 || y < 0 || width <= 0 || height <= 0 ||
+    x + width > pageSize.width || y + height > pageSize.height
+  ) {
+    throw new Error('Signature position and size must remain entirely inside the selected PDF page.');
+  }
 
-  // Convert base64 dataUrl to bytes
-  const base64Data = signatureDataUrl.split(',')[1];
-  const binaryString = atob(base64Data);
+  // Preserve the declared PNG/JPEG type. The old implementation accepted JPEG
+  // uploads in the UI but always called embedPng(), causing valid JPEG uploads
+  // to fail during serialization.
+  const match = /^data:(image\\/(?:png|jpeg));base64,([a-z0-9+/=]+)$/i.exec(signatureDataUrl || '');
+  if (!match) {
+    throw new Error('Signature image must be a valid base64 PNG or JPEG data URL.');
+  }
+  let binaryString: string;
+  try {
+    binaryString = atob(match[2]);
+  } catch {
+    throw new Error('Signature image data is not valid base64.');
+  }
+  if (binaryString.length === 0 || binaryString.length > 10 * 1024 * 1024) {
+    throw new Error('Signature image is empty or exceeds the 10 MB limit.');
+  }
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
     bytes[i] = binaryString.charCodeAt(i);
   }
 
-  const pngImage = await srcDoc.embedPng(bytes);
-  targetPage.drawImage(pngImage, {
+  const signatureImage = match[1].toLowerCase() === 'image/jpeg'
+    ? await srcDoc.embedJpg(bytes)
+    : await srcDoc.embedPng(bytes);
+  targetPage.drawImage(signatureImage, {
     x,
     y,
     width,
     height,
   });
 
-  return await srcDoc.save();
+  const output = await srcDoc.save();
+  const verified = await PDFDocument.load(output.slice());
+  if (verified.getPageCount() !== pages.length) {
+    throw new Error('Signature export verification failed: output page count changed.');
+  }
+  return output;
 }
 
 // ----------------------------------------------------------------------
