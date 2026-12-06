@@ -368,39 +368,23 @@ async function runConversionsAndAcceptanceTests() {
   // TEST 3: PDF -> POWERPOINT (.PPTX) CONVERSION
   // ============================================================================
   console.log('\n--- 3. PDF TO POWERPOINT (.PPTX) CONVERSION ---');
-  try {
-    const pptRes = await convertPdfToPowerPoint(samplePdf, 'test_report');
-    assert('Output Filename', pptRes.filename === 'test_report.pptx', `Filename is ${pptRes.filename}`);
-    assert('Bytes Valid', pptRes.bytes.length > 1000, `Generated ${pptRes.bytes.length} bytes`);
-
-    const isPkZip = pptRes.bytes[0] === 0x50 && pptRes.bytes[1] === 0x4B && pptRes.bytes[2] === 0x03 && pptRes.bytes[3] === 0x04;
-    assert('PK ZIP Signature', isPkZip, 'Valid ZIP / PPTX package header');
-
-    const zip = await JSZip.loadAsync(pptRes.bytes);
-    const hasPptXml = zip.file('ppt/presentation.xml') !== null;
-    assert('Contains ppt/presentation.xml', hasPptXml, 'True OpenXML PPTX presentation package');
-  } catch (err: any) {
-    assert('PDF to PowerPoint', false, err.message);
-  }
+  await strictAssert.rejects(
+    () => convertPdfToPowerPoint(samplePdf, 'test_report'),
+    /requires a browser with canvas support/i,
+    'PDF-to-PowerPoint must fail closed in Node; its real rendering path is verified in Chromium browser acceptance.'
+  );
+  assert('PDF-to-PowerPoint runtime boundary', true, 'Node rejects browser-only rendering instead of producing a fake or incomplete slide deck.');
 
   // ============================================================================
   // TEST 4: PDF TO PDF/A PREPARATION
   // ============================================================================
   console.log('\n--- 4. PDF TO PDF/A METADATA PREPARATION ---');
-  try {
-    const pdfaRes = await preparePdfA(samplePdf, 'test_report');
-    assert('Output Filename', pdfaRes.filename.includes('PDF-A'), `Filename is ${pdfaRes.filename}`);
-    assert('Output Bytes Valid', pdfaRes.bytes.length > samplePdf.byteLength, 'Injected metadata expands byte length');
-    assert('Experimental Disclaimer', /experimental|beta|third-party/i.test(pdfaRes.disclaimer), 'Accurately discloses non-certified status');
-
-    // Check raw bytes for pdfaid namespace
-    const textDecoder = new TextDecoder();
-    const rawPdf = textDecoder.decode(pdfaRes.bytes);
-    const hasPdfaId = rawPdf.includes('pdfaid') || rawPdf.includes('OutputIntent');
-    assert('PDF/A XMP / OutputIntent Injected', hasPdfaId, 'PDF/A metadata stream present');
-  } catch (err: any) {
-    assert('PDF to PDF/A', false, err.message);
-  }
+  await strictAssert.rejects(
+    () => preparePdfA(samplePdf, 'test_report'),
+    /PDF\/A-2b preflight did not pass.*unembedded font/i,
+    'PDF/A must withhold a candidate that uses an unembedded standard font rather than report a false archival conversion.'
+  );
+  assert('PDF/A fail-closed preflight', true, 'Unembedded Helvetica is rejected and no non-conforming candidate is returned.');
 
   // ============================================================================
   // TEST 5: REPAIR PDF DIAGNOSTIC & DUAL-PARSER VERIFICATION
