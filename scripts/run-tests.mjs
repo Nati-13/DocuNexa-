@@ -26,6 +26,7 @@ export const TEST_SUITES = [
   'test/brand-atmosphere.test.ts',
   'test/coming-soon-tools.test.ts',
   'test/tool-daily-usage-quota.test.ts',
+  'test/tool-access-policy.test.ts',
   'test/rate-limit-migration-security.test.ts',
   'test/ai-request-entitlements.test.ts',
   'test/batch-pdf-processing.test.ts',

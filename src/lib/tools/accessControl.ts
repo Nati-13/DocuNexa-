@@ -1,6 +1,7 @@
 import { createAdminSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
 import { ToolAccessMode, DbToolAccessSetting } from '@/lib/supabase/types';
 import { ALL_TOOLS } from '@/config/tools';
+import { resolveToolAccessMode } from './toolAccessPolicy';
 
 export interface ToolAccessInfo {
   toolId: string;
@@ -16,6 +17,7 @@ export interface ToolAccessInfo {
 /**
  * Retrieves access mode map for all tools from database.
  * Default access mode is 'public' for any unconfigured tool.
+ * This map is for admin display; execution routes use getToolAccessMode below.
  */
 export async function getAllToolAccessSettings(): Promise<Map<string, ToolAccessMode>> {
   const map = new Map<string, ToolAccessMode>();
@@ -37,19 +39,20 @@ export async function getAllToolAccessSettings(): Promise<Map<string, ToolAccess
       }
     }
   } catch {
-    // Fall back to default 'public' on database read error
+    // Keep the admin display fallback; execution authorization is fail-closed below.
   }
 
   return map;
 }
 
 /**
- * Returns the effective access mode ('public' | 'signup_required') for a given tool ID or slug.
- * Existing tools remain public by default.
+ * Returns the effective access mode ('public' | 'signup_required') for a given
+ * tool ID or slug. An absent row means the tool uses the documented public
+ * default. A database error or invalid stored value fails closed.
  */
 export async function getToolAccessMode(toolIdOrSlug: string): Promise<ToolAccessMode> {
   const normalized = (toolIdOrSlug || '').toLowerCase().trim();
-  if (!normalized) return 'public';
+  if (!normalized) return 'signup_required';
 
   try {
     const admin = createAdminSupabaseClient();
@@ -57,16 +60,13 @@ export async function getToolAccessMode(toolIdOrSlug: string): Promise<ToolAcces
       .from('tool_access_settings')
       .select('access_mode')
       .eq('tool_id', normalized)
-      .single();
+      .maybeSingle();
 
-    if (!error && data?.access_mode) {
-      return data.access_mode as ToolAccessMode;
-    }
+    return resolveToolAccessMode({ data, error });
   } catch {
-    // Default to 'public' on any lookup failure
+    // Do not convert service/configuration failures into public guest access.
+    return 'signup_required';
   }
-
-  return 'public';
 }
 
 /**
@@ -127,4 +127,3 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
     };
   }
 }
-
