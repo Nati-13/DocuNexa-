@@ -50,6 +50,19 @@ ALTER TABLE public.ai_usage_monthly_counters_v2 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ai_usage_daily_counters_v2 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ai_usage_reservations_v2 ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS ai_usage_monthly_service_role_only_v2 ON public.ai_usage_monthly_counters_v2;
+CREATE POLICY ai_usage_monthly_service_role_only_v2
+  ON public.ai_usage_monthly_counters_v2 FOR ALL TO service_role
+  USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS ai_usage_daily_service_role_only_v2 ON public.ai_usage_daily_counters_v2;
+CREATE POLICY ai_usage_daily_service_role_only_v2
+  ON public.ai_usage_daily_counters_v2 FOR ALL TO service_role
+  USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS ai_usage_reservations_service_role_only_v2 ON public.ai_usage_reservations_v2;
+CREATE POLICY ai_usage_reservations_service_role_only_v2
+  ON public.ai_usage_reservations_v2 FOR ALL TO service_role
+  USING (true) WITH CHECK (true);
+
 REVOKE ALL ON TABLE public.ai_usage_monthly_counters_v2 FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.ai_usage_daily_counters_v2 FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.ai_usage_reservations_v2 FROM PUBLIC, anon, authenticated;
@@ -136,7 +149,6 @@ BEGIN
     UPDATE public.ai_usage_reservations_v2
     SET status = 'cancelled', settled_at = v_now
     WHERE usage_month = v_month
-      AND usage_date = v_today
       AND status = 'reserved'
       AND expires_at <= v_now
     RETURNING actor_id, usage_date, reserved_tokens, reserved_cost_usd
