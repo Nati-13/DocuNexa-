@@ -143,7 +143,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Scan to PDF',
     slug: 'scan-to-pdf',
     category: 'organize',
-    description: 'Use your camera or document scanner to capture pages and convert them into a PDF.',
+    description: 'Compile PDFs and scanned images into one document in selection order; every image becomes a page and source PDF pages remain intact.',
     iconName: 'ScanLine',
     clientSide: true,
     supportedInputTypes: ['image/*', '.pdf'],
