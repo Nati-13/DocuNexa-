@@ -1,6 +1,13 @@
 name: DocuNexa Dependency Advisory Audit
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/docunexa-dependency-audit.yml
   push:
     branches:
       - chore/dependency-advisory-audit-20261206
