@@ -512,7 +512,12 @@ try {
     });
     await page.getByRole('radio', { name: 'Phone' }).last().check();
     await page.getByRole('button', { name: 'Export Completed PDF Form' }).click();
-    await page.getByRole('heading', { name: /Download|Results/i }).waitFor({ timeout: 15000 }).catch(() => {});
+    try {
+      await page.getByRole('heading', { name: 'Form Filled Successfully!' }).waitFor({ timeout: 20000 });
+    } catch {
+      const visibleState = await page.locator('body').innerText();
+      throw new Error('PDF Forms export did not complete. Visible page state: ' + visibleState.slice(-1800));
+    }
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('button[aria-label^="Download "]').first().click(),
