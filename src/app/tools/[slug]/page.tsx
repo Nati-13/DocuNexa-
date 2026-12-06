@@ -1620,7 +1620,7 @@ export default function UniversalToolPage() {
                 <ToolInstructionBar
                   toolId="compress-pdf"
                   totalPages={totalPages}
-                  onApplyCompressConfig={(cfg) => setCompressLevel(cfg.level)}
+                  onApplyCompressConfig={(cfg) => setCompressLevel(cfg.level === 'low' ? 'low' : 'balanced')}
                 />
 
                 <div className="space-y-3">
@@ -1630,9 +1630,8 @@ export default function UniversalToolPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     {[
-                      { id: 'low', label: 'Gentle', desc: 'Preserves max DPI, compacts streams' },
-                      { id: 'balanced', label: 'Balanced (Standard)', desc: 'Optimizes object tables & streams' },
-                      { id: 'strong', label: 'High Compaction', desc: 'Maximum object stream compaction' },
+                      { id: 'low', label: 'Standard serialization', desc: 'Prioritizes broad PDF reader compatibility' },
+                      { id: 'balanced', label: 'Object-stream compaction', desc: 'Uses lossless PDF object streams for a more compact structure' },
                     ].map((lvl) => (
                       <button
                         key={lvl.id}
@@ -1652,7 +1651,7 @@ export default function UniversalToolPage() {
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
                     <p className="font-semibold text-ink">Engine Technical Capability Note:</p>
                     <p>
-                      Compression performs structural object stream compaction and cross-reference table optimization. Balanced and High Compaction currently execute identical stream optimization. Raster image DPI is not downsampled.
+                      This is lossless structural re-serialization, not image recompression. It does not downsample embedded images, so a PDF may become smaller, stay the same size, or grow. The output report shows the measured byte difference.
                     </p>
                   </div>
                 </div>
