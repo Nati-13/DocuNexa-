@@ -122,6 +122,47 @@ export async function performPdfOcr(
     throw new Error('This browser OCR beta supports up to 80 PDF pages per run. Split the document into smaller parts so pages are not silently omitted.');
   }
 
+  // Preflight canvas dimensions before loading the OCR WebAssembly worker.
+  // OCR canvases use 2x scale and can otherwise allocate hundreds of MB.
+  const MAX_OCR_CANVAS_SIDE = 8_000;
+  const MAX_OCR_PAGE_PIXELS = 20_000_000;
+  const MAX_OCR_TOTAL_PIXELS = 100_000_000;
+  let estimatedTotalPixels = 0;
+  try {
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
+      const page = await doc.getPage(pageNumber);
+      try {
+        const viewport = page.getViewport({ scale: 2.0 });
+        const width = Math.ceil(viewport.width);
+        const height = Math.ceil(viewport.height);
+        const pixels = width * height;
+        if (
+          !Number.isSafeInteger(pixels) ||
+          width > MAX_OCR_CANVAS_SIDE ||
+          height > MAX_OCR_CANVAS_SIDE ||
+          pixels > MAX_OCR_PAGE_PIXELS
+        ) {
+          throw new Error(
+            'OCR page ' + pageNumber + ' at 2x exceeds the safe canvas size (' +
+            width + '×' + height + ' pixels). Reduce the page dimensions or render it at a lower resolution before OCR.'
+          );
+        }
+        estimatedTotalPixels += pixels;
+        if (estimatedTotalPixels > MAX_OCR_TOTAL_PIXELS) {
+          throw new Error(
+            'OCR document exceeds the 100-million-pixel total processing budget at 2x. Split the document into smaller parts before OCR.'
+          );
+        }
+      } finally {
+        if (typeof page.cleanup === 'function') page.cleanup();
+      }
+    }
+  } catch (cause: any) {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    throw cause;
+  }
+
   // Lazy-load Tesseract.js in a Web Worker. Release the PDF.js document if
   // the worker or its first-use language data cannot be initialized.
   onProgress?.(15, `Initializing OCR WebAssembly engine (${lang === 'amh' ? 'Amharic' : 'English'})...`);
