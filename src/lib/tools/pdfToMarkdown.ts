@@ -41,8 +41,8 @@ export async function convertPdfToMarkdown(
       throw new Error('PDF to Markdown supports up to ' + MAX_PAGES + ' pages per run. Split the PDF into smaller parts; no partial Markdown file was produced.');
     }
 
-    const safeTitle = (baseName || 'Document').replace(/[\\r\\n]+/g, ' ').trim() || 'Document';
-    let mdOutput = '# ' + safeTitle + '\\n\\n';
+    const safeTitle = (baseName || 'Document').replace(/[\r\n]+/g, ' ').trim() || 'Document';
+    let mdOutput = '# ' + safeTitle + '\n\n';
     let totalWords = 0;
     let totalTextItems = 0;
 
@@ -62,11 +62,11 @@ export async function convertPdfToMarkdown(
           throw new Error('PDF to Markdown exceeded the ' + MAX_TOTAL_TEXT_ITEMS + ' text-item safety limit. Select or split a smaller source document.');
         }
         if (items.length === 0) {
-          mdOutput += '<!-- Page ' + p + ': no selectable text -->\\n\\n';
+          mdOutput += '<!-- Page ' + p + ': no selectable text -->\n\n';
           continue;
         }
 
-        mdOutput += '<!-- Page ' + p + ' -->\\n\\n';
+        mdOutput += '<!-- Page ' + p + ' -->\n\n';
 
         // Group text items by Y coordinate into approximate visual lines.
         const lineBuckets: { y: number; fontSize: number; text: string }[] = [];
@@ -98,18 +98,18 @@ export async function convertPdfToMarkdown(
         for (const line of lineBuckets) {
           const text = line.text.trim();
           if (!text) continue;
-          totalWords += text.split(/\\s+/).length;
+          totalWords += text.split(/\s+/).length;
 
-          if (line.fontSize >= 20 || (/^(unit|chapter)\\b/i.test(text) && text.length < 80)) {
-            mdOutput += '\\n## ' + text + '\\n\\n';
+          if (line.fontSize >= 20 || (/^(unit|chapter)\b/i.test(text) && text.length < 80)) {
+            mdOutput += '\n## ' + text + '\n\n';
           } else if (line.fontSize >= 15 && text.length < 90) {
-            mdOutput += '\\n### ' + text + '\\n\\n';
-          } else if (text.startsWith('•') || text.startsWith('-') || /^\\d+\\.\\s/.test(text)) {
-            mdOutput += '- ' + text.replace(/^[•\\-]\\s*/, '') + '\\n';
-          } else if (/^note:\\s*/i.test(text) || /^important:\\s*/i.test(text)) {
-            mdOutput += '> ' + text + '\\n\\n';
+            mdOutput += '\n### ' + text + '\n\n';
+          } else if (text.startsWith('•') || text.startsWith('-') || /^\d+\.\s/.test(text)) {
+            mdOutput += '- ' + text.replace(/^[•\-]\s*/, '') + '\n';
+          } else if (/^note:\s*/i.test(text) || /^important:\s*/i.test(text)) {
+            mdOutput += '> ' + text + '\n\n';
           } else {
-            mdOutput += text + '\\n\\n';
+            mdOutput += text + '\n\n';
           }
 
           if (mdOutput.length > MAX_MARKDOWN_BYTES) {
