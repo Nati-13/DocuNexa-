@@ -29,11 +29,17 @@ The former `NVIDIA_DOCUMENT_MODEL` and `NVIDIA_DOCUMENT_PRICE_*` settings are re
 
 ## Privacy and release gates
 
-**Production AI is currently hard-blocked in code.** `isAiEnabled()` returns `false` whenever `VERCEL_ENV=production`, even if `DOCUNEXA_AI_ENABLED=true`. The current `AiUsageLedger` uses in-memory Maps and is process-local; it cannot provide durable, cross-instance token quotas or a reliable platform spend ceiling on serverless infrastructure. Do not remove this hard block until a persistent shared ledger (with atomic reservations, idempotency, settlement, and concurrency tests), commercial provider terms/pricing, privacy/data-processing review, and an explicit release approval are complete.
+**Production AI remains hard-blocked in code.** `isAiEnabled()` returns `false` whenever `VERCEL_ENV=production`, even if `DOCUNEXA_AI_ENABLED=true`. A local `NODE_ENV=production` process is also blocked unless it is a genuine Vercel Preview deployment. The durable accounting layer is now implemented and deployed to both DocuNexa Production Supabase and the isolated Preview/Staging Supabase project.
+
+The v2 ledger uses PostgreSQL row locks and atomic counters for UTC daily per-actor token quotas and the global monthly spend ceiling. It supports idempotent request reservations, actual-usage settlement, cancellation, fallback-cost increases, and expiry of abandoned reservations after 30 minutes. Anonymous actors use a hashed actor key and are not coerced into `auth.users` UUIDs. The three ledger tables have RLS enabled, no anon/authenticated table grants, and service-role-only RPC execution. The former aggregate-based Phase 2 RPCs are revoked.
+
+Synthetic database verification passed: concurrent reservations for one actor with a one-token daily limit allowed exactly one request; concurrent reservations against a one-mill monthly budget allowed exactly one request; settlement and repeated settlement were idempotent; cancellation and stale-reservation cleanup released counters. Test rows and counters were removed afterward. CI also tests the Vercel runtime path through the Supabase RPC adapter.
+
+**AI is still not approved to run.** No owner-approved values exist for `AI_DAILY_TOKEN_LIMIT_FREE`, `AI_DAILY_TOKEN_LIMIT_STANDARD`, `AI_DAILY_TOKEN_LIMIT_PRO`, `AI_DAILY_TOKEN_LIMIT_LIFETIME`, `AI_DAILY_TOKEN_LIMIT_ADMIN`, or `AI_MONTHLY_SPEND_LIMIT_USD`. Do not invent defaults or enable billing until these values, provider pricing/terms, privacy/data-processing review, and customer-facing data-flow disclosures are approved. The Vercel Preview AI enable flag remains false, the AI kill switch remains true, and no Preview NVIDIA key is configured.
 
 The NVIDIA API Catalog prototype is for internal evaluation with synthetic, non-customer content only. The adapter enforces this on every prototype request: trusted server metadata must set `dataClassification: 'synthetic'`. Customer prompts or support text, document text, PDF bytes, and personal data must not be sent to the prototype endpoint. Production always rejects the prototype hostname and requires an approved commercial endpoint, applicable data-processing terms, pricing, quotas and documented consent before customer content is sent externally.
 
-The AI kill switch remains fail-closed. Do not enable AI in a deployed environment until provider access, pricing/accounting, quotas, security review and data-flow disclosure are approved. Model routing alone does not activate AI or permit sending document contents.
+Model routing alone does not activate AI or permit sending document contents. Do not remove the Production hard block until the owner-approved financial, commercial, privacy, and release gates are complete.
 
 ## Language and quality limitations
 
