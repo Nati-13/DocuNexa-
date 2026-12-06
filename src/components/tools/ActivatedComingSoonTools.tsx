@@ -468,10 +468,18 @@ export function ExtractImagesFromPdfTool() {
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(await file.arrayBuffer()));
-      const doc = await task.promise;
+      let doc: any;
+      try {
+        doc = await task.promise;
+      } catch (cause) {
+        try { await task.destroy(); } catch { /* best-effort cleanup */ }
+        throw cause;
+      }
       const zip = new JSZip();
       const seenXObjects = new Set<string>();
       let totalPixels = 0;
+      let totalPngBytes = 0;
+      const MAX_TOTAL_PNG_BYTES = 100 * 1024 * 1024;
       let extractedCount = 0;
       let skippedCount = 0;
       try {
@@ -482,6 +490,7 @@ export function ExtractImagesFromPdfTool() {
 
         for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
           const page = await doc.getPage(pageNumber);
+          try {
           const operatorList = await page.getOperatorList();
           const pendingImageObjects = new Map<string, Promise<any>>();
           for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex += 1) {
@@ -532,6 +541,10 @@ export function ExtractImagesFromPdfTool() {
               }
 
               const png = await embeddedPdfImageToPng(imageData);
+              totalPngBytes += png.size;
+              if (totalPngBytes > MAX_TOTAL_PNG_BYTES) {
+                throw new Error('Extracted PNG files would exceed the 100 MB combined output limit. Use a smaller source PDF.');
+              }
               pageImageIndex += 1;
               extractedCount += 1;
               zip.file(
@@ -544,7 +557,9 @@ export function ExtractImagesFromPdfTool() {
             }
           }
           setProgress(Math.round(pageNumber / doc.numPages * 100));
-          if (typeof page.cleanup === 'function') page.cleanup();
+          } finally {
+            if (typeof page.cleanup === 'function') page.cleanup();
+          }
         }
       } finally {
         try { await doc.destroy(); } catch { /* best-effort document cleanup */ }
@@ -558,6 +573,9 @@ export function ExtractImagesFromPdfTool() {
       }
 
       const bytes = await zip.generateAsync({ type: 'uint8array' });
+      if (bytes.byteLength > MAX_TOTAL_PNG_BYTES) {
+        throw new Error('The generated image archive exceeds the 100 MB safety limit.');
+      }
       setExtractSummary(
         extractedCount + ' embedded raster image(s) extracted as PNG.' +
         (skippedCount > 0 ? ' ' + skippedCount + ' image object(s) were skipped because their encoding is not supported by this beta.' : '') +
