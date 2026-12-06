@@ -835,7 +835,7 @@ export default function UniversalToolPage() {
 
         // 11. PDF TO EXCEL (Real SheetJS XLSX with Repeated Grid Evidence)
         case 'pdf-to-excel': {
-          const excelOptions = pdfToExcelPages.length > 0 ? { pages: pdfToExcelPages } : undefined;
+          const excelOptions = pdfToExcelScope === 'all' ? undefined : { pages: pdfToExcelPages };
           const excelRes = await convertPdfToExcel(
             primaryBuf,
             baseName,
@@ -862,7 +862,7 @@ export default function UniversalToolPage() {
 
         // 12. PDF TO WORD (Genuine .docx Open XML)
         case 'pdf-to-word': {
-          const wordOptions = pdfToWordPages.length > 0 ? { pages: pdfToWordPages } : undefined;
+          const wordOptions = pdfToWordScope === 'all' ? undefined : { pages: pdfToWordPages };
           const wordRes = await convertPdfToWord(
             primaryBuf,
             baseName,
@@ -884,7 +884,7 @@ export default function UniversalToolPage() {
 
         // 13. PDF TO POWERPOINT (Real .pptx Slide Deck)
         case 'pdf-to-powerpoint': {
-          const pptOptions = pdfToPowerPointPages.length > 0 ? { pages: pdfToPowerPointPages } : undefined;
+          const pptOptions = pdfToPowerPointScope === 'all' ? undefined : { pages: pdfToPowerPointPages };
           const pptRes = await convertPdfToPowerPoint(
             primaryBuf,
             baseName,
@@ -1037,7 +1037,7 @@ export default function UniversalToolPage() {
           const formatMime = pdfToJpgFormat === 'png' ? 'image/png' : 'image/jpeg';
           const ext = pdfToJpgFormat === 'png' ? 'png' : 'jpg';
           setProcessingStatus(`Rendering pages to ${pdfToJpgScale}x ${pdfToJpgFormat.toUpperCase()} images...`);
-          const pagesToRender = pdfToJpgPages.length > 0 ? pdfToJpgPages : undefined;
+          const pagesToRender = pdfToJpgScope === 'all' ? undefined : pdfToJpgPages;
           const images = await pdfToImages(
             primaryBuf,
             {
@@ -1761,35 +1761,7 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToJpgPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToJpgPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToJpgScope('all');
-                            setPdfToJpgPages([]);
-                          } else {
-                            setPdfToJpgScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToJpgPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-jpg', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
@@ -1915,35 +1887,7 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToWordPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToWordPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToWordScope('all');
-                            setPdfToWordPages([]);
-                          } else {
-                            setPdfToWordScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToWordPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-word', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
@@ -2024,35 +1968,7 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToExcelPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToExcelPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToExcelScope('all');
-                            setPdfToExcelPages([]);
-                          } else {
-                            setPdfToExcelScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToExcelPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-excel', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
@@ -2133,35 +2049,7 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToPowerPointPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToPowerPointPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToPowerPointScope('all');
-                            setPdfToPowerPointPages([]);
-                          } else {
-                            setPdfToPowerPointScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToPowerPointPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-powerpoint', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
