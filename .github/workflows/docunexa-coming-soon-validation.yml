@@ -11,6 +11,7 @@ on:
       - ".github/workflows/docunexa-coming-soon-validation.yml"
       - "src/app/page.tsx"
       - "src/app/tools/[slug]/page.tsx"
+      - "src/app/tools/pdf-unit-cutter/page.tsx"
       - "src/app/tools/page.tsx"
       - "src/app/tools/layout.tsx"
       - "src/app/sitemap.ts"
@@ -18,6 +19,12 @@ on:
       - "src/app/api/ai/tool-planner/route.ts"
       - "src/components/tools/ActivatedComingSoonTools.tsx"
       - "src/components/tools/RedactPdfTool.tsx"
+      - "src/components/tools/CropPdfTool.tsx"
+      - "src/components/tools/SignPdfTool.tsx"
+      - "src/components/tools/RotatePdfTool.tsx"
+      - "src/components/tools/PageNumbersTool.tsx"
+      - "src/components/tools/WatermarkPdfTool.tsx"
+      - "src/components/tools/ComparePdfTool.tsx"
       - "src/components/pdf/PdfWorkspace.tsx"
       - "src/components/tools/EditPdfTool.tsx"
       - "src/components/tools/PdfToPdfaTool.tsx"
@@ -29,6 +36,7 @@ on:
       - "src/lib/tools/pdfToPdfA.ts"
       - "test/repair-pdf-verification.test.ts"
       - "test/beta-tool-integrity.test.ts"
+      - "test/test-conversions.test.ts"
       - "src/config/seoInventory.ts"
       - "test/true-pdf-redaction.test.ts"
       - "test/seo-inventory.test.ts"
@@ -39,6 +47,13 @@ on:
       - "src/config/comingSoonTools.ts"
       - "src/lib/pdfEngine.ts"
       - "src/lib/tools/compressPdf.ts"
+      - "src/lib/tools/pdfForms.ts"
+      - "src/lib/tools/pdfPageSelection.ts"
+      - "src/lib/tools/pdfToWord.ts"
+      - "src/lib/tools/pdfToExcel.ts"
+      - "src/lib/tools/pdfToPowerPoint.ts"
+      - "src/lib/tools/pdfToMarkdown.ts"
+      - "src/lib/tools/scanToPdf.ts"
       - "test/batch-pdf-processing.test.ts"
       - "test/coming-soon-tools.test.ts"
       - "src/lib/ai/gateway.ts"
@@ -98,6 +113,8 @@ jobs:
         run: npm test -- repair-pdf-verification
       - name: Beta tool file-output integrity
         run: npm test -- beta-tool-integrity
+      - name: PDF conversion and form round-trip regression
+        run: npm test -- test-conversions
       - name: SEO and beta disclosure regression
         run: |
           npm test -- seo-inventory
