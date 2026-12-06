@@ -161,7 +161,12 @@ export function PdfFormsTool() {
               ? formFields.map((f, i) => ({
                   name: f.name,
                   type: (f.type as any) || 'text',
-                  rect: { x: 30, y: 100 + i * 40, width: 220, height: 26 },
+                  rect: {
+                x: 30,
+                y: 100 + i * 40,
+                width: 220,
+                height: f.type === 'radio' ? Math.max(40, (f.options?.length || 0) * 22) : 26,
+              },
                   value: formValues[f.name] ?? '',
                   options: f.options,
                   onChange: (val) => handleFieldValueChange(f.name, val),
@@ -244,10 +249,29 @@ export function PdfFormsTool() {
                           {Boolean(formValues[field.name]) ? 'Checked' : 'Unchecked'}
                         </span>
                       </label>
+                    ) : field.type === 'radio' && field.options && field.options.length > 0 ? (
+                      <fieldset className="space-y-2 pt-1" disabled={field.isReadOnly}>
+                        <legend className="sr-only">{field.name} choices</legend>
+                        {field.options.map((option, optionIndex) => (
+                          <label key={optionIndex} className="flex items-center gap-2 cursor-pointer text-xs text-ink">
+                            <input
+                              type="radio"
+                              name={'pdf-form-' + field.name}
+                              value={option}
+                              checked={String(formValues[field.name] || '') === option}
+                              disabled={field.isReadOnly}
+                              onChange={() => handleFieldValueChange(field.name, option)}
+                              className="h-4 w-4 border-border text-brand focus:ring-brand"
+                            />
+                            <span>{option}</span>
+                          </label>
+                        ))}
+                      </fieldset>
                     ) : field.type === 'dropdown' && field.options && field.options.length > 0 ? (
                       <select
                         value={(formValues[field.name] as string) || ''}
                         onChange={(e) => handleFieldValueChange(field.name, e.target.value)}
+                        disabled={field.isReadOnly}
                         className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-surface text-ink"
                       >
                         {field.options.map((opt, oIdx) => (
