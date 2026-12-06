@@ -453,10 +453,16 @@ export default function UniversalToolPage() {
         try {
           const pdfjs = await getPdfJs();
           const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(buffers[0].slice(0)));
-          const pdfDoc = await loadingTask.promise;
-          setTotalPages(pdfDoc.numPages);
-          if (tool.id === 'organize-pdf') {
-            setOrganizeConfigs(Array.from({ length: pdfDoc.numPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 })));
+          let pdfDoc: any = null;
+          try {
+            pdfDoc = await loadingTask.promise;
+            setTotalPages(pdfDoc.numPages);
+            if (tool.id === 'organize-pdf') {
+              setOrganizeConfigs(Array.from({ length: pdfDoc.numPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 })));
+            }
+          } finally {
+            try { if (pdfDoc && typeof pdfDoc.destroy === 'function') await pdfDoc.destroy(); } catch { /* best-effort cleanup */ }
+            try { if (typeof loadingTask.destroy === 'function') await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
           }
         } catch (previewErr) {
           // If the tool is repair-pdf or file is damaged, don't crash preview initialization
@@ -734,17 +740,13 @@ export default function UniversalToolPage() {
           if (new Set(configuredPages).size !== configuredPages.length) {
             throw new Error('Organize PDF contains a duplicate page. Each source page can appear only once.');
           }
-          const configsToRun =
-            organizeConfigs.length > 0
-              ? organizeConfigs.map((cfg) => ({
-                  pageIndex: cfg.pageNumber - 1,
-                  rotation: cfg.rotation,
-                }))
-              : Array.from({ length: totalPages }, (_, i) => ({ pageIndex: i, rotation: 0 }));
-
-          if (configsToRun.length === 0) {
-            throw new Error('Organize PDF requires at least one page in the compiled document.');
+          if (organizeConfigs.length === 0) {
+            throw new Error('Organize PDF has no pages selected. Restore at least one page before processing.');
           }
+          const configsToRun = organizeConfigs.map((cfg) => ({
+            pageIndex: cfg.pageNumber - 1,
+            rotation: cfg.rotation,
+          }));
 
           const organizedBytes = await organizePdfPages(primaryBuf, configsToRun);
           setProgress(100);
