@@ -109,6 +109,7 @@ import {
   SUPPORTED_LANGUAGES_MATRIX
 } from '@/lib/tools/translationProvider';
 import { convertPdfToMarkdown, MarkdownResult } from '@/lib/tools/pdfToMarkdown';
+import { compileScanFilesToPdf } from '@/lib/tools/scanToPdf';
 import { getToolDefinition } from '@/lib/tools/toolRegistry';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -1105,21 +1106,17 @@ export default function UniversalToolPage() {
           break;
         }
 
-        // 26. SCAN TO PDF (Compile camera / scanner images into PDF)
+        // 26. SCAN TO PDF (Compile an ordered mix of captured images and PDFs)
         case 'scan-to-pdf': {
-          setProgress(40);
-          setProcessingStatus('Converting scan captures into PDF document...');
-          const isAllImages = selectedFiles.every((f) =>
-            f.type.startsWith('image/') || /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i.test(f.name)
+          setProgress(10);
+          setProcessingStatus('Converting image captures and validating PDF inputs in selection order...');
+          const resultBytes = await compileScanFilesToPdf(
+            selectedFiles.map((file, index) => ({
+              buffer: freshBuffers[index],
+              name: file.name,
+              type: file.type,
+            }))
           );
-          let resultBytes: Uint8Array;
-          if (isAllImages) {
-            resultBytes = await imagesToPdf(selectedFiles, (cur, tot) => {
-              setProgress(Math.round(20 + (cur / tot) * 75));
-            });
-          } else {
-            resultBytes = await mergePdfs(freshBuffers);
-          }
           setProgress(100);
           setResultFiles([
             {
