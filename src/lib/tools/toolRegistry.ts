@@ -293,8 +293,8 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     category: 'edit',
     inputType: ['.pdf'],
     outputType: '.pdf',
-    classification: 'FULLY WORKING',
-    limitations: 'Requires interactive AcroForm fields. Static scanned documents cannot be converted into interactive forms automatically.',
+    classification: 'PARTIALLY WORKING',
+    limitations: 'Requires interactive AcroForm fields. Static scanned documents cannot be converted into interactive forms automatically. Text-field appearance depends on the font embedded in the source form; unsupported scripts are rejected without discarding characters.',
     verificationMethod: 'pdf-lib getForm() detection and field update verification',
   },
 
