@@ -1,3 +1,4 @@
+import { strict as strictAssert } from 'node:assert';
 import { PDFDocument, rgb } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
@@ -464,15 +465,15 @@ async function runConversionsAndAcceptanceTests() {
     assert('Dropdown selection persisted', reloadedForm.getDropdown('department').getSelected()[0] === 'Engineering', 'Dropdown selected requested valid option');
     assert('Radio group selection persisted', reloadedForm.getRadioGroup('preferredContact').getSelected() === 'Phone', 'Radio group selected requested valid option');
 
-    await assert.rejects(
+    await strictAssert.rejects(
       () => fillPdfForm(formPdfBytes, { preferredContact: 'Fax' }, 'invalid-radio-choice'),
       /radio choice.*not a valid option/i
     );
-    await assert.rejects(
+    await strictAssert.rejects(
       () => fillPdfForm(formPdfBytes, { department: 'Not a real department' }, 'invalid-option'),
       /not a valid option/i
     );
-    await assert.rejects(
+    await strictAssert.rejects(
       () => fillPdfForm(formPdfBytes, { fullName: 'አማርኛ' }, 'unsupported-script'),
       /cannot be represented by this PDF form field font.*no characters were replaced/i
     );
