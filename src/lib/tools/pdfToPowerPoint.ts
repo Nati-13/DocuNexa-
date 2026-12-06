@@ -26,6 +26,15 @@ export async function convertPdfToPowerPoint(
 ): Promise<PowerPointConversionResult> {
   onProgress?.(10, 'Initializing PDF slide renderer...');
 
+  // Load the PPTX writer before opening the source PDF; failures here must
+  // not leave a PDF.js document or worker allocated.
+  const pptxModule = await import('pptxgenjs');
+  const PptxGen = (pptxModule as any).default || pptxModule;
+  const pptx = new PptxGen();
+  pptx.layout = 'LAYOUT_16x9';
+  pptx.title = baseName;
+  pptx.author = 'DocuNexa Free PDF Suite';
+
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(pdfBuffer));
   let doc: any;
@@ -51,15 +60,6 @@ export async function convertPdfToPowerPoint(
     try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
     throw cause;
   }
-
-  // Import pptxgenjs dynamically
-  const pptxModule = await import('pptxgenjs');
-  const PptxGen = (pptxModule as any).default || pptxModule;
-  const pptx = new PptxGen();
-
-  pptx.layout = 'LAYOUT_16x9';
-  pptx.title = baseName;
-  pptx.author = 'DocuNexa Free PDF Suite';
 
   try {
     for (let i = 0; i < effectivePages.length; i++) {
