@@ -1,0 +1,82 @@
+name: DocuNexa Dependency Advisory Audit
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/docunexa-dependency-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Full and production dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run full dependency audit
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > full-audit.json
+          echo "Full audit command exit code: $?"
+          npm audit --omit=dev --json > production-audit.json
+          echo "Production-only audit command exit code: $?"
+          exit 0
+
+      - name: Summarize advisory details
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          function readAudit(path, label) {
+            let audit;
+            try {
+              audit = JSON.parse(fs.readFileSync(path, 'utf8'));
+            } catch (error) {
+              console.log(JSON.stringify({
+                label,
+                parseError: String(error),
+                rawTail: fs.existsSync(path) ? fs.readFileSync(path, 'utf8').slice(-3000) : 'missing'
+              }, null, 2));
+              return;
+            }
+
+            const vulnerabilities = Object.entries(audit.vulnerabilities || {}).map(([name, item]) => ({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              via: (item.via || []).map((entry) =>
+                typeof entry === 'string'
+                  ? entry
+                  : { title: entry.title, url: entry.url, range: entry.range, source: entry.source }
+              ),
+              fixAvailable: item.fixAvailable ?? null
+            }));
+
+            console.log(JSON.stringify({
+              label,
+              counts: audit.metadata?.vulnerabilities ?? null,
+              packageCount: vulnerabilities.length,
+              vulnerabilities,
+              auditError: audit.error ?? null
+            }, null, 2));
+          }
+
+          readAudit('full-audit.json', 'all dependencies');
+          readAudit('production-audit.json', 'production dependencies only');
+          NODE
