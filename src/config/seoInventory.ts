@@ -275,15 +275,15 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'optimize',
     title: 'Compress PDF Online — Reduce PDF File Size Privately | DocuNexa',
     description:
-      'Reduce PDF file size while preserving readability. Choose from low, balanced, or strong compression profiles with honest byte delta reporting.',
+      'Losslessly re-serialize PDF structures using standard or object-stream serialization, verify output with two parsers, and show the measured byte delta—even when the file becomes larger.',
     h1: 'Compress PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/compress-pdf`,
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'PDF (.pdf)',
     whatItDoes:
-      'Compress PDF optimizes internal PDF structures, stream dictionaries, and embedded objects to reduce overall file size for easier sharing.',
+      'Compress PDF re-serializes the PDF structure without downsampling embedded images. It measures the exact byte delta and may produce a smaller, unchanged, or larger file.',
     capabilities: [
-      'Two selectable lossless serialization profiles: standard PDF serialization and object-stream compaction',
+      'Two selectable lossless serialization profiles: standard PDF serialization and object-stream compaction with measured byte delta reporting',
       'PDF object-stream compaction without rasterizing pages or downsampling embedded images',
       'Dual-parser verification (PDF.js + pdf-lib) ensuring structural document validity',
       'Measured original and output byte counts; reports when the file is unchanged or becomes larger',
@@ -294,7 +294,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     howToSteps: [
       'Upload your PDF file into the dropzone.',
-      'Select your desired optimization level (Low, Balanced, or Strong).',
+      'Select Standard Serialization or Object-Stream Compaction.',
       'Click "Compress Document" to optimize streams and dictionaries.',
       'Inspect the authentic size reduction report and download the optimized PDF.',
     ],
