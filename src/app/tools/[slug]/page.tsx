@@ -201,6 +201,52 @@ export default function UniversalToolPage() {
     }
   };
 
+  // Revalidate typed page selections whenever the PDF page count changes.
+  // Users can type a selection while the upload is still being analyzed; a
+  // temporary "page 2 is out of range" error must not remain after page count loads.
+  useEffect(() => {
+    const selections: Array<{ toolId: PageSelectionToolId; input: string }> = [
+      { toolId: 'pdf-to-jpg', input: pdfToJpgPageInput },
+      { toolId: 'pdf-to-word', input: pdfToWordPageInput },
+      { toolId: 'pdf-to-excel', input: pdfToExcelPageInput },
+      { toolId: 'pdf-to-powerpoint', input: pdfToPowerPointPageInput },
+    ];
+
+    for (const { toolId, input } of selections) {
+      if (!input.trim()) continue;
+      try {
+        const pages = parsePdfPageSelectionInput(input, totalPages, toolId);
+        setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+        const scope = pages === undefined ? 'all' : 'custom';
+        const selectedPages = pages || [];
+        if (toolId === 'pdf-to-jpg') {
+          setPdfToJpgScope(scope); setPdfToJpgPages(selectedPages);
+        } else if (toolId === 'pdf-to-word') {
+          setPdfToWordScope(scope); setPdfToWordPages(selectedPages);
+        } else if (toolId === 'pdf-to-excel') {
+          setPdfToExcelScope(scope); setPdfToExcelPages(selectedPages);
+        } else {
+          setPdfToPowerPointScope(scope); setPdfToPowerPointPages(selectedPages);
+        }
+      } catch (cause) {
+        setPageSelectionErrors((previous) => ({
+          ...previous,
+          [toolId]: cause instanceof Error ? cause.message : 'Invalid page selection.',
+        }));
+        if (toolId === 'pdf-to-jpg') setPdfToJpgPages([]);
+        else if (toolId === 'pdf-to-word') setPdfToWordPages([]);
+        else if (toolId === 'pdf-to-excel') setPdfToExcelPages([]);
+        else setPdfToPowerPointPages([]);
+      }
+    }
+  }, [
+    totalPages,
+    pdfToJpgPageInput,
+    pdfToWordPageInput,
+    pdfToExcelPageInput,
+    pdfToPowerPointPageInput,
+  ]);
+
   const validateSuggestedPageSelection = (
     toolId: PageSelectionToolId,
     scope: 'all' | 'single' | 'range' | 'custom',
