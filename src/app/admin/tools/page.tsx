@@ -153,12 +153,12 @@ export default function AdminToolAccessPage() {
 
       {/* Overview Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-md bg-surface border border-border space-y-1">
+        <div className="admin-glass-surface p-4 rounded-md space-y-1">
           <span className="text-xs font-medium text-muted">Total Registered Tools</span>
           <p className="text-2xl font-extrabold text-ink">{totalCount}</p>
         </div>
 
-        <div className="p-4 rounded-md bg-surface border border-border space-y-1">
+        <div className="admin-glass-surface p-4 rounded-md space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">Public (No Sign-up)</span>
             <span className="p-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
@@ -170,7 +170,7 @@ export default function AdminToolAccessPage() {
           </p>
         </div>
 
-        <div className="p-4 rounded-md bg-surface border border-border space-y-1">
+        <div className="admin-glass-surface p-4 rounded-md space-y-1">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">Sign-up Required</span>
             <span className="p-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">

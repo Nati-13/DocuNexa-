@@ -1,8 +1,13 @@
-import { type NextRequest } from 'next/server';
+import { type NextFetchEvent, type NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
+import { enforceIpAccess, monitorIpAccessDryRun } from '@/lib/security/ipAccessMonitor';
 
-export async function middleware(request: NextRequest) {
-  return await updateSession(request);
+export async function middleware(request: NextRequest, event: NextFetchEvent) {
+  const accessResponse = await enforceIpAccess(request);
+  if (accessResponse) return accessResponse;
+  const response = await updateSession(request);
+  event.waitUntil(monitorIpAccessDryRun(request).catch(() => undefined));
+  return response;
 }
 
 export const config = {
