@@ -1,5 +1,6 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import { sanitizeDownloadFilename } from '../downloadContract';
+import { resolvePdfPageSelection } from './pdfPageSelection';
 
 export interface ExcelConversionResult {
   success: boolean;
@@ -65,10 +66,7 @@ export async function convertPdfToExcel(
   const allPreviewRows: string[][] = [];
   const warnings: string[] = [];
 
-  const pagesToProcess =
-    options?.pages && Array.isArray(options.pages) && options.pages.length > 0
-      ? options.pages.filter((p) => p >= 1 && p <= totalPages)
-      : Array.from({ length: totalPages }, (_, i) => i + 1);
+  const pagesToProcess = resolvePdfPageSelection(options?.pages, totalPages, 'PDF to Excel');
 
   let processedCount = 0;
   try {
