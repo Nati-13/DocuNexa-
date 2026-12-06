@@ -12,6 +12,7 @@ export interface ToolDailyQuotaView {
   used: number | null;
   remaining: number | null;
   resetAt: string;
+  message?: string;
 }
 
 
@@ -106,7 +107,7 @@ export function getToolDailyRunLimit(toolId: string, tier: ToolQuotaTier): numbe
 
 export function getDailyRunLimitSummary(tier: ToolQuotaTier): string {
   const limits = DAILY_TOOL_RUN_LIMITS[tier];
-  return `${limits.light} light-text / ${limits.standard} standard PDF / ${limits.conversion} conversion / ${limits.heavy} resource-intensive runs per tool per day`;
+  return `Light text: ${limits.light} runs/day · Standard PDF: ${limits.standard} runs/day · Conversions: ${limits.conversion} runs/day · Resource-intensive: ${limits.heavy} runs/day (each tool has its own allowance; resets at 00:00 UTC)`;
 }
 
 export function getToolQuotaPolicyCoverage(): { publicTools: number; missing: string[]; extra: string[] } {
