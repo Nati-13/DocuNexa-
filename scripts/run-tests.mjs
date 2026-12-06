@@ -27,6 +27,7 @@ export const TEST_SUITES = [
   'test/coming-soon-tools.test.ts',
   'test/tool-daily-usage-quota.test.ts',
   'test/rate-limit-migration-security.test.ts',
+  'test/ai-request-entitlements.test.ts',
   'test/batch-pdf-processing.test.ts',
   'test/repair-pdf-verification.test.ts',
   'test/beta-tool-integrity.test.ts',
