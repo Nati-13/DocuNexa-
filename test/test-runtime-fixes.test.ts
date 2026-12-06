@@ -673,7 +673,10 @@ async function runRuntimeVerification() {
 
   // 36. Document Summarizer: Scanned Document Zero-Fabrication
   const sumScanned = await summarizePdfDocument(
-    scannedPdfBuf.buffer.slice(scannedPdfBuf.byteOffset, scannedPdfBuf.byteOffset + scannedPdfBuf.byteLength) as ArrayBuffer,
+    scannedImageOnlyBuffer.buffer.slice(
+      scannedImageOnlyBuffer.byteOffset,
+      scannedImageOnlyBuffer.byteOffset + scannedImageOnlyBuffer.byteLength
+    ) as ArrayBuffer,
     'scanned'
   );
   assert(
