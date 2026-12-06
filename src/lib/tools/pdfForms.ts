@@ -71,21 +71,27 @@ export async function detectPdfFormFields(pdfBuffer: ArrayBuffer): Promise<Detec
       let options: string[] | undefined;
       const isReadOnly = typeof f.isReadOnly === 'function' ? f.isReadOnly() : false;
 
+      const selectedValue = typeof f.getSelected === 'function' ? f.getSelected() : undefined;
+
       if (ctorName === 'PDFTextField' || typeof f.getText === 'function') {
         type = 'text';
         value = typeof f.getText === 'function' ? f.getText() || '' : '';
       } else if (ctorName === 'PDFCheckBox' || typeof f.isChecked === 'function') {
         type = 'checkbox';
         value = typeof f.isChecked === 'function' ? f.isChecked() : false;
-      } else if (ctorName === 'PDFRadioGroup') {
+      } else if (
+        ctorName === 'PDFRadioGroup' ||
+        (typeof f.getOptions === 'function' && typeof f.getSelected === 'function' && !Array.isArray(selectedValue))
+      ) {
+        // Constructor names can be minified in production builds. A radio group returns
+        // one selected string (or undefined); dropdown/list fields return an array.
         type = 'radio';
         options = typeof f.getOptions === 'function' ? f.getOptions() : [];
-        value = typeof f.getSelected === 'function' ? f.getSelected() || '' : '';
+        value = typeof selectedValue === 'string' ? selectedValue : '';
       } else if (ctorName === 'PDFDropdown' || ctorName === 'PDFOptionList' || typeof f.getOptions === 'function') {
         type = 'dropdown';
         options = typeof f.getOptions === 'function' ? f.getOptions() : [];
-        const selected = typeof f.getSelected === 'function' ? f.getSelected() : [];
-        value = Array.isArray(selected) ? (selected[0] || '') : String(selected || '');
+        value = Array.isArray(selectedValue) ? (selectedValue[0] || '') : String(selectedValue || '');
       }
 
       fields.push({
