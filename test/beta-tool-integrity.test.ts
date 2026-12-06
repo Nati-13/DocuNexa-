@@ -15,6 +15,7 @@ import { convertPdfToWord } from '../src/lib/tools/pdfToWord';
 import { convertPdfToPowerPoint as convertPdfToPptx } from '../src/lib/tools/pdfToPowerPoint';
 import { convertPdfToExcel } from '../src/lib/tools/pdfToExcel';
 import { parsePdfPageSelectionInput, resolvePdfPageSelection } from '../src/lib/tools/pdfPageSelection';
+import { compileScanFilesToPdf } from '../src/lib/tools/scanToPdf';
 
 function toArrayBuffer(value: Uint8Array | ArrayBuffer): ArrayBuffer {
   if (value instanceof ArrayBuffer) return value;
@@ -394,6 +395,25 @@ async function run() {
     await assert.rejects(
       () => preparePdfA(toArrayBuffer(bytes), 'unembedded-font'),
       /PDF\/A-2b preflight did not pass/i
+    );
+  });
+
+  await test('Scan to PDF: mixed PDF and image files preserve selection order without sending image bytes to PDF merge', async () => {
+    const firstPdf = toArrayBuffer(await createTextPdf(['SCAN_ORDER_FIRST_PDF_SENTINEL']));
+    const lastPdf = toArrayBuffer(await createTextPdf(['SCAN_ORDER_LAST_PDF_SENTINEL']));
+    const output = await compileScanFilesToPdf([
+      { buffer: firstPdf, name: 'first.pdf', type: 'application/pdf' },
+      { buffer: makeTinyPng(), name: 'middle.png', type: 'image/png' },
+      { buffer: lastPdf, name: 'last.pdf', type: 'application/pdf' },
+    ]);
+    const pages = await extractPdfPages(output);
+    assert.equal(pages.length, 3);
+    assert.match(pages[0], /SCAN_ORDER_FIRST_PDF_SENTINEL/);
+    assert.equal(pages[1].trim(), '', 'The middle scanned-image page should not be reordered or replaced by a PDF page.');
+    assert.match(pages[2], /SCAN_ORDER_LAST_PDF_SENTINEL/);
+    await assert.rejects(
+      () => compileScanFilesToPdf([{ buffer: new TextEncoder().encode('not a PDF or image').buffer, name: 'invalid.bin' }]),
+      /unsupported file type/i
     );
   });
 
