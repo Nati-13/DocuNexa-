@@ -29,7 +29,7 @@ The former `NVIDIA_DOCUMENT_MODEL` and `NVIDIA_DOCUMENT_PRICE_*` settings are re
 
 ## Privacy and release gates
 
-**Production AI remains hard-blocked in code.** `isAiEnabled()` returns `false` whenever `VERCEL_ENV=production`, even if `DOCUNEXA_AI_ENABLED=true`. A local `NODE_ENV=production` process is also blocked unless it is a genuine Vercel Preview deployment. The durable accounting layer is now implemented and deployed to both DocuNexa Production Supabase and the isolated Preview/Staging Supabase project.
+**Deployed Production AI remains hard-blocked in code.** `isAiEnabled()` returns `false` whenever `VERCEL_ENV=production`, even if `DOCUNEXA_AI_ENABLED=true`. Vercel Preview and any local `NODE_ENV=production` server use the persistent Supabase ledger; the existing database environment guard forces local production-mode builds onto the isolated Staging Supabase project and blocks accidental local access to Production. The durable accounting layer is now implemented and deployed to both DocuNexa Production Supabase and the isolated Preview/Staging Supabase project.
 
 The v2 ledger uses PostgreSQL row locks and atomic counters for UTC daily per-actor token quotas and the global monthly spend ceiling. It supports idempotent request reservations, actual-usage settlement, cancellation, fallback-cost increases, and expiry of abandoned reservations after 30 minutes. Anonymous actors use a hashed actor key and are not coerced into `auth.users` UUIDs. The three ledger tables have RLS enabled, no anon/authenticated table grants, and service-role-only RPC execution. The former aggregate-based Phase 2 RPCs are revoked.
 
