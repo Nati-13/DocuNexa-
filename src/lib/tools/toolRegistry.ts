@@ -114,7 +114,7 @@ export const REGISTERED_TOOLS: Record<string, ToolDefinition> = {
     inputType: ['.pdf'],
     outputType: '.pdf',
     classification: 'FULLY WORKING',
-    limitations: 'Pre-compressed documents may not shrink further; actual delta reported without fabrication.',
+    limitations: 'Lossless object-stream re-serialization only; embedded images are not recompressed and the output can be the same size or larger. The exact byte delta is reported.',
     verificationMethod: 'Byte size comparison and parseable PDF output check',
   },
   'repair-pdf': {
