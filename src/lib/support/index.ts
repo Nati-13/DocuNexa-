@@ -169,48 +169,57 @@ export async function persistSupportTicket(
     // Fall back to admin_audit_logs if migration is missing.
   }
 
-  // Fallback: Persist into admin_audit_logs table
+  // Compatibility path for older Production schemas. Keep support content in
+  // support_tickets; admin_audit_logs is an audit trail, not a customer-content store.
   try {
-    const fallbackId = `DNX-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-    const { error: auditError } = await admin
-      .from('admin_audit_logs')
+    const { data: legacyTicket, error: legacyInsertError } = await admin
+      .from('support_tickets')
       .insert({
-        admin_user_id: null,
-        action: 'support_ticket_submitted',
-        metadata: {
-          id: fallbackId,
-          ticket_ref: fallbackId,
-          name: ticket.name,
-          email: ticket.email,
-          category: ticket.category,
-          subject: ticket.subject,
-          message: ticket.message,
-          priority,
-          channel,
-          userId: ticket.userId || null,
-          status: 'open',
-          submittedAt: nowIso,
-        },
-        reason: `Support request [${ticket.category}]: ${ticket.subject} from ${ticket.email}`,
-      });
+        user_id: ticket.userId || null,
+        name: ticket.name,
+        email: ticket.email,
+        category: ticket.category,
+        subject: ticket.subject,
+        message: ticket.message,
+        status: 'open',
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select('id')
+      .single();
 
-    if (!auditError) {
+    if (legacyInsertError || !legacyTicket?.id) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'SUPPORT_LEGACY_TICKET_INSERT_FAILED',
+        message: legacyInsertError?.message || 'Legacy-compatible support ticket insert returned no row.',
+        route: '/api/support',
+      });
       return {
-        success: true,
-        ticketId: fallbackId,
-        ticketRef: fallbackId,
-        source: 'audit_logs',
+        success: false,
+        error: 'Failed to save your support request. Please try again later.',
       };
     }
 
+    const legacyTicketId = String(legacyTicket.id);
     return {
-      success: false,
-      error: auditError.message || 'Failed to persist support ticket in database.',
+      success: true,
+      ticketId: legacyTicketId,
+      ticketRef: `DNX-${legacyTicketId.slice(0, 8).toUpperCase()}`,
+      source: 'tickets',
     };
-  } catch (err: any) {
+  } catch (cause) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_LEGACY_TICKET_INSERT_FAILED',
+      message: cause instanceof Error ? cause.message : 'Legacy-compatible support ticket insert failed.',
+      route: '/api/support',
+    });
     return {
       success: false,
-      error: err.message || 'Database error persisting support ticket.',
+      error: 'Failed to save your support request. Please try again later.',
     };
   }
 }
@@ -249,7 +258,7 @@ export async function appendTicketMessage(params: {
 
   let ticketQuery = admin
     .from('support_tickets')
-    .select('id, user_id, first_human_response_at, status, channel, ticket_ref, admin_notes')
+    .select('*')
     .eq('id', params.ticketId);
 
   if (params.senderRole === 'customer') {
@@ -271,11 +280,19 @@ export async function appendTicketMessage(params: {
 
   // 2. Locate or create conversation for the ticket
   let convId: string | null = null;
-  const { data: convRows } = await admin
+  const { data: convRows, error: conversationLookupError } = await admin
     .from('support_conversations')
     .select('id, channel, telegram_chat_id')
     .eq('ticket_id', params.ticketId)
     .limit(1);
+
+  if (conversationLookupError) {
+    return {
+      success: false,
+      error: 'Support conversation replies are unavailable until the support-chat database migration is applied.',
+      statusCode: 503,
+    };
+  }
 
   if (convRows && convRows.length > 0) {
     convId = convRows[0].id;
@@ -315,7 +332,11 @@ export async function appendTicketMessage(params: {
     .single();
 
   if (msgErr || !msgData?.id) {
-    return { success: false, error: msgErr?.message || 'Failed to save message.', statusCode: 500 };
+    return {
+      success: false,
+      error: 'Support conversation storage is unavailable. Please try again later.',
+      statusCode: 503,
+    };
   }
 
   // 4. Update ticket lifecycle
