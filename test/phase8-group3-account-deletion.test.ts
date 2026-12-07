@@ -654,7 +654,7 @@ function createTestMockServerClient(options: {
       'Migration comments must NOT claim unverified 7-year statutory rules'
     );
 
-    assert.match(retentionCompatibilityMigration, /ALTER TABLE public\.coupon_redemptions ALTER COLUMN user_id DROP NOT NULL/i);
+    assert.match(retentionCompatibilityMigration, /ALTER TABLE public\.coupon_redemptions\s+ALTER COLUMN user_id DROP NOT NULL/i);
     assert.match(retentionCompatibilityMigration, /coupon_redemptions_user_id_fkey[\s\S]*?ON DELETE SET NULL/i);
     assert.match(retentionCompatibilityMigration, /CREATE OR REPLACE FUNCTION public\.unlink_account_ai_usage_v2/i);
     assert.match(retentionCompatibilityMigration, /v_actor_id text := 'deleted:'/i);
