@@ -605,6 +605,9 @@ function createTestMockServerClient(options: {
     assert.match(modalContent, /hasMfaEnrolled/, 'Must support conditional MFA TOTP code input');
     assert.match(modalContent, /reauth-totp/, 'Must provide TOTP input ID');
     assert.match(modalContent, /UNCONFIRMED/, 'Must disclose statutory retention schedule as UNCONFIRMED');
+    assert.doesNotMatch(modalContent, /Statutory Financial Retention/i,
+      'Must not label an unconfirmed retention schedule as an established statutory requirement');
+
     assert.match(modalContent, /treatment of v2 AI-usage identifiers are still under review/i,
       'Must disclose unresolved v2 AI-usage identifier retention treatment');
 

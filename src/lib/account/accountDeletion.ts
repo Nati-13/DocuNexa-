@@ -27,10 +27,10 @@ export interface CredentialVerificationResult {
 }
 
 export const DOCUMENTED_RETENTION_EXCEPTIONS = [
-  'payment_orders_retained_for_statutory_accounting_and_tax_audit_duration_unconfirmed',
+  'payment_orders_retained_pending_accounting_and_legal_retention_review',
   'blockchain_transaction_hashes_permanently_immutable_on_public_blockchains',
-  'legal_terms_acceptance_timestamp_and_hash_retained_for_regulatory_defense',
-  'support_ticket_technical_diagnostics_retained_with_pii_redacted',
+  'legal_acceptance_records_retained_pending_legal_retention_review',
+  'support_ticket_technical_diagnostics_retained_with_direct_identifiers_redacted',
   'ai_usage_v2_actor_id_retention_treatment_pending_review',
 ];
 
