@@ -74,8 +74,16 @@ async function run() {
   assert.match(bybitCheck, /\.eq\('user_id', profile\.id\)/);
   assert.match(receiptDownload, /\.eq\('user_id', user\.id\)/);
 
+  assert.doesNotMatch(supportLibrary, /admin\.from\('admin_audit_logs'\)/);
+  assert.match(supportLibrary, /Legacy schema-compatible support ticket insert/);
+  assert.match(supportLibrary, /SUPPORT_LEGACY_TICKET_INSERT_FAILED/);
+  assert.match(supportLibrary, /\.select\('\*'\)[\s\S]*\.eq\('id', params\.ticketId\)/);
+  assert.match(supportLibrary, /Support conversation replies are unavailable[\s\S]*statusCode: 503/);
   const adminSupportRoute = read('src/app/api/admin/support/[id]/route.ts');
   assert.match(adminSupportRoute, /if \(!payload \|\| typeof payload !== 'object' \|\| Array\.isArray\(payload\)\)/);
+  assert.match(adminSupportRoute, /!\('priority' in existingTicket\)/);
+  assert.match(adminSupportRoute, /!\('assigned_to' in existingTicket\)/);
+  assert.match(adminSupportRoute, /status: 409/);
   assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
   assert.match(adminSupportRoute, /Unable to persist the support ticket update/);
   assert.match(adminSupportRoute, /status: persistenceFailed \? 500 : 404/);
