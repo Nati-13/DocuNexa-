@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const payload = await req.json().catch(() => ({}));
-    const body =
+    const body: Record<string, unknown> =
       payload && typeof payload === 'object' && !Array.isArray(payload)
         ? { ...payload }
         : {};
