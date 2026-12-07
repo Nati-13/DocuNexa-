@@ -220,7 +220,7 @@ export async function PATCH(
       });
     }
 
-    if (newPriority && (!existingTicket || existingTicket.priority !== newPriority)) {
+    if (newPriority && existingTicket && 'priority' in existingTicket && existingTicket.priority !== newPriority) {
       await logAdminAction({
         adminUserId: adminProfile.id,
         action: 'support_ticket_priority_updated',
@@ -232,7 +232,7 @@ export async function PATCH(
       });
     }
 
-    if (assignedTo !== undefined && (!existingTicket || existingTicket.assigned_to !== assignedTo)) {
+    if (assignedTo !== undefined && existingTicket && 'assigned_to' in existingTicket && existingTicket.assigned_to !== assignedTo) {
       await logAdminAction({
         adminUserId: adminProfile.id,
         action: 'support_ticket_assigned',
