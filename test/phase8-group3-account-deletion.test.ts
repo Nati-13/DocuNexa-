@@ -1538,7 +1538,7 @@ function createTestMockServerClient(options: {
         if (userDeleted) {
           return { data: { user: null }, error: { message: 'User not found', status: 404 } };
         }
-        return { data: { user: { id } }, error: null };
+        return { data: { user: { id, email: 'concurrent@example.com' } }, error: null };
       },
     });
     (admin.auth.admin as any).deleteUser = async (id: string) => {
