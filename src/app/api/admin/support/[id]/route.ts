@@ -96,6 +96,20 @@ export async function PATCH(
       .eq('id', ticketId)
       .single();
 
+    // The live Production schema is older than Staging. Reject fields that
+    // do not exist there instead of letting the UI imply that they were saved.
+    if (existingTicket) {
+      const unsupportedFields: string[] = [];
+      if (newPriority !== undefined && !('priority' in existingTicket)) unsupportedFields.push('priority');
+      if (assignedTo !== undefined && !('assigned_to' in existingTicket)) unsupportedFields.push('assignment');
+      if (unsupportedFields.length > 0) {
+        return NextResponse.json(
+          { error: `This database schema does not support ${unsupportedFields.join(' and ')} yet. Apply the support-ticket schema migration before changing these fields.` },
+          { status: 409 }
+        );
+      }
+    }
+
     // 2. Prepare updates
     const updates: Database['public']['Tables']['support_tickets']['Update'] = { updated_at: nowIso };
     if (newStatus !== undefined) updates.status = newStatus as SupportStatus;
