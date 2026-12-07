@@ -696,6 +696,11 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
       'utf8'
     );
 
+    const receiptRpcMigration = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/20261207000000_receipt_confirmation_trigger_preserve_payment_rpcs.sql'),
+      'utf8'
+    );
+
     assert.ok(accountViewSrc.includes('/api/account/receipts'), 'AccountView must fetch /api/account/receipts');
     assert.ok(accountViewSrc.includes('/download'), 'AccountView must link to authenticated /download endpoint');
     assert.ok(accountViewSrc.includes('/verify-receipt'), 'AccountView must link to /verify-receipt');
@@ -708,7 +713,27 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
     assert.ok(mig2Src.includes('lease_receipt_email_outbox_batch'), 'Migration 2 must define outbox batch lease RPC');
     assert.ok(mig2Src.includes('finalize_receipt_email_outbox'), 'Migration 2 must define outbox finalize RPC');
     assert.ok(mig2Src.includes('REVOKE ALL'), 'Migration 2 must revoke public/anon/authenticated access');
-    console.log('✓ Test 30 Passed: AccountView UI, cron worker wiring & additive recovery migration verified.');
+
+    // Production payment RPCs must be preserved; receipt recovery is attached
+    // through a transactional status-transition trigger instead of RPC rewrites.
+    assert.match(receiptRpcMigration, /CREATE OR REPLACE FUNCTION public\\.confirm_payment_order/i);
+    assert.match(receiptRpcMigration, /CREATE OR REPLACE FUNCTION public\\.admin_approve_payment_atomic/i);
+    const confirmRpcBlock = receiptRpcMigration
+      .split('CREATE OR REPLACE FUNCTION public.confirm_payment_order')[1]
+      ?.split('CREATE OR REPLACE FUNCTION public.admin_approve_payment_atomic')[0] || '';
+    const adminRpcBlock = receiptRpcMigration
+      .split('CREATE OR REPLACE FUNCTION public.admin_approve_payment_atomic')[1]
+      ?.split('CREATE OR REPLACE FUNCTION public.enqueue_receipt_issuance_after_payment_confirmation')[0] || '';
+    assert.ok(confirmRpcBlock.length > 0 && !confirmRpcBlock.includes('enqueue_receipt_issuance_job_tx'),
+      'Restored confirmation RPC must not embed receipt queue behavior');
+    assert.ok(adminRpcBlock.length > 0 && !adminRpcBlock.includes('enqueue_receipt_issuance_job_tx'),
+      'Restored admin approval RPC must not embed receipt queue behavior');
+    assert.match(receiptRpcMigration, /AFTER UPDATE OF status ON public\\.payment_orders/i);
+    assert.match(receiptRpcMigration, /OLD\\.status IS DISTINCT FROM 'confirmed'/i);
+    assert.match(receiptRpcMigration, /PERFORM public\\.enqueue_receipt_issuance_job_tx\\(NEW\\.order_id\\)/i);
+    assert.match(receiptRpcMigration, /SET search_path TO 'pg_catalog', 'public', 'pg_temp'/i);
+    assert.match(receiptRpcMigration, /REVOKE ALL ON FUNCTION public\\.enqueue_receipt_issuance_after_payment_confirmation\\(\\)/i);
+    console.log('✓ Test 30 Passed: AccountView, cron workers, additive recovery, and production-safe RPC/trigger migration verified.');
   }
 
   console.log('--- ALL PHASE 8 GROUP 6 TESTS PASSED ---');
