@@ -425,18 +425,20 @@ async function executeUserDataCleanupStages(params: {
     throw new Error('Cannot safely complete account deletion without the verified email-keyed cleanup stage.');
   }
 
-  // Redact ONLY customer messages in manifest conversations & redact Telegram inquiries.
+  // Redact ALL message text within the deleting user's verified conversations.
+  // Agent replies can repeat customer PII too; source identifiers may also encode
+  // external message IDs, so those are cleared while role/channel/timestamp remain.
   for (const convBatch of chunkIds(manifest.conversationIds)) {
     const { error: redactChatErr } = await (adminClient as any)
       .from('support_chat_messages')
       .update({
         message_text: '[Message redacted upon user account deletion]',
+        source_identifier: null,
       })
-      .in('conversation_id', convBatch)
-      .eq('sender_role', 'customer');
+      .in('conversation_id', convBatch);
 
     if (redactChatErr) {
-      throw new Error(`Failed to redact customer support chat messages: ${redactChatErr.message}`);
+      throw new Error(`Failed to redact support chat messages: ${redactChatErr.message}`);
     }
   }
 

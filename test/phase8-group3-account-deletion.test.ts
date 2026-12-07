@@ -792,7 +792,8 @@ function createTestMockServerClient(options: {
     const chatUpdates = updatedTables['support_chat_messages'] || [];
     assert.ok(chatUpdates.length > 0, 'Must redact support chat messages');
     assert.equal(chatUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
-    assert.equal(chatUpdates[0].filter.sender_role, 'customer', 'Must ONLY redact customer messages');
+    assert.equal(chatUpdates[0].filter.sender_role, undefined, 'Must redact all message roles in the verified conversation');
+    assert.equal(chatUpdates[0].update.source_identifier, null, 'Must clear external message source identifiers');
 
     // Verify conversation IDs included both conversations
     assert.ok(chatUpdates[0].filter.conversation_id.includes('conv_A'));
@@ -1020,7 +1021,8 @@ function createTestMockServerClient(options: {
     const chatUpdates = updatedTables['support_chat_messages'] || [];
     assert.equal(chatUpdates.length, 1);
     assert.equal(chatUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
-    assert.equal(chatUpdates[0].filter.sender_role, 'customer');
+    assert.equal(chatUpdates[0].filter.sender_role, undefined);
+    assert.equal(chatUpdates[0].update.source_identifier, null);
 
     const tgUpdates = updatedTables['telegram_support_tickets'] || [];
     assert.equal(tgUpdates.length, 1);
@@ -1287,8 +1289,12 @@ function createTestMockServerClient(options: {
 
     assert.equal(okChatMessages[0].message_text, '[Message redacted upon user account deletion]');
     assert.equal(okChatMessages[1].message_text, '[Message redacted upon user account deletion]');
-    assert.equal(okChatMessages[2].message_text, 'staff reply preserved');
-    assert.equal(okChatMessages[3].message_text, 'other user intact');
+    assert.equal(okChatMessages[2].message_text, '[Message redacted upon user account deletion]',
+      'Agent replies in the deleting user’s conversations can also contain PII and must be redacted');
+    assert.equal(okChatMessages[3].message_text, 'other user intact',
+      'Messages in another user’s conversation must remain untouched');
+    assert.equal(okChatMessages[0].source_identifier, null);
+    assert.equal(okChatMessages[2].source_identifier, null);
     assert.equal(okTickets[1].user_id, 'usr_other_999');
     assert.equal(okConversations[2].user_id, 'usr_other_999');
     console.log('✓ Test 20 Passed: Manifest discovery, persistence barrier, and isolation verified.');
