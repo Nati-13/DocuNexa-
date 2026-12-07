@@ -64,6 +64,7 @@ async function run() {
       supportRoute.indexOf(ownershipBinding) < supportRoute.indexOf('validateSupportTicketInput(body)'),
     'support submissions must bind account ownership from the server session before validation'
   );
+  assert.match(supportRoute, /payload && typeof payload === 'object' && !Array\.isArray\(payload\)/);
   assert.match(supportRoute, /body\.email = profile\.email/);
 
   const paymentStatus = read('src/app/api/payments/status/[orderId]/route.ts');

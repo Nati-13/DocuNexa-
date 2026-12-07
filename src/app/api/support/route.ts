@@ -62,7 +62,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const payload = await req.json().catch(() => ({}));
+    const body =
+      payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? { ...payload }
+        : {};
 
     // 2. Derive ticket ownership exclusively from the verified server session.
     // Guests may submit tickets, but cannot attach an arbitrary account ID.
