@@ -56,20 +56,34 @@ export async function PATCH(
       return NextResponse.json({ error: 'Ticket ID is required' }, { status: 400 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const newStatus = body?.status;
-    const newPriority = body?.priority;
-    const assignedTo = body?.assigned_to !== undefined ? body.assigned_to : body?.assignedTo;
-    const adminNotes = body?.adminNotes !== undefined ? body.adminNotes : body?.admin_notes;
+    const payload = await req.json().catch(() => null);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return NextResponse.json({ error: 'Invalid support ticket update.' }, { status: 400 });
+    }
+    const body: Record<string, unknown> = payload;
+    const newStatus = body.status;
+    const newPriority = body.priority;
+    const assignedTo = body.assigned_to !== undefined ? body.assigned_to : body.assignedTo;
+    const adminNotes = body.adminNotes !== undefined ? body.adminNotes : body.admin_notes;
 
     const allowedStatuses: SupportStatus[] = ['open', 'in_progress', 'waiting_customer', 'resolved', 'closed'];
-    if (newStatus && !allowedStatuses.includes(newStatus)) {
+    if (newStatus !== undefined && (typeof newStatus !== 'string' || !allowedStatuses.includes(newStatus as SupportStatus))) {
       return NextResponse.json({ error: `Invalid status. Allowed: ${allowedStatuses.join(', ')}` }, { status: 400 });
     }
 
     const allowedPriorities: SupportPriority[] = ['normal', 'high', 'urgent'];
-    if (newPriority && !allowedPriorities.includes(newPriority)) {
+    if (newPriority !== undefined && (typeof newPriority !== 'string' || !allowedPriorities.includes(newPriority as SupportPriority))) {
       return NextResponse.json({ error: `Invalid priority. Allowed: ${allowedPriorities.join(', ')}` }, { status: 400 });
+    }
+
+    if (assignedTo !== undefined && assignedTo !== null && typeof assignedTo !== 'string') {
+      return NextResponse.json({ error: 'Invalid assignee.' }, { status: 400 });
+    }
+    if (adminNotes !== undefined && adminNotes !== null && (typeof adminNotes !== 'string' || adminNotes.length > 5000)) {
+      return NextResponse.json({ error: 'Admin notes must be text no longer than 5,000 characters.' }, { status: 400 });
+    }
+    if (newStatus === undefined && newPriority === undefined && assignedTo === undefined && adminNotes === undefined) {
+      return NextResponse.json({ error: 'No support ticket changes were provided.' }, { status: 400 });
     }
 
     const admin = createAdminSupabaseClient();
@@ -109,51 +123,60 @@ export async function PATCH(
       // Fallback
     }
 
-    // 4. Update audit logs fallback if support_tickets not available
+    // 4. Update the legacy fallback record only when it exists, and verify persistence.
+    let fallbackLookupError: unknown = null;
+    let fallbackRecordFound = false;
     if (!updatedTicket) {
       try {
-        const { data: existingRows } = await admin
+        const { data: existingRows, error: lookupError } = await admin
           .from('admin_audit_logs')
           .select('id, metadata')
           .eq('action', 'support_ticket_submitted')
           .filter('metadata->>id', 'eq', ticketId)
           .limit(1);
 
-        if (existingRows && existingRows.length > 0) {
+        if (lookupError) {
+          fallbackLookupError = lookupError;
+        } else if (existingRows && existingRows.length > 0) {
+          fallbackRecordFound = true;
           const row = existingRows[0];
           const currentMeta = (row.metadata as Record<string, any>) || {};
           const updatedMeta = {
             ...currentMeta,
-            status: newStatus || currentMeta.status || 'open',
-            priority: newPriority || currentMeta.priority || 'normal',
+            status: newStatus !== undefined ? newStatus : currentMeta.status || 'open',
+            priority: newPriority !== undefined ? newPriority : currentMeta.priority || 'normal',
             assigned_to: assignedTo !== undefined ? (assignedTo || null) : currentMeta.assigned_to,
             assigned_at: assignedTo !== undefined ? (assignedTo ? nowIso : null) : currentMeta.assigned_at,
             admin_notes: adminNotes !== undefined ? adminNotes : currentMeta.admin_notes,
             updated_at: nowIso,
           };
-          await admin
+          const { data: updatedRow, error: fallbackUpdateError } = await admin
             .from('admin_audit_logs')
             .update({ metadata: updatedMeta })
-            .eq('id', row.id);
+            .eq('id', row.id)
+            .select('id, metadata')
+            .maybeSingle();
 
-          updatedTicket = {
-            id: ticketId,
-            ...updatedMeta,
-          };
+          if (fallbackUpdateError) {
+            fallbackLookupError = fallbackUpdateError;
+          } else if (updatedRow) {
+            updatedTicket = {
+              id: ticketId,
+              ...(updatedRow.metadata as Record<string, unknown>),
+            };
+          }
         }
-      } catch {
-        // Non-blocking fallback
+      } catch (error) {
+        fallbackLookupError = error;
       }
     }
 
     if (!updatedTicket) {
-      updatedTicket = {
-        id: ticketId,
-        status: newStatus || 'in_progress',
-        priority: newPriority || 'normal',
-        assigned_to: assignedTo || null,
-        admin_notes: adminNotes,
-      };
+      const persistenceFailed = Boolean(fallbackLookupError || existingTicket || fallbackRecordFound);
+      return NextResponse.json(
+        { error: persistenceFailed ? 'Unable to persist the support ticket update.' : 'Support ticket not found.' },
+        { status: persistenceFailed ? 500 : 404 }
+      );
     }
 
     // 5. Emit granular audit logs for each changed attribute
@@ -165,7 +188,6 @@ export async function PATCH(
           ticketId,
           previousStatus: existingTicket?.status || null,
           newStatus,
-          adminEmail: adminProfile.email,
         },
       });
     }
@@ -178,7 +200,6 @@ export async function PATCH(
           ticketId,
           previousPriority: existingTicket?.priority || 'normal',
           newPriority,
-          adminEmail: adminProfile.email,
         },
       });
     }
@@ -191,7 +212,6 @@ export async function PATCH(
           ticketId,
           previousAssignedTo: existingTicket?.assigned_to || null,
           newAssignedTo: assignedTo || null,
-          adminEmail: adminProfile.email,
         },
       });
     }
@@ -202,7 +222,6 @@ export async function PATCH(
         action: 'support_ticket_note_added',
         metadata: {
           ticketId,
-          adminEmail: adminProfile.email,
         },
       });
     }
@@ -216,8 +235,7 @@ export async function PATCH(
         status: newStatus,
         priority: newPriority,
         assignedTo,
-        adminNotes,
-        adminEmail: adminProfile.email,
+        adminNotesChanged: adminNotes !== undefined,
       },
     });
 
