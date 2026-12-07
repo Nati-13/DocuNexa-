@@ -524,6 +524,9 @@ function createTestMockServerClient(options: {
     assert.equal(telegramUpdates[0].update.update_id, null);
     assert.equal(telegramUpdates[0].update.has_media, false);
     assert.equal(telegramUpdates[0].update.media_type, null);
+    assert.equal(telegramUpdates[0].update.delivery_status, 'resolved');
+    assert.equal(telegramUpdates[0].update.ticket_status, 'closed');
+    assert.equal(telegramUpdates[0].update.customer_acknowledged, true);
     assert.equal(telegramUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
     assert.ok(telegramUpdates[0].update.customer_chat_id.startsWith('deleted-chat:'));
     assert.ok((updatedTables['telegram_support_mappings'] || []).length > 0);

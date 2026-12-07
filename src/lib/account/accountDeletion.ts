@@ -456,6 +456,9 @@ async function executeUserDataCleanupStages(params: {
       message_text: '[Message redacted upon user account deletion]',
       has_media: false,
       media_type: null,
+      delivery_status: 'resolved',
+      ticket_status: 'closed',
+      customer_acknowledged: true,
       metadata: {},
       last_error: null,
     })
