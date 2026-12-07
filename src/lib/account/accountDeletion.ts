@@ -481,19 +481,49 @@ async function executeUserDataCleanupStages(params: {
 
   await onStageCompleted?.('stage_2_identity_records_cleaned');
 
-  // STAGE 3: Unlink Support Conversations by verified manifest IDs (Strictly AFTER customer message redaction succeeds)
+  // STAGE 3: Unlink Support Conversations by verified manifest IDs while preserving
+  // the database's channel-specific identifier CHECK constraint. Identifiers are
+  // pseudonymized, not nulled: web/widget require a session ID; Telegram requires
+  // a numeric chat ID.
   for (const convBatch of chunkIds(manifest.conversationIds)) {
-    const { error: unlinkConvErr } = await (adminClient as any)
+    const { data: conversationRows, error: readConversationErr } = await (adminClient as any)
       .from('support_conversations')
-      .update({
-        user_id: null,
-        session_id: null,
-        telegram_chat_id: null,
-      })
+      .select('id,channel')
       .in('id', convBatch);
 
-    if (unlinkConvErr) {
-      throw new Error(`Failed to unlink support conversations: ${unlinkConvErr.message}`);
+    if (readConversationErr) {
+      throw new Error(`Failed to read support conversation channel metadata: ${readConversationErr.message}`);
+    }
+
+    for (const conversation of conversationRows || []) {
+      let identifierUpdate: Record<string, any>;
+
+      if (conversation.channel === 'web' || conversation.channel === 'widget') {
+        identifierUpdate = {
+          user_id: null,
+          session_id: `deleted-session:${crypto.randomUUID()}`,
+          telegram_chat_id: null,
+        };
+      } else if (conversation.channel === 'telegram') {
+        // 56-bit positive integer: safely within PostgreSQL bigint range.
+        const deletedTelegramChatId = crypto.randomBytes(7).readUIntBE(0, 7).toString();
+        identifierUpdate = {
+          user_id: null,
+          session_id: null,
+          telegram_chat_id: deletedTelegramChatId,
+        };
+      } else {
+        throw new Error(`Unsupported support conversation channel during deletion: ${String(conversation.channel)}`);
+      }
+
+      const { error: unlinkConvErr } = await (adminClient as any)
+        .from('support_conversations')
+        .update(identifierUpdate)
+        .eq('id', conversation.id);
+
+      if (unlinkConvErr) {
+        throw new Error(`Failed to pseudonymize support conversation ${conversation.id}: ${unlinkConvErr.message}`);
+      }
     }
   }
 
@@ -508,6 +538,7 @@ async function executeUserDataCleanupStages(params: {
         user_id: null,
         email: 'deleted-user@anonymized.docunexa.local',
         name: 'Deleted User',
+        telegram_chat_id: null,
         subject: 'Deleted user support request',
         message: '[Message redacted upon user account deletion]',
         admin_notes: null,

@@ -72,7 +72,7 @@ function createTestMockAdminClient(options: {
   simulateCasConflictForRequestId?: string;
   aiUsageRpcFail?: boolean;
 } = {}) {
-  const conversations = options.conversations ?? [{ id: 'conv_123' }];
+  const conversations = options.conversations ?? [{ id: 'conv_123', channel: 'web', session_id: 'synthetic-web-session', telegram_chat_id: null }];
   const tickets = options.tickets ?? [{ id: 'ticket_123' }];
   const chatMessages = options.chatMessages ?? null;
   const deletionRequests = options.deletionRequests ?? [];
@@ -495,12 +495,22 @@ function createTestMockServerClient(options: {
     assert.equal(ticketUpdates[0].update.subject, 'Deleted user support request');
     assert.equal(ticketUpdates[0].update.message, '[Message redacted upon user account deletion]');
     assert.equal(ticketUpdates[0].update.admin_notes, null);
+    assert.equal(ticketUpdates[0].update.telegram_chat_id, null);
 
     // Verify support conversations were unlinked (F-03)
     const convUpdates = updatedTables['support_conversations'] || [];
     assert.ok(convUpdates.length > 0, 'Must unlink support_conversations');
     assert.equal(convUpdates[0].update.user_id, null);
-    assert.equal(convUpdates[0].update.session_id, null);
+    const webConversationUpdate = convUpdates.find((entry) => entry.filter.id === 'conv_A');
+    const telegramConversationUpdate = convUpdates.find((entry) => entry.filter.id === 'conv_B');
+    assert.ok(webConversationUpdate, 'Must update the web conversation');
+    assert.ok(webConversationUpdate.update.session_id.startsWith('deleted-session:'));
+    assert.equal(webConversationUpdate.update.telegram_chat_id, null);
+    assert.ok(telegramConversationUpdate, 'Must update the Telegram conversation');
+    assert.equal(telegramConversationUpdate.update.session_id, null);
+    assert.ok(/^\d+$/.test(telegramConversationUpdate.update.telegram_chat_id));
+    assert.notEqual(telegramConversationUpdate.update.telegram_chat_id, '123456789');
+    assert.ok(convUpdates[0].update.session_id.startsWith('deleted-session:'));
     assert.equal(convUpdates[0].update.telegram_chat_id, null);
 
     // Verify support chat messages were redacted (F-03)
@@ -743,7 +753,10 @@ function createTestMockServerClient(options: {
 
     // 10a: Failure before unlinking: If customer chat message redaction fails, conversations must NOT be unlinked!
     const failAdmin = createTestMockAdminClient({
-      conversations: [{ id: 'conv_A' }, { id: 'conv_B' }],
+      conversations: [
+        { id: 'conv_A', channel: 'web', session_id: 'synthetic-web-session-A', telegram_chat_id: null },
+        { id: 'conv_B', channel: 'telegram', session_id: null, telegram_chat_id: '123456789' },
+      ],
       chatMessagesFail: true,
     });
     setMockAdminSupabaseClient(failAdmin);
@@ -766,7 +779,7 @@ function createTestMockServerClient(options: {
     // 10b: Successful redaction & unlinking across multiple conversations
     resetMocks();
     const successAdmin = createTestMockAdminClient({
-      conversations: [{ id: 'conv_A' }, { id: 'conv_B' }],
+      conversations: [{ id: 'conv_A', channel: 'web', session_id: 'synthetic-conv_A', telegram_chat_id: null }, { id: 'conv_B', channel: 'web', session_id: 'synthetic-conv_B', telegram_chat_id: null }],
       tickets: [{ id: 'ticket_1' }],
     });
     setMockAdminSupabaseClient(successAdmin);
@@ -974,7 +987,7 @@ function createTestMockServerClient(options: {
       }),
     };
     const mockAdmin = createTestMockAdminClient({
-      conversations: [{ id: 'conv_absent_1' }, { id: 'conv_absent_2' }],
+      conversations: [{ id: 'conv_absent_1', channel: 'web', session_id: 'synthetic-conv_absent_1', telegram_chat_id: null }, { id: 'conv_absent_2', channel: 'web', session_id: 'synthetic-conv_absent_2', telegram_chat_id: null }],
       tickets: [{ id: 'ticket_absent_1' }],
       deletionRequests: [absentReq],
       getUserByIdHandler: async () => ({
@@ -1085,7 +1098,7 @@ function createTestMockServerClient(options: {
       }),
     };
     const mockAdmin = createTestMockAdminClient({
-      conversations: [{ id: 'conv_retry_1' }],
+      conversations: [{ id: 'conv_retry_1', channel: 'web', session_id: 'synthetic-conv_retry_1', telegram_chat_id: null }],
       tickets: [{ id: 'ticket_retry_1' }],
       chatMessagesFail: () => failRedaction,
       deletionRequests: [retryReq],
