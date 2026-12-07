@@ -827,6 +827,7 @@ function createTestMockServerClient(options: {
           id: 'req_abandoned_1',
           user_id: 'usr_absent_123',
           current_stage: 'stage_10_auth_deleted',
+          email_keyed_cleanup_completed: true,
           status: 'processing',
           cleanup_manifest: buildTestManifest({
             targetUserId: 'usr_absent_123',
@@ -875,7 +876,7 @@ function createTestMockServerClient(options: {
         if (authUserDeleted) {
           return { data: { user: null }, error: { message: 'User not found', status: 404 } };
         }
-        return { data: { user: { id } }, error: null };
+        return { data: { user: { id, email: 'concurrent@example.com' } }, error: null };
       },
     });
 
@@ -1172,7 +1173,7 @@ function createTestMockServerClient(options: {
       getUserByIdHandler: async (id: string) =>
         userDeleted
           ? { data: { user: null }, error: { message: 'User not found', status: 404 } }
-          : { data: { user: { id } }, error: null },
+          : { data: { user: { id, email: 'resume-only@example.com' } }, error: null },
     });
     (resumeMockAdmin.auth.admin as any).deleteUser = async (id: string) => {
       userDeleted = true;
@@ -1221,9 +1222,9 @@ function createTestMockServerClient(options: {
       { id: 'tkt_other', user_id: 'usr_other_999', email: 'other@example.com', name: 'Other', status: 'open' },
     ];
     const conversations = [
-      { id: 'conv_direct_a', user_id: 'usr_mock_123', ticket_id: null },
-      { id: 'conv_ticket_only_a', user_id: null, ticket_id: 'tkt_a_1' },
-      { id: 'conv_other', user_id: 'usr_other_999', ticket_id: 'tkt_other' },
+      { id: 'conv_direct_a', user_id: 'usr_mock_123', ticket_id: null, channel: 'web', session_id: 'session-direct-a', telegram_chat_id: null },
+      { id: 'conv_ticket_only_a', user_id: null, ticket_id: 'tkt_a_1', channel: 'web', session_id: 'session-ticket-a', telegram_chat_id: null },
+      { id: 'conv_other', user_id: 'usr_other_999', ticket_id: 'tkt_other', channel: 'web', session_id: 'session-other', telegram_chat_id: null },
     ];
     const chatMessages = [
       { id: 'm1', conversation_id: 'conv_direct_a', sender_role: 'customer', message_text: 'direct secret' },
@@ -1308,8 +1309,8 @@ function createTestMockServerClient(options: {
     });
     const tickets = [{ id: 'tkt_prior_1', user_id: null, email: 'still-raw@example.com', name: 'Victim', status: 'open' }];
     const conversations = [
-      { id: 'conv_prior_1', user_id: null, ticket_id: null },
-      { id: 'conv_prior_2', user_id: null, ticket_id: 'tkt_prior_1' },
+      { id: 'conv_prior_1', user_id: null, ticket_id: null, channel: 'web', session_id: 'prior-session-1', telegram_chat_id: null },
+      { id: 'conv_prior_2', user_id: null, ticket_id: 'tkt_prior_1', channel: 'web', session_id: 'prior-session-2', telegram_chat_id: null },
     ];
     const chatMessages = [
       { id: 'mp1', conversation_id: 'conv_prior_2', sender_role: 'customer', message_text: 'unredacted prior text' },
@@ -1522,6 +1523,7 @@ function createTestMockServerClient(options: {
         user_id: uid,
         status: 'failed',
         current_stage: 'stage_3_conversations_unlinked',
+        email_keyed_cleanup_completed: true,
         cleanup_manifest: manifest,
         updated_at: '2026-11-24T18:00:00.000Z',
       },
@@ -1529,7 +1531,7 @@ function createTestMockServerClient(options: {
 
     const admin = createTestMockAdminClient({
       tickets: [{ id: 'tkt_c1', user_id: uid, email: 'c@example.com', name: 'C', status: 'open' }],
-      conversations: [{ id: 'conv_c1', user_id: uid, ticket_id: 'tkt_c1' }],
+      conversations: [{ id: 'conv_c1', user_id: uid, ticket_id: 'tkt_c1', channel: 'web', session_id: 'concurrent-session', telegram_chat_id: null }],
       deletionRequests: reqs,
       getUserByIdHandler: async (id: string) => {
         await new Promise((r) => setTimeout(r, 15));
