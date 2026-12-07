@@ -27,6 +27,7 @@ let insertedTables: Record<string, any[]> = {};
 let operationLog: string[] = [];
 let authDeletedUsers: string[] = [];
 let authSignedOutUsers: string[] = [];
+let aiUsageRpcCalls: Array<{ name: string; args: Record<string, any> }> = [];
 
 function resetMocks() {
   updatedTables = {};
@@ -35,6 +36,7 @@ function resetMocks() {
   operationLog = [];
   authDeletedUsers = [];
   authSignedOutUsers = [];
+  aiUsageRpcCalls = [];
 }
 
 function buildTestManifest(params: {
@@ -68,6 +70,7 @@ function createTestMockAdminClient(options: {
   getUserByIdHandler?: (id: string) => Promise<any>;
   deletionRequests?: any[];
   simulateCasConflictForRequestId?: string;
+  aiUsageRpcFail?: boolean;
 } = {}) {
   const conversations = options.conversations ?? [{ id: 'conv_123' }];
   const tickets = options.tickets ?? [{ id: 'ticket_123' }];
@@ -258,6 +261,22 @@ function createTestMockAdminClient(options: {
 
   return {
     from: (table: string) => chain(table),
+    rpc: async (name: string, args: Record<string, any>) => {
+      aiUsageRpcCalls.push({ name, args });
+      if (options.aiUsageRpcFail) {
+        return { data: null, error: { message: 'Simulated durable AI usage unlink failure' } };
+      }
+      return {
+        data: {
+          success: true,
+          legacy_rows_unlinked: 0,
+          reservations_pseudonymized: 0,
+          daily_counters_pseudonymized: 0,
+          pending_reservations_cancelled: 0,
+        },
+        error: null,
+      };
+    },
     auth: {
       admin: {
         signOut: async (id: string, scope: string) => {
@@ -456,6 +475,17 @@ function createTestMockServerClient(options: {
     assert.ok(paymentUpdates.length > 0, 'Must update payment_orders to unlink user_id');
     assert.equal(paymentUpdates[0].update.user_id, null);
 
+    // Coupon redemption audit rows must be retained while only their user link is removed.
+    const couponRedemptionUpdates = updatedTables['coupon_redemptions'] || [];
+    assert.ok(couponRedemptionUpdates.length > 0, 'Must retain and unlink coupon_redemptions');
+    assert.equal(couponRedemptionUpdates[0].update.user_id, null);
+
+    // Durable AI usage records must be pseudonymized by the database RPC, not the legacy table API.
+    assert.ok(
+      aiUsageRpcCalls.some((call) => call.name === 'unlink_account_ai_usage_v2' && call.args.p_user_id === 'usr_mock_123'),
+      'Must invoke the service-role AI usage unlink RPC for the deleting user'
+    );
+
     // Verify support tickets were unlinked and redacted
     const ticketUpdates = updatedTables['support_tickets'] || [];
     assert.ok(ticketUpdates.length > 0, 'Must anonymize support_tickets');
@@ -501,7 +531,27 @@ function createTestMockServerClient(options: {
     assert.equal(deletionInserts[0].user_id, 'usr_mock_123');
     assert.equal(deletionInserts[0].current_stage, 'stage_1_initiated');
 
-    console.log('✓ Test 4 Passed: Complete staged deletion lifecycle & support cleanup verified.');
+    console.log('✓ Test 4 Passed: Complete staged deletion lifecycle, coupon retention, and v2 AI usage unlink verified.');
+  }
+
+  // Test 4b: AI-usage unlink failure must stop account deletion before session/profile/Auth removal.
+  console.log('Test 4b: Fail-closed behavior when durable AI usage unlinking fails');
+  {
+    resetMocks();
+    setMockServerSupabaseClient(createTestMockServerClient({ passwordValid: true }));
+    setMockAdminSupabaseClient(createTestMockAdminClient({ aiUsageRpcFail: true }));
+
+    const result = await executeAccountDeletion({
+      userId: 'usr_mock_123',
+      userEmail: 'testuser@example.com',
+      currentPassword: 'ValidPassword123!',
+      confirmationText: 'DELETE',
+    });
+
+    assert.equal(result.success, false);
+    assert.match(result.error || '', /Failed to unlink AI usage history/);
+    assert.equal(authDeletedUsers.length, 0, 'Must not delete Auth user when AI usage unlink fails');
+    assert.equal((deletedTables['profiles'] || []).length, 0, 'Must not delete profile when AI usage unlink fails');
   }
 
   // Test 5: Idempotent Execution when auth user is already absent
@@ -563,6 +613,11 @@ function createTestMockServerClient(options: {
       'utf8'
     );
 
+    const retentionCompatibilityMigration = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/20261207044900_phase8_account_deletion_coupon_and_ai_usage_retention.sql'),
+      'utf8'
+    );
+
     assert.match(
       migrationContent,
       /payment_orders\s+ALTER\s+COLUMN\s+user_id\s+DROP\s+NOT\s+NULL/i,
@@ -588,6 +643,15 @@ function createTestMockServerClient(options: {
       /7-year statutory financial rules/i,
       'Migration comments must NOT claim unverified 7-year statutory rules'
     );
+
+    assert.match(retentionCompatibilityMigration, /ALTER TABLE public\.coupon_redemptions ALTER COLUMN user_id DROP NOT NULL/i);
+    assert.match(retentionCompatibilityMigration, /coupon_redemptions_user_id_fkey[\s\S]*?ON DELETE SET NULL/i);
+    assert.match(retentionCompatibilityMigration, /CREATE OR REPLACE FUNCTION public\.unlink_account_ai_usage_v2/i);
+    assert.match(retentionCompatibilityMigration, /v_actor_id text := 'deleted:'/i);
+    assert.match(retentionCompatibilityMigration, /UPDATE public\.ai_usage_reservations_v2[\s\S]*?user_id = NULL/i);
+    assert.match(retentionCompatibilityMigration, /to_regclass\('public\.ai_usage_ledger'\)/i);
+    assert.match(retentionCompatibilityMigration, /REVOKE ALL ON FUNCTION public\.unlink_account_ai_usage_v2\(uuid\)/i);
+    assert.match(retentionCompatibilityMigration, /GRANT EXECUTE ON FUNCTION public\.unlink_account_ai_usage_v2\(uuid\) TO service_role/i);
     console.log('✓ Test 7 Passed: Additive database migration verified.');
   }
 

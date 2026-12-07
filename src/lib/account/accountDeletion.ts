@@ -31,7 +31,7 @@ export const DOCUMENTED_RETENTION_EXCEPTIONS = [
   'blockchain_transaction_hashes_permanently_immutable_on_public_blockchains',
   'legal_acceptance_records_retained_pending_legal_retention_review',
   'support_ticket_technical_diagnostics_retained_with_direct_identifiers_redacted',
-  'ai_usage_v2_actor_id_retention_treatment_pending_review',
+  'ai_usage_v2_usage_cost_retained_with_random_actor_pseudonym',
 ];
 
 export type DeletionStage =
@@ -439,7 +439,7 @@ async function executeUserDataCleanupStages(params: {
 
   await onStageCompleted?.('stage_4_tickets_unlinked');
 
-  // STAGE 5: Anonymize Payment Orders (Retain TXID & amount for statutory accounting audit)
+  // STAGE 5: Preserve payment and coupon-redemption audit rows while unlinking the account.
   const { error: unlinkPaymentsErr } = await (adminClient as any)
     .from('payment_orders')
     .update({ user_id: null })
@@ -447,6 +447,17 @@ async function executeUserDataCleanupStages(params: {
 
   if (unlinkPaymentsErr) {
     throw new Error(`Failed to unlink payment orders: ${unlinkPaymentsErr.message}`);
+  }
+
+  // Coupon redemption rows retain coupon, order, discount, and timestamp evidence.
+  // The user FK is nullable with ON DELETE SET NULL after the Phase 8 follow-up migration.
+  const { error: unlinkCouponRedemptionsErr } = await (adminClient as any)
+    .from('coupon_redemptions')
+    .update({ user_id: null })
+    .eq('user_id', userId);
+
+  if (unlinkCouponRedemptionsErr) {
+    throw new Error(`Failed to unlink coupon redemption records: ${unlinkCouponRedemptionsErr.message}`);
   }
 
   await onStageCompleted?.('stage_5_payments_unlinked');
@@ -463,14 +474,18 @@ async function executeUserDataCleanupStages(params: {
 
   await onStageCompleted?.('stage_6_legal_unlinked');
 
-  // STAGE 7: Anonymize AI Usage Ledger
-  const { error: unlinkAiErr } = await (adminClient as any)
-    .from('ai_usage_ledger')
-    .update({ user_id: null })
-    .eq('user_id', userId);
+  // STAGE 7: Pseudonymize durable v2 AI-usage history and release any in-flight reservations.
+  // The RPC also supports the legacy ledger when it exists in older Staging environments.
+  const { data: unlinkAiResult, error: unlinkAiErr } = await (adminClient as any).rpc(
+    'unlink_account_ai_usage_v2',
+    { p_user_id: userId }
+  );
 
   if (unlinkAiErr) {
-    throw new Error(`Failed to unlink AI usage ledger: ${unlinkAiErr.message}`);
+    throw new Error(`Failed to unlink AI usage history: ${unlinkAiErr.message}`);
+  }
+  if (!unlinkAiResult || unlinkAiResult.success !== true) {
+    throw new Error('AI usage history unlinking did not return a confirmed success result.');
   }
 
   await onStageCompleted?.('stage_7_telemetry_unlinked');
