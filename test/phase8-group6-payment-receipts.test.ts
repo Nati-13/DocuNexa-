@@ -701,6 +701,11 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
       'utf8'
     );
 
+    const receiptAclMigration = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/20261207043300_restrict_authenticated_receipt_table_privileges.sql'),
+      'utf8'
+    );
+
     assert.ok(accountViewSrc.includes('/api/account/receipts'), 'AccountView must fetch /api/account/receipts');
     assert.ok(accountViewSrc.includes('/download'), 'AccountView must link to authenticated /download endpoint');
     assert.ok(accountViewSrc.includes('/verify-receipt'), 'AccountView must link to /verify-receipt');
@@ -733,6 +738,10 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
     assert.match(receiptRpcMigration, /PERFORM public\.enqueue_receipt_issuance_job_tx\(NEW\.order_id\)/i);
     assert.match(receiptRpcMigration, /SET search_path TO 'pg_catalog', 'public', 'pg_temp'/i);
     assert.match(receiptRpcMigration, /REVOKE ALL ON FUNCTION public\.enqueue_receipt_issuance_after_payment_confirmation\(\)/i);
+
+    assert.match(receiptAclMigration, /REVOKE ALL PRIVILEGES ON TABLE public\.payment_receipts/i);
+    assert.match(receiptAclMigration, /FROM anon, public, authenticated/i);
+    assert.match(receiptAclMigration, /GRANT SELECT ON TABLE public\.payment_receipts TO authenticated/i);
     console.log('✓ Test 30 Passed: AccountView, cron workers, additive recovery, and production-safe RPC/trigger migration verified.');
   }
 
