@@ -292,7 +292,7 @@ function createTestMockAdminClient(options: {
           if (authDeletedUsers.includes(id)) {
             return { data: { user: null }, error: { message: 'User not found', status: 404 } };
           }
-          return { data: { user: { id } }, error: null };
+          return { data: { user: { id, email: 'resume@example.com' } }, error: null };
         }),
       },
     },
@@ -547,6 +547,10 @@ function createTestMockServerClient(options: {
     assert.ok(deletionInserts.length > 0, 'Must record deletion request in audit ledger');
     assert.equal(deletionInserts[0].user_id, 'usr_mock_123');
     assert.equal(deletionInserts[0].current_stage, 'stage_1_initiated');
+    assert.ok(
+      (updatedTables['account_deletion_requests'] || []).some((entry) => entry.update.email_keyed_cleanup_completed === true),
+      'Must persist email-keyed cleanup completion before deleting Auth credentials'
+    );
 
     const completedDeletionUpdate = (updatedTables['account_deletion_requests'] || [])
       .find((entry) => entry.update.status === 'completed');
@@ -951,7 +955,8 @@ function createTestMockServerClient(options: {
     const absentReq = {
       id: 'req_absent_full_cleanup',
       user_id: 'usr_absent_early_123',
-      current_stage: 'stage_2_messages_redacted',
+      current_stage: 'stage_2_identity_records_cleaned',
+      email_keyed_cleanup_completed: true,
       status: 'processing',
       cleanup_manifest: buildTestManifest({
         targetUserId: 'usr_absent_early_123',
@@ -1061,7 +1066,8 @@ function createTestMockServerClient(options: {
     const retryReq: any = {
       id: 'req_absent_retry_1',
       user_id: 'usr_absent_retry_999',
-      current_stage: 'stage_2_messages_redacted',
+      current_stage: 'stage_2_identity_records_cleaned',
+      email_keyed_cleanup_completed: true,
       status: 'processing',
       cleanup_manifest: buildTestManifest({
         targetUserId: 'usr_absent_retry_999',

@@ -41,6 +41,7 @@ export const DOCUMENTED_RETENTION_EXCEPTIONS = [
 export type DeletionStage =
   | 'stage_1_initiated'
   | 'stage_2_messages_redacted'
+  | 'stage_2_identity_records_cleaned'
   | 'stage_3_conversations_unlinked'
   | 'stage_4_tickets_unlinked'
   | 'stage_2_tickets_unlinked' // legacy alias
@@ -475,7 +476,7 @@ async function executeUserDataCleanupStages(params: {
     throw new Error(`Failed to redact Telegram support mappings: ${telegramMappingsErr.message}`);
   }
 
-  await onStageCompleted?.('stage_2_messages_redacted');
+  await onStageCompleted?.('stage_2_identity_records_cleaned');
 
   // STAGE 3: Unlink Support Conversations by verified manifest IDs (Strictly AFTER customer message redaction succeeds)
   for (const convBatch of chunkIds(manifest.conversationIds)) {
@@ -682,13 +683,17 @@ export async function executeAccountDeletion(
   const recordStage = async (stage: DeletionStage, status = 'processing') => {
     currentStage = stage;
     if (!deletionRequestId) return;
+    const stageUpdate: Record<string, any> = {
+      current_stage: stage,
+      status,
+      updated_at: new Date().toISOString(),
+    };
+    if (stage === 'stage_2_identity_records_cleaned') {
+      stageUpdate.email_keyed_cleanup_completed = true;
+    }
     const { error: stageUpdateErr } = await (adminClient as any)
       .from('account_deletion_requests')
-      .update({
-        current_stage: stage,
-        status,
-        updated_at: new Date().toISOString(),
-      })
+      .update(stageUpdate)
       .eq('id', deletionRequestId);
     if (stageUpdateErr) {
       throw new Error(`Failed to persist deletion stage ${stage}: ${stageUpdateErr.message}`);
@@ -1108,18 +1113,9 @@ export async function reconcileIncompleteAccountDeletions(params?: {
             };
           }
 
-          const emailKeyedCleanupCompleted = new Set([
-            'stage_2_messages_redacted',
-            'stage_3_conversations_unlinked',
-            'stage_4_tickets_unlinked',
-            'stage_5_payments_unlinked',
-            'stage_6_legal_unlinked',
-            'stage_7_telemetry_unlinked',
-            'stage_8_sessions_revoked',
-            'stage_9_profile_deleted',
-            'stage_10_auth_deleted',
-            'completed',
-          ]).has(String(req.current_stage || ''));
+          // Old current_stage labels do not prove the new email-keyed cleanup ran.
+          // Only the explicit persisted flag is trusted during Auth-absent recovery.
+          const emailKeyedCleanupCompleted = req.email_keyed_cleanup_completed === true;
 
           if (!emailKeyedCleanupCompleted) {
             const manualMsg =
@@ -1163,6 +1159,9 @@ export async function reconcileIncompleteAccountDeletions(params?: {
               .update({
                 current_stage: stage,
                 status: 'processing',
+                ...(stage === 'stage_2_identity_records_cleaned'
+                  ? { email_keyed_cleanup_completed: true }
+                  : {}),
                 updated_at: new Date().toISOString(),
               })
               .eq('id', req.id);
@@ -1247,6 +1246,9 @@ export async function reconcileIncompleteAccountDeletions(params?: {
             .update({
               current_stage: stage,
               status: 'processing',
+              ...(stage === 'stage_2_identity_records_cleaned'
+                ? { email_keyed_cleanup_completed: true }
+                : {}),
               updated_at: new Date().toISOString(),
             })
             .eq('id', req.id);
