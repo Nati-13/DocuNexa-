@@ -106,7 +106,7 @@ export async function PATCH(req: NextRequest) {
       return secureJsonResponse({ success: false, error: 'Invalid monitoring update.' }, { status: 400 }, requestId);
     }
 
-    const admin = createAdminSupabaseClient();
+    const admin = createAdminSupabaseClient() as any;
     const now = new Date().toISOString();
     const { data, error } = await admin.from('system_error_events').update({
       status,
