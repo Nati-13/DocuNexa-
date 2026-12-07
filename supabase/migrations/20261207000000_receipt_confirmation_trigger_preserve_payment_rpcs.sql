@@ -402,8 +402,7 @@ BEGIN
     'subscription_expires_at', v_expires_at
   );
 END;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_approve_payment_atomic(p_payment_id uuid, p_admin_user_id uuid, p_tx_id text DEFAULT NULL::text, p_bybit_deposit_id text DEFAULT NULL::text, p_review_notes text DEFAULT NULL::text)
  RETURNS jsonb
@@ -829,8 +828,7 @@ BEGIN
     'subscription_expires_at', v_expires_at
   );
 END;
-$function$
-
+$function$;
 
 -- Internal trigger function. SECURITY DEFINER is required because the
 -- transactional enqueue helper is restricted to privileged callers and the
