@@ -100,8 +100,17 @@ export async function PATCH(
     // do not exist there instead of letting the UI imply that they were saved.
     if (existingTicket) {
       const unsupportedFields: string[] = [];
-      if (newPriority !== undefined && !('priority' in existingTicket)) unsupportedFields.push('priority');
-      if (assignedTo !== undefined && !('assigned_to' in existingTicket)) unsupportedFields.push('assignment');
+      if (
+        newPriority !== undefined &&
+        !('priority' in existingTicket) &&
+        newPriority !== 'normal'
+      ) unsupportedFields.push('priority');
+      if (
+        assignedTo !== undefined &&
+        !('assigned_to' in existingTicket) &&
+        assignedTo !== null &&
+        assignedTo !== ''
+      ) unsupportedFields.push('assignment');
       if (newStatus === 'waiting_customer' && !('first_human_response_at' in existingTicket)) {
         unsupportedFields.push('waiting_customer status');
       }
@@ -116,9 +125,11 @@ export async function PATCH(
     // 2. Prepare updates
     const updates: Database['public']['Tables']['support_tickets']['Update'] = { updated_at: nowIso };
     if (newStatus !== undefined) updates.status = newStatus as SupportStatus;
-    if (newPriority !== undefined) updates.priority = newPriority as SupportPriority;
+    if (newPriority !== undefined && existingTicket && 'priority' in existingTicket) {
+      updates.priority = newPriority as SupportPriority;
+    }
     if (adminNotes !== undefined) updates.admin_notes = adminNotes as string | null;
-    if (assignedTo !== undefined) {
+    if (assignedTo !== undefined && existingTicket && 'assigned_to' in existingTicket) {
       updates.assigned_to = assignedTo ? (assignedTo as string) : null;
       updates.assigned_at = assignedTo ? nowIso : null;
     }
