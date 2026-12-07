@@ -697,7 +697,7 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
     );
 
     const receiptRpcMigration = fs.readFileSync(
-      path.join(ROOT, 'supabase/migrations/20261207000000_receipt_confirmation_trigger_preserve_payment_rpcs.sql'),
+      path.join(ROOT, 'supabase/migrations/20261207043249_receipt_confirmation_trigger_preserve_payment_rpcs.sql'),
       'utf8'
     );
 
