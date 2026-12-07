@@ -74,6 +74,15 @@ async function run() {
   assert.match(bybitCheck, /\.eq\('user_id', profile\.id\)/);
   assert.match(receiptDownload, /\.eq\('user_id', user\.id\)/);
 
+  const adminSupportRoute = read('src/app/api/admin/support/[id]/route.ts');
+  assert.match(adminSupportRoute, /payload && typeof payload === 'object' && !Array\.isArray\(payload\)/);
+  assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
+  assert.match(adminSupportRoute, /Unable to persist the support ticket update/);
+  assert.match(adminSupportRoute, /status: persistenceFailed \? 500 : 404/);
+  assert.match(adminSupportRoute, /adminNotesChanged: adminNotes !== undefined/);
+  assert.doesNotMatch(adminSupportRoute, /adminEmail: adminProfile\.email/);
+  assert.doesNotMatch(adminSupportRoute, /\n\s+adminNotes,\n/);
+
   const monitoringMigration = read('supabase/migrations/20261207200000_admin_error_monitoring_and_parameterized_search.sql');
   assert.match(monitoringMigration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(monitoringMigration, /TO service_role/);
