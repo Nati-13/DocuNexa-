@@ -102,6 +102,9 @@ export async function PATCH(
       const unsupportedFields: string[] = [];
       if (newPriority !== undefined && !('priority' in existingTicket)) unsupportedFields.push('priority');
       if (assignedTo !== undefined && !('assigned_to' in existingTicket)) unsupportedFields.push('assignment');
+      if (newStatus === 'waiting_customer' && !('first_human_response_at' in existingTicket)) {
+        unsupportedFields.push('waiting_customer status');
+      }
       if (unsupportedFields.length > 0) {
         return NextResponse.json(
           { error: `This database schema does not support ${unsupportedFields.join(' and ')} yet. Apply the support-ticket schema migration before changing these fields.` },
