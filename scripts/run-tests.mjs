@@ -90,6 +90,7 @@ export const TEST_SUITES = [
   'test/jpg-pdf-converter-ai-planner.test.ts',
   'test/office-converter-ai-planner.test.ts',
   'test/powerpoint-scan-ai-planner.test.ts',
+  'test/phase8-group3-account-deletion.test.ts',
   'test/phase8-group6-payment-receipts.test.ts',
 ];
 
