@@ -614,7 +614,7 @@ function createTestMockServerClient(options: {
     );
 
     const retentionCompatibilityMigration = fs.readFileSync(
-      path.join(ROOT, 'supabase/migrations/20261207044900_phase8_account_deletion_coupon_and_ai_usage_retention.sql'),
+      path.join(ROOT, 'supabase/migrations/20261207133907_phase8_account_deletion_coupon_and_ai_usage_retention.sql'),
       'utf8'
     );
 
@@ -672,7 +672,7 @@ function createTestMockServerClient(options: {
     assert.doesNotMatch(modalContent, /Statutory Financial Retention/i,
       'Must not label an unconfirmed retention schedule as an established statutory requirement');
 
-    assert.match(modalContent, /treatment of v2 AI-usage identifiers are still under review/i,
+    assert.match(modalContent, /AI usage history \(tokens and costs\) is retained under a newly generated random actor identifier/i,
       'Must disclose unresolved v2 AI-usage identifier retention treatment');
 
     assert.match(modalContent, /Public Blockchain Immutability Notice/, 'Must disclose blockchain immutability notice');

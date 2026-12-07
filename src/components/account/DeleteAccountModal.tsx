@@ -192,7 +192,7 @@ export function DeleteAccountModal({
           <div className="flex items-start gap-2.5">
             <Info size={16} className="shrink-0 text-brand mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Financial and AI-usage record retention (Schedule: UNCONFIRMED):</strong> Some previous payment details and AI-usage records may be retained or pseudonymized for accounting, fraud-prevention, quota, or cost-reconciliation purposes. The applicable retention period and the treatment of v2 AI-usage identifiers are still under review. Account deletion must not be enabled in Production until the final schedule and matching data-handling implementation are approved.
+              <strong>Financial and AI-usage record retention (Schedule: UNCONFIRMED):</strong> Some previous payment details may be retained for accounting, fraud-prevention, or cost-reconciliation purposes; the required retention period remains unconfirmed. AI usage history (tokens and costs) is retained under a newly generated random actor identifier after account deletion. Pending reservations are cancelled and their reserved quota and spend are released. This pseudonymizes usage history but does not itself establish a legally approved retention period. Account deletion must remain unavailable in Production until the retention schedule and the remaining Production data-handling gaps are reviewed.
             </p>
           </div>
           <p className="text-[11px] text-muted/80 pl-6 leading-relaxed">
