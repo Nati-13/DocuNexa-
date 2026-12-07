@@ -547,7 +547,7 @@ function createTestMockServerClient(options: {
     assert.match(routeContent, /originUrl/, 'Must parse and validate Origin header');
     assert.match(routeContent, /Untrusted origin/, 'Must reject untrusted cross-origin requests');
     assert.match(routeContent, /mfaRequired/, 'Must propagate mfaRequired to client');
-    assert.doesNotMatch(routeContent, /in compliance with GDPR\\/CCPA/i,
+    assert.doesNotMatch(routeContent, /in compliance with (?:GDPR|CCPA)/i,
       'Must not claim legal compliance while retention treatment is unconfirmed');
     assert.match(routeContent, /retention exceptions returned with this response/i,
       'Must direct the customer to the retention exceptions returned by the API');
