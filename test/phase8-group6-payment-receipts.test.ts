@@ -716,8 +716,8 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
 
     // Production payment RPCs must be preserved; receipt recovery is attached
     // through a transactional status-transition trigger instead of RPC rewrites.
-    assert.match(receiptRpcMigration, /CREATE OR REPLACE FUNCTION public\\.confirm_payment_order/i);
-    assert.match(receiptRpcMigration, /CREATE OR REPLACE FUNCTION public\\.admin_approve_payment_atomic/i);
+    assert.match(receiptRpcMigration, /CREATE OR REPLACE FUNCTION public\.confirm_payment_order/i);
+    assert.match(receiptRpcMigration, /CREATE OR REPLACE FUNCTION public\.admin_approve_payment_atomic/i);
     const confirmRpcBlock = receiptRpcMigration
       .split('CREATE OR REPLACE FUNCTION public.confirm_payment_order')[1]
       ?.split('CREATE OR REPLACE FUNCTION public.admin_approve_payment_atomic')[0] || '';
@@ -728,11 +728,11 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
       'Restored confirmation RPC must not embed receipt queue behavior');
     assert.ok(adminRpcBlock.length > 0 && !adminRpcBlock.includes('enqueue_receipt_issuance_job_tx'),
       'Restored admin approval RPC must not embed receipt queue behavior');
-    assert.match(receiptRpcMigration, /AFTER UPDATE OF status ON public\\.payment_orders/i);
-    assert.match(receiptRpcMigration, /OLD\\.status IS DISTINCT FROM 'confirmed'/i);
-    assert.match(receiptRpcMigration, /PERFORM public\\.enqueue_receipt_issuance_job_tx\\(NEW\\.order_id\\)/i);
+    assert.match(receiptRpcMigration, /AFTER UPDATE OF status ON public\.payment_orders/i);
+    assert.match(receiptRpcMigration, /OLD\.status IS DISTINCT FROM 'confirmed'/i);
+    assert.match(receiptRpcMigration, /PERFORM public\.enqueue_receipt_issuance_job_tx\(NEW\.order_id\)/i);
     assert.match(receiptRpcMigration, /SET search_path TO 'pg_catalog', 'public', 'pg_temp'/i);
-    assert.match(receiptRpcMigration, /REVOKE ALL ON FUNCTION public\\.enqueue_receipt_issuance_after_payment_confirmation\\(\\)/i);
+    assert.match(receiptRpcMigration, /REVOKE ALL ON FUNCTION public\.enqueue_receipt_issuance_after_payment_confirmation\(\)/i);
     console.log('✓ Test 30 Passed: AccountView, cron workers, additive recovery, and production-safe RPC/trigger migration verified.');
   }
 
