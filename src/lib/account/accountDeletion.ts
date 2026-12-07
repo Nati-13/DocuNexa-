@@ -508,8 +508,8 @@ async function executeUserDataCleanupStages(params: {
           telegram_chat_id: null,
         };
       } else if (conversation.channel === 'telegram') {
-        // 56-bit positive integer: safely within PostgreSQL bigint range.
-        const deletedTelegramChatId = crypto.randomBytes(7).readUIntBE(0, 7).toString();
+        // 48-bit positive integer: safely within PostgreSQL bigint range.
+        const deletedTelegramChatId = crypto.randomBytes(6).readUIntBE(0, 6).toString();
         identifierUpdate = {
           user_id: null,
           session_id: null,
