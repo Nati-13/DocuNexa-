@@ -91,6 +91,8 @@ async function run() {
   assert.match(adminSupportRoute, /!\('assigned_to' in existingTicket\)[\s\S]*assignedTo !== null/);
   assert.match(adminSupportRoute, /existingTicket && 'priority' in existingTicket/);
   assert.match(adminSupportRoute, /existingTicket && 'assigned_to' in existingTicket/);
+  assert.match(adminSupportRoute, /newPriority && existingTicket && 'priority' in existingTicket/);
+  assert.match(adminSupportRoute, /assignedTo !== undefined && existingTicket && 'assigned_to' in existingTicket/);
   assert.match(adminSupportRoute, /newStatus === 'waiting_customer' && !\('first_human_response_at' in existingTicket\)/);
   assert.match(adminSupportRoute, /status: 409/);
   assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
