@@ -1,6 +1,7 @@
 import { getCurrentProfile, createServerSupabaseClient } from '@/lib/supabase/server';
 import { formatPaymentAmount } from '@/lib/payments/format';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,7 @@ export async function GET(
       .from('payment_orders')
       .select('*')
       .eq('order_id', orderId)
+      .eq('user_id', profile.id)
       .single();
 
     if (error || !order) {
@@ -54,8 +56,16 @@ export async function GET(
       expiresAt: order.expires_at,
     }, { status: 200 }, requestId);
   } catch (err: any) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'PAYMENT_STATUS_LOOKUP_FAILED',
+      message: err instanceof Error ? err.message : 'Payment status lookup failed.',
+      route: '/api/payments/status',
+      requestId,
+    });
     return secureJsonResponse(
-      { error: err.message || 'Error checking payment status' },
+      { error: 'Unable to check payment status right now.' },
       { status: 500 },
       requestId
     );

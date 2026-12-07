@@ -33,6 +33,7 @@ export async function GET(
     .from('payment_receipts')
     .select('id, user_id, receipt_number, pdf_storage_path')
     .eq('id', receiptId)
+    .eq('user_id', user.id)
     .maybeSingle();
 
   const receipt = rawReceipt as {

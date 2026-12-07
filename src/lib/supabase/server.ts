@@ -9,6 +9,7 @@ import {
   extractSupabaseProjectRef,
   isGenuineProductionDeployment,
   isGenuineProductionServerDeployment,
+  classifySupabaseKey,
   PRODUCTION_SUPABASE_PROJECT_REF,
   STAGING_SUPABASE_PROJECT_REF,
 } from './envGuard';
@@ -53,11 +54,18 @@ export async function createServerSupabaseClient() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     '';
 
-  // Environment and project ref security guard: fail closed if production is targeted locally
+  if (
+    classifySupabaseKey(key) !== 'public' &&
+    process.env.DOCUNEXA_TEST_ENV !== 'true'
+  ) {
+    throw new Error('[CRITICAL_SECURITY_BOUNDARY] Server session client requires a public publishable/anon key.');
+  }
+
+  // Environment and project ref security guard: fail closed if production is targeted locally.
   assertDatabaseAccessSafety(url, 'createServerSupabaseClient');
 
   return createServerClient<Database>(url, key, {
@@ -143,6 +151,11 @@ export function createMockAdminSupabaseClient() {
 }
 
 export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseClient<Database>> {
+  // Privileged access is forbidden in the browser, including when a test mock is installed.
+  if (typeof window !== 'undefined') {
+    throw new Error('[CRITICAL_SECURITY_BOUNDARY] Privileged Supabase client cannot run in a browser.');
+  }
+
   // Test mock injection is strictly prioritized for isolated unit test suites
   if (mockAdminClient) {
     return mockAdminClient as any;
@@ -155,14 +168,23 @@ export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseCli
     );
   }
 
+  const accidentallyPublicSecret = [
+    'NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY',
+    'NEXT_PUBLIC_SUPABASE_SECRET_KEY',
+    'NEXT_PUBLIC_SUPABASE_ADMIN_KEY',
+  ].some((keyName) => Boolean(process.env[keyName]));
+  if (accidentallyPublicSecret) {
+    throw new Error('[CRITICAL_SECURITY_BOUNDARY] A privileged Supabase key is configured with a NEXT_PUBLIC_ prefix. Remove it from Vercel immediately.');
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
     '';
 
-  if (!serviceKey) {
-    throw new Error('Supabase server secret key is required for privileged operations.');
+  if (classifySupabaseKey(serviceKey) !== 'secret') {
+    throw new Error('A valid server-only Supabase secret/service_role key is required for privileged operations.');
   }
 
   // Environment and project ref security guard: fail closed if production is targeted locally

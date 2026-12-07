@@ -371,6 +371,7 @@ export async function GET(req: NextRequest) {
       .from('payment_orders')
       .select('*')
       .eq('order_id', orderId)
+      .eq('user_id', profile.id)
       .single();
 
     if (error || !order) {

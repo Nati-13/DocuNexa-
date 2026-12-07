@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { PaymentOrderStatus, PaymentNetwork } from '@/lib/supabase/types';
 import { formatPaymentAmount } from '@/lib/payments/format';
 import { guardApiRequest } from '@/lib/security/apiGuard';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,39 +49,52 @@ export async function GET(req: NextRequest) {
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
 
-    let query = admin
-      .from('payment_orders')
-      .select('*, profiles:user_id (id, email)')
-      .order('created_at', { ascending: false });
+    const makeBaseQuery = (): any => {
+      let query = admin
+        .from('payment_orders')
+        .select('*, profiles:user_id (id, email)')
+        .order('created_at', { ascending: false });
 
-    if (status && status !== 'all') {
-      query = query.eq('status', status as PaymentOrderStatus);
+      if (status && status !== 'all') query = query.eq('status', status as PaymentOrderStatus);
+      if (network && network !== 'all') query = query.eq('network', network as PaymentNetwork);
+
+      if (startDate) {
+        const start = new Date(startDate);
+        if (Number.isNaN(start.getTime())) throw new Error('Invalid startDate filter.');
+        query = query.gte('created_at', start.toISOString());
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        if (Number.isNaN(end.getTime())) throw new Error('Invalid endDate filter.');
+        end.setHours(23, 59, 59, 999);
+        query = query.lte('created_at', end.toISOString());
+      }
+      return query;
+    };
+
+    const pattern = buildLiteralSearchPattern(search);
+    let rows: any[] = [];
+    if (pattern) {
+      const [orderMatches, transactionMatches] = await Promise.all([
+        makeBaseQuery().ilike('order_id', pattern),
+        makeBaseQuery().ilike('tx_id', pattern),
+      ]);
+      if (orderMatches.error || transactionMatches.error) {
+        return NextResponse.json({ error: 'Payment export search could not be completed safely.' }, { status: 500 });
+      }
+      const unique = new Map<string, any>();
+      for (const row of [...(orderMatches.data || []), ...(transactionMatches.data || [])]) {
+        unique.set(row.id, row);
+      }
+      rows = [...unique.values()].sort((a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+    } else {
+      const { data, error } = await makeBaseQuery();
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      rows = data || [];
     }
-
-    if (network && network !== 'all') {
-      query = query.eq('network', network as PaymentNetwork);
-    }
-
-    if (startDate) {
-      query = query.gte('created_at', new Date(startDate).toISOString());
-    }
-
-    if (endDate) {
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      query = query.lte('created_at', end.toISOString());
-    }
-
-    if (search) {
-      query = query.or(`order_id.ilike.%${search}%,tx_id.ilike.%${search}%`);
-    }
-
-    const { data: orders, error } = await query;
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    const rows: any[] = orders || [];
 
     // CSV Header row
     const headers = [

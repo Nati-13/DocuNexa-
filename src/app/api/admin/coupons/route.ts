@@ -10,6 +10,7 @@ import {
 } from '@/lib/coupons';
 import { CouponDiscountType } from '@/lib/supabase/types';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,9 +45,8 @@ export async function GET(req: NextRequest) {
       query = query.eq('active', false);
     }
 
-    if (search) {
-      query = query.ilike('code', `%${search}%`);
-    }
+    const searchPattern = buildLiteralSearchPattern(search);
+    if (searchPattern) query = query.ilike('code', searchPattern);
 
     const { data: coupons, error } = await query;
     if (error) {

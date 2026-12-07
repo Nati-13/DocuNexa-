@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { AnalyticsEventType, DbAnalyticsEvent } from '@/lib/supabase/types';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 import {
   getCountryName,
@@ -111,8 +112,16 @@ export async function recordAnalyticsEvent({
       user_id: userId || null,
       created_at: new Date(now).toISOString(),
     });
-  } catch {
-    // Database table may not be migrated yet; in-memory fallback continues seamlessly
+  } catch (cause) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'ANALYTICS_EVENT_PERSIST_FAILED',
+      message: cause instanceof Error ? cause.message : 'Analytics event persistence failed.',
+      route: '/api/analytics/track',
+      userId: userId || null,
+    });
+    // In-memory fallback continues; persistence failure is no longer invisible.
   }
 }
 
@@ -190,8 +199,15 @@ export async function getAnalyticsSummary(rangeDays: number = 30): Promise<Analy
         createdAt: d.created_at,
       }));
     }
-  } catch {
-    // DB query failed or table unmigrated; use memory vault
+  } catch (cause) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'ANALYTICS_SUMMARY_READ_FAILED',
+      message: cause instanceof Error ? cause.message : 'Analytics summary database read failed.',
+      route: '/api/admin/overview',
+    });
+    // DB query failed or table unmigrated; use memory vault.
   }
 
   // Fallback to in-memory vault if DB was empty or unavailable

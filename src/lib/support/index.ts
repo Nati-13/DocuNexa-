@@ -1,4 +1,5 @@
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { logAdminAction } from '@/lib/admin/audit';
 import { enqueueTelegramOutboxMessage } from '@/lib/telegram/outbox';
 import { escapeHtml } from '@/lib/telegram/bot';
@@ -138,8 +139,15 @@ export async function persistSupportTicket(
             created_at: nowIso,
           });
         }
-      } catch {
-        // Non-blocking for conversation initialization
+      } catch (cause) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'warning',
+          code: 'SUPPORT_CONVERSATION_INITIALIZATION_FAILED',
+          message: cause instanceof Error ? cause.message : 'Unable to initialize support conversation.',
+          route: '/api/support',
+          userId: ticket.userId || null,
+        });
       }
 
       return {
@@ -149,8 +157,16 @@ export async function persistSupportTicket(
         source: 'tickets',
       };
     }
-  } catch {
-    // Fall back to admin_audit_logs if migration is missing
+  } catch (cause) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'SUPPORT_PRIMARY_TICKET_WRITE_FAILED',
+      message: cause instanceof Error ? cause.message : 'Canonical support ticket persistence failed.',
+      route: '/api/support',
+      userId: ticket.userId || null,
+    });
+    // Fall back to admin_audit_logs if migration is missing.
   }
 
   // Fallback: Persist into admin_audit_logs table
@@ -225,12 +241,22 @@ export async function appendTicketMessage(params: {
   const nowIso = new Date().toISOString();
   const channel = params.senderChannel || 'web';
 
-  // 1. Fetch ticket to verify existence and check ownership if customer
-  const { data: currentTicket, error: fetchErr } = await admin
+  // Customer message writes must carry a verified owner ID. Filter by ownership
+  // in the database query itself, not only after loading the target record.
+  if (params.senderRole === 'customer' && !params.customerUserId) {
+    return { success: false, error: 'Authentication required.', statusCode: 401 };
+  }
+
+  let ticketQuery = admin
     .from('support_tickets')
     .select('id, user_id, first_human_response_at, status, channel, ticket_ref, admin_notes')
-    .eq('id', params.ticketId)
-    .single();
+    .eq('id', params.ticketId);
+
+  if (params.senderRole === 'customer') {
+    ticketQuery = ticketQuery.eq('user_id', params.customerUserId!);
+  }
+
+  const { data: currentTicket, error: fetchErr } = await ticketQuery.single();
 
   if (fetchErr || !currentTicket) {
     return { success: false, error: 'Ticket not found.', statusCode: 404 };
@@ -466,21 +492,28 @@ export async function getTicketDetailWithMessages(params: {
   const admin = createAdminSupabaseClient();
 
   // 1. Fetch ticket
-  const { data: ticket, error: ticketErr } = await admin
+  let ticketQuery = admin
     .from('support_tickets')
     .select('*')
-    .eq('id', params.ticketId)
-    .single();
+    .eq('id', params.ticketId);
 
+  // Apply customer ownership before any private ticket row is read.
+  if (!params.isAdmin) {
+    if (!params.customerUserId) {
+      return { ticket: null, error: 'Authentication required.', statusCode: 401 };
+    }
+    ticketQuery = ticketQuery.eq('user_id', params.customerUserId);
+  }
+
+  const { data: ticket, error: ticketErr } = await ticketQuery.single();
   if (ticketErr || !ticket) {
+    // Same response for unknown and non-owned IDs prevents resource enumeration.
     return { ticket: null, error: 'Ticket not found.', statusCode: 404 };
   }
 
-  // 2. Anti-IDOR Authorization check
-  if (!params.isAdmin) {
-    if (!params.customerUserId || ticket.user_id !== params.customerUserId) {
-      return { ticket: null, error: 'Access denied. You do not own this ticket.', statusCode: 403 };
-    }
+  // 2. Defense-in-depth ownership assertion after the owner-scoped query.
+  if (!params.isAdmin && ticket.user_id !== params.customerUserId) {
+    return { ticket: null, error: 'Ticket not found.', statusCode: 404 };
   }
 
   // 3. Fetch conversation and messages

@@ -10,6 +10,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { MonetagServiceWorkerCleanup } from '@/components/ads/MonetagController';
 import { MonetagZone, MonetagMainZone } from '@/components/ads/MonetagZone';
 import { AnalyticsTracker } from '@/components/analytics/AnalyticsTracker';
+import { ClientErrorReporter } from '@/components/monitoring/ClientErrorReporter';
 import { CookieConsentBanner } from '@/components/legal/CookieConsentBanner';
 import { FloatingSupportButton } from '@/components/layout/FloatingSupportButton';
 import { ScrollProgress } from '@/components/ui/ScrollProgress';
@@ -162,6 +163,7 @@ export default async function RootLayout({
           Skip to main content
         </a>
         <AnalyticsTracker />
+        <ClientErrorReporter />
         <AuthProvider initialUser={user ? { 
           id: user.id, 
           email: user.email, 

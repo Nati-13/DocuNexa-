@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getCurrentProfile, createAdminSupabaseClient } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 
 export const dynamic = 'force-dynamic';
@@ -28,11 +29,27 @@ export async function GET(req: NextRequest) {
       .order('issued_at', { ascending: false });
 
     if (error) {
-      return secureJsonResponse({ receipts: [] }, { status: 200 }, requestId);
+      await recordSystemError({
+        source: 'database',
+        code: 'ACCOUNT_RECEIPTS_LIST_FAILED',
+        message: error.message || 'Receipt list database query failed.',
+        route: '/api/account/receipts',
+        requestId,
+        userId: user.id,
+      });
+      return secureJsonResponse({ error: 'Unable to load receipts.' }, { status: 503 }, requestId);
     }
 
     return secureJsonResponse({ receipts: data || [] }, { status: 200 }, requestId);
-  } catch {
-    return secureJsonResponse({ receipts: [] }, { status: 200 }, requestId);
+  } catch (cause) {
+    await recordSystemError({
+      source: 'api',
+      code: 'ACCOUNT_RECEIPTS_LIST_UNAVAILABLE',
+      message: cause instanceof Error ? cause.message : 'Receipt list endpoint failed.',
+      route: '/api/account/receipts',
+      requestId,
+      userId: user.id,
+    });
+    return secureJsonResponse({ error: 'Unable to load receipts.' }, { status: 503 }, requestId);
   }
 }

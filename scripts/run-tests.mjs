@@ -55,6 +55,7 @@ export const TEST_SUITES = [
   'test/trust-legal-audit.test.ts',
   'test/account-monetization.test.ts',
   'test/security-layers.test.ts',
+  'test/security-input-isolation.test.ts',
   'test/house-ads.test.ts',
   'test/unit-cutter-workflow.test.ts',
   'test/aptos-payments.test.ts',

@@ -12,8 +12,21 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('[Application Runtime Error]:', error);
-  }, [error]);
+    // Report only the boundary code and Next digest; never send message or stack text.
+    void fetch('/api/monitoring/client-error', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      keepalive: true,
+      body: JSON.stringify({
+        code: 'REACT_ERROR_BOUNDARY',
+        path: window.location.pathname,
+        digest: error.digest || undefined,
+      }),
+    }).catch(() => {
+      // Error reporting must not interfere with recovery UI.
+    });
+  }, [error.digest]);
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center px-4 py-16">

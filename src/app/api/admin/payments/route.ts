@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { PaymentOrderStatus, PaymentNetwork } from '@/lib/supabase/types';
 import { formatPaymentAmount } from '@/lib/payments/format';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,42 +30,67 @@ export async function GET(req: NextRequest) {
     const network = searchParams.get('network');
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20', 10)));
+    const page = Math.min(1000, Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1));
+    const limit = Math.min(100, Math.max(1, Number.parseInt(searchParams.get('limit') || '20', 10) || 20));
     const offset = (page - 1) * limit;
 
-    let query = admin
-      .from('payment_orders')
-      .select('*, profiles:user_id (id, email)', { count: 'exact' });
+    const makeBaseQuery = (select = '*, profiles:user_id (id, email)', head = false): any => {
+      let query = admin
+        .from('payment_orders')
+        .select(select, { count: 'exact', head });
 
-    if (status && status !== 'all') {
-      query = query.eq('status', status as PaymentOrderStatus);
-    }
+      if (status && status !== 'all') query = query.eq('status', status as PaymentOrderStatus);
+      if (network && network !== 'all') query = query.eq('network', network as PaymentNetwork);
 
-    if (network && network !== 'all') {
-      query = query.eq('network', network as PaymentNetwork);
-    }
+      if (startDate) {
+        const start = new Date(startDate);
+        if (Number.isNaN(start.getTime())) throw new Error('Invalid startDate filter.');
+        query = query.gte('created_at', start.toISOString());
+      }
 
-    if (startDate) {
-      query = query.gte('created_at', new Date(startDate).toISOString());
-    }
+      if (endDate) {
+        const end = new Date(endDate);
+        if (Number.isNaN(end.getTime())) throw new Error('Invalid endDate filter.');
+        end.setHours(23, 59, 59, 999);
+        query = query.lte('created_at', end.toISOString());
+      }
 
-    if (endDate) {
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      query = query.lte('created_at', end.toISOString());
-    }
+      return query.order('created_at', { ascending: false });
+    };
 
-    if (search) {
-      // Support search by order_id or tx_id
-      query = query.or(`order_id.ilike.%${search}%,tx_id.ilike.%${search}%`);
-    }
+    let orders: any[] = [];
+    let totalCount = 0;
+    const searchPattern = buildLiteralSearchPattern(search);
 
-    query = query.order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+    if (searchPattern) {
+      // Keep form input in ordinary ilike parameter values. Do not interpolate it
+      // into PostgREST .or() filter grammar, where commas/parentheses are syntax.
+      const [orderMatches, transactionMatches, overlap] = await Promise.all([
+        makeBaseQuery().ilike('order_id', searchPattern).range(0, offset + limit - 1),
+        makeBaseQuery().ilike('tx_id', searchPattern).range(0, offset + limit - 1),
+        makeBaseQuery('id', true)
+          .ilike('order_id', searchPattern)
+          .ilike('tx_id', searchPattern),
+      ]);
 
-    const { data: orders, count: totalCount, error } = await query;
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      if (orderMatches.error || transactionMatches.error || overlap.error) {
+        return NextResponse.json({ error: 'Payment search could not be completed safely.' }, { status: 500 });
+      }
+
+      const unique = new Map<string, any>();
+      for (const order of [...(orderMatches.data || []), ...(transactionMatches.data || [])]) {
+        unique.set(order.id, order);
+      }
+      const merged = [...unique.values()].sort((a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+      orders = merged.slice(offset, offset + limit);
+      totalCount = Math.max(0, (orderMatches.count || 0) + (transactionMatches.count || 0) - (overlap.count || 0));
+    } else {
+      const { data, count, error } = await makeBaseQuery().range(offset, offset + limit - 1);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      orders = data || [];
+      totalCount = count || 0;
     }
 
     const formattedOrders = (orders || []).map((o: any) => ({

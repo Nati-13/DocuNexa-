@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { calculateTicketSla, SLA_REMINDER_DISCLAIMER } from '@/lib/support/sla';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
 import type { SupportStatus, SupportCategory, SupportPriority } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
@@ -35,49 +36,53 @@ export async function GET(req: NextRequest) {
     let rawTickets: any[] = [];
     let source: 'tickets' | 'audit_logs' = 'tickets';
 
-    // 1. Try querying support_tickets table
+    // 1. Try querying support_tickets. All user-entered search text is passed
+    // as a bound ilike value, never concatenated into PostgREST filter syntax.
     try {
-      let query = admin
-        .from('support_tickets')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const makeTicketQuery = (): any => {
+        let query = admin
+          .from('support_tickets')
+          .select('*')
+          .order('created_at', { ascending: false });
 
-      if (status && status !== 'all') {
-        query = query.eq('status', status as SupportStatus);
-      }
+        if (status && status !== 'all') query = query.eq('status', status as SupportStatus);
+        if (priority && priority !== 'all') query = query.eq('priority', priority as SupportPriority);
+        if (channel && channel !== 'all') query = query.eq('channel', channel as 'web' | 'widget' | 'telegram');
 
-      if (priority && priority !== 'all') {
-        query = query.eq('priority', priority as SupportPriority);
-      }
-
-      if (channel && channel !== 'all') {
-        query = query.eq('channel', channel as 'web' | 'widget' | 'telegram');
-      }
-
-      if (assignedTo && assignedTo !== 'all') {
-        if (assignedTo === 'unassigned') {
-          query = query.is('assigned_to', null);
-        } else {
-          query = query.eq('assigned_to', assignedTo);
+        if (assignedTo && assignedTo !== 'all') {
+          query = assignedTo === 'unassigned'
+            ? query.is('assigned_to', null)
+            : query.eq('assigned_to', assignedTo);
         }
-      }
 
-      if (category && category !== 'all') {
-        query = query.eq('category', category as SupportCategory);
-      }
+        if (category && category !== 'all') query = query.eq('category', category as SupportCategory);
+        return query;
+      };
 
-      if (search) {
-        query = query.or(`subject.ilike.%${search}%,email.ilike.%${search}%,name.ilike.%${search}%`);
+      const pattern = buildLiteralSearchPattern(search);
+      if (pattern) {
+        const matches = await Promise.all(
+          (['subject', 'email', 'name'] as const).map((column) =>
+            makeTicketQuery().ilike(column, pattern)
+          )
+        );
+        const failed = matches.find((result) => result.error);
+        if (failed) throw new Error('Support ticket search failed.');
+        const unique = new Map<string, any>();
+        for (const result of matches) {
+          for (const ticket of result.data || []) unique.set(ticket.id, ticket);
+        }
+        rawTickets = [...unique.values()].sort((a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      } else {
+        const { data, error } = await makeTicketQuery();
+        if (error) throw new Error('Support ticket query failed.');
+        rawTickets = Array.isArray(data) ? data : [];
       }
-
-      const { data, error } = await query;
-
-      if (!error && Array.isArray(data)) {
-        rawTickets = data;
-        source = 'tickets';
-      }
+      source = 'tickets';
     } catch {
-      // Fallback
+      source = 'audit_logs';
     }
 
     // 2. Fallback: Query admin_audit_logs if support_tickets query yielded nothing / failed

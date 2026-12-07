@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Globe, CreditCard, Layers, Tag, ScrollText, ShieldAlert, Settings, LifeBuoy, Wrench } from 'lucide-react';
+import { LayoutDashboard, Users, Globe, CreditCard, Layers, Tag, ScrollText, ShieldAlert, Settings, LifeBuoy, Wrench, Activity } from 'lucide-react';
 
 const NAV_ITEMS = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
@@ -16,6 +16,7 @@ const NAV_ITEMS = [
   { href: '/admin/support', label: 'Support', icon: LifeBuoy },
   { href: '/admin/audit', label: 'Audit Log', icon: ScrollText },
   { href: '/admin/security', label: 'Security & MFA', icon: ShieldAlert },
+  { href: '/admin/monitoring', label: 'Errors & Health', icon: Activity },
   { href: '/admin/settings', label: 'Settings', icon: Settings },
 ];
 

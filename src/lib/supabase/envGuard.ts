@@ -33,6 +33,34 @@
 export const PRODUCTION_SUPABASE_PROJECT_REF = 'sztdcptdaxsqbazfbvhh';
 export const STAGING_SUPABASE_PROJECT_REF = 'geohojaknkovgecxgroa';
 
+/**
+ * Classifies only known Supabase key formats. Legacy JWT keys are classified
+ * from their token payload role; unknown formats fail closed.
+ */
+export type SupabaseKeyClass = 'public' | 'secret' | 'unknown';
+
+export function classifySupabaseKey(value?: string | null): SupabaseKeyClass {
+  const key = typeof value === 'string' ? value.trim() : '';
+  if (!key) return 'unknown';
+  if (key.startsWith('sb_publishable_')) return 'public';
+  if (key.startsWith('sb_secret_')) return 'secret';
+
+  const segments = key.split('.');
+  if (segments.length !== 3 || !segments[1]) return 'unknown';
+
+  try {
+    const base64 = segments[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    if (payload?.role === 'anon') return 'public';
+    if (payload?.role === 'service_role') return 'secret';
+  } catch {
+    return 'unknown';
+  }
+
+  return 'unknown';
+}
+
 export const APPROVED_PRODUCTION_DOMAINS = new Set([
   'docunexa.pro.et',
   'www.docunexa.pro.et',

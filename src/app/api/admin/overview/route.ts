@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { getBybitConfig, parseExactUsdt } from '@/lib/payments/bybit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { getAnalyticsSummary } from '@/lib/analytics/tracker';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -263,10 +264,14 @@ export async function GET(req: Request) {
       configHealth,
     });
   } catch (err: any) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'ADMIN_OVERVIEW_LOAD_FAILED',
+      message: err instanceof Error ? err.message : 'Admin overview query failed.',
+      route: '/api/admin/overview',
+    });
     const status = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error fetching admin overview' },
-      { status }
-    );
+    return NextResponse.json({ error: 'Unable to load Admin overview.' }, { status });
   }
 }

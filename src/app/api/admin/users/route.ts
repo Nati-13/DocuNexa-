@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { UserPlan } from '@/lib/supabase/types';
 import { parseExactUsdt } from '@/lib/payments/bybit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,9 +36,8 @@ export async function GET(req: NextRequest) {
       .from('profiles')
       .select('id, email, plan, is_suspended, created_at, updated_at', { count: 'exact' });
 
-    if (search) {
-      query = query.ilike('email', `%${search}%`);
-    }
+    const searchPattern = buildLiteralSearchPattern(search);
+    if (searchPattern) query = query.ilike('email', searchPattern);
 
     if (plan && plan !== 'all') {
       query = query.eq('plan', plan as UserPlan);

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getCurrentProfile } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { validateSupportMessageInput, appendTicketMessage } from '@/lib/support';
 
 export const dynamic = 'force-dynamic';
@@ -73,10 +74,13 @@ export async function POST(
       requestId
     );
   } catch (err: any) {
-    return secureJsonResponse(
-      { error: err.message || 'Error processing support message.' },
-      { status: 500 },
-      requestId
-    );
+    await recordSystemError({
+      source: 'api',
+      code: 'SUPPORT_MESSAGE_SUBMIT_FAILED',
+      message: err instanceof Error ? err.message : 'Support message submission failed.',
+      route: '/api/support/[id]/messages',
+      requestId,
+    });
+    return secureJsonResponse({ error: 'Unable to process the support message.' }, { status: 500 }, requestId);
   }
 }
