@@ -448,11 +448,14 @@ async function executeUserDataCleanupStages(params: {
     .from('telegram_support_tickets')
     .update({
       customer_chat_id: deletedTelegramChatId,
+      update_id: null,
       customer_message_id: null,
       customer_user_id: null,
       customer_name: 'Deleted User',
       customer_username: 'anonymized',
       message_text: '[Message redacted upon user account deletion]',
+      has_media: false,
+      media_type: null,
       metadata: {},
       last_error: null,
     })

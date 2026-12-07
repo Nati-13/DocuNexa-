@@ -511,6 +511,9 @@ function createTestMockServerClient(options: {
     assert.ok(telegramUpdates.length > 0);
     assert.equal(telegramUpdates[0].update.customer_user_id, null);
     assert.equal(telegramUpdates[0].update.customer_message_id, null);
+    assert.equal(telegramUpdates[0].update.update_id, null);
+    assert.equal(telegramUpdates[0].update.has_media, false);
+    assert.equal(telegramUpdates[0].update.media_type, null);
     assert.equal(telegramUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
     assert.ok(telegramUpdates[0].update.customer_chat_id.startsWith('deleted-chat:'));
     assert.ok((updatedTables['telegram_support_mappings'] || []).length > 0);
@@ -649,6 +652,11 @@ function createTestMockServerClient(options: {
       'utf8'
     );
 
+    const emailCleanupFlagMigration = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/20261207140302_phase8_email_keyed_cleanup_completion_flag.sql'),
+      'utf8'
+    );
+
     assert.match(
       migrationContent,
       /payment_orders\s+ALTER\s+COLUMN\s+user_id\s+DROP\s+NOT\s+NULL/i,
@@ -682,6 +690,7 @@ function createTestMockServerClient(options: {
     assert.match(retentionCompatibilityMigration, /UPDATE public\.ai_usage_reservations_v2[\s\S]*?user_id = NULL/i);
     assert.match(retentionCompatibilityMigration, /to_regclass\('public\.ai_usage_ledger'\)/i);
     assert.match(retentionCompatibilityMigration, /REVOKE ALL ON FUNCTION public\.unlink_account_ai_usage_v2\(uuid\)/i);
+    assert.match(emailCleanupFlagMigration, /ADD COLUMN IF NOT EXISTS email_keyed_cleanup_completed boolean NOT NULL DEFAULT false/i);
     assert.match(retentionCompatibilityMigration, /GRANT EXECUTE ON FUNCTION public\.unlink_account_ai_usage_v2\(uuid\) TO service_role/i);
     console.log('✓ Test 7 Passed: Additive database migration verified.');
   }
