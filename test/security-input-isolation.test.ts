@@ -75,7 +75,7 @@ async function run() {
   assert.match(receiptDownload, /\.eq\('user_id', user\.id\)/);
 
   assert.doesNotMatch(supportLibrary, /admin\.from\('admin_audit_logs'\)/);
-  assert.match(supportLibrary, /Legacy schema-compatible support ticket insert/);
+  assert.match(supportLibrary, /Compatibility path for older Production schemas/);
   assert.match(supportLibrary, /SUPPORT_LEGACY_TICKET_INSERT_FAILED/);
   assert.match(supportLibrary, /\.select\('\*'\)[\s\S]*\.eq\('id', params\.ticketId\)/);
   assert.match(supportLibrary, /Support conversation replies are unavailable[\s\S]*statusCode: 503/);
