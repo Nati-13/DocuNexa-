@@ -32,6 +32,7 @@ export const DOCUMENTED_RETENTION_EXCEPTIONS = [
   'legal_acceptance_records_retained_pending_legal_retention_review',
   'support_ticket_technical_diagnostics_retained_with_direct_identifiers_redacted',
   'ai_usage_v2_usage_cost_retained_with_random_actor_pseudonym',
+  'deletion_audit_email_hash_retained_pending_retention_review',
 ];
 
 export type DeletionStage =
@@ -732,6 +733,12 @@ export async function executeAccountDeletion(
           status: 'completed',
           current_stage: 'completed',
           completed_at: new Date().toISOString(),
+          // Once deletion succeeds, discard identifiers used only for recovery.
+          // Keep the one-way email hash for the disclosed audit record; its retention
+          // period remains unconfirmed and is reported as a retention exception.
+          user_id: null,
+          cleanup_manifest: null,
+          ip_address_hash: null,
         })
         .eq('id', deletionRequestId);
       if (finalizeErr) {

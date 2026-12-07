@@ -531,6 +531,16 @@ function createTestMockServerClient(options: {
     assert.equal(deletionInserts[0].user_id, 'usr_mock_123');
     assert.equal(deletionInserts[0].current_stage, 'stage_1_initiated');
 
+    const completedDeletionUpdate = (updatedTables['account_deletion_requests'] || [])
+      .find((entry) => entry.update.status === 'completed');
+    assert.ok(completedDeletionUpdate, 'Must finalize the deletion audit row');
+    assert.equal(completedDeletionUpdate.update.user_id, null,
+      'Completed audit rows must not retain the raw Auth user ID');
+    assert.equal(completedDeletionUpdate.update.cleanup_manifest, null,
+      'Completed audit rows must discard the recovery manifest');
+    assert.equal(completedDeletionUpdate.update.ip_address_hash, null,
+      'Completed audit rows must discard the IP hash after recovery is no longer needed');
+
     console.log('✓ Test 4 Passed: Complete staged deletion lifecycle, coupon retention, and v2 AI usage unlink verified.');
   }
 
@@ -674,6 +684,8 @@ function createTestMockServerClient(options: {
 
     assert.match(modalContent, /AI usage history \(tokens and costs\) is retained under a newly generated random actor identifier/i,
       'Must disclose unresolved v2 AI-usage identifier retention treatment');
+    assert.match(modalContent, /one-way hash of the request email remains in the deletion audit log/i,
+      'Must disclose the retained request-email hash and unconfirmed retention period');
 
     assert.match(modalContent, /Public Blockchain Immutability Notice/, 'Must disclose blockchain immutability notice');
     console.log('✓ Test 8 Passed: DeleteAccountModal accessibility, MFA input, and disclosures verified.');
