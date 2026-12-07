@@ -6,12 +6,8 @@ const isStagingBuild = process.env.DOCUNEXA_ACTIVE_ENV === 'staging';
 
 const nextConfig: NextConfig = {
   distDir: isStagingBuild ? '.next-staging' : '.next',
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // Keep Next.js build-time ESLint and TypeScript validation enabled.
+  // Do not bypass either check in Preview or Production builds.
   webpack: (config: any, { webpack }: any) => {
     config.resolve.alias.canvas = false;
     config.resolve.alias.encoding = false;
