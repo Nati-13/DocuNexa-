@@ -810,16 +810,16 @@ function createTestMockServerClient(options: {
   {
     resetMocks();
     let authUserDeleted = false;
+    const resumeReq = {
+      id: 'req_interrupted_2',
+      user_id: 'usr_resume_456',
+      current_stage: 'stage_2_messages_redacted',
+      status: 'failed',
+      cleanup_manifest: buildTestManifest({ targetUserId: 'usr_resume_456' }),
+      updated_at: new Date(Date.now() - 3600000).toISOString(),
+    };
     const mockAdmin = createTestMockAdminClient({
-      deletionRequests: [
-        {
-          id: 'req_interrupted_2',
-          user_id: 'usr_resume_456',
-          current_stage: 'stage_2_messages_redacted',
-          status: 'failed',
-          updated_at: new Date(Date.now() - 3600000).toISOString(),
-        },
-      ],
+      deletionRequests: [resumeReq],
       getUserByIdHandler: async (id: string) => {
         if (authUserDeleted) {
           return { data: { user: null }, error: { message: 'User not found', status: 404 } };
@@ -844,6 +844,13 @@ function createTestMockServerClient(options: {
     assert.equal(recovery.items[0].actionTaken, 'resumed_and_completed');
     assert.equal(recovery.items[0].authStatus, 'present');
     assert.ok(authDeletedUsers.includes('usr_resume_456'), 'Must call deleteUser during recovery');
+    assert.equal(resumeReq.status, 'completed');
+    const resumedFinal = (updatedTables['account_deletion_requests'] || [])
+      .find((u) => u.update.status === 'completed');
+    assert.ok(resumedFinal, 'Present-Auth recovery must finalize the audit record');
+    assert.equal(resumedFinal.update.user_id, null);
+    assert.equal(resumedFinal.update.cleanup_manifest, null);
+    assert.equal(resumedFinal.update.ip_address_hash, null);
     console.log('✓ Test 12 Passed: User still in Auth successfully resumed and verified deleted.');
   }
 
@@ -985,12 +992,21 @@ function createTestMockServerClient(options: {
     // Verify financial, legal, AI telemetry unlinking and profile deletion
     assert.ok((updatedTables['payment_orders'] || []).length > 0);
     assert.ok((updatedTables['legal_acceptances'] || []).length > 0);
-    assert.ok((updatedTables['ai_usage_ledger'] || []).length > 0);
+    assert.ok(
+      aiUsageRpcCalls.some((call) => call.name === 'unlink_account_ai_usage_v2' && call.args.p_user_id === 'usr_absent_early_123'),
+      'Recovery must invoke the durable v2 AI usage unlink RPC for the deleting user'
+    );
     assert.ok((deletedTables['profiles'] || []).some((p) => p.id === 'usr_absent_early_123'));
 
     // Verify final completion state
     assert.equal(absentReq.status, 'completed');
     assert.equal(absentReq.current_stage, 'completed');
+    const absentFinal = (updatedTables['account_deletion_requests'] || [])
+      .find((u) => u.update.status === 'completed');
+    assert.ok(absentFinal, 'Absent-Auth recovery must finalize the audit record');
+    assert.equal(absentFinal.update.user_id, null);
+    assert.equal(absentFinal.update.cleanup_manifest, null);
+    assert.equal(absentFinal.update.ip_address_hash, null);
     console.log('✓ Test 16 Passed: Absent Auth user reconciliation executes all ordered cleanup stages.');
   }
 

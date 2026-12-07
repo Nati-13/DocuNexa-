@@ -1049,6 +1049,11 @@ export async function reconcileIncompleteAccountDeletions(params?: {
                 current_stage: 'completed',
                 completed_at: new Date().toISOString(),
                 error_message: null,
+                // Recovery is no longer needed after successful completion.
+                // Clear direct identity and recovery-only identifiers, as in the direct path.
+                user_id: null,
+                cleanup_manifest: null,
+                ip_address_hash: null,
                 updated_at: new Date().toISOString(),
               })
               .eq('id', req.id);
@@ -1173,6 +1178,11 @@ export async function reconcileIncompleteAccountDeletions(params?: {
               current_stage: 'completed',
               completed_at: new Date().toISOString(),
               error_message: null,
+              // Recovery is no longer needed after successful completion.
+              // Clear direct identity and recovery-only identifiers, as in the direct path.
+              user_id: null,
+              cleanup_manifest: null,
+              ip_address_hash: null,
               updated_at: new Date().toISOString(),
             })
             .eq('id', req.id);
