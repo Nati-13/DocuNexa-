@@ -98,11 +98,11 @@ export async function PATCH(
 
     // 2. Prepare updates
     const updates: Database['public']['Tables']['support_tickets']['Update'] = { updated_at: nowIso };
-    if (newStatus) updates.status = newStatus;
-    if (newPriority) updates.priority = newPriority;
-    if (adminNotes !== undefined) updates.admin_notes = adminNotes;
+    if (newStatus !== undefined) updates.status = newStatus as SupportStatus;
+    if (newPriority !== undefined) updates.priority = newPriority as SupportPriority;
+    if (adminNotes !== undefined) updates.admin_notes = adminNotes as string | null;
     if (assignedTo !== undefined) {
-      updates.assigned_to = assignedTo ? assignedTo : null;
+      updates.assigned_to = assignedTo ? (assignedTo as string) : null;
       updates.assigned_at = assignedTo ? nowIso : null;
     }
 
