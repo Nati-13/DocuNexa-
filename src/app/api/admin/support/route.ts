@@ -4,7 +4,6 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { calculateTicketSla, SLA_REMINDER_DISCLAIMER } from '@/lib/support/sla';
 import { buildLiteralSearchPattern } from '@/lib/security/search';
-import type { SupportStatus, SupportCategory, SupportPriority } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
 
