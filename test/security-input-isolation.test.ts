@@ -85,7 +85,7 @@ async function run() {
   assert.match(adminSupportListRoute, /ticket_ref: ticket\.ticket_ref \|\|/);
   assert.match(adminSupportListRoute, /rawTickets = rawTickets\.filter\(\(ticket\) => ticket\.priority === priority\)/);
   assert.match(adminSupportListRoute, /rawTickets = rawTickets\.filter\(\(ticket\) => ticket\.channel === channel\)/);
-  assert.match(adminSupportListRoute, /from\\('admin_audit_logs'\\)[\\s\\S]*historicalTickets/);
+  assert.match(adminSupportListRoute, /from\('admin_audit_logs'\)[\s\S]*historicalTickets/);
   const adminSupportRoute = read('src/app/api/admin/support/[id]/route.ts');
   assert.match(adminSupportRoute, /pre-canonical audit-log fallback/);
   assert.match(adminSupportRoute, /metadata->>id/);
