@@ -286,7 +286,7 @@ function createTestMockAdminClient(options: {
         deleteUser: async (id: string) => {
           operationLog.push('auth_deleteUser:' + id);
           authDeletedUsers.push(id);
-          return { data: { user: { id } }, error: null };
+          return { data: { user: { id, email: 'resume@example.com' } }, error: null };
         },
         getUserById: options.getUserByIdHandler || (async (id: string) => {
           if (authDeletedUsers.includes(id)) {
@@ -492,16 +492,28 @@ function createTestMockServerClient(options: {
     assert.equal(ticketUpdates[0].update.user_id, null);
     assert.equal(ticketUpdates[0].update.email, 'deleted-user@anonymized.docunexa.local');
     assert.equal(ticketUpdates[0].update.name, 'Deleted User');
+    assert.equal(ticketUpdates[0].update.subject, 'Deleted user support request');
+    assert.equal(ticketUpdates[0].update.message, '[Message redacted upon user account deletion]');
+    assert.equal(ticketUpdates[0].update.admin_notes, null);
 
     // Verify support conversations were unlinked (F-03)
     const convUpdates = updatedTables['support_conversations'] || [];
     assert.ok(convUpdates.length > 0, 'Must unlink support_conversations');
     assert.equal(convUpdates[0].update.user_id, null);
+    assert.equal(convUpdates[0].update.session_id, null);
+    assert.equal(convUpdates[0].update.telegram_chat_id, null);
 
     // Verify support chat messages were redacted (F-03)
     const msgUpdates = updatedTables['support_chat_messages'] || [];
     assert.ok(msgUpdates.length > 0, 'Must redact support_chat_messages');
     assert.equal(msgUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
+    const telegramUpdates = updatedTables['telegram_support_tickets'] || [];
+    assert.ok(telegramUpdates.length > 0);
+    assert.equal(telegramUpdates[0].update.customer_user_id, null);
+    assert.equal(telegramUpdates[0].update.customer_message_id, null);
+    assert.equal(telegramUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
+    assert.ok(telegramUpdates[0].update.customer_chat_id.startsWith('deleted-chat:'));
+    assert.ok((updatedTables['telegram_support_mappings'] || []).length > 0);
 
     // Verify legal acceptances unlinked
     const legalUpdates = updatedTables['legal_acceptances'] || [];
@@ -521,6 +533,11 @@ function createTestMockServerClient(options: {
     // Verify profile deleted
     const profileDeletes = deletedTables['profiles'] || [];
     assert.ok(profileDeletes.some((p) => p.id === 'usr_mock_123'), 'Must delete profile record');
+
+    assert.ok((deletedTables['account_login_attempts'] || []).some((row) => row.email === 'testuser@example.com'));
+    assert.ok((deletedTables['password_resets'] || []).some((row) => row.user_id === 'usr_mock_123'));
+    assert.ok((deletedTables['password_resets'] || []).some((row) => row.email === 'testuser@example.com'));
+    assert.ok((updatedTables['analytics_events'] || []).some((row) => row.update.user_id === null));
 
     // Verify Supabase Auth user deleted
     assert.ok(authDeletedUsers.includes('usr_mock_123'), 'Must delete Supabase Auth user credentials');
@@ -934,7 +951,7 @@ function createTestMockServerClient(options: {
     const absentReq = {
       id: 'req_absent_full_cleanup',
       user_id: 'usr_absent_early_123',
-      current_stage: 'stage_1_initiated',
+      current_stage: 'stage_2_messages_redacted',
       status: 'processing',
       cleanup_manifest: buildTestManifest({
         targetUserId: 'usr_absent_early_123',
@@ -1010,6 +1027,32 @@ function createTestMockServerClient(options: {
     console.log('✓ Test 16 Passed: Absent Auth user reconciliation executes all ordered cleanup stages.');
   }
 
+  // Test 16b: Auth absent before email-keyed cleanup requires manual review.
+  console.log('Test 16b: Auth absent before email-keyed cleanup requires manual review');
+  {
+    resetMocks();
+    const earlyReq = {
+      id: 'req_absent_before_email_cleanup',
+      user_id: 'usr_absent_before_email_cleanup',
+      current_stage: 'stage_1_initiated',
+      status: 'failed',
+      cleanup_manifest: buildTestManifest({ targetUserId: 'usr_absent_before_email_cleanup' }),
+    };
+    const mockAdmin = createTestMockAdminClient({
+      deletionRequests: [earlyReq],
+      getUserByIdHandler: async () => ({ data: { user: null }, error: { message: 'User not found', status: 404 } }),
+    });
+    const result = await reconcileIncompleteAccountDeletions({
+      requestId: earlyReq.id,
+      adminClient: mockAdmin,
+    });
+    assert.equal(result.success, true);
+    assert.equal(result.manualReviewCount, 1);
+    assert.equal(earlyReq.status, 'manual_review_required');
+    assert.equal((deletedTables['account_login_attempts'] || []).length, 0);
+    assert.equal(authDeletedUsers.length, 0);
+  }
+
   // Test 17: Absent Auth User Recovery Failure Aborts Safely & Retries Idempotently
   console.log('Test 17: Absent Auth user recovery failure does not mark completed and retries cleanly');
   {
@@ -1018,7 +1061,7 @@ function createTestMockServerClient(options: {
     const retryReq: any = {
       id: 'req_absent_retry_1',
       user_id: 'usr_absent_retry_999',
-      current_stage: 'stage_1_initiated',
+      current_stage: 'stage_2_messages_redacted',
       status: 'processing',
       cleanup_manifest: buildTestManifest({
         targetUserId: 'usr_absent_retry_999',
