@@ -43,6 +43,13 @@ export const PdfPageViewer: React.FC<PdfPageViewerProps> = ({
   const [pageDims, setPageDims] = useState<PageDimensions>({ width: 595, height: 842, rotation: 0 });
 
   const renderTaskRef = useRef<any>(null);
+  const onPageDimensionsLoadedRef = useRef(onPageDimensionsLoaded);
+
+  // Keep the latest callback without restarting an in-flight PDF render when
+  // a parent recreates its callback during an unrelated render.
+  useEffect(() => {
+    onPageDimensionsLoadedRef.current = onPageDimensionsLoaded;
+  }, [onPageDimensionsLoaded]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -81,7 +88,7 @@ export const PdfPageViewer: React.FC<PdfPageViewerProps> = ({
           rotation: page.rotate || 0,
         };
         setPageDims(dims);
-        onPageDimensionsLoaded?.(dims);
+        onPageDimensionsLoadedRef.current?.(dims);
 
         // Compute viewport with visual rotation applied
         const effectiveRotation = ((page.rotate || 0) + (rotation || 0) + 360) % 360;

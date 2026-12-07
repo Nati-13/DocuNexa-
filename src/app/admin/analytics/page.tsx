@@ -89,7 +89,10 @@ export default function AdminAnalyticsPage() {
     popularPages: rawPopularPages,
   } = data || {};
 
-  const countries = Array.isArray(rawCountries) ? rawCountries : [];
+  const countries = useMemo(
+    () => (Array.isArray(rawCountries) ? rawCountries : []),
+    [rawCountries],
+  );
   const popularPages = Array.isArray(rawPopularPages) ? rawPopularPages : [];
 
   const globeMarkers = useMemo(
