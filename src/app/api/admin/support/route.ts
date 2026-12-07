@@ -72,6 +72,42 @@ export async function GET(req: NextRequest) {
       }
       source = 'tickets';
 
+      // Retain visibility of historical intake records created by the old
+      // audit-log fallback. New submissions are never written there.
+      const { data: legacyAuditLogs } = await admin
+        .from('admin_audit_logs')
+        .select('id, metadata, reason, created_at')
+        .eq('action', 'support_ticket_submitted')
+        .order('created_at', { ascending: false });
+      const existingTicketIds = new Set(rawTickets.map((ticket) => String(ticket.id)));
+      const historicalTickets = (legacyAuditLogs || []).map((log: any) => {
+        const metadata = log.metadata || {};
+        return {
+          id: String(metadata.id || log.id),
+          ticket_ref: metadata.ticket_ref || metadata.id || log.id,
+          user_id: metadata.userId || null,
+          name: metadata.name || 'Anonymous',
+          email: metadata.email || '',
+          category: metadata.category || 'Other',
+          priority: metadata.priority || 'normal',
+          channel: metadata.channel || 'web',
+          assigned_to: metadata.assigned_to || null,
+          assigned_at: metadata.assigned_at || null,
+          first_human_response_at: metadata.first_human_response_at || null,
+          subject: metadata.subject || log.reason || 'Support Request',
+          message: metadata.message || '',
+          status: metadata.status || 'open',
+          admin_notes: metadata.admin_notes || null,
+          created_at: metadata.submittedAt || log.created_at,
+          updated_at: log.created_at,
+        };
+      });
+      for (const historicalTicket of historicalTickets) {
+        if (!existingTicketIds.has(String(historicalTicket.id))) {
+          rawTickets.push(historicalTicket);
+        }
+      }
+
       // Normalize rows from the original Production schema to the unified UI
       // shape. Do not query optional columns until their migrations exist.
       rawTickets = rawTickets.map((ticket) => ({
