@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/admin/audit';
 import { getTicketDetailWithMessages } from '@/lib/support';
+import { calculateTicketSla } from '@/lib/support/sla';
 import type { SupportStatus, SupportPriority, Database } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
@@ -25,10 +26,63 @@ export async function GET(
     });
 
     if (result.error || !result.ticket) {
-      return NextResponse.json(
-        { error: result.error || 'Support ticket not found.' },
-        { status: result.statusCode || 404 }
-      );
+      // Read historical submissions written by the pre-canonical audit-log
+      // fallback. This is read-only compatibility; new tickets use support_tickets.
+      const admin = createAdminSupabaseClient();
+      const { data: legacyRows, error: legacyLookupError } = await admin
+        .from('admin_audit_logs')
+        .select('id, metadata, reason, created_at')
+        .eq('action', 'support_ticket_submitted')
+        .filter('metadata->>id', 'eq', ticketId)
+        .limit(1);
+
+      if (legacyLookupError) {
+        return NextResponse.json({ error: 'Unable to retrieve support ticket details.' }, { status: 500 });
+      }
+
+      const legacyRow = legacyRows?.[0];
+      if (!legacyRow) {
+        return NextResponse.json(
+          { error: result.error || 'Support ticket not found.' },
+          { status: result.statusCode || 404 }
+        );
+      }
+
+      const metadata = (legacyRow.metadata || {}) as Record<string, unknown>;
+      const createdAt = typeof metadata.submittedAt === 'string' ? metadata.submittedAt : legacyRow.created_at;
+      const status = typeof metadata.status === 'string' ? metadata.status : 'open';
+      const ticket = {
+        id: ticketId,
+        ticket_ref: typeof metadata.ticket_ref === 'string'
+          ? metadata.ticket_ref
+          : typeof metadata.id === 'string' ? metadata.id : legacyRow.id,
+        user_id: typeof metadata.userId === 'string' ? metadata.userId : null,
+        name: typeof metadata.name === 'string' ? metadata.name : 'Anonymous',
+        email: typeof metadata.email === 'string' ? metadata.email : '',
+        category: typeof metadata.category === 'string' ? metadata.category : 'Other',
+        priority: typeof metadata.priority === 'string' ? metadata.priority : 'normal',
+        channel: typeof metadata.channel === 'string' ? metadata.channel : 'web',
+        assigned_to: typeof metadata.assigned_to === 'string' ? metadata.assigned_to : null,
+        assigned_at: typeof metadata.assigned_at === 'string' ? metadata.assigned_at : null,
+        first_human_response_at: typeof metadata.first_human_response_at === 'string'
+          ? metadata.first_human_response_at
+          : null,
+        subject: typeof metadata.subject === 'string' ? metadata.subject : legacyRow.reason || 'Support Request',
+        message: typeof metadata.message === 'string' ? metadata.message : '',
+        status,
+        admin_notes: typeof metadata.admin_notes === 'string' ? metadata.admin_notes : null,
+        created_at: createdAt,
+        updated_at: legacyRow.created_at,
+        sla: calculateTicketSla({
+          created_at: createdAt,
+          first_human_response_at: typeof metadata.first_human_response_at === 'string'
+            ? metadata.first_human_response_at
+            : null,
+          status,
+        }),
+      };
+
+      return NextResponse.json({ success: true, ticket });
     }
 
     return NextResponse.json({
