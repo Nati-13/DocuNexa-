@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getToolAccessMode } from '@/lib/tools/accessControl';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { verifyServerToolAccess } from '@/lib/tools/accessControl';
 import { getToolDailyQuotaSnapshot } from '@/lib/tools/toolUsageQuota';
 
 export const dynamic = 'force-dynamic';
@@ -11,19 +10,13 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
-    const accessMode = await getToolAccessMode(slug);
+    const access = await verifyServerToolAccess(slug);
 
-    let isAuthenticated = false;
-    let userId: string | null = null;
-    try {
-      const supabase = await createServerSupabaseClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        isAuthenticated = true;
-        userId = user.id;
-      }
-    } catch {
-      // Public tools remain usable for guests; quota service applies the guest/IP allowance.
+    if (access.code === 'UNKNOWN_TOOL') {
+      return NextResponse.json(
+        { success: false, allowed: false, error: access.error, code: access.code },
+        { status: 404, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
     }
 
     const dailyQuota = await getToolDailyQuotaSnapshot(req, slug);
@@ -34,18 +27,24 @@ export async function GET(
       );
     }
 
-    const requiresAuth = accessMode === 'signup_required';
-    const allowed = !requiresAuth || isAuthenticated;
+    const isAuthenticated = Boolean(access.userId);
+    const requiresAuth = !isAuthenticated && (
+      access.accessMode === 'signup_required' ||
+      access.requiresPro === true
+    );
 
     return NextResponse.json(
       {
         success: true,
-        toolId: slug,
-        accessMode,
+        toolId: access.toolId,
+        accessMode: access.accessMode,
         requiresAuth,
+        requiresPro: access.requiresPro === true,
         isAuthenticated,
-        allowed,
-        userId,
+        allowed: access.allowed,
+        userId: access.userId || null,
+        code: access.code || null,
+        error: access.error || null,
         dailyQuota,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }

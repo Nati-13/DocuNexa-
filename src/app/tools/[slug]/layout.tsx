@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { getCurrentProfile } from '@/lib/supabase/server';
+import { isUserAdmin } from '@/lib/admin/auth';
+import { hasProTestAccess, requiresProTestAccess } from '@/lib/tools/featureEntitlements';
 import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from '@/config/tools';
 import { getToolSeoData } from '@/config/seoInventory';
 
 export const dynamicParams = false;
+export const dynamic = 'force-dynamic';
 
 export async function generateStaticParams() {
   return ALL_TOOLS
@@ -34,6 +38,7 @@ export async function generateMetadata({
   return {
     title: seo.title,
     description: seo.description,
+    ...(requiresProTestAccess(tool.category) ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical: seo.canonicalUrl,
     },
@@ -73,6 +78,20 @@ export default async function ToolSlugLayout({
 
   if (!tool) {
     notFound();
+  }
+
+  if (requiresProTestAccess(tool.category)) {
+    const returnPath = `/tools/${encodeURIComponent(slug)}`;
+    const profile = await getCurrentProfile();
+
+    if (!profile) {
+      redirect(`/login?redirect=${encodeURIComponent(returnPath)}`);
+    }
+
+    const isAdmin = await isUserAdmin(profile.id);
+    if (!hasProTestAccess(profile, isAdmin)) {
+      redirect(`/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`);
+    }
   }
 
   const seo = getToolSeoData(slug);

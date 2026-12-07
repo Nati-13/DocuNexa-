@@ -19,8 +19,15 @@ export async function POST(
           code: access.code || 'SIGNUP_REQUIRED',
           toolId: slug,
           accessMode: access.accessMode,
+          requiresPro: access.requiresPro === true,
         },
-        { status: 401 }
+        {
+          status:
+            access.code === 'PRO_REQUIRED' ? 403 :
+            access.code === 'PRO_ACCESS_VERIFICATION_FAILED' ? 503 :
+            access.code === 'UNKNOWN_TOOL' ? 404 : 401,
+          headers: { 'Cache-Control': 'no-store, max-age=0' },
+        }
       );
     }
 
@@ -53,6 +60,7 @@ export async function POST(
         allowed: true,
         toolId: access.toolId,
         accessMode: access.accessMode,
+        requiresPro: access.requiresPro === true,
         userId: access.userId || null,
         dailyQuota: usage.quota,
       },

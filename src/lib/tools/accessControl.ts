@@ -1,7 +1,9 @@
-import { createAdminSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient, createServerSupabaseClient, getCurrentProfile } from '@/lib/supabase/server';
+import { isUserAdmin } from '@/lib/admin/auth';
 import { ToolAccessMode, DbToolAccessSetting } from '@/lib/supabase/types';
 import { ALL_TOOLS } from '@/config/tools';
 import { resolveToolAccessMode } from './toolAccessPolicy';
+import { hasProTestAccess, requiresProTestAccess } from './featureEntitlements';
 
 export interface ToolAccessInfo {
   toolId: string;
@@ -78,10 +80,29 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
   toolId: string;
   accessMode: ToolAccessMode;
   userId?: string | null;
+  requiresPro?: boolean;
   error?: string;
   code?: string;
 }> {
   const normalized = (toolIdOrSlug || '').toLowerCase().trim();
+  const tool = ALL_TOOLS.find(
+    (candidate) =>
+      candidate.id.toLowerCase().trim() === normalized ||
+      candidate.slug.toLowerCase().trim() === normalized
+  );
+
+  if (!tool || tool.isHidden || tool.status === 'hidden') {
+    return {
+      allowed: false,
+      toolId: normalized,
+      accessMode: 'signup_required',
+      requiresPro: false,
+      error: 'This PDF tool is not available.',
+      code: 'UNKNOWN_TOOL',
+    };
+  }
+
+  const requiresPro = requiresProTestAccess(tool.category);
   const accessMode = await getToolAccessMode(normalized);
 
   // Public tools may run as a guest, but a verified signed-in user must
@@ -98,9 +119,49 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
         allowed: false,
         toolId: normalized,
         accessMode: 'signup_required',
+        requiresPro,
         error: 'Sign in or create an account to use this tool.',
         code: 'SIGNUP_REQUIRED',
       };
+    }
+
+    if (requiresPro) {
+      if (error || !user) {
+        return {
+          allowed: false,
+          toolId: normalized,
+          accessMode,
+          requiresPro: true,
+          error: 'Sign in with an account that has an active Pro subscription to use PDF Intelligence during testing.',
+          code: 'SIGNUP_REQUIRED',
+        };
+      }
+
+      const profile = await getCurrentProfile();
+      if (!profile || profile.id !== user.id) {
+        return {
+          allowed: false,
+          toolId: normalized,
+          accessMode,
+          userId: user.id,
+          requiresPro: true,
+          error: 'We could not verify your subscription. PDF Intelligence access is blocked until your account can be verified.',
+          code: 'PRO_ACCESS_VERIFICATION_FAILED',
+        };
+      }
+
+      const isAdmin = await isUserAdmin(profile.id);
+      if (!hasProTestAccess(profile, isAdmin)) {
+        return {
+          allowed: false,
+          toolId: normalized,
+          accessMode,
+          userId: user.id,
+          requiresPro: true,
+          error: 'PDF Intelligence is currently restricted to active Pro subscribers and administrators while these tools are being tested.',
+          code: 'PRO_REQUIRED',
+        };
+      }
     }
 
     return {
@@ -108,20 +169,35 @@ export async function verifyServerToolAccess(toolIdOrSlug: string): Promise<{
       toolId: normalized,
       accessMode,
       userId: !error && user ? user.id : null,
+      requiresPro,
     };
   } catch {
+    // Pro-test tools always fail closed if auth or entitlement verification fails.
+    if (requiresPro) {
+      return {
+        allowed: false,
+        toolId: normalized,
+        accessMode: 'signup_required',
+        requiresPro: true,
+        error: 'Unable to verify your Pro/Admin entitlement. PDF Intelligence access is temporarily blocked.',
+        code: 'PRO_ACCESS_VERIFICATION_FAILED',
+      };
+    }
+
     if (accessMode === 'public') {
       return {
         allowed: true,
         toolId: normalized,
         accessMode: 'public',
         userId: null,
+        requiresPro: false,
       };
     }
     return {
       allowed: false,
       toolId: normalized,
       accessMode: 'signup_required',
+      requiresPro: false,
       error: 'Unable to verify authentication. Please sign in.',
       code: 'AUTH_VERIFICATION_FAILED',
     };

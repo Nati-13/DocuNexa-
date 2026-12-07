@@ -4,6 +4,7 @@ import { ALL_TOOLS, getToolBySlug } from '../src/config/tools';
 import { COMING_SOON_TOOLS } from '../src/config/comingSoonTools';
 import { REGISTERED_TOOLS, getTotalRegisteredToolsCount } from '../src/lib/tools/toolRegistry';
 import { filterToolDiscovery, getToolCatalogIssues } from '../src/lib/toolDiscovery';
+import { hasProTestAccess, requiresProTestAccess } from '../src/lib/tools/featureEntitlements';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const all = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '', 'all');
@@ -127,4 +128,37 @@ for (const exportName of [
 assert.doesNotMatch(home, /Upcoming tools are shown for discovery only and cannot be opened yet/);
 assert.doesNotMatch(directory, /Upcoming entries are not available to open yet/);
 
-console.log('PASS: all formerly upcoming tools are routed open-beta workspaces, searchable, discoverable, and uniquely catalogued.');
+const pdfIntelligenceTools = ALL_TOOLS.filter((tool) => tool.category === 'intelligence');
+assert.equal(pdfIntelligenceTools.length, 8, 'All eight PDF Intelligence tools must stay in the restricted test category');
+for (const tool of pdfIntelligenceTools) {
+  assert.equal(requiresProTestAccess(tool.category), true, tool.id + ' must require Pro/Admin test access');
+}
+assert.equal(requiresProTestAccess('organize'), false, 'Ordinary PDF tools must not inherit the Pro test gate');
+assert.equal(hasProTestAccess({ plan: 'free' }, false), false, 'Free users must not access PDF Intelligence');
+assert.equal(hasProTestAccess({ plan: 'weekly' }, false), false, 'Standard paid users must not access PDF Intelligence');
+assert.equal(hasProTestAccess({ plan: 'ad_free' }, false), false, 'Lifetime ad-free access is not a Pro entitlement');
+assert.equal(
+  hasProTestAccess({ plan: 'yearly_pro', subscription_expires_at: '2999-01-01T00:00:00.000Z' }, false),
+  true,
+  'An active Pro subscription must grant PDF Intelligence access'
+);
+assert.equal(
+  hasProTestAccess({ plan: 'monthly_pro', subscription_expires_at: '2000-01-01T00:00:00.000Z' }, false),
+  false,
+  'An expired Pro subscription must not grant PDF Intelligence access'
+);
+assert.equal(hasProTestAccess({ plan: 'free' }, true), true, 'Verified administrators must be able to access test tools');
+
+const serverAccess = read('../src/lib/tools/accessControl.ts');
+const protectedLayout = read('../src/app/tools/[slug]/layout.tsx');
+const verifyAccessRoute = read('../src/app/api/tools/[slug]/verify-access/route.ts');
+const accessSnapshotRoute = read('../src/app/api/tools/[slug]/access/route.ts');
+const directoryPage = read('../src/app/tools/page.tsx');
+assert.match(serverAccess, /requiresProTestAccess\(tool\.category\)/, 'The shared server access policy must classify PDF Intelligence');
+assert.match(serverAccess, /hasProTestAccess\(profile, isAdmin\)/, 'The shared server access policy must verify Pro/Admin entitlement');
+assert.match(protectedLayout, /hasProTestAccess\(profile, isAdmin\)/, 'Direct tool pages must enforce Pro/Admin access server-side');
+assert.match(verifyAccessRoute, /verifyServerToolAccess/, 'Execution verification must use the shared server gate');
+assert.match(accessSnapshotRoute, /verifyServerToolAccess/, 'Access snapshots must use the shared server gate');
+assert.match(directoryPage, /data-tool-access-badge="pro-admin-test"/, 'The directory must disclose the Pro-only testing restriction');
+
+console.log('PASS: all formerly upcoming tools are routed open-beta workspaces, searchable, discoverable, and uniquely catalogued; PDF Intelligence requires active Pro or verified Admin access.');

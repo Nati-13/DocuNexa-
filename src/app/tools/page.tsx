@@ -111,6 +111,7 @@ export default function ToolsDirectoryPage() {
                 key={tool.id}
                 data-tool-id={tool.id}
                 data-tool-status="available"
+                data-tool-access={tool.category === 'intelligence' ? 'pro-admin-test' : 'standard'}
                 href={`/tools/${tool.slug}`}
                 className={`dnx-tool-card group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                   isFlagship
@@ -125,6 +126,14 @@ export default function ToolsDirectoryPage() {
                     <DynamicIcon name={tool.iconName} size={20} />
                   </div>
                   <div className="flex items-center gap-1.5">
+                    {tool.category === 'intelligence' && (
+                      <span
+                        data-tool-access-badge="pro-admin-test"
+                        className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-brand/10 border border-brand/20 text-brand"
+                      >
+                        Pro test
+                      </span>
+                    )}
                     {tool.badge && (
                       <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${
                         tool.badge === 'Featured'
@@ -152,10 +161,10 @@ export default function ToolsDirectoryPage() {
                 </div>
                 <div className="mt-5 pt-3 border-t border-border flex items-center justify-between text-xs">
                   <span className="text-[11px] font-medium text-brand flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-brand" />{tool.status === 'beta' ? 'Open beta' : 'Client-side'}
+                    <span className="w-1.5 h-1.5 rounded-full bg-brand" />{tool.category === 'intelligence' ? 'Pro-only testing' : tool.status === 'beta' ? 'Open beta' : 'Client-side'}
                   </span>
                   <span className="font-semibold text-brand flex items-center gap-1">
-                    <span>Open tool</span>
+                    <span>{tool.category === 'intelligence' ? 'Pro access' : 'Open tool'}</span>
                     <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 </div>
