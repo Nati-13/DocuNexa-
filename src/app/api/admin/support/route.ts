@@ -45,17 +45,8 @@ export async function GET(req: NextRequest) {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (status && status !== 'all') query = query.eq('status', status as SupportStatus);
-        if (priority && priority !== 'all') query = query.eq('priority', priority as SupportPriority);
-        if (channel && channel !== 'all') query = query.eq('channel', channel as 'web' | 'widget' | 'telegram');
-
-        if (assignedTo && assignedTo !== 'all') {
-          query = assignedTo === 'unassigned'
-            ? query.is('assigned_to', null)
-            : query.eq('assigned_to', assignedTo);
-        }
-
-        if (category && category !== 'all') query = query.eq('category', category as SupportCategory);
+        // Only use columns guaranteed by the original Production support schema.
+        // Newer fields are normalized and filtered after retrieval.
         return query;
       };
 
@@ -81,11 +72,36 @@ export async function GET(req: NextRequest) {
         rawTickets = Array.isArray(data) ? data : [];
       }
       source = 'tickets';
+
+      // Normalize rows from the original Production schema to the unified UI
+      // shape. Do not query optional columns until their migrations exist.
+      rawTickets = rawTickets.map((ticket) => ({
+        ...ticket,
+        ticket_ref: ticket.ticket_ref || `DNX-${String(ticket.id).slice(0, 8).toUpperCase()}`,
+        priority: ticket.priority || 'normal',
+        channel: ticket.channel || 'web',
+        assigned_to: ticket.assigned_to || null,
+        assigned_at: ticket.assigned_at || null,
+        first_human_response_at: ticket.first_human_response_at || null,
+        admin_notes: ticket.admin_notes || null,
+      }));
+
+      // Apply UI filters to the normalized rows so legacy schemas never issue
+      // PostgREST filters against columns that have not been migrated yet.
+      if (status && status !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.status === status);
+      if (priority && priority !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.priority === priority);
+      if (channel && channel !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.channel === channel);
+      if (assignedTo && assignedTo !== 'all') {
+        rawTickets = rawTickets.filter((ticket) =>
+          assignedTo === 'unassigned' ? !ticket.assigned_to : ticket.assigned_to === assignedTo
+        );
+      }
+      if (category && category !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.category === category);
     } catch {
       source = 'audit_logs';
     }
 
-    // 2. Fallback: Query admin_audit_logs if support_tickets query yielded nothing / failed
+    // 2. Fallback: Query audit logs only when the canonical support table is unavailable.
     if (rawTickets.length === 0 && source !== 'tickets') {
       let auditQuery = admin
         .from('admin_audit_logs')
