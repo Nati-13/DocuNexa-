@@ -501,15 +501,6 @@ function createTestMockServerClient(options: {
     const convUpdates = updatedTables['support_conversations'] || [];
     assert.ok(convUpdates.length > 0, 'Must unlink support_conversations');
     assert.equal(convUpdates[0].update.user_id, null);
-    const webConversationUpdate = convUpdates.find((entry) => entry.filter.id === 'conv_A');
-    const telegramConversationUpdate = convUpdates.find((entry) => entry.filter.id === 'conv_B');
-    assert.ok(webConversationUpdate, 'Must update the web conversation');
-    assert.ok(webConversationUpdate.update.session_id.startsWith('deleted-session:'));
-    assert.equal(webConversationUpdate.update.telegram_chat_id, null);
-    assert.ok(telegramConversationUpdate, 'Must update the Telegram conversation');
-    assert.equal(telegramConversationUpdate.update.session_id, null);
-    assert.ok(/^\d+$/.test(telegramConversationUpdate.update.telegram_chat_id));
-    assert.notEqual(telegramConversationUpdate.update.telegram_chat_id, '123456789');
     assert.ok(convUpdates[0].update.session_id.startsWith('deleted-session:'));
     assert.equal(convUpdates[0].update.telegram_chat_id, null);
 
@@ -782,7 +773,10 @@ function createTestMockServerClient(options: {
     // 10b: Successful redaction & unlinking across multiple conversations
     resetMocks();
     const successAdmin = createTestMockAdminClient({
-      conversations: [{ id: 'conv_A', channel: 'web', session_id: 'synthetic-conv_A', telegram_chat_id: null }, { id: 'conv_B', channel: 'web', session_id: 'synthetic-conv_B', telegram_chat_id: null }],
+      conversations: [
+        { id: 'conv_A', channel: 'web', session_id: 'synthetic-web-session-A', telegram_chat_id: null },
+        { id: 'conv_B', channel: 'telegram', session_id: null, telegram_chat_id: '123456789' },
+      ],
       tickets: [{ id: 'ticket_1' }],
     });
     setMockAdminSupabaseClient(successAdmin);
@@ -807,9 +801,20 @@ function createTestMockServerClient(options: {
     // Verify conversations unlinked after redaction
     const convUpdates = updatedTables['support_conversations'] || [];
     assert.ok(convUpdates.length > 0, 'Must unlink conversations after redaction');
-    assert.equal(convUpdates[0].update.user_id, null);
+    assert.equal(convUpdates.length, 2, 'Must update each verified conversation exactly once');
+    const webConversationUpdate = convUpdates.find((entry) => entry.filter.id === 'conv_A');
+    const telegramConversationUpdate = convUpdates.find((entry) => entry.filter.id === 'conv_B');
+    assert.ok(webConversationUpdate);
+    assert.equal(webConversationUpdate.update.user_id, null);
+    assert.ok(webConversationUpdate.update.session_id.startsWith('deleted-session:'));
+    assert.equal(webConversationUpdate.update.telegram_chat_id, null);
+    assert.ok(telegramConversationUpdate);
+    assert.equal(telegramConversationUpdate.update.user_id, null);
+    assert.equal(telegramConversationUpdate.update.session_id, null);
+    assert.ok(/^\\d+$/.test(telegramConversationUpdate.update.telegram_chat_id));
+    assert.notEqual(telegramConversationUpdate.update.telegram_chat_id, '123456789');
 
-    console.log('✓ Test 10 Passed: Support deletion ordering, multiple conversations & scoping verified.');
+    console.log('✓ Test 10 Passed: Support deletion ordering, channel-valid pseudonyms, multiple conversations & scoping verified.');
   }
 
   // Test 11: Auth Deletion Recovery - Absent User (with verified persisted manifest)
