@@ -811,7 +811,7 @@ function createTestMockServerClient(options: {
     assert.ok(telegramConversationUpdate);
     assert.equal(telegramConversationUpdate.update.user_id, null);
     assert.equal(telegramConversationUpdate.update.session_id, null);
-    assert.ok(/^\\d+$/.test(telegramConversationUpdate.update.telegram_chat_id));
+    assert.ok(/^\d+$/.test(telegramConversationUpdate.update.telegram_chat_id));
     assert.notEqual(telegramConversationUpdate.update.telegram_chat_id, '123456789');
 
     console.log('✓ Test 10 Passed: Support deletion ordering, channel-valid pseudonyms, multiple conversations & scoping verified.');
