@@ -57,6 +57,15 @@ async function run() {
   assert.match(supportLibrary, /ticketQuery\.eq\('user_id', params\.customerUserId!?\)/);
   assert.match(supportLibrary, /if \(params\.senderRole === 'customer' && !params\.customerUserId\)/);
 
+  const supportRoute = read('src/app/api/support/route.ts');
+  const ownershipBinding = 'body.userId = profile?.id ?? null';
+  assert.ok(
+    supportRoute.indexOf(ownershipBinding) >= 0 &&
+      supportRoute.indexOf(ownershipBinding) < supportRoute.indexOf('validateSupportTicketInput(body)'),
+    'support submissions must bind account ownership from the server session before validation'
+  );
+  assert.match(supportRoute, /body\.email = profile\.email/);
+
   const paymentStatus = read('src/app/api/payments/status/[orderId]/route.ts');
   const bybitCheck = read('src/app/api/payments/bybit/check/route.ts');
   const receiptDownload = read('src/app/api/account/receipts/[receiptId]/download/route.ts');

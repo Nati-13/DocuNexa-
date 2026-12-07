@@ -64,13 +64,12 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
 
-    // 2. Attach user ID if logged in
+    // 2. Derive ticket ownership exclusively from the verified server session.
+    // Guests may submit tickets, but cannot attach an arbitrary account ID.
     const profile = await getCurrentProfile().catch(() => null);
-    if (profile?.id) {
-      body.userId = profile.id;
-      if (!body.email && profile.email) {
-        body.email = profile.email;
-      }
+    body.userId = profile?.id ?? null;
+    if (profile?.id && profile.email) {
+      body.email = profile.email;
     }
 
     // 3. Strict validation & sanitization
