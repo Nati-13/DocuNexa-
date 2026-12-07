@@ -83,6 +83,7 @@ async function run() {
   assert.match(adminSupportRoute, /if \(!payload \|\| typeof payload !== 'object' \|\| Array\.isArray\(payload\)\)/);
   assert.match(adminSupportRoute, /!\('priority' in existingTicket\)/);
   assert.match(adminSupportRoute, /!\('assigned_to' in existingTicket\)/);
+  assert.match(adminSupportRoute, /newStatus === 'waiting_customer' && !\('first_human_response_at' in existingTicket\)/);
   assert.match(adminSupportRoute, /status: 409/);
   assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
   assert.match(adminSupportRoute, /Unable to persist the support ticket update/);
