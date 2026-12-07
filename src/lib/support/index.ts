@@ -166,7 +166,7 @@ export async function persistSupportTicket(
       route: '/api/support',
       userId: ticket.userId || null,
     });
-    // Fall back to admin_audit_logs if migration is missing.
+    // Continue with the legacy-schema-compatible ticket insert below.
   }
 
   // Compatibility path for older Production schemas. Keep support content in
