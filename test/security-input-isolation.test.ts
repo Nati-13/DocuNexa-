@@ -75,7 +75,7 @@ async function run() {
   assert.match(receiptDownload, /\.eq\('user_id', user\.id\)/);
 
   const adminSupportRoute = read('src/app/api/admin/support/[id]/route.ts');
-  assert.match(adminSupportRoute, /payload && typeof payload === 'object' && !Array\.isArray\(payload\)/);
+  assert.match(adminSupportRoute, /if \(!payload \|\| typeof payload !== 'object' \|\| Array\.isArray\(payload\)\)/);
   assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
   assert.match(adminSupportRoute, /Unable to persist the support ticket update/);
   assert.match(adminSupportRoute, /status: persistenceFailed \? 500 : 404/);
