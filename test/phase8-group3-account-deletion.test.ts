@@ -547,6 +547,11 @@ function createTestMockServerClient(options: {
     assert.match(routeContent, /originUrl/, 'Must parse and validate Origin header');
     assert.match(routeContent, /Untrusted origin/, 'Must reject untrusted cross-origin requests');
     assert.match(routeContent, /mfaRequired/, 'Must propagate mfaRequired to client');
+    assert.doesNotMatch(routeContent, /in compliance with GDPR\\/CCPA/i,
+      'Must not claim legal compliance while retention treatment is unconfirmed');
+    assert.match(routeContent, /retention exceptions returned with this response/i,
+      'Must direct the customer to the retention exceptions returned by the API');
+
     console.log('✓ Test 6 Passed: Route security guards and Origin validation verified.');
   }
 
@@ -600,6 +605,9 @@ function createTestMockServerClient(options: {
     assert.match(modalContent, /hasMfaEnrolled/, 'Must support conditional MFA TOTP code input');
     assert.match(modalContent, /reauth-totp/, 'Must provide TOTP input ID');
     assert.match(modalContent, /UNCONFIRMED/, 'Must disclose statutory retention schedule as UNCONFIRMED');
+    assert.match(modalContent, /treatment of v2 AI-usage identifiers are still under review/i,
+      'Must disclose unresolved v2 AI-usage identifier retention treatment');
+
     assert.match(modalContent, /Public Blockchain Immutability Notice/, 'Must disclose blockchain immutability notice');
     console.log('✓ Test 8 Passed: DeleteAccountModal accessibility, MFA input, and disclosures verified.');
   }

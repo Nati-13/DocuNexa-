@@ -144,7 +144,7 @@ export async function POST(req: Request) {
   return secureJsonResponse(
     {
       success: true,
-      message: 'Account successfully deleted and personal data anonymized in compliance with GDPR/CCPA.',
+      message: 'Account deletion workflow completed. Review the retention exceptions returned with this response for records that may be retained or remain identifiable.',
       retentionExceptions: result.retentionExceptions,
       requestId: result.requestId,
       lastStageCompleted: result.lastStageCompleted,

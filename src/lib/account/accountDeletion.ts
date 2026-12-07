@@ -31,7 +31,7 @@ export const DOCUMENTED_RETENTION_EXCEPTIONS = [
   'blockchain_transaction_hashes_permanently_immutable_on_public_blockchains',
   'legal_terms_acceptance_timestamp_and_hash_retained_for_regulatory_defense',
   'support_ticket_technical_diagnostics_retained_with_pii_redacted',
-  'aggregate_compute_usage_ledger_retained_with_user_identity_unlinked',
+  'ai_usage_v2_actor_id_retention_treatment_pending_review',
 ];
 
 export type DeletionStage =
