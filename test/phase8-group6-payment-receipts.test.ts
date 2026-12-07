@@ -702,7 +702,7 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
     );
 
     const receiptAclMigration = fs.readFileSync(
-      path.join(ROOT, 'supabase/migrations/20261207043300_restrict_authenticated_receipt_table_privileges.sql'),
+      path.join(ROOT, 'supabase/migrations/20261207044807_restrict_authenticated_receipt_table_privileges.sql'),
       'utf8'
     );
 
