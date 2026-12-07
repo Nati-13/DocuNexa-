@@ -91,7 +91,15 @@ export const TEST_SUITES = [
   'test/jpg-pdf-converter-ai-planner.test.ts',
   'test/office-converter-ai-planner.test.ts',
   'test/powerpoint-scan-ai-planner.test.ts',
+  // Phase 8 local/offline suites. The staging-database and browser-acceptance
+  // scripts remain separate because they require explicit staging credentials
+  // or a running browser target; they must not run inside this sanitized harness.
+  'test/phase8-group1-legal-canonical-harmony.test.ts',
+  'test/phase8-group2-cookie-consent.test.ts',
   'test/phase8-group3-account-deletion.test.ts',
+  'test/phase8-group4-accessibility.test.ts',
+  'test/phase8-group5-sdk-licensing.test.ts',
+  'test/phase8-group6-atomic-recovery-and-cron.test.ts',
   'test/phase8-group6-payment-receipts.test.ts',
 ];
 
