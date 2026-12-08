@@ -189,6 +189,17 @@ export async function getAnalyticsSummary(rangeDays: number = 30): Promise<Analy
       .order('created_at', { ascending: false })
       .limit(10000);
 
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ANALYTICS_SUMMARY_QUERY_FAILED',
+        message: 'The persistent analytics summary query failed; the temporary in-memory fallback was used.',
+        route: '/api/admin/analytics',
+        details: { databaseCode: error.code || 'ANALYTICS_READ_FAILED' },
+      });
+    }
+
     if (!error && data && data.length > 0) {
       events = data.map((d) => ({
         eventType: d.event_type,
@@ -204,7 +215,7 @@ export async function getAnalyticsSummary(rangeDays: number = 30): Promise<Analy
       source: 'database',
       severity: 'warning',
       code: 'ANALYTICS_SUMMARY_READ_FAILED',
-      message: cause instanceof Error ? cause.message : 'Analytics summary database read failed.',
+      message: 'The analytics summary database read threw an unexpected exception.',
       route: '/api/admin/overview',
     });
     // DB query failed or table unmigrated; use memory vault.

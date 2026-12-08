@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { getAnalyticsSummary } from '../src/lib/analytics/tracker';
+import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
+
+async function run() {
+  const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const failingAnalyticsQuery: any = {
+    select() { return this; },
+    gte() { return this; },
+    order() { return this; },
+    limit: async () => ({
+      data: null,
+      error: { code: 'DB_OFFLINE', message: 'private database error detail' },
+    }),
+  };
+  setMockAdminSupabaseClient({
+    from: (table: string) => {
+      assert.equal(table, 'analytics_events');
+      return failingAnalyticsQuery;
+    },
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      rpcCalls.push({ name, args });
+      return { data: null, error: null };
+    },
+  } as any);
+
+  try {
+    const summary = await getAnalyticsSummary(7);
+    assert.ok(summary && typeof summary.totalPageViews === 'number',
+      'The documented temporary memory fallback must still return a valid summary');
+    assert.equal(rpcCalls.length, 1,
+      'A returned Supabase query error must create an Admin monitoring event');
+    assert.equal(rpcCalls[0].name, 'record_system_error_event');
+    assert.equal(rpcCalls[0].args.p_error_code, 'ANALYTICS_SUMMARY_QUERY_FAILED');
+    assert.equal(rpcCalls[0].args.p_route, '/api/admin/analytics');
+    assert.equal(rpcCalls[0].args.p_message,
+      'The persistent analytics summary query failed; the temporary in-memory fallback was used.');
+    assert.equal(JSON.stringify(rpcCalls[0].args).includes('private database error detail'), false,
+      'Raw database error text must not be stored in the analytics failure event');
+  } finally {
+    setMockAdminSupabaseClient(null);
+  }
+
+  const root = process.cwd();
+  const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
+  const adminAnalytics = read('src/app/api/admin/analytics/route.ts');
+  const adminAudit = read('src/app/api/admin/audit/route.ts');
+  const adminMonitoring = read('src/app/api/admin/monitoring/route.ts');
+  const receiptDownload = read('src/app/api/account/receipts/[receiptId]/download/route.ts');
+  const accountDelete = read('src/app/api/account/delete/route.ts');
+
+  assert.match(adminAnalytics, /code: 'ADMIN_ANALYTICS_REQUEST_FAILED'/);
+  assert.match(adminAudit, /code: 'ADMIN_AUDIT_QUERY_FAILED'/);
+  assert.match(adminAudit, /Unable to load audit logs/);
+  assert.match(adminMonitoring, /code: 'ADMIN_MONITORING_READ_FAILED'/);
+  assert.match(adminMonitoring, /code: 'ADMIN_MONITORING_EVENT_UPDATE_FAILED'/);
+  assert.match(receiptDownload, /code: 'ACCOUNT_RECEIPT_LOOKUP_FAILED'/);
+  assert.match(receiptDownload, /code: 'ACCOUNT_RECEIPT_STORAGE_READ_FAILED'/);
+  assert.match(receiptDownload, /\.eq\('user_id', user\.id\)/);
+  assert.match(accountDelete, /code: 'ACCOUNT_DELETION_STAGE_FAILED'/);
+  assert.match(accountDelete, /code: 'ACCOUNT_DELETION_UNEXPECTED_FAILURE'/);
+
+  console.log('PASS: Supabase analytics query errors are recorded before the in-memory fallback is used.');
+  console.log('PASS: Admin analytics, audit, monitoring, receipt and account-deletion failures are observable.');
+  console.log('PASS: Receipt lookup remains constrained by the authenticated owner ID.');
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

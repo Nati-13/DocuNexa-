@@ -65,6 +65,19 @@ export async function GET(req: NextRequest) {
     ]);
 
     if (heartbeatReadError || errorReadError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'ADMIN_MONITORING_READ_FAILED',
+        message: 'The Admin monitoring dashboard could not read heartbeat or error events.',
+        route: '/api/admin/monitoring',
+        requestId,
+        userId: profile.id,
+        details: {
+          heartbeatCode: heartbeatReadError?.code || null,
+          errorEventsCode: errorReadError?.code || null,
+        },
+      });
       return secureJsonResponse({
         success: false,
         error: 'Monitoring data is not available. Verify that the monitoring migration is applied to this environment.',
@@ -81,6 +94,16 @@ export async function GET(req: NextRequest) {
     }, { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } }, requestId);
   } catch (err: any) {
     const status = err.statusCode || 500;
+    if (status !== 401 && status !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'critical',
+        code: 'ADMIN_MONITORING_REQUEST_FAILED',
+        message: 'The Admin monitoring endpoint failed unexpectedly.',
+        route: '/api/admin/monitoring',
+        requestId,
+      });
+    }
     return secureJsonResponse({ success: false, error: 'Unable to load Admin monitoring.' }, { status }, requestId);
   }
 }
@@ -116,13 +139,36 @@ export async function PATCH(req: NextRequest) {
       .select('id, status, resolved_at')
       .maybeSingle();
 
-    if (error || !data) {
-      return secureJsonResponse({ success: false, error: 'Error event not found or could not be updated.' }, { status: 404 }, requestId);
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_MONITORING_EVENT_UPDATE_FAILED',
+        message: 'The Admin monitoring event status update failed.',
+        route: '/api/admin/monitoring',
+        requestId,
+        userId: profile.id,
+        details: { databaseCode: error.code || 'MONITORING_UPDATE_FAILED' },
+      });
+      return secureJsonResponse({ success: false, error: 'Unable to update monitoring event.' }, { status: 503 }, requestId);
+    }
+    if (!data) {
+      return secureJsonResponse({ success: false, error: 'Monitoring event not found.' }, { status: 404 }, requestId);
     }
 
     return secureJsonResponse({ success: true, event: data }, { status: 200 }, requestId);
   } catch (err: any) {
     const status = err.statusCode || 500;
+    if (status !== 401 && status !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_MONITORING_UPDATE_REQUEST_FAILED',
+        message: 'The Admin monitoring update endpoint failed unexpectedly.',
+        route: '/api/admin/monitoring',
+        requestId,
+      });
+    }
     return secureJsonResponse({ success: false, error: 'Unable to update monitoring event.' }, { status }, requestId);
   }
 }

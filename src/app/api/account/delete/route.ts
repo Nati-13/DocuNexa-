@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { executeAccountDeletion } from '@/lib/account/accountDeletion';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export async function POST(req: Request) {
   // 1. Enforce strict HTTP method, content length boundary, and IP rate limiting (max 5 deletion attempts per hour)
@@ -98,14 +99,32 @@ export async function POST(req: Request) {
   const ipAddress = forwarded ? forwarded.split(',')[0].trim() : '127.0.0.1';
 
   // 5. Execute safe, staged, and idempotent deletion workflow
-  const result = await executeAccountDeletion({
-    userId: user.id,
-    userEmail: user.email,
-    currentPassword,
-    confirmationText,
-    totpCode: typeof totpCode === 'string' ? totpCode : undefined,
-    ipAddress,
-  });
+  let result: Awaited<ReturnType<typeof executeAccountDeletion>>;
+  try {
+    result = await executeAccountDeletion({
+      userId: user.id,
+      userEmail: user.email,
+      currentPassword,
+      confirmationText,
+      totpCode: typeof totpCode === 'string' ? totpCode : undefined,
+      ipAddress,
+    });
+  } catch {
+    await recordSystemError({
+      source: 'api',
+      severity: 'critical',
+      code: 'ACCOUNT_DELETION_UNEXPECTED_FAILURE',
+      message: 'The account deletion workflow threw before returning a completion result.',
+      route: '/api/account/delete',
+      requestId,
+      userId: user.id,
+    });
+    return secureJsonResponse(
+      { error: 'Account deletion could not be completed. Contact support before retrying.' },
+      { status: 503 },
+      requestId
+    );
+  }
 
   if (!result.success) {
     if (result.mfaRequired) {
@@ -124,6 +143,23 @@ export async function POST(req: Request) {
       result.error?.toLowerCase().includes('totp') ||
       result.error?.toLowerCase().includes('mfa');
 
+    if (!isAuthFailure) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'critical',
+        code: 'ACCOUNT_DELETION_STAGE_FAILED',
+        message: 'The account deletion workflow did not complete all required stages.',
+        route: '/api/account/delete',
+        requestId,
+        userId: user.id,
+        details: {
+          lastStageCompleted: typeof result.lastStageCompleted === 'string'
+            ? result.lastStageCompleted.slice(0, 80)
+            : null,
+        },
+      });
+    }
+
     return secureJsonResponse(
       {
         error: result.error || 'Failed to complete account deletion request.',
@@ -138,7 +174,15 @@ export async function POST(req: Request) {
   try {
     await supabase.auth.signOut({ scope: 'local' });
   } catch {
-    // Ignore local signout cleanup errors
+    await recordSystemError({
+      source: 'api',
+      severity: 'warning',
+      code: 'ACCOUNT_DELETION_LOCAL_SIGNOUT_FAILED',
+      message: 'Account deletion completed, but local sign-out cleanup failed.',
+      route: '/api/account/delete',
+      requestId,
+      userId: user.id,
+    });
   }
 
   return secureJsonResponse(

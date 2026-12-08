@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentProfile, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { SupabasePrivateReceiptStorageAdapter } from '@/lib/receipts/storage';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,13 +44,49 @@ export async function GET(
     pdf_storage_path: string;
   } | null;
 
-  if (error || !receipt || receipt.user_id !== user.id) {
+  if (error) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'ACCOUNT_RECEIPT_LOOKUP_FAILED',
+      message: 'The owner-scoped receipt lookup failed.',
+      route: '/api/account/receipts/[receiptId]/download',
+      requestId,
+      userId: user.id,
+      details: { databaseCode: error.code || 'RECEIPT_QUERY_FAILED' },
+    });
+    return secureJsonResponse({ error: 'Unable to retrieve receipt right now.' }, { status: 503 }, requestId);
+  }
+  if (!receipt || receipt.user_id !== user.id) {
     return secureJsonResponse({ error: 'Receipt not found' }, { status: 404 }, requestId);
   }
 
   const storage = new SupabasePrivateReceiptStorageAdapter(adminSupabase);
-  const pdfBytes = await storage.getPdf(receipt.pdf_storage_path);
+  let pdfBytes: Uint8Array | null = null;
+  try {
+    pdfBytes = await storage.getPdf(receipt.pdf_storage_path);
+  } catch {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'ACCOUNT_RECEIPT_STORAGE_READ_FAILED',
+      message: 'The private receipt object could not be downloaded from storage.',
+      route: '/api/account/receipts/[receiptId]/download',
+      requestId,
+      userId: user.id,
+    });
+    return secureJsonResponse({ error: 'Unable to retrieve receipt right now.' }, { status: 503 }, requestId);
+  }
   if (!pdfBytes) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'ACCOUNT_RECEIPT_OBJECT_MISSING',
+      message: 'A payment receipt record exists but its private PDF object is missing.',
+      route: '/api/account/receipts/[receiptId]/download',
+      requestId,
+      userId: user.id,
+    });
     return secureJsonResponse({ error: 'Receipt PDF unavailable' }, { status: 404 }, requestId);
   }
 
