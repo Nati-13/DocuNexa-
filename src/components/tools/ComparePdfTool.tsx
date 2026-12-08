@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import { PDFDocument } from 'pdf-lib';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { comparePdfs, PdfComparisonResult } from '@/lib/pdfEngine';
@@ -36,12 +38,17 @@ export function ComparePdfTool() {
     if (!files || files.length === 0) return;
     try {
       const selected = files[0];
-      const buf = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'Compare PDF — Document A' });
+      const inspectedDoc = await PDFDocument.load(normalized.arrayBuffer.slice(0));
+      if (inspectedDoc.getPageCount() < 1) throw new Error('Document A contains no pages.');
       setFileA(selected);
-      setBufferA(buf);
+      setBufferA(normalized.arrayBuffer);
       setComparisonResult(null);
+      setErrorMessage(null);
     } catch (err: any) {
-      setErrorMessage('Could not load Document A.');
+      setFileA(null);
+      setBufferA(null);
+      setErrorMessage(err instanceof Error ? err.message : 'Could not load Document A.');
     }
   };
 
@@ -49,12 +56,17 @@ export function ComparePdfTool() {
     if (!files || files.length === 0) return;
     try {
       const selected = files[0];
-      const buf = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'Compare PDF — Document B' });
+      const inspectedDoc = await PDFDocument.load(normalized.arrayBuffer.slice(0));
+      if (inspectedDoc.getPageCount() < 1) throw new Error('Document B contains no pages.');
       setFileB(selected);
-      setBufferB(buf);
+      setBufferB(normalized.arrayBuffer);
       setComparisonResult(null);
+      setErrorMessage(null);
     } catch (err: any) {
-      setErrorMessage('Could not load Document B.');
+      setFileB(null);
+      setBufferB(null);
+      setErrorMessage(err instanceof Error ? err.message : 'Could not load Document B.');
     }
   };
 
