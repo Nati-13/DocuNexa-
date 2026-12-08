@@ -265,17 +265,16 @@ export default function PdfUnitCutterPage() {
   const handleAnalyze = async () => {
     if (!fileInfo || isAnalyzing || isCancellingAnalysis) return;
 
-    // Full-document text extraction and unit detection are a billable tool run.
-    // Consume the server-authorized daily allowance before reading any pages.
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      alert(access.error || 'Your daily PDF Unit Cutter allowance or account access could not be verified.');
-      return;
-    }
-
     const activeBuf = await getActiveBuffer();
     if (!activeBuf) {
       alert('Could not access PDF document data. Please re-select the file.');
+      return;
+    }
+
+    // Consume a daily run only after the selected document buffer is available.
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Your daily PDF Unit Cutter allowance or account access could not be verified.');
       return;
     }
 
@@ -572,12 +571,6 @@ export default function PdfUnitCutterPage() {
   const handleRunOcr = async () => {
     if (!fileInfo) return;
 
-    // Enforce signup-required setting before execution
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
-    }
     const activeBuf = await getActiveBuffer();
     if (!activeBuf) {
       alert('Cannot access PDF document data.');
@@ -603,6 +596,13 @@ export default function PdfUnitCutterPage() {
       alert(
         `OCR text recognition is NOT SUPPORTED for ${spec.name} because an official Tesseract traineddata model does not exist. However, searchable text PDFs and manual physical page-range splitting are fully supported.`
       );
+      return;
+    }
+
+    // Consume a daily run only after the document buffer and OCR language are valid.
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
       return;
     }
 
@@ -736,12 +736,6 @@ export default function PdfUnitCutterPage() {
   const handleDownloadSinglePart = async (part: DetectedPart) => {
     if (!fileInfo) return;
 
-    // Enforce signup-required setting before execution
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
-    }
     if (
       part.startPage < 1 ||
       part.endPage < part.startPage ||
@@ -758,6 +752,14 @@ export default function PdfUnitCutterPage() {
       alert('Cannot access PDF document data.');
       return;
     }
+
+    // Invalid ranges or missing buffers must not consume a daily processing run.
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+      return;
+    }
+
     try {
       const singleBytes = await extractPdfRange(activeBuf, part.startPage, part.endPage);
       downloadFile(singleBytes, sanitizeDownloadFilename(part.filename, 'pdf'), 'pdf');
@@ -793,12 +795,6 @@ export default function PdfUnitCutterPage() {
       return;
     }
 
-    // Enforce signup-required setting before execution
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
-    }
 
     let effectiveUncertain: boolean;
     try {
@@ -816,6 +812,14 @@ export default function PdfUnitCutterPage() {
     const activeBuf = await getActiveBuffer();
     if (!activeBuf) {
       alert('Cannot access PDF document data. Please re-select the file.');
+      return;
+    }
+
+    // Invalid ranges, unconfirmed boundaries, or missing buffers must not
+    // consume a daily run. Verify access immediately before cutting starts.
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
       return;
     }
 
