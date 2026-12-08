@@ -33,11 +33,15 @@ const failedHelper = source.slice(failedStart, failedEnd);
 assert.match(failedHelper, /\.select\('order_id'\)/);
 assert.match(failedHelper, /\.maybeSingle\(\)/);
 assert.match(failedHelper, /if \(error \|\| !data\?\.order_id\)/);
+assert.match(failedHelper, /RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_EXCEPTION/);
+assert.match(failedHelper, /catch \{/);
 assert.match(failedHelper, /last_error: errorCode\.slice/);
 
 const recoveryStart = source.indexOf('export async function processReceiptIssuanceRecoveryBatch');
 const recovery = source.slice(recoveryStart);
 assert.match(recovery, /triggerReceiptIssuanceForConfirmedOrder\(adminSupabase, job\.order_id, deps, job\.attempts\)/);
+assert.match(trigger, /let attemptsForFailure[\s\S]*?try \{/, 
+  'The retry counter must be in function scope so the catch path can use it.');
 assert.match(trigger, /if \(currentAttempts === undefined\)/,
   'Direct receipt triggers must load the persisted retry counter.');
 assert.match(trigger, /attemptsForFailure = Number\.isFinite\(storedAttempts\)/);

@@ -288,6 +288,8 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
   currentAttempts?: number,
 ): Promise<TriggerReceiptIssuanceResult> {
   let orderUserId: string | null = null;
+  const suppliedAttempts = Number(currentAttempts ?? 0);
+  let attemptsForFailure = Number.isFinite(suppliedAttempts) ? Math.max(0, suppliedAttempts) : 0;
 
   try {
     if (!deps?.bypassFeatureFlagForTest && !isReceiptIssuanceEnabled()) {
@@ -350,8 +352,6 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
       return { triggered: false, reason: 'RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED' };
     }
 
-    const suppliedAttempts = Number(currentAttempts ?? 0);
-    let attemptsForFailure = Number.isFinite(suppliedAttempts) ? Math.max(0, suppliedAttempts) : 0;
     if (currentAttempts === undefined) {
       const { data: jobState, error: jobStateError } = await adminSupabase
         .from('receipt_issuance_jobs')
@@ -531,36 +531,48 @@ async function markIssuanceJobFailed(
   errorCode: string,
   userId?: string | null,
 ): Promise<boolean> {
-  const nextAttempts = currentAttempts + 1;
-  const maxAttempts = 5;
-  const delaySec = Math.min(86_400, 300 * Math.pow(2, currentAttempts));
-  const nextRetryAt = new Date(Date.now() + delaySec * 1000).toISOString();
-  const { data, error } = await adminSupabase
-    .from('receipt_issuance_jobs')
-    .update({
-      status: nextAttempts >= maxAttempts ? 'dead_letter' : 'failed',
-      attempts: nextAttempts,
-      last_error: errorCode.slice(0, 80),
-      next_retry_at: nextRetryAt,
-      lease_expires_at: null,
-      fencing_token: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('order_id', orderId)
-    .select('order_id')
-    .maybeSingle();
+  try {
+    const safeAttempts = Number.isFinite(Number(currentAttempts))
+      ? Math.max(0, Number(currentAttempts))
+      : 0;
+    const nextAttempts = safeAttempts + 1;
+    const maxAttempts = 5;
+    const delaySec = Math.min(86_400, 300 * Math.pow(2, safeAttempts));
+    const nextRetryAt = new Date(Date.now() + delaySec * 1000).toISOString();
+    const { data, error } = await adminSupabase
+      .from('receipt_issuance_jobs')
+      .update({
+        status: nextAttempts >= maxAttempts ? 'dead_letter' : 'failed',
+        attempts: nextAttempts,
+        last_error: errorCode.slice(0, 80),
+        next_retry_at: nextRetryAt,
+        lease_expires_at: null,
+        fencing_token: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('order_id', orderId)
+      .select('order_id')
+      .maybeSingle();
 
-  if (error || !data?.order_id) {
+    if (error || !data?.order_id) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_FAILED',
+        message: 'A failed receipt-issuance job could not be moved to a retryable or dead-letter state.',
+        userId,
+        databaseCode: receiptDatabaseCode(error, 'RECEIPT_JOB_FAILURE_UPDATE_FAILED'),
+      });
+      return false;
+    }
+
+    return true;
+  } catch {
     await recordReceiptPersistenceError({
-      code: 'RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_FAILED',
-      message: 'A failed receipt-issuance job could not be moved to a retryable or dead-letter state.',
+      code: 'RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_EXCEPTION',
+      message: 'An exception prevented a failed receipt-issuance job from being marked for recovery.',
       userId,
-      databaseCode: receiptDatabaseCode(error, 'RECEIPT_JOB_FAILURE_UPDATE_FAILED'),
     });
     return false;
   }
-
-  return true;
 }
 
 export interface ReceiptIssuanceRecoverySummary {
