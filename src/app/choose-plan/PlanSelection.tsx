@@ -121,7 +121,6 @@ export function PlanSelection() {
 
       // Rule 4: If authentication is required, redirect to sign-in and return visitor to checkout
       if (!user) {
-        const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
         const returnTarget = buildPlanSelectionReturnTarget(planId, couponCodeParam, {
           required: requiredParam,
           feature: featureParam,
@@ -175,7 +174,6 @@ export function PlanSelection() {
 
         if (!res.ok) {
           if (res.status === 401) {
-            const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
             const returnTarget = buildPlanSelectionReturnTarget(planId, couponCodeParam, {
               required: requiredParam,
               feature: featureParam,
