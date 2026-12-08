@@ -17,6 +17,7 @@
  */
 
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
 import {
   polygonRpcCall,
@@ -222,19 +223,38 @@ export async function recordProvisionalPaymentObservation(
     });
 
     if (error) {
+      try {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_PROVISIONAL_OBSERVATION_RPC_FAILED',
+          message: 'The atomic provisional payment evidence write failed.',
+          route: '/api/payments/bybit/check',
+          details: { databaseCode: error.code || 'OBSERVATION_RPC_FAILED' },
+        });
+      } catch {}
       return {
         success: false,
         code: error.code || 'RPC_ERROR',
-        error: error.message || 'Database error recording provisional payment observation.',
+        error: 'Payment evidence could not be recorded.',
       };
     }
 
     const res = data as any;
     if (!res) {
+      try {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_PROVISIONAL_OBSERVATION_EMPTY_RESPONSE',
+          message: 'The provisional payment observation procedure returned no result.',
+          route: '/api/payments/bybit/check',
+        });
+      } catch {}
       return {
         success: false,
         code: 'EMPTY_RESPONSE',
-        error: 'Empty response returned from observation procedure.',
+        error: 'Payment evidence could not be recorded.',
       };
     }
 
@@ -252,11 +272,20 @@ export async function recordProvisionalPaymentObservation(
       expectedAtomic: res.expected_atomic,
       observedAtomic: res.observed_atomic,
     };
-  } catch (err: any) {
+  } catch {
+    try {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_PROVISIONAL_OBSERVATION_EXCEPTION',
+        message: 'An exception interrupted the provisional payment evidence write.',
+        route: '/api/payments/bybit/check',
+      });
+    } catch {}
     return {
       success: false,
       code: 'OBSERVATION_EXCEPTION',
-      error: err.message || 'Unexpected exception during payment observation.',
+      error: 'Payment evidence could not be recorded.',
     };
   }
 }
@@ -337,24 +366,55 @@ export async function confirmPolygonUsdtPaymentAtomic(
     });
 
     if (error) {
+      try {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_POLYGON_ATOMIC_CONFIRMATION_FAILED',
+          message: 'The atomic Polygon USDT payment confirmation transaction failed.',
+          route: '/api/payments/bybit/check',
+          details: { databaseCode: error.code || 'CONFIRMATION_RPC_FAILED' },
+        });
+      } catch {}
       return {
         success: false,
         code: error.code || 'CONFIRMATION_RPC_ERROR',
-        error: error.message || 'Payment confirmation failed in database transaction.',
+        error: 'Payment confirmation could not be completed.',
       };
     }
 
     const res = data as any;
     if (!res) {
+      try {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_POLYGON_ATOMIC_CONFIRMATION_EMPTY_RESPONSE',
+          message: 'The atomic Polygon USDT payment confirmation procedure returned no result.',
+          route: '/api/payments/bybit/check',
+        });
+      } catch {}
       return {
         success: false,
         code: 'EMPTY_RESPONSE',
-        error: 'Empty response returned from confirmation procedure.',
+        error: 'Payment confirmation could not be completed.',
       };
     }
 
     if (res.success) {
-      await triggerReceiptIssuanceForConfirmedOrder(admin, res.order_id || input.orderId);
+      const receiptResult = await triggerReceiptIssuanceForConfirmedOrder(admin, res.order_id || input.orderId);
+      if (receiptResult.queuedForRecovery) {
+        try {
+          await recordSystemError({
+            source: 'database',
+            severity: 'warning',
+            code: 'PAYMENT_RECEIPT_ISSUANCE_QUEUED',
+            message: 'Payment was confirmed, but receipt issuance was queued for background recovery.',
+            route: '/api/payments/bybit/check',
+            details: { reason: receiptResult.reason || 'RECEIPT_ISSUANCE_QUEUED' },
+          });
+        } catch {}
+      }
       return {
         success: true,
         orderId: res.order_id || input.orderId,
@@ -372,11 +432,20 @@ export async function confirmPolygonUsdtPaymentAtomic(
       error: res.error || 'Payment confirmation rejected by database constraint.',
       routedToManualReview: Boolean(res.routed_to_manual_review),
     };
-  } catch (err: any) {
+  } catch {
+    try {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_POLYGON_ATOMIC_CONFIRMATION_EXCEPTION',
+        message: 'An exception interrupted the atomic Polygon USDT payment confirmation.',
+        route: '/api/payments/bybit/check',
+      });
+    } catch {}
     return {
       success: false,
       code: 'CONFIRMATION_EXCEPTION',
-      error: err.message || 'Unexpected exception during payment confirmation.',
+      error: 'Payment confirmation could not be completed.',
     };
   }
 }
@@ -401,11 +470,28 @@ export async function recordPaymentAccountingAdjustment(
         .eq('order_id', input.orderId)
         .maybeSingle();
 
-      if (orderErr || !orderRow) {
+      if (orderErr) {
+        try {
+          await recordSystemError({
+            source: 'database',
+            severity: 'error',
+            code: 'PAYMENT_ACCOUNTING_ADJUSTMENT_ORDER_LOOKUP_FAILED',
+            message: 'The payment order lookup failed before recording an accounting adjustment.',
+            route: '/api/payments/bybit/check',
+            details: { databaseCode: orderErr.code || 'ADJUSTMENT_ORDER_LOOKUP_FAILED' },
+          });
+        } catch {}
+        return {
+          success: false,
+          code: 'ORDER_LOOKUP_FAILED',
+          error: 'The payment order could not be resolved for accounting adjustment.',
+        };
+      }
+      if (!orderRow) {
         return {
           success: false,
           code: 'ORDER_NOT_FOUND',
-          error: `Could not resolve payment order for ID: ${input.orderId}`,
+          error: 'The payment order could not be resolved for accounting adjustment.',
         };
       }
       orderUuid = orderRow.id;
@@ -436,23 +522,42 @@ export async function recordPaymentAccountingAdjustment(
       .select('id')
       .single();
 
-    if (error) {
+    if (error || !data?.id) {
+      try {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_ACCOUNTING_ADJUSTMENT_INSERT_FAILED',
+          message: 'The append-only payment accounting adjustment could not be persisted.',
+          route: '/api/payments/bybit/check',
+          details: { databaseCode: error?.code || 'ADJUSTMENT_INSERT_FAILED' },
+        });
+      } catch {}
       return {
         success: false,
-        code: error.code || 'ADJUSTMENT_INSERT_ERROR',
-        error: error.message || 'Failed to record payment accounting adjustment.',
+        code: error?.code || 'ADJUSTMENT_INSERT_ERROR',
+        error: 'The excess payment adjustment could not be recorded.',
       };
     }
 
     return {
       success: true,
-      adjustmentId: data?.id,
+      adjustmentId: data.id,
     };
-  } catch (err: any) {
+  } catch {
+    try {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_ACCOUNTING_ADJUSTMENT_EXCEPTION',
+        message: 'An exception interrupted the payment accounting adjustment insert.',
+        route: '/api/payments/bybit/check',
+      });
+    } catch {}
     return {
       success: false,
       code: 'ADJUSTMENT_EXCEPTION',
-      error: err.message || 'Unexpected exception recording accounting adjustment.',
+      error: 'The payment accounting adjustment could not be recorded.',
     };
   }
 }
@@ -479,6 +584,7 @@ export async function reconcilePaymentDiscrepancy(
   expectedAmountUsdt: number;
   observedAmountUsdt: number;
   differenceUsdt: number;
+  observationResult?: PaymentObservationResult;
   confirmationResult?: PaymentConfirmationResult;
   adjustmentResult?: AccountingAdjustmentResult;
   message: string;
@@ -492,8 +598,23 @@ export async function reconcilePaymentDiscrepancy(
   const observedUsdt = observedAtomic / 1000000;
   const diffUsdt = observedUsdt - expectedUsdt;
 
+  if (
+    !Number.isFinite(expectedAtomic) ||
+    expectedAtomic <= 0 ||
+    !Number.isFinite(observedAtomic) ||
+    observedAtomic <= 0
+  ) {
+    return {
+      reconciled: false,
+      status: observedAtomic > expectedAtomic ? 'overpayment' : 'underpayment',
+      expectedAmountUsdt: expectedUsdt,
+      observedAmountUsdt: observedUsdt,
+      differenceUsdt: diffUsdt,
+      message: 'Payment discrepancy could not be reconciled because the amount data was invalid.',
+    };
+  }
+
   if (Math.abs(observedAtomic - expectedAtomic) <= 1) {
-    // Exact match
     return {
       reconciled: true,
       status: 'exact_match',
@@ -505,11 +626,23 @@ export async function reconcilePaymentDiscrepancy(
   }
 
   if (observedAtomic < expectedAtomic) {
-    // Underpayment: Quarantine observation, order remains incomplete
-    await recordProvisionalPaymentObservation(admin, {
+    // Underpayment: persist the immutable observation, but never confirm or credit the order.
+    const observationResult = await recordProvisionalPaymentObservation(admin, {
       ...params.transfer,
       orderId: params.order.order_id,
     });
+
+    if (!observationResult.success) {
+      return {
+        reconciled: false,
+        status: 'underpayment',
+        expectedAmountUsdt: expectedUsdt,
+        observedAmountUsdt: observedUsdt,
+        differenceUsdt: diffUsdt,
+        observationResult,
+        message: 'Underpayment was detected, but the evidence could not be stored. Payment remains unconfirmed.',
+      };
+    }
 
     return {
       reconciled: false,
@@ -517,52 +650,96 @@ export async function reconcilePaymentDiscrepancy(
       expectedAmountUsdt: expectedUsdt,
       observedAmountUsdt: observedUsdt,
       differenceUsdt: diffUsdt,
-      message: `Underpayment detected: received ${observedUsdt} USDT, expected ${expectedUsdt} USDT. Order remains incomplete.`,
+      observationResult,
+      message: `Underpayment detected: received ${observedUsdt} USDT, expected ${expectedUsdt} USDT. Payment remains incomplete.`,
     };
   }
 
-  // Overpayment: Observed > Expected
-  // 1. Record provisional observation with the exact order expected atomic so DB accepts it,
-  // or record observation and log the excess credit
+  // Overpayment: first persist the full immutable observation. Never adjust credit
+  // or report reconciliation success until the atomic confirmation and ledger entry succeed.
   const excessUsdt = (observedAtomic - expectedAtomic) / 1000000;
-
-  // Record observation with order amount so atomic confirmation succeeds
-  const obsRes = await recordProvisionalPaymentObservation(admin, {
+  const observationResult = await recordProvisionalPaymentObservation(admin, {
     ...params.transfer,
     orderId: params.order.order_id,
-    amountAtomic: expectedAtomic, // provision order amount
   });
 
-  let confRes: PaymentConfirmationResult | undefined;
-  if (params.transfer.confirmations >= DEFAULT_MIN_POLYGON_CONFIRMATIONS) {
-    confRes = await confirmPolygonUsdtPaymentAtomic(admin, {
-      orderId: params.order.order_id,
-      chainId: params.transfer.chainId,
-      tokenContract: params.transfer.tokenContract,
-      txHash: params.transfer.txHash,
-      logIndex: params.transfer.logIndex,
-      payerAddress: params.transfer.fromAddress,
-      recipientAddress: params.transfer.toAddress,
-      amountAtomic: expectedAtomic,
-      blockNumber: params.transfer.blockNumber,
-      blockHash: params.transfer.blockHash,
-      blockTimestamp: params.transfer.blockTimestamp,
-      confirmationDepth: params.transfer.confirmations,
-      verifierMetadata: {
-        overpayment: true,
-        actual_observed_atomic: observedAtomic,
-        excess_usdt: excessUsdt,
-      },
-    });
+  if (!observationResult.success) {
+    return {
+      reconciled: false,
+      status: 'overpayment',
+      expectedAmountUsdt: expectedUsdt,
+      observedAmountUsdt: observedUsdt,
+      differenceUsdt: excessUsdt,
+      observationResult,
+      message: 'Overpayment was detected, but its immutable evidence could not be stored. No credit was applied.',
+    };
   }
 
-  // 2. Record excess in payment_accounting_adjustments
-  const adjRes = await recordPaymentAccountingAdjustment(admin, {
+  if (params.transfer.confirmations < DEFAULT_MIN_POLYGON_CONFIRMATIONS) {
+    return {
+      reconciled: false,
+      status: 'overpayment',
+      expectedAmountUsdt: expectedUsdt,
+      observedAmountUsdt: observedUsdt,
+      differenceUsdt: excessUsdt,
+      observationResult,
+      message: `Overpayment evidence is stored. Waiting for ${DEFAULT_MIN_POLYGON_CONFIRMATIONS} confirmations before confirming the order or recording excess credit.`,
+    };
+  }
+
+  const confirmationResult = await confirmPolygonUsdtPaymentAtomic(admin, {
+    orderId: params.order.order_id,
+    chainId: params.transfer.chainId,
+    tokenContract: params.transfer.tokenContract,
+    txHash: params.transfer.txHash,
+    logIndex: params.transfer.logIndex,
+    payerAddress: params.transfer.fromAddress,
+    recipientAddress: params.transfer.toAddress,
+    amountAtomic: expectedAtomic,
+    blockNumber: params.transfer.blockNumber,
+    blockHash: params.transfer.blockHash,
+    blockTimestamp: params.transfer.blockTimestamp,
+    confirmationDepth: params.transfer.confirmations,
+    verifierMetadata: {
+      overpayment: true,
+      actual_observed_atomic: observedAtomic,
+      excess_usdt: excessUsdt,
+    },
+  });
+
+  if (!confirmationResult.success) {
+    return {
+      reconciled: false,
+      status: 'overpayment',
+      expectedAmountUsdt: expectedUsdt,
+      observedAmountUsdt: observedUsdt,
+      differenceUsdt: excessUsdt,
+      observationResult,
+      confirmationResult,
+      message: 'Overpayment evidence is stored, but atomic payment confirmation failed. No excess credit was recorded.',
+    };
+  }
+
+  const adjustmentResult = await recordPaymentAccountingAdjustment(admin, {
     orderId: params.order.order_id,
     adjustmentType: 'administrative_credit',
     amountUsdt: excessUsdt,
     reason: `Customer overpaid by ${excessUsdt.toFixed(6)} USDT (Order expected ${expectedUsdt} USDT, actual on-chain transfer was ${observedUsdt} USDT, tx: ${params.transfer.txHash})`,
   });
+
+  if (!adjustmentResult.success) {
+    return {
+      reconciled: false,
+      status: 'overpayment',
+      expectedAmountUsdt: expectedUsdt,
+      observedAmountUsdt: observedUsdt,
+      differenceUsdt: excessUsdt,
+      observationResult,
+      confirmationResult,
+      adjustmentResult,
+      message: 'The payment was confirmed, but the excess-credit ledger entry failed. Administrator follow-up is required.',
+    };
+  }
 
   return {
     reconciled: true,
@@ -570,8 +747,9 @@ export async function reconcilePaymentDiscrepancy(
     expectedAmountUsdt: expectedUsdt,
     observedAmountUsdt: observedUsdt,
     differenceUsdt: excessUsdt,
-    confirmationResult: confRes,
-    adjustmentResult: adjRes,
+    observationResult,
+    confirmationResult,
+    adjustmentResult,
     message: `Overpayment handled: order confirmed for ${expectedUsdt} USDT and excess credit of ${excessUsdt.toFixed(6)} USDT recorded in accounting adjustments.`,
   };
 }
