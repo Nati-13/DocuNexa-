@@ -8,6 +8,8 @@ const source = readFileSync(
 );
 
 assert.match(source, /async function persistPaymentOrderState\(/);
+assert.match(source, /\.eq\('status', options\.expectedStatus\)/,
+  'Every write must guard against a stale payment state read.');
 assert.match(source, /\.eq\('user_id', options\.userId\)/,
   'Every payment state update must independently bind the authenticated owner ID.');
 assert.match(source, /\.eq\('user_id', order\.user_id\)/,
@@ -27,6 +29,8 @@ const rawPaymentUpdates = (source.match(/\.from\('payment_orders'\)\s*\.update\(
 assert.equal(rawPaymentUpdates, 2,
   'Only the checked persistence helper and separately handled conditional expiry query may remain as direct query-builder updates.');
 const helperCalls = (source.match(/await persistPaymentOrderState\(/g) || []).length;
+assert.equal((source.match(/expectedStatus: order\.status/g) || []).length, 19,
+  'Every payment state transition must include the status observed in the owner-scoped read.');
 assert.ok(helperCalls >= 15,
   'Every detected, late, mismatched and manually submitted payment state transition must be persisted through the checked helper.');
 

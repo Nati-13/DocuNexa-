@@ -65,6 +65,7 @@ async function persistPaymentOrderState(
   options: {
     requestId: string;
     userId: string;
+    expectedStatus: string;
     allowedStatuses?: string[];
   },
 ): Promise<PaymentOrderUpdateResult> {
@@ -72,7 +73,8 @@ async function persistPaymentOrderState(
     .from('payment_orders')
     .update(values)
     .eq('order_id', orderId)
-    .eq('user_id', options.userId);
+    .eq('user_id', options.userId)
+    .eq('status', options.expectedStatus);
 
   if (options.allowedStatuses?.length) {
     query = query.in('status', options.allowedStatuses);
@@ -600,7 +602,7 @@ export async function GET(req: NextRequest) {
               failure_reason: 'Pending administrator review of Bybit internal transfer ID (API identity unverified)',
               updated_at: nowIso,
             },
-            { requestId, userId: profile.id },
+            { requestId, userId: profile.id, expectedStatus: order.status },
           );
           if (paymentStateWrite1 !== 'updated') {
             return paymentStateUpdateFailure(paymentStateWrite1, requestId);
@@ -663,7 +665,7 @@ export async function GET(req: NextRequest) {
               failure_reason: 'Pending administrator review of Bybit internal transfer ID',
               updated_at: nowIso,
             },
-            { requestId, userId: profile.id },
+            { requestId, userId: profile.id, expectedStatus: order.status },
           );
           if (paymentStateWrite2 !== 'updated') {
             return paymentStateUpdateFailure(paymentStateWrite2, requestId);
@@ -779,7 +781,7 @@ export async function GET(req: NextRequest) {
             received_amount: match.deposit.amount,
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status, allowedStatuses: ['pending', 'expired'] },
         );
         if (paymentStateWrite3 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite3, requestId);
@@ -808,7 +810,7 @@ export async function GET(req: NextRequest) {
             failure_reason: 'Transfer arrived after order expiration window',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite4 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite4, requestId);
@@ -836,7 +838,7 @@ export async function GET(req: NextRequest) {
             failure_reason: match.reason || 'Amount mismatch on Bybit internal transfer',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite5 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite5, requestId);
@@ -860,7 +862,7 @@ export async function GET(req: NextRequest) {
             failure_reason: match.reason || 'Pending manual review: matching sender UID or verified txID required',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite6 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite6, requestId);
@@ -996,7 +998,7 @@ export async function GET(req: NextRequest) {
             failure_reason: 'Deposit arrived after 20-minute window expired on Aptos',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite7 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite7, requestId);
@@ -1028,7 +1030,7 @@ export async function GET(req: NextRequest) {
             failure_reason: match.reason || 'Amount mismatch on Aptos',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite8 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite8, requestId);
@@ -1147,7 +1149,7 @@ export async function GET(req: NextRequest) {
             failure_reason: 'Deposit arrived after 20-minute window expired on TRON',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite9 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite9, requestId);
@@ -1178,7 +1180,7 @@ export async function GET(req: NextRequest) {
             failure_reason: match.reason || 'Amount mismatch on TRON',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite10 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite10, requestId);
@@ -1297,7 +1299,7 @@ export async function GET(req: NextRequest) {
             received_amount: receivedAmount,
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status, allowedStatuses: ['pending', 'expired'] },
         );
         if (paymentStateWrite11 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite11, requestId);
@@ -1331,7 +1333,7 @@ export async function GET(req: NextRequest) {
             failure_reason: match.reason || 'Deposit arrived after 20-minute window expired on Polygon USDC',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite12 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite12, requestId);
@@ -1363,7 +1365,7 @@ export async function GET(req: NextRequest) {
             failure_reason: match.reason || 'Amount mismatch on Polygon USDC',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite13 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite13, requestId);
@@ -1528,7 +1530,7 @@ export async function GET(req: NextRequest) {
             received_amount: receivedAmount,
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status, allowedStatuses: ['pending', 'expired'] },
         );
         if (paymentStateWrite14 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite14, requestId);
@@ -1578,7 +1580,7 @@ export async function GET(req: NextRequest) {
             failure_reason: onChainMatch.reason || 'Deposit arrived after 20-minute window expired on Polygon USDT',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite15 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite15, requestId);
@@ -1628,7 +1630,7 @@ export async function GET(req: NextRequest) {
             failure_reason: onChainMatch.reason || 'Amount mismatch on Polygon USDT',
             updated_at: nowIso,
           },
-          { requestId, userId: profile.id },
+          { requestId, userId: profile.id, expectedStatus: order.status },
         );
         if (paymentStateWrite16 !== 'updated') {
           return paymentStateUpdateFailure(paymentStateWrite16, requestId);
@@ -1719,7 +1721,7 @@ export async function GET(req: NextRequest) {
           received_amount: dep.amount,
           updated_at: nowIso,
         },
-        { requestId, userId: profile.id },
+        { requestId, userId: profile.id, expectedStatus: order.status, allowedStatuses: ['pending', 'expired'] },
       );
       if (paymentStateWrite17 !== 'updated') {
         return paymentStateUpdateFailure(paymentStateWrite17, requestId);
@@ -1749,7 +1751,7 @@ export async function GET(req: NextRequest) {
           failure_reason: 'Deposit arrived after 20-minute window expired',
           updated_at: nowIso,
         },
-        { requestId, userId: profile.id },
+        { requestId, userId: profile.id, expectedStatus: order.status },
       );
       if (paymentStateWrite18 !== 'updated') {
         return paymentStateUpdateFailure(paymentStateWrite18, requestId);
@@ -1776,7 +1778,7 @@ export async function GET(req: NextRequest) {
           failure_reason: match.reason || 'Amount mismatch',
           updated_at: nowIso,
         },
-        { requestId, userId: profile.id },
+        { requestId, userId: profile.id, expectedStatus: order.status },
       );
       if (paymentStateWrite19 !== 'updated') {
         return paymentStateUpdateFailure(paymentStateWrite19, requestId);
