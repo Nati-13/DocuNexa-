@@ -287,6 +287,14 @@ export async function appendTicketMessage(params: {
     .limit(1);
 
   if (conversationLookupError) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_CONVERSATION_LOOKUP_FAILED',
+      message: 'The support conversation lookup failed while appending a message.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
     return {
       success: false,
       error: 'Support conversation replies are unavailable until the support-chat database migration is applied.',
@@ -298,7 +306,7 @@ export async function appendTicketMessage(params: {
     convId = convRows[0].id;
   } else {
     // Create conversation on demand
-    const { data: newConv } = await admin
+    const { data: newConv, error: createConversationError } = await admin
       .from('support_conversations')
       .insert({
         ticket_id: params.ticketId,
@@ -309,12 +317,31 @@ export async function appendTicketMessage(params: {
       .select('id')
       .single();
 
+    if (createConversationError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'SUPPORT_CONVERSATION_CREATE_FAILED',
+        message: 'A support conversation could not be initialized for a ticket reply.',
+        route: '/api/support/[id]/messages',
+        userId: params.customerUserId || params.agentUserId || null,
+      });
+    }
+
     if (newConv?.id) {
       convId = newConv.id;
     }
   }
 
   if (!convId) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_CONVERSATION_ID_MISSING',
+      message: 'A support conversation could not be resolved for a ticket reply.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
     return { success: false, error: 'Failed to access or initialize conversation thread for ticket.', statusCode: 500 };
   }
 
@@ -332,6 +359,14 @@ export async function appendTicketMessage(params: {
     .single();
 
   if (msgErr || !msgData?.id) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_MESSAGE_INSERT_FAILED',
+      message: 'A validated support message could not be persisted.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
     return {
       success: false,
       error: 'Support conversation storage is unavailable. Please try again later.',
@@ -375,7 +410,23 @@ export async function appendTicketMessage(params: {
     }
   }
 
-  await admin.from('support_tickets').update(ticketUpdates).eq('id', params.ticketId);
+  const { error: ticketLifecycleUpdateError } = await admin
+    .from('support_tickets')
+    .update(ticketUpdates)
+    .eq('id', params.ticketId);
+
+  if (ticketLifecycleUpdateError) {
+    // The message itself is already persisted. Do not tell the client to retry
+    // and risk duplicate messages; instead surface the partial failure to Admin.
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'SUPPORT_TICKET_LIFECYCLE_UPDATE_FAILED',
+      message: 'A support message was saved, but its ticket lifecycle update failed.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
+  }
 
   // 5. If human agent replied and ticket originates from Telegram, enqueue into telegram_outbox
   let outboxQueued = false;
@@ -449,8 +500,16 @@ export async function appendTicketMessage(params: {
           outboxId = outboxRes.outboxId;
           outboxDeduplicated = Boolean(outboxRes.deduplicated);
         }
-      } catch (enqueueErr) {
-        console.error('[tg-reply] Failed to enqueue Telegram outbox reply:', enqueueErr);
+      } catch {
+        console.error('[tg-reply] Failed to enqueue Telegram outbox reply.');
+        await recordSystemError({
+          source: 'api',
+          severity: 'warning',
+          code: 'SUPPORT_TELEGRAM_REPLY_ENQUEUE_FAILED',
+          message: 'A human support reply was stored, but the Telegram delivery could not be queued.',
+          route: '/api/support/[id]/messages',
+          userId: params.agentUserId || null,
+        });
       }
     }
   }
@@ -541,23 +600,31 @@ export async function getTicketDetailWithMessages(params: {
 
   // 3. Fetch conversation and messages
   let conversation: UnifiedTicketView['conversation'] = undefined;
-  const { data: convRows } = await admin
+  const { data: convRows, error: conversationLookupError } = await admin
     .from('support_conversations')
     .select('id')
     .eq('ticket_id', params.ticketId)
     .limit(1);
 
+  if (conversationLookupError) {
+    throw new Error('Support conversation details could not be loaded.');
+  }
+
   if (convRows && convRows.length > 0) {
     const convId = convRows[0].id;
-    const { data: messages } = await admin
+    const { data: messages, error: messagesLookupError } = await admin
       .from('support_chat_messages')
       .select('id, conversation_id, sender_role, sender_channel, message_text, created_at')
       .eq('conversation_id', convId)
       .order('created_at', { ascending: true });
 
+    if (messagesLookupError || !Array.isArray(messages)) {
+      throw new Error('Support conversation messages could not be loaded.');
+    }
+
     conversation = {
       id: convId,
-      messages: (messages || []).map((m: any) => ({
+      messages: messages.map((m: any) => ({
         id: m.id,
         conversation_id: m.conversation_id,
         sender_role: m.sender_role,
@@ -572,11 +639,15 @@ export async function getTicketDetailWithMessages(params: {
   let assignedAgentName: string | null = null;
   let assignedAgentEmail: string | null = null;
   if (params.isAdmin && ticket.assigned_to) {
-    const { data: agentProfile } = await admin
+    const { data: agentProfile, error: agentProfileError } = await admin
       .from('profiles')
       .select('email')
       .eq('id', ticket.assigned_to)
-      .single();
+      .maybeSingle();
+
+    if (agentProfileError) {
+      throw new Error('Assigned support agent details could not be loaded.');
+    }
 
     if (agentProfile && (agentProfile as any).email) {
       assignedAgentEmail = (agentProfile as any).email;

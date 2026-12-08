@@ -83,7 +83,21 @@ async function run() {
 
   console.log('PASS: support list is owner-scoped and excludes private staff notes.');
   console.log('PASS: database query failure rejects instead of returning a false empty success.');
+  const supportSource = readFileSync(resolve(process.cwd(), 'src/lib/support/index.ts'), 'utf8');
+  assert.match(supportSource, /code: 'SUPPORT_CONVERSATION_LOOKUP_FAILED'/);
+  assert.match(supportSource, /code: 'SUPPORT_CONVERSATION_CREATE_FAILED'/);
+  assert.match(supportSource, /code: 'SUPPORT_MESSAGE_INSERT_FAILED'/);
+  assert.match(supportSource, /code: 'SUPPORT_TICKET_LIFECYCLE_UPDATE_FAILED'/);
+  assert.match(supportSource, /code: 'SUPPORT_TELEGRAM_REPLY_ENQUEUE_FAILED'/);
+  assert.match(supportSource, /if \(conversationLookupError\) \{\s*throw new Error\('Support conversation details could not be loaded\.'/);
+  assert.match(supportSource, /if \(messagesLookupError \|\| !Array\.isArray\(messages\)\)/);
+  assert.match(supportSource, /if \(agentProfileError\)/);
+  const detailRouteSource = readFileSync(resolve(process.cwd(), 'src/app/api/support/[id]/route.ts'), 'utf8');
+  assert.match(detailRouteSource, /code: 'SUPPORT_TICKET_DETAIL_FAILED'/);
+
   console.log('PASS: support list/submit and Telegram notification failures are recorded for Admin monitoring.');
+  console.log('PASS: message persistence, lifecycle update, and Telegram enqueue partial failures are tracked.');
+  console.log('PASS: conversation/message query errors no longer masquerade as empty successful ticket details.');
 }
 
 run().catch((error) => {

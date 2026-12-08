@@ -62,7 +62,7 @@ export async function GET(
     await recordSystemError({
       source: 'api',
       code: 'SUPPORT_TICKET_DETAIL_FAILED',
-      message: err instanceof Error ? err.message : 'Support ticket detail failed.',
+      message: 'The customer support ticket detail request failed.'
       route: '/api/support/[id]',
       requestId,
     });
