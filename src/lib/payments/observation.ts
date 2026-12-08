@@ -661,6 +661,9 @@ export async function reconcilePaymentDiscrepancy(
   const observationResult = await recordProvisionalPaymentObservation(admin, {
     ...params.transfer,
     orderId: params.order.order_id,
+    // Reserve exactly the order amount in the confirmation contract. The actual
+    // observed amount and excess are preserved in the atomic confirmation metadata.
+    amountAtomic: expectedAtomic,
   });
 
   if (!observationResult.success) {

@@ -21,6 +21,11 @@ assert.match(observation, /if \(!adjustmentResult\.success\)/);
 
 const overpaymentStart = observation.indexOf('// Overpayment: first persist the full immutable observation.');
 const waitingForFinality = observation.indexOf('if (params.transfer.confirmations < DEFAULT_MIN_POLYGON_CONFIRMATIONS)', overpaymentStart);
+const overpaymentObservationCall = observation.indexOf('const observationResult = await recordProvisionalPaymentObservation', overpaymentStart);
+const overpaymentObservationEnd = observation.indexOf('if (!observationResult.success)', overpaymentObservationCall);
+assert.ok(overpaymentObservationCall > overpaymentStart && overpaymentObservationEnd > overpaymentObservationCall);
+assert.match(observation.slice(overpaymentObservationCall, overpaymentObservationEnd), /amountAtomic: expectedAtomic/,
+  'Overpayment must reserve the expected order amount for the atomic confirmation contract.');
 const confirmationCall = observation.indexOf('const confirmationResult = await confirmPolygonUsdtPaymentAtomic', overpaymentStart);
 const adjustmentCall = observation.indexOf('const adjustmentResult = await recordPaymentAccountingAdjustment', overpaymentStart);
 assert.ok(overpaymentStart >= 0 && waitingForFinality > overpaymentStart);
