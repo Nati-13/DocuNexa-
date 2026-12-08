@@ -283,3 +283,30 @@ assert.ok(
 );
 
 console.log('PASS: Universal PDF tools validate operation settings and normalize inputs before daily quota is charged.');
+
+const specializedWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/ActivatedComingSoonTools.tsx'),
+  'utf8'
+);
+assert.match(
+  specializedWorkspaceSource,
+  /async function inspectPdfFileBeforeRun\([\s\S]*?await task\.promise[\s\S]*?pageCount < 1[\s\S]*?finally[\s\S]*?task\.destroy/,
+  'Specialized PDF workspaces must parse and validate a PDF before any quota-counted run'
+);
+assert.match(
+  specializedWorkspaceSource,
+  /export function PdfAccessibilityCheckerTool\([\s\S]*?await inspectPdfFileBeforeRun\(selected, 'PDF Accessibility Checker', 300\)/,
+  'Accessibility Checker must reject malformed PDFs and files over 300 pages before execution'
+);
+assert.match(
+  specializedWorkspaceSource,
+  /export function ExtractImagesFromPdfTool\([\s\S]*?await inspectPdfFileBeforeRun\(selected, 'Extract Images from PDF', 80\)/,
+  'Extract Images must reject malformed PDFs and files over 80 pages before execution'
+);
+assert.match(
+  specializedWorkspaceSource,
+  /export function AiPdfTranslatorTool\([\s\S]*?await inspectPdfFileBeforeRun\(selected, 'English–Amharic Glossary Translator'\)/,
+  'Glossary Translator must reject malformed PDF files before execution'
+);
+
+console.log('PASS: Specialized PDF workspaces validate PDF structure and page caps before daily quota is charged.');
