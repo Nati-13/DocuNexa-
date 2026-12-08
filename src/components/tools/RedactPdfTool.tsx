@@ -92,7 +92,24 @@ export function RedactPdfTool({ toolId = 'redact-pdf' }: { toolId?: string }) {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    setCurrentPage(1);
     setRedactions([]);
+    setIsDrawing(false);
+    setDragStart(null);
+    setDragCurrent(null);
+    currentViewportRef.current = null;
+
+    if (renderTaskRef.current && typeof renderTaskRef.current.cancel === 'function') {
+      try { renderTaskRef.current.cancel(); } catch { /* best-effort cancellation */ }
+      renderTaskRef.current = null;
+    }
+    if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+      try { await pdfJsDocRef.current.destroy(); } catch { /* best-effort cleanup */ }
+      pdfJsDocRef.current = null;
+    }
 
     try {
       if (!(selected.type === 'application/pdf' || selected.name.toLowerCase().endsWith('.pdf'))) {

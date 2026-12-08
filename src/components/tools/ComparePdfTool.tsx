@@ -36,6 +36,10 @@ export function ComparePdfTool() {
 
   const handleFileASelected = async (files: File[]) => {
     if (!files || files.length === 0) return;
+    setFileA(null);
+    setBufferA(null);
+    setComparisonResult(null);
+    setErrorMessage(null);
     try {
       const selected = files[0];
       const normalized = await normalizePdfInput(selected, { toolName: 'Compare PDF — Document A' });
@@ -54,6 +58,10 @@ export function ComparePdfTool() {
 
   const handleFileBSelected = async (files: File[]) => {
     if (!files || files.length === 0) return;
+    setFileB(null);
+    setBufferB(null);
+    setComparisonResult(null);
+    setErrorMessage(null);
     try {
       const selected = files[0];
       const normalized = await normalizePdfInput(selected, { toolName: 'Compare PDF — Document B' });

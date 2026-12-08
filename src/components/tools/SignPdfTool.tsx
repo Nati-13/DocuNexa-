@@ -116,6 +116,10 @@ export function SignPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    setTargetPage(1);
 
     try {
       const normalized = await normalizePdfInput(selected, { toolName: 'Sign PDF' });

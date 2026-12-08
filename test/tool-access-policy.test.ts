@@ -533,3 +533,42 @@ assert.ok(
 );
 
 console.log('PASS: PDF/A, Redact, and Sign retain normalized file bytes through preflight and processing.');
+
+const redactSelectionHandlerStart = redactWorkspaceSource.indexOf('const handleFileSelected = async (files: File[]) => {');
+const redactSelectionHandlerEnd = redactWorkspaceSource.indexOf('// Render the current page', redactSelectionHandlerStart);
+const redactSelectionHandler = redactWorkspaceSource.slice(redactSelectionHandlerStart, redactSelectionHandlerEnd);
+assert.ok(
+  redactSelectionHandler.indexOf('setFile(null)') >= 0 &&
+  redactSelectionHandler.indexOf('setFile(null)') < redactSelectionHandler.indexOf('normalizePdfInput(selected') &&
+  redactSelectionHandler.indexOf('pdfJsDocRef.current.destroy()') < redactSelectionHandler.indexOf('normalizePdfInput(selected'),
+  'Redact PDF must invalidate the prior document and release its preview before validating a replacement upload'
+);
+
+const signSelectionHandlerStart = signWorkspaceSource.indexOf('const handleFileSelected = async (files: File[]) => {');
+const signSelectionHandlerEnd = signWorkspaceSource.indexOf('const handleSignatureUpload', signSelectionHandlerStart);
+const signSelectionHandler = signWorkspaceSource.slice(signSelectionHandlerStart, signSelectionHandlerEnd);
+assert.ok(
+  signSelectionHandler.indexOf('setFile(null)') >= 0 &&
+  signSelectionHandler.indexOf('setFile(null)') < signSelectionHandler.indexOf('normalizePdfInput(selected'),
+  'Sign PDF must clear the previously selected document before validating a replacement upload'
+);
+
+const compareAHandlerStart = compareWorkspaceSource.indexOf('const handleFileASelected = async (files: File[]) => {');
+const compareAHandlerEnd = compareWorkspaceSource.indexOf('const handleFileBSelected', compareAHandlerStart);
+const compareAHandler = compareWorkspaceSource.slice(compareAHandlerStart, compareAHandlerEnd);
+assert.ok(
+  compareAHandler.indexOf('setFileA(null)') >= 0 &&
+  compareAHandler.indexOf('setFileA(null)') < compareAHandler.indexOf('normalizePdfInput(selected'),
+  'Compare PDF must invalidate Document A while a replacement is being validated'
+);
+
+const compareBHandlerStart = compareWorkspaceSource.indexOf('const handleFileBSelected = async (files: File[]) => {');
+const compareBHandlerEnd = compareWorkspaceSource.indexOf('const isFormValid', compareBHandlerStart);
+const compareBHandler = compareWorkspaceSource.slice(compareBHandlerStart, compareBHandlerEnd);
+assert.ok(
+  compareBHandler.indexOf('setFileB(null)') >= 0 &&
+  compareBHandler.indexOf('setFileB(null)') < compareBHandler.indexOf('normalizePdfInput(selected'),
+  'Compare PDF must invalidate Document B while a replacement is being validated'
+);
+
+console.log('PASS: Compare, Redact, and Sign invalidate stale selections before validating replacement files.');
