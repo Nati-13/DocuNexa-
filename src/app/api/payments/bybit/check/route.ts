@@ -363,13 +363,31 @@ async function respondForElapsedWindow({
 
     const updatedCount = Array.isArray(expiredRows) ? expiredRows.length : 0;
     if (updatedCount === 0) {
-      const { data: freshOrder } = await admin
+      const { data: freshOrder, error: freshOrderError } = await admin
         .from('payment_orders')
         .select(
           'order_id, status, tx_id, bybit_deposit_id, detected_at, confirmed_at, block_hash, confirmations, received_amount, failure_reason'
         )
         .eq('order_id', order.order_id)
         .maybeSingle();
+
+      if (freshOrderError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_ORDER_REFRESH_AFTER_EXPIRY_FAILED',
+          message: 'The payment order could not be refreshed after a conditional expiry update.',
+          route: '/api/payments/bybit/check',
+          requestId,
+          userId: profile.id,
+          details: { databaseCode: freshOrderError.code || 'PAYMENT_ORDER_REFRESH_FAILED' },
+        });
+        return secureJsonResponse(
+          { error: 'Payment verification is temporarily unavailable. Please refresh shortly.' },
+          { status: 503 },
+          requestId,
+        );
+      }
 
       if (freshOrder) {
         if (freshOrder.status === 'confirmed') {
@@ -454,8 +472,25 @@ export async function GET(req: NextRequest) {
       .eq('user_id', profile.id)
       .single();
 
-    if (error || !order) {
-      return NextResponse.json({ error: 'Payment order not found' }, { status: 404 });
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_ORDER_LOOKUP_FAILED',
+        message: 'The authenticated owner-scoped payment order lookup failed.',
+        route: '/api/payments/bybit/check',
+        requestId,
+        userId: profile.id,
+        details: { databaseCode: error.code || 'PAYMENT_ORDER_LOOKUP_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Payment verification is temporarily unavailable. Please try again shortly.' },
+        { status: 503 },
+        requestId,
+      );
+    }
+    if (!order) {
+      return secureJsonResponse({ error: 'Payment order not found' }, { status: 404 }, requestId);
     }
 
     // Security: Enforce strict ownership check
@@ -1779,10 +1814,19 @@ export async function GET(req: NextRequest) {
       expiresInSeconds: remainingSeconds,
       message: 'Waiting for transfer on Polygon network...',
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err.message || 'Error checking payment status' },
-      { status: 500 }
+  } catch {
+    await recordSystemError({
+      source: 'api',
+      severity: 'critical',
+      code: 'PAYMENT_STATUS_CHECK_UNEXPECTED_FAILURE',
+      message: 'The payment status verification request failed unexpectedly.',
+      route: '/api/payments/bybit/check',
+      requestId,
+    });
+    return secureJsonResponse(
+      { error: 'Unable to verify payment status right now. Please try again shortly.' },
+      { status: 500 },
+      requestId,
     );
   }
 }

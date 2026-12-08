@@ -15,10 +15,13 @@ assert.match(source, /error: expirationError/);
 assert.match(source, /PAYMENT_ORDER_EXPIRY_UPDATE_FAILED/);
 assert.match(source, /error: consumedRowsError/);
 assert.match(source, /PAYMENT_REPLAY_GUARD_READ_FAILED/);
+assert.match(source, /PAYMENT_ORDER_LOOKUP_FAILED/);
+assert.match(source, /PAYMENT_ORDER_REFRESH_AFTER_EXPIRY_FAILED/);
+assert.match(source, /PAYMENT_STATUS_CHECK_UNEXPECTED_FAILURE/);
 
 const rawPaymentUpdates = (source.match(/\.from\('payment_orders'\)\s*\.update\(/g) || []).length;
-assert.equal(rawPaymentUpdates, 1,
-  'Only the separately handled conditional expiry update may remain as a direct query-builder update.');
+assert.equal(rawPaymentUpdates, 2,
+  'Only the checked persistence helper and separately handled conditional expiry query may remain as direct query-builder updates.');
 const helperCalls = (source.match(/await persistPaymentOrderState\(/g) || []).length;
 assert.ok(helperCalls >= 15,
   'Every detected, late, mismatched and manually submitted payment state transition must be persisted through the checked helper.');
