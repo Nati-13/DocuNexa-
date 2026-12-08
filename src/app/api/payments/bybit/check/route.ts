@@ -22,6 +22,7 @@ export const dynamic = 'force-dynamic';
 
 type PaymentOrderCheckRecord = {
   order_id: string;
+  user_id?: string | null;
   status: string;
   tx_id?: string | null;
   bybit_deposit_id?: string | null;
@@ -350,14 +351,12 @@ async function respondForElapsedWindow({
         code: 'PAYMENT_ORDER_EXPIRY_UPDATE_FAILED',
         message: 'An expired payment order could not be updated.',
         route: '/api/payments/bybit/check',
-        requestId,
-        userId: profile.id,
+        userId: order.user_id || null,
         details: { databaseCode: expirationError.code || 'PAYMENT_EXPIRY_UPDATE_FAILED' },
       });
-      return secureJsonResponse(
+      return NextResponse.json(
         { error: 'Payment status could not be refreshed. Please try again shortly.' },
         { status: 503 },
-        requestId,
       );
     }
 
@@ -378,14 +377,12 @@ async function respondForElapsedWindow({
           code: 'PAYMENT_ORDER_REFRESH_AFTER_EXPIRY_FAILED',
           message: 'The payment order could not be refreshed after a conditional expiry update.',
           route: '/api/payments/bybit/check',
-          requestId,
-          userId: profile.id,
+          userId: order.user_id || null,
           details: { databaseCode: freshOrderError.code || 'PAYMENT_ORDER_REFRESH_FAILED' },
         });
-        return secureJsonResponse(
+        return NextResponse.json(
           { error: 'Payment verification is temporarily unavailable. Please refresh shortly.' },
           { status: 503 },
-          requestId,
         );
       }
 
