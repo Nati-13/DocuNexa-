@@ -112,6 +112,7 @@ import { convertPdfToMarkdown, MarkdownResult } from '@/lib/tools/pdfToMarkdown'
 import { compileScanFilesToPdf } from '@/lib/tools/scanToPdf';
 import { getToolDefinition } from '@/lib/tools/toolRegistry';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { parsePdfPageRanges } from '@/lib/tools/pdfPageRanges';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { parsePdfPageSelectionInput, resolvePdfPageSelection } from '@/lib/tools/pdfPageSelection';
 
@@ -612,22 +613,8 @@ export default function UniversalToolPage() {
         : 'Please click one or more pages in the preview grid to extract';
     }
     if (tool.id === 'split-pdf' && splitMode === 'ranges') {
-      if (!rangeInput.trim()) return 'Please enter valid page ranges (e.g. 1-5, 6-10)';
-      const parts = rangeInput.split(',').map((value) => value.trim());
-      if (parts.length === 0 || parts.some((part) => part.length === 0)) {
-        return 'Enter page ranges such as 1-5, 6-10. Empty ranges are not allowed.';
-      }
-      for (const part of parts) {
-        const match = /^(\\d+)(?:\\s*-\\s*(\\d+))?$/.exec(part);
-        if (!match) {
-          return 'Invalid page range "' + part + '". Use a whole page number or an inclusive range such as 2-5.';
-        }
-        const start = Number(match[1]);
-        const end = Number(match[2] || match[1]);
-        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > totalPages) {
-          return 'Page range "' + part + '" is invalid. This PDF contains ' + totalPages + ' page(s); ranges must be within 1-' + totalPages + ' and start no later than they end.';
-        }
-      }
+      const parsedRanges = parsePdfPageRanges(rangeInput, totalPages);
+      if (!parsedRanges.valid) return parsedRanges.error;
     }
     if (tool.id === 'split-pdf' && splitMode === 'every-n' && (!Number.isInteger(everyN) || everyN < 1)) {
       return 'Enter a positive whole number of pages per split part.';
@@ -738,20 +725,9 @@ export default function UniversalToolPage() {
           setProgress(40);
           setProcessingStatus('Partitioning document pages...');
           if (splitMode === 'ranges') {
-            const parts = rangeInput.split(',').map((value) => value.trim());
-            if (parts.length === 0 || parts.some((part) => part.length === 0)) {
-              throw new Error('Enter page ranges such as 1-5, 6-10. Empty ranges are not allowed.');
-            }
-            const parsedRanges: { start: number; end: number; name: string }[] = parts.map((part, idx) => {
-              const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part);
-              if (!match) {
-                throw new Error('Invalid page range "' + part + '". Use a whole page number or an inclusive range such as 2-5.');
-              }
-              const start = Number(match[1]);
-              const end = Number(match[2] || match[1]);
-              if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > totalPages) {
-                throw new Error('Page range "' + part + '" is invalid. This PDF contains ' + totalPages + ' page(s); ranges must be within 1-' + totalPages + ' and start no later than they end.');
-              }
+            const validation = parsePdfPageRanges(rangeInput, totalPages);
+            if (!validation.valid) throw new Error(validation.error);
+            const parsedRanges: { start: number; end: number; name: string }[] = validation.ranges.map(({ start, end }, idx) => {
               const label = start === end ? 'Page ' + start : 'Part ' + (idx + 1) + ' (pp ' + start + '-' + end + ')';
               return { start, end, name: `${baseName} - ${label}.pdf` };
             });

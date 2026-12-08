@@ -8,6 +8,7 @@ import {
   isPdfIntelligenceUpgradeContext,
   resolvePlanCompletionDestination,
 } from '../src/lib/planRedirect';
+import { parsePdfPageRanges } from '../src/lib/tools/pdfPageRanges';
 
 assert.equal(
   resolveToolAccessMode({ data: { access_mode: 'public' }, error: null }),
@@ -283,6 +284,42 @@ assert.ok(
 );
 
 console.log('PASS: Universal PDF tools validate operation settings and normalize inputs before daily quota is charged.');
+
+
+const validPageRangeResult = parsePdfPageRanges('1-5, 6 - 10, 11', 12);
+assert.deepEqual(
+  validPageRangeResult,
+  {
+    valid: true,
+    ranges: [
+      { start: 1, end: 5 },
+      { start: 6, end: 10 },
+      { start: 11, end: 11 },
+    ],
+  },
+  'Split PDF must accept single pages, compact ranges, and whitespace around range separators'
+);
+for (const [input, totalPages] of [
+  ['', 12],
+  ['1-', 12],
+  ['1,,2', 12],
+  ['0', 12],
+  ['5-3', 12],
+  ['1-13', 12],
+  ['1.5', 12],
+  ['-1', 12],
+  ['1-9007199254740993', 12],
+] as const) {
+  const result = parsePdfPageRanges(input, totalPages);
+  assert.equal(result.valid, false, 'Split PDF must reject invalid page-range input: ' + JSON.stringify(input));
+}
+assert.equal(
+  (universalToolSource.match(/parsePdfPageRanges\(rangeInput,\s*totalPages\)/g) || []).length,
+  2,
+  'The Split PDF UI preflight and execution must share the tested page-range parser'
+);
+
+
 
 const specializedWorkspaceSource = readFileSync(
   resolve(process.cwd(), 'src/components/tools/ActivatedComingSoonTools.tsx'),
