@@ -1430,8 +1430,8 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        // Record provisional observation before final atomic confirmation
-        await recordProvisionalPaymentObservation(admin, {
+        // Persist immutable evidence before attempting the final atomic confirmation.
+        const provisionalObservation = await recordProvisionalPaymentObservation(admin, {
           orderId: order.order_id,
           chainId: onChainUsdtResult.chainId,
           tokenContract: onChainUsdtResult.tokenContract,
@@ -1446,6 +1446,13 @@ export async function GET(req: NextRequest) {
           confirmations: transfer.confirmations,
           observedBy: 'polygon_usdt_runtime_checker',
         });
+        if (!provisionalObservation.success) {
+          return secureJsonResponse(
+            { error: 'Payment evidence could not be recorded. Please refresh shortly.' },
+            { status: 503 },
+            requestId,
+          );
+        }
 
         const confirmation = await executeOrderConfirmation({
           admin,
@@ -1503,7 +1510,7 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        await recordProvisionalPaymentObservation(admin, {
+        const provisionalObservation = await recordProvisionalPaymentObservation(admin, {
           orderId: order.order_id,
           chainId: onChainUsdtResult.chainId,
           tokenContract: onChainUsdtResult.tokenContract,
@@ -1518,6 +1525,13 @@ export async function GET(req: NextRequest) {
           confirmations: transfer.confirmations,
           observedBy: 'polygon_usdt_runtime_checker',
         });
+        if (!provisionalObservation.success) {
+          return secureJsonResponse(
+            { error: 'Payment evidence could not be recorded. Please refresh shortly.' },
+            { status: 503 },
+            requestId,
+          );
+        }
 
         const paymentStateWrite14 = await persistPaymentOrderState(
           admin,
@@ -1554,7 +1568,7 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        await recordProvisionalPaymentObservation(admin, {
+        const provisionalObservation = await recordProvisionalPaymentObservation(admin, {
           orderId: order.order_id,
           chainId: onChainUsdtResult.chainId,
           tokenContract: onChainUsdtResult.tokenContract,
@@ -1569,6 +1583,13 @@ export async function GET(req: NextRequest) {
           confirmations: transfer.confirmations,
           observedBy: 'polygon_usdt_runtime_checker',
         });
+        if (!provisionalObservation.success) {
+          return secureJsonResponse(
+            { error: 'Payment evidence could not be recorded. Please refresh shortly.' },
+            { status: 503 },
+            requestId,
+          );
+        }
 
         const paymentStateWrite15 = await persistPaymentOrderState(
           admin,
@@ -1603,7 +1624,7 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        await reconcilePaymentDiscrepancy(admin, {
+        const reconciliation = await reconcilePaymentDiscrepancy(admin, {
           order,
           transfer: {
             chainId: onChainUsdtResult.chainId,
@@ -1620,6 +1641,77 @@ export async function GET(req: NextRequest) {
           },
         });
 
+        if (!reconciliation.observationResult?.success) {
+          return secureJsonResponse(
+            { error: 'Payment discrepancy evidence could not be stored. No payment status was advanced.' },
+            { status: 503 },
+            requestId,
+          );
+        }
+
+        if (reconciliation.status === 'overpayment') {
+          if (reconciliation.confirmationResult?.success) {
+            const ledgerRecorded = Boolean(reconciliation.adjustmentResult?.success);
+            return NextResponse.json({
+              status: 'confirmed',
+              isAdFree: reconciliation.confirmationResult.plan === 'ad_free',
+              orderId: order.order_id,
+              txId: txHash,
+              network: 'Polygon',
+              currency: 'USDT',
+              plan: reconciliation.confirmationResult.plan || order.plan_id || order.product || 'ad_free',
+              subscriptionExpiresAt: reconciliation.confirmationResult.subscriptionExpiresAt,
+              excessCreditRecorded: ledgerRecorded,
+              message: ledgerRecorded
+                ? reconciliation.message
+                : 'Payment is confirmed. The excess-credit ledger entry needs administrator follow-up.',
+            });
+          }
+
+          if (reconciliation.confirmationResult && !reconciliation.confirmationResult.success) {
+            return secureJsonResponse(
+              { error: 'Overpayment evidence is stored, but payment confirmation is temporarily unavailable.' },
+              { status: 503 },
+              requestId,
+            );
+          }
+
+          // Evidence is safely stored, but the transfer has not reached finality.
+          const detectedStateWrite = await persistPaymentOrderState(
+            admin,
+            order.order_id,
+            {
+              status: 'detected',
+              detected_at: order.detected_at || nowIso,
+              tx_id: txHash,
+              confirmations: transfer.confirmations || 1,
+              received_amount: receivedAmount,
+              failure_reason: 'Overpayment observation is awaiting required block confirmations.',
+              updated_at: nowIso,
+            },
+            {
+              requestId,
+              userId: profile.id,
+              expectedStatus: order.status,
+              allowedStatuses: ['pending', 'expired'],
+            },
+          );
+          if (detectedStateWrite !== 'updated') {
+            return paymentStateUpdateFailure(detectedStateWrite, requestId);
+          }
+
+          return NextResponse.json({
+            status: 'detected',
+            isAdFree: false,
+            orderId: order.order_id,
+            txId: txHash,
+            network: 'Polygon',
+            currency: 'USDT',
+            confirmations: transfer.confirmations,
+            message: reconciliation.message,
+          });
+        }
+
         const paymentStateWrite16 = await persistPaymentOrderState(
           admin,
           order.order_id,
@@ -1627,7 +1719,7 @@ export async function GET(req: NextRequest) {
             status: 'amount_mismatch',
             tx_id: txHash,
             received_amount: receivedAmount,
-            failure_reason: onChainMatch.reason || 'Amount mismatch on Polygon USDT',
+            failure_reason: reconciliation.message || onChainMatch.reason || 'Amount mismatch on Polygon USDT',
             updated_at: nowIso,
           },
           { requestId, userId: profile.id, expectedStatus: order.status },
@@ -1642,7 +1734,7 @@ export async function GET(req: NextRequest) {
           orderId: order.order_id,
           network: 'Polygon',
           currency: 'USDT',
-          message: onChainMatch.reason || 'A Polygon USDT transfer with an incorrect amount was detected.',
+          message: reconciliation.message || onChainMatch.reason || 'A Polygon USDT transfer with an incorrect amount was detected.',
         });
       }
     }
