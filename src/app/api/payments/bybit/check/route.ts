@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 
 type PaymentOrderCheckRecord = {
   order_id: string;
-  user_id?: string | null;
+  user_id: string;
   status: string;
   tx_id?: string | null;
   bybit_deposit_id?: string | null;
@@ -71,7 +71,8 @@ async function persistPaymentOrderState(
   let query = admin
     .from('payment_orders')
     .update(values)
-    .eq('order_id', orderId);
+    .eq('order_id', orderId)
+    .eq('user_id', options.userId);
 
   if (options.allowedStatuses?.length) {
     query = query.in('status', options.allowedStatuses);
@@ -334,6 +335,7 @@ async function respondForElapsedWindow({
         updated_at: nowIso,
       })
       .eq('order_id', order.order_id)
+      .eq('user_id', order.user_id)
       .eq('status', 'pending')
       .lte('expires_at', nowIso)
       .is('detected_at', null)
@@ -368,6 +370,7 @@ async function respondForElapsedWindow({
           'order_id, status, tx_id, bybit_deposit_id, detected_at, confirmed_at, block_hash, confirmations, received_amount, failure_reason'
         )
         .eq('order_id', order.order_id)
+        .eq('user_id', order.user_id)
         .maybeSingle();
 
       if (freshOrderError) {

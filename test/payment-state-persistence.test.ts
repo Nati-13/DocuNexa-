@@ -8,6 +8,10 @@ const source = readFileSync(
 );
 
 assert.match(source, /async function persistPaymentOrderState\(/);
+assert.match(source, /\.eq\('user_id', options\.userId\)/,
+  'Every payment state update must independently bind the authenticated owner ID.');
+assert.match(source, /\.eq\('user_id', order\.user_id\)/,
+  'Conditional expiry and refresh queries must remain owner-scoped.');
 assert.match(source, /PAYMENT_ORDER_STATE_UPDATE_FAILED/);
 assert.match(source, /paymentStateUpdateFailure\(paymentStateWrite\d+, requestId\)/);
 assert.match(source, /allowedStatuses: \['pending', 'expired'\]/);
