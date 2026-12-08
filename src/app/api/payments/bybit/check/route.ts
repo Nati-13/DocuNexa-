@@ -1641,7 +1641,12 @@ export async function GET(req: NextRequest) {
           },
         });
 
-        if (!reconciliation.observationResult?.success) {
+        const underpaymentWasSafelyQuarantined =
+          reconciliation.status === 'underpayment' &&
+          reconciliation.observationResult?.code === 'AMOUNT_MISMATCH_QUARANTINED' &&
+          Boolean(reconciliation.observationResult.observationId);
+
+        if (!reconciliation.observationResult?.success && !underpaymentWasSafelyQuarantined) {
           return secureJsonResponse(
             { error: 'Payment discrepancy evidence could not be stored. No payment status was advanced.' },
             { status: 503 },

@@ -15,6 +15,11 @@ assert.match(observation, /PAYMENT_ACCOUNTING_ADJUSTMENT_INSERT_FAILED/);
 assert.match(observation, /PAYMENT_ACCOUNTING_ADJUSTMENT_EXCEPTION/);
 assert.match(observation, /observationResult\?: PaymentObservationResult/);
 assert.match(observation, /if \(!observationResult\.success\)/);
+assert.match(observation, /observationResult\.code === 'AMOUNT_MISMATCH_QUARANTINED'/,
+  'A deliberately quarantined underpayment must be distinguished from a failed evidence write.');
+assert.match(observation, /underpaymentEvidenceQuarantined/);
+assert.match(paymentRoute, /underpaymentWasSafelyQuarantined/);
+assert.match(paymentRoute, /reconciliation\.status === 'underpayment'/);
 assert.match(observation, /if \(params\.transfer\.confirmations < DEFAULT_MIN_POLYGON_CONFIRMATIONS\)/);
 assert.match(observation, /if \(!confirmationResult\.success\)/);
 assert.match(observation, /if \(!adjustmentResult\.success\)/);

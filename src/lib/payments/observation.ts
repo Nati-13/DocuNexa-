@@ -632,7 +632,11 @@ export async function reconcilePaymentDiscrepancy(
       orderId: params.order.order_id,
     });
 
-    if (!observationResult.success) {
+    const underpaymentEvidenceQuarantined =
+      observationResult.code === 'AMOUNT_MISMATCH_QUARANTINED' &&
+      Boolean(observationResult.observationId);
+
+    if (!observationResult.success && !underpaymentEvidenceQuarantined) {
       return {
         reconciled: false,
         status: 'underpayment',
@@ -651,7 +655,9 @@ export async function reconcilePaymentDiscrepancy(
       observedAmountUsdt: observedUsdt,
       differenceUsdt: diffUsdt,
       observationResult,
-      message: `Underpayment detected: received ${observedUsdt} USDT, expected ${expectedUsdt} USDT. Payment remains incomplete.`,
+      message: underpaymentEvidenceQuarantined
+        ? `Underpayment detected and safely quarantined: received ${observedUsdt} USDT, expected ${expectedUsdt} USDT. Payment remains incomplete.`
+        : `Underpayment detected: received ${observedUsdt} USDT, expected ${expectedUsdt} USDT. Payment remains incomplete.`,
     };
   }
 
