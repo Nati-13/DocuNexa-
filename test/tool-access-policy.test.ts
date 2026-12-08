@@ -9,6 +9,7 @@ import {
   resolvePlanCompletionDestination,
 } from '../src/lib/planRedirect';
 import { parsePdfPageRanges } from '../src/lib/tools/pdfPageRanges';
+import { hasProTestAccess, requiresProTestAccess } from '../src/lib/tools/featureEntitlements';
 
 assert.equal(
   resolveToolAccessMode({ data: { access_mode: 'public' }, error: null }),
@@ -95,6 +96,31 @@ assert.ok(
 
 console.log('PASS: tool access policy defaults only on an absent row and fails closed on lookup errors or invalid values.');
 console.log('PASS: PDF Intelligence page and execution API enforce the shared Pro/Admin entitlement on the server.');
+
+const activeProProfile = {
+  plan: 'monthly_pro',
+  subscription_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+} as Parameters<typeof hasProTestAccess>[0];
+const expiredProProfile = {
+  plan: 'monthly_pro',
+  subscription_expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+} as Parameters<typeof hasProTestAccess>[0];
+const freeProfile = {
+  plan: 'free',
+  subscription_expires_at: null,
+} as Parameters<typeof hasProTestAccess>[0];
+
+assert.equal(requiresProTestAccess('intelligence'), true);
+assert.equal(requiresProTestAccess(' Intelligence '), true);
+assert.equal(requiresProTestAccess('conversion'), false);
+assert.equal(hasProTestAccess(activeProProfile, false), true, 'An active Pro subscriber may use PDF Intelligence');
+assert.equal(hasProTestAccess(activeProProfile, true), true, 'An administrator with an active Pro plan remains eligible');
+assert.equal(hasProTestAccess(expiredProProfile, false), false, 'An expired Pro subscription must not unlock PDF Intelligence');
+assert.equal(hasProTestAccess(freeProfile, false), false, 'A Free account must not unlock PDF Intelligence');
+assert.equal(hasProTestAccess(null, true), false, 'An admin result without a verified profile must fail closed');
+assert.equal(hasProTestAccess(freeProfile, true), true, 'A verified administrator may use PDF Intelligence regardless of plan');
+
+console.log('PASS: PDF Intelligence entitlement accepts active Pro and verified administrators, rejects Free/expired subscriptions, and fails closed without a profile.');
 
 
 const intelligenceUpgradeContext = {
