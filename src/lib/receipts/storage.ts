@@ -56,12 +56,25 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
   ) {}
 
   async putPdf(storagePath: string, pdfBytes: Buffer): Promise<StoredPdfObject> {
-    const { error } = await this.adminSupabase.storage
-      .from(this.bucket)
-      .upload(storagePath, pdfBytes, {
-        contentType: 'application/pdf',
-        upsert: false,
+    let error: any = null;
+    try {
+      const result = await this.adminSupabase.storage
+        .from(this.bucket)
+        .upload(storagePath, pdfBytes, {
+          contentType: 'application/pdf',
+          upsert: false,
+        });
+      error = result.error;
+    } catch {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'RECEIPT_STORAGE_UPLOAD_EXCEPTION',
+        message: 'An exception interrupted the private receipt PDF upload.',
+        route: '/internal/receipt-storage',
       });
+      throw new Error('RECEIPT_STORAGE_UPLOAD_FAILED');
+    }
 
     if (error) {
       await recordSystemError({
@@ -84,9 +97,24 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
   }
 
   async getPdf(storagePath: string): Promise<Buffer | null> {
-    const { data, error } = await this.adminSupabase.storage
-      .from(this.bucket)
-      .download(storagePath);
+    let data: any = null;
+    let error: any = null;
+    try {
+      const result = await this.adminSupabase.storage
+        .from(this.bucket)
+        .download(storagePath);
+      data = result.data;
+      error = result.error;
+    } catch {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'RECEIPT_STORAGE_DOWNLOAD_EXCEPTION',
+        message: 'An exception interrupted the private receipt PDF download.',
+        route: '/internal/receipt-storage',
+      });
+      return null;
+    }
 
     if (error) {
       await recordSystemError({
@@ -115,24 +143,45 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
       return null;
     }
 
-    const arrayBuffer = await data.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    try {
+      const arrayBuffer = await data.arrayBuffer();
+      return Buffer.from(arrayBuffer);
+    } catch {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'RECEIPT_STORAGE_BUFFER_READ_FAILED',
+        message: 'The private receipt PDF response could not be read into memory.',
+        route: '/internal/receipt-storage',
+      });
+      return null;
+    }
   }
 
   async deletePdf(storagePath: string): Promise<void> {
-    const { error } = await this.adminSupabase.storage.from(this.bucket).remove([storagePath]);
-    if (error) {
+    try {
+      const { error } = await this.adminSupabase.storage.from(this.bucket).remove([storagePath]);
+      if (error) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'warning',
+          code: 'RECEIPT_STORAGE_DELETE_FAILED',
+          message: 'An orphaned or superseded private receipt PDF object could not be removed.',
+          route: '/internal/receipt-storage',
+          details: {
+            storageCode: typeof error.statusCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.statusCode)
+              ? error.statusCode
+              : 'STORAGE_DELETE_FAILED',
+          },
+        });
+      }
+    } catch {
       await recordSystemError({
         source: 'database',
         severity: 'warning',
-        code: 'RECEIPT_STORAGE_DELETE_FAILED',
-        message: 'An orphaned or superseded private receipt PDF object could not be removed.',
+        code: 'RECEIPT_STORAGE_DELETE_EXCEPTION',
+        message: 'An exception prevented a private receipt PDF object from being removed.',
         route: '/internal/receipt-storage',
-        details: {
-          storageCode: typeof error.statusCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.statusCode)
-            ? error.statusCode
-            : 'STORAGE_DELETE_FAILED',
-        },
       });
     }
   }

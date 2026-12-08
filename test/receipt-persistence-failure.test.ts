@@ -54,6 +54,11 @@ assert.match(storage, /RECEIPT_STORAGE_UPLOAD_FAILED/);
 assert.match(storage, /RECEIPT_STORAGE_DOWNLOAD_FAILED/);
 assert.match(storage, /RECEIPT_STORAGE_OBJECT_MISSING/);
 assert.match(storage, /RECEIPT_STORAGE_DELETE_FAILED/);
+assert.match(storage, /RECEIPT_STORAGE_UPLOAD_EXCEPTION/);
+assert.match(storage, /RECEIPT_STORAGE_DOWNLOAD_EXCEPTION/);
+assert.match(storage, /RECEIPT_STORAGE_BUFFER_READ_FAILED/);
+assert.match(storage, /RECEIPT_STORAGE_DELETE_EXCEPTION/);
+assert.match(source, /Number\.isFinite\(suppliedAttempts\)/);
 
 console.log('PASS: Receipt/outbox/job writes are checked and surfaced to monitoring.');
 console.log('PASS: Email queue retries existing receipts instead of requiring issued.created.');

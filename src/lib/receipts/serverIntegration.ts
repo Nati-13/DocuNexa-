@@ -350,7 +350,8 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
       return { triggered: false, reason: 'RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED' };
     }
 
-    let attemptsForFailure = Math.max(0, Number(currentAttempts ?? 0));
+    const suppliedAttempts = Number(currentAttempts ?? 0);
+    let attemptsForFailure = Number.isFinite(suppliedAttempts) ? Math.max(0, suppliedAttempts) : 0;
     if (currentAttempts === undefined) {
       const { data: jobState, error: jobStateError } = await adminSupabase
         .from('receipt_issuance_jobs')
