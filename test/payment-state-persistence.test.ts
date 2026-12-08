@@ -12,6 +12,8 @@ assert.match(source, /\.eq\('status', options\.expectedStatus\)/,
   'Every write must guard against a stale payment state read.');
 assert.match(source, /\.eq\('user_id', options\.userId\)/,
   'Every payment state update must independently bind the authenticated owner ID.');
+assert.match(source, /order_id, user_id, status, tx_id, bybit_deposit_id/,
+  'The fresh-order read must select the owner field required by the payment order record type.');
 assert.match(source, /\.eq\('user_id', order\.user_id\)/,
   'Conditional expiry and refresh queries must remain owner-scoped.');
 assert.match(source, /PAYMENT_ORDER_STATE_UPDATE_FAILED/);

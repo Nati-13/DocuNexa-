@@ -369,7 +369,7 @@ async function respondForElapsedWindow({
       const { data: freshOrder, error: freshOrderError } = await admin
         .from('payment_orders')
         .select(
-          'order_id, status, tx_id, bybit_deposit_id, detected_at, confirmed_at, block_hash, confirmations, received_amount, failure_reason'
+          'order_id, user_id, status, tx_id, bybit_deposit_id, detected_at, confirmed_at, block_hash, confirmations, received_amount, failure_reason'
         )
         .eq('order_id', order.order_id)
         .eq('user_id', order.user_id)
