@@ -43,4 +43,40 @@ assert.match(accessControlSource, /resolveToolAccessMode\(\{\s*data,\s*error\s*\
 assert.match(accessControlSource, /catch\s*\{[\s\S]*?return 'signup_required';/,
   'Thrown lookup failures must also fail closed');
 
+const toolLayoutSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/ToolLayout.tsx'),
+  'utf8'
+);
+assert.match(
+  toolLayoutSource,
+  /tool\.category === 'intelligence'/,
+  'PDF Intelligence must be identified as a Pro/Admin-only test category in the workspace UI'
+);
+assert.match(
+  toolLayoutSource,
+  /data\.requiresPro === true/,
+  'The workspace must consume the server-provided Pro entitlement requirement'
+);
+assert.match(
+  toolLayoutSource,
+  /typeof data\.allowed === 'boolean'[\s\S]*?setAccessAllowed\(data\.allowed\)/,
+  'The workspace must honor the server decision instead of relying only on the generic access mode'
+);
+assert.match(
+  toolLayoutSource,
+  /showProLoading[\s\S]*?showProPrompt/,
+  'The Intelligence workspace must stay hidden while access is checked and when access is denied'
+);
+assert.match(
+  toolLayoutSource,
+  /PRO_REQUIRED[\s\S]*?choose-plan/,
+  'A signed-in non-Pro user must be shown a Pro-plan path rather than a Free-account signup prompt'
+);
+assert.match(
+  toolLayoutSource,
+  /active Weekly Pro, Monthly Pro, or Yearly Pro subscribers and administrators/,
+  'The guest prompt must accurately state the Pro/Admin entitlement requirement'
+);
+
 console.log('PASS: tool access policy defaults only on an absent row and fails closed on lookup errors or invalid values.');
+console.log('PASS: PDF Intelligence workspace UI honors Pro/Admin authorization and keeps unverified workspaces locked.');
