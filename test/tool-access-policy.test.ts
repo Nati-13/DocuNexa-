@@ -229,3 +229,21 @@ assertQuotaGuardAfterValidation(
 );
 
 console.log('PASS: PDF Unit Cutter consumes daily runs only after input, language, range, and boundary validation.');
+
+const activatedToolsSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/ActivatedComingSoonTools.tsx'),
+  'utf8'
+);
+const chatAskStart = activatedToolsSource.indexOf('const ask = async () => {');
+const chatAskEnd = activatedToolsSource.indexOf('\n  };', chatAskStart);
+assert.ok(chatAskStart >= 0 && chatAskEnd > chatAskStart, 'Search Inside PDF query handler must exist');
+const chatAskSource = activatedToolsSource.slice(chatAskStart, chatAskEnd);
+const emptyTermsCheck = chatAskSource.indexOf('if (terms.length === 0)');
+const chatQuotaCheck = chatAskSource.indexOf("assertToolExecutionAccess('chat-with-pdf')");
+assert.ok(
+  emptyTermsCheck >= 0 && chatQuotaCheck > emptyTermsCheck,
+  'Search Inside PDF must reject stop-word-only queries before consuming a daily run'
+);
+
+console.log('PASS: Search Inside PDF validates meaningful query terms before consuming a daily run.');
+
