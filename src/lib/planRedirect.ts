@@ -1,4 +1,4 @@
-import { sanitizeReturnTo } from '@/lib/security/redirect';
+import { sanitizeReturnTo } from './security/redirect';
 
 export interface PlanUpgradeRedirectContext {
   required?: string | null;
