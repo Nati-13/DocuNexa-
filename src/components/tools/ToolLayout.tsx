@@ -19,74 +19,32 @@ interface ToolLayoutProps {
 export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const pathname = usePathname();
   const { user, loading: authLoading } = useAuth();
-  const isProTestTool = tool.category === 'intelligence';
   const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
-  const [requiresPro, setRequiresPro] = useState(isProTestTool);
-  const [accessAllowed, setAccessAllowed] = useState(!isProTestTool);
-  const [accessCode, setAccessCode] = useState<string | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [dailyQuota, setDailyQuota] = useState<ToolDailyQuotaView | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    // Do not show the previous route's quota or authorization state while a
-    // different tool or signed-in account is loading.
+    // Do not show the previous route's quota while a different tool is loading.
     setDailyQuota(null);
     setAccessMode('public');
-    setRequiresPro(isProTestTool);
-    setAccessAllowed(!isProTestTool);
-    setAccessCode(null);
-    setAccessError(null);
     setCheckingAccess(true);
-
     async function loadAccess() {
       try {
         const res = await fetch(`/api/tools/${tool.id}/access`, { cache: 'no-store' });
-        const data = await res.json().catch(() => ({}));
-        if (!isMounted) return;
-
-        const proRequired = isProTestTool || data.requiresPro === true;
-        setRequiresPro(proRequired);
-        if (typeof data.allowed === 'boolean') {
-          setAccessAllowed(data.allowed);
-        } else if (proRequired) {
-          setAccessAllowed(false);
-        }
-        if (typeof data.code === 'string') setAccessCode(data.code);
-        if (typeof data.error === 'string') setAccessError(data.error);
-        if (data.accessMode === 'public' || data.accessMode === 'signup_required') {
-          setAccessMode(data.accessMode);
-        }
-        if (data.dailyQuota) {
-          setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
-        } else if (data.code === 'TOOL_QUOTA_NOT_CONFIGURED') {
+        const data = await res.json();
+        if (isMounted && res.ok) {
+          if (data.accessMode) setAccessMode(data.accessMode);
+          if (data.dailyQuota) setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
+        } else if (isMounted && data.code === 'TOOL_QUOTA_NOT_CONFIGURED') {
           setDailyQuota(null);
         }
-
-        // Intelligence tools stay hidden unless the server confirms Pro/Admin
-        // eligibility. A missing quota or failed lookup must not reveal the UI.
-        if (!res.ok && proRequired) {
-          setAccessAllowed(false);
-          setAccessCode(data.code || 'PRO_ACCESS_VERIFICATION_FAILED');
-          setAccessError(
-            data.error || 'Unable to verify your Pro/Admin entitlement. Please try again.'
-          );
-        }
       } catch {
-        if (isMounted && isProTestTool) {
-          setRequiresPro(true);
-          setAccessAllowed(false);
-          setAccessCode('PRO_ACCESS_VERIFICATION_FAILED');
-          setAccessError(
-            'Unable to verify your Pro/Admin entitlement. The testing workspace remains locked until access can be verified.'
-          );
-        }
+        // Keep the workspace visible; execution still fails closed at the POST quota guard.
       } finally {
         if (isMounted) setCheckingAccess(false);
       }
     }
-
     const refresh = () => { void loadAccess(); };
     loadAccess();
     window.addEventListener('docunexa-tool-usage-updated', refresh);
@@ -94,16 +52,13 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
       isMounted = false;
       window.removeEventListener('docunexa-tool-usage-updated', refresh);
     };
-  }, [tool.id, tool.category, isProTestTool, user?.id]);
+  }, [tool.id]);
 
   const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
   const relatedTools = ALL_TOOLS.filter((t) => t.id !== tool.id && t.category === tool.category && !t.isHidden).slice(0, 3);
   const currentUrl = pathname || `/tools/${tool.slug}`;
   const isProtected = accessMode === 'signup_required';
-  const isProRestricted = requiresPro || isProTestTool;
-  const showProLoading = isProRestricted && (checkingAccess || authLoading);
-  const showProPrompt = isProRestricted && !accessAllowed && !checkingAccess && !authLoading;
-  const showAuthPrompt = !isProRestricted && isProtected && !user && !authLoading && !checkingAccess;
+  const showAuthPrompt = isProtected && !user && !authLoading && !checkingAccess;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink transition-colors">
@@ -143,15 +98,11 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 Beta
               </span>
             )}
-            {isProRestricted ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
-                <Lock size={10} /> Pro / Admin Required
-              </span>
-            ) : isProtected ? (
+            {isProtected && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
                 <Lock size={10} /> Sign-in Required
               </span>
-            ) : null}
+            )}
           </div>
 
           <p className="text-sm sm:text-base text-muted leading-relaxed">
@@ -163,7 +114,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             <ShieldCheck size={14} className="text-brand shrink-0" />
             <span>Client-Side Processing: Zero document uploads, processed locally in your browser memory.</span>
           </div>
-          {dailyQuota && (!isProRestricted || accessAllowed) && (
+          {dailyQuota && (
             <div
               className="mx-auto w-fit max-w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted"
               role="status"
@@ -188,75 +139,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
 
         {/* Primary Interactive Workspace Area or Protected Sign-in Required Prompt */}
         <div className="w-full mb-16">
-          {showProLoading ? (
-            <div
-              className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl text-center space-y-3"
-              role="status"
-              aria-live="polite"
-            >
-              <Lock size={24} className="mx-auto text-muted" />
-              <p className="text-sm font-semibold text-ink">Checking Pro / Admin access…</p>
-              <p className="text-xs text-muted">The PDF Intelligence testing workspace stays locked until your account is verified.</p>
-            </div>
-          ) : showProPrompt ? (
-            <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in">
-              <div className="w-14 h-14 mx-auto rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                <Lock size={26} />
-              </div>
-
-              <div className="space-y-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
-                  {!user ? 'Pro / Admin account required' : accessCode === 'PRO_REQUIRED' ? 'Active Pro plan required' : 'Access verification unavailable'}
-                </span>
-                <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">
-                  {!user
-                    ? `Sign in with an eligible account to use ${tool.name}`
-                    : accessCode === 'PRO_REQUIRED'
-                      ? 'This testing tool is limited to Pro subscribers and administrators'
-                      : 'We could not verify your Pro / Admin access'}
-                </h2>
-                <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
-                  {!user
-                    ? 'PDF Intelligence is restricted to active Weekly Pro, Monthly Pro, or Yearly Pro subscribers and administrators while these tools are being tested. A Free account or standard plan does not grant access.'
-                    : accessCode === 'PRO_REQUIRED'
-                      ? 'Your account does not currently have an active Pro subscription or administrator entitlement. Choose a Pro plan to access this testing area.'
-                      : accessError || 'Your account entitlement could not be verified. The workspace remains locked until access can be confirmed.'}
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                {!user ? (
-                  <Link
-                    href={`/login?returnTo=${encodeURIComponent(currentUrl)}`}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-brand text-white font-semibold text-xs hover:bg-brand/90 transition-all shadow-xs"
-                  >
-                    <LogIn size={14} />
-                    <span>Sign In</span>
-                  </Link>
-                ) : accessCode === 'PRO_REQUIRED' ? (
-                  <Link
-                    href="/choose-plan"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-brand text-white font-semibold text-xs hover:bg-brand/90 transition-all shadow-xs"
-                  >
-                    <ArrowRight size={14} />
-                    <span>View Pro Plans</span>
-                  </Link>
-                ) : (
-                  <Link
-                    href={currentUrl}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-brand text-white font-semibold text-xs hover:bg-brand/90 transition-all shadow-xs"
-                  >
-                    <ArrowRight size={14} />
-                    <span>Retry Access Check</span>
-                  </Link>
-                )}
-              </div>
-
-              <div className="pt-4 border-t border-border text-[11px] text-muted">
-                Document processing remains in your browser. No document is uploaded while access is being checked.
-              </div>
-            </div>
-          ) : showAuthPrompt ? (
+          {showAuthPrompt ? (
             <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in">
               <div className="w-14 h-14 mx-auto rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
                 <Lock size={26} />
