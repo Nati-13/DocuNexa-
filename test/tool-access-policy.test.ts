@@ -310,3 +310,65 @@ assert.match(
 );
 
 console.log('PASS: Specialized PDF workspaces validate PDF structure and page caps before daily quota is charged.');
+
+const batchWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/BatchPdfProcessingTool.tsx'),
+  'utf8'
+);
+const batchHandlerStart = batchWorkspaceSource.indexOf('const processFiles = async () => {');
+const batchHandlerEnd = batchWorkspaceSource.indexOf("\n  if (results)", batchHandlerStart);
+const batchHandler = batchWorkspaceSource.slice(batchHandlerStart, batchHandlerEnd);
+assert.ok(
+  batchHandler.indexOf('normalizePdfInput(files[index]') >= 0 &&
+  batchHandler.indexOf('PDFDocument.load(normalized.arrayBuffer.slice(0))') > batchHandler.indexOf('normalizePdfInput(files[index]') &&
+  batchHandler.indexOf("assertToolExecutionAccess('batch-pdf-processing')") > batchHandler.indexOf('PDFDocument.load(normalized.arrayBuffer.slice(0))'),
+  'Batch PDF Processing must normalize and parse every selected PDF before consuming quota'
+);
+assert.ok(
+  batchHandler.indexOf('pagesPerPart < 1') >= 0 &&
+  batchHandler.indexOf('pagesPerPart > 100') >= 0 &&
+  batchHandler.indexOf("assertToolExecutionAccess('batch-pdf-processing')") > batchHandler.indexOf('pagesPerPart < 1'),
+  'Batch Split must validate pages-per-part before consuming quota'
+);
+
+const compareWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/ComparePdfTool.tsx'),
+  'utf8'
+);
+const compareSelectionStart = compareWorkspaceSource.indexOf('const handleFileASelected = async');
+const compareSelectionEnd = compareWorkspaceSource.indexOf('const isFormValid', compareSelectionStart);
+const compareSelectionSource = compareWorkspaceSource.slice(compareSelectionStart, compareSelectionEnd);
+assert.ok(
+  (compareSelectionSource.match(/normalizePdfInput\(selected/g) || []).length === 2 &&
+  (compareSelectionSource.match(/PDFDocument\.load\(normalized\.arrayBuffer\.slice\(0\)\)/g) || []).length === 2,
+  'Compare PDF must validate both documents before enabling a comparison run'
+);
+
+const unlockWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/UnlockPdfTool.tsx'),
+  'utf8'
+);
+const unlockSelectionStart = unlockWorkspaceSource.indexOf('const handleFileSelected = async');
+const unlockSelectionEnd = unlockWorkspaceSource.indexOf('const isFormValid', unlockSelectionStart);
+const unlockSelectionSource = unlockWorkspaceSource.slice(unlockSelectionStart, unlockSelectionEnd);
+assert.ok(
+  unlockSelectionSource.indexOf('normalizePdfInput(selected') >= 0 &&
+  unlockSelectionSource.indexOf('normalizePdfInput(selected') < unlockSelectionSource.indexOf('setFile(selected)'),
+  'Unlock PDF must reject invalid binary inputs before storing a file for a quota-counted attempt'
+);
+
+const protectWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/ProtectPdfTool.tsx'),
+  'utf8'
+);
+const protectSelectionStart = protectWorkspaceSource.indexOf('const handleFileSelected = async');
+const protectSelectionEnd = protectWorkspaceSource.indexOf('const strength =', protectSelectionStart);
+const protectSelectionSource = protectWorkspaceSource.slice(protectSelectionStart, protectSelectionEnd);
+assert.ok(
+  protectSelectionSource.includes('normalizePdfInput(selected') &&
+  protectSelectionSource.includes('doc.destroy') &&
+  protectSelectionSource.includes('task.destroy'),
+  'Protect PDF must validate uploaded content and release its PDF.js document and loading task'
+);
+
+console.log('PASS: Batch, Compare, Unlock, and Protect workspaces preflight inputs before quota and clean up parsing resources.');
