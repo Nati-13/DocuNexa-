@@ -247,3 +247,39 @@ assert.ok(
 
 console.log('PASS: Search Inside PDF validates meaningful query terms before consuming a daily run.');
 
+const universalToolSource = readFileSync(
+  resolve(process.cwd(), 'src/app/tools/[slug]/page.tsx'),
+  'utf8'
+);
+const disabledReasonStart = universalToolSource.indexOf('const getDisabledReason = (): string | null => {');
+const disabledReasonEnd = universalToolSource.indexOf('\\n  };', disabledReasonStart);
+assert.ok(disabledReasonStart >= 0 && disabledReasonEnd > disabledReasonStart,
+  'Universal tool preflight validator must exist');
+const disabledReasonSource = universalToolSource.slice(disabledReasonStart, disabledReasonEnd);
+assert.ok(
+  disabledReasonSource.includes("tool.id === 'split-pdf' && splitMode === 'ranges'") &&
+  disabledReasonSource.includes('parts.some((part) => part.length === 0)') &&
+  disabledReasonSource.includes('end > totalPages'),
+  'Split PDF must reject malformed or out-of-document ranges before quota is charged'
+);
+assert.ok(
+  disabledReasonSource.includes("tool.id === 'organize-pdf'") &&
+  disabledReasonSource.includes('organizeConfigs.length === 0') &&
+  disabledReasonSource.includes('cfg.rotation % 90 !== 0'),
+  'Organize PDF must reject empty page lists and invalid page/rotation values before quota is charged'
+);
+
+const universalProcessStart = universalToolSource.indexOf('const handleProcessTool = async () => {');
+const universalProcessEnd = universalToolSource.indexOf('\\n  };', universalProcessStart);
+assert.ok(universalProcessStart >= 0 && universalProcessEnd > universalProcessStart,
+  'Universal tool processing handler must exist');
+const universalProcessSource = universalToolSource.slice(universalProcessStart, universalProcessEnd);
+const disabledCheckIndex = universalProcessSource.indexOf('getDisabledReason()');
+const normalizeIndex = universalProcessSource.indexOf('normalizePdfInput(f');
+const quotaIndex = universalProcessSource.indexOf('assertToolExecutionAccess(tool.id)');
+assert.ok(
+  disabledCheckIndex >= 0 && normalizeIndex > disabledCheckIndex && quotaIndex > normalizeIndex,
+  'Universal tools must validate settings and normalize all uploaded files before consuming a daily run'
+);
+
+console.log('PASS: Universal PDF tools validate operation settings and normalize inputs before daily quota is charged.');
