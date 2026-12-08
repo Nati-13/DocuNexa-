@@ -62,6 +62,12 @@ assert.match(storage, /RECEIPT_STORAGE_UPLOAD_EXCEPTION/);
 assert.match(storage, /RECEIPT_STORAGE_DOWNLOAD_EXCEPTION/);
 assert.match(storage, /RECEIPT_STORAGE_BUFFER_READ_FAILED/);
 assert.match(storage, /RECEIPT_STORAGE_DELETE_EXCEPTION/);
+const emailOutbox = fs.readFileSync(path.join(root, 'src/lib/receipts/emailOutbox.ts'), 'utf8');
+assert.match(emailOutbox, /RECEIPT_EMAIL_OUTBOX_FINALIZE_NOT_CONFIRMED/);
+assert.match(emailOutbox, /RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED/);
+assert.match(emailOutbox, /if \(finalized\) summary\.accepted\+\+/);
+assert.match(emailOutbox, /if \(!finalized\)/);
+assert.match(emailOutbox, /OUTBOX_LEASE_INVALID_RESPONSE/);
 assert.match(source, /Number\.isFinite\(suppliedAttempts\)/);
 
 console.log('PASS: Receipt/outbox/job writes are checked and surfaced to monitoring.');
