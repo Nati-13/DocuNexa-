@@ -7,6 +7,11 @@ import { Check, ShieldCheck, Zap, ArrowRight, Loader2, AlertCircle, Tag, Sparkle
 import { PLAN_CATALOG, PlanId, getPlan, isUserAdFree, isUserPro, isPaidPlan } from '@/lib/planCatalog';
 import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
 import { getDailyRunLimitSummary } from '@/lib/tools/toolUsagePolicy';
+import {
+  buildPlanSelectionReturnTarget,
+  isPdfIntelligenceUpgradeContext,
+  resolvePlanCompletionDestination,
+} from '@/lib/planRedirect';
 
 export function PlanSelection() {
   const router = useRouter();
@@ -19,6 +24,15 @@ export function PlanSelection() {
 
   const checkoutParam = searchParams.get('checkout');
   const couponParam = searchParams.get('coupon');
+  const requiredParam = searchParams.get('required');
+  const featureParam = searchParams.get('feature');
+  const featureRedirectParam = searchParams.get('redirect');
+  const upgradeRedirectContext = {
+    required: requiredParam,
+    feature: featureParam,
+    redirect: featureRedirectParam,
+  };
+  const isPdfIntelligenceUpgrade = isPdfIntelligenceUpgradeContext(upgradeRedirectContext);
 
   // Coupon state
   const [couponCode, setCouponCode] = useState('');
@@ -108,7 +122,11 @@ export function PlanSelection() {
       // Rule 4: If authentication is required, redirect to sign-in and return visitor to checkout
       if (!user) {
         const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
-        const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}${couponQ}`;
+        const returnTarget = buildPlanSelectionReturnTarget(planId, couponCodeParam, {
+          required: requiredParam,
+          feature: featureParam,
+          redirect: featureRedirectParam,
+        });
         router.push(`/login?redirect=${encodeURIComponent(returnTarget)}`);
         return;
       }
@@ -158,13 +176,21 @@ export function PlanSelection() {
         if (!res.ok) {
           if (res.status === 401) {
             const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
-            const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}${couponQ}`;
+            const returnTarget = buildPlanSelectionReturnTarget(planId, couponCodeParam, {
+              required: requiredParam,
+              feature: featureParam,
+              redirect: featureRedirectParam,
+            });
             router.push(`/login?redirect=${encodeURIComponent(returnTarget)}`);
             return;
           }
           if (res.status === 403 && data.code === 'CONSENT_REQUIRED') {
             const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
-            const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}${couponQ}`;
+            const returnTarget = buildPlanSelectionReturnTarget(planId, couponCodeParam, {
+              required: requiredParam,
+              feature: featureParam,
+              redirect: featureRedirectParam,
+            });
             router.push(`/accept-terms?redirect=${encodeURIComponent(returnTarget)}`);
             return;
           }
@@ -173,7 +199,11 @@ export function PlanSelection() {
 
         if (data.alreadyPaid || data.zeroCost || data.activated) {
           await refreshUser();
-          router.push('/account');
+          router.push(resolvePlanCompletionDestination({
+            required: requiredParam,
+            feature: featureParam,
+            redirect: featureRedirectParam,
+          }, planId));
           return;
         }
 
@@ -203,7 +233,7 @@ export function PlanSelection() {
         setLoadingPlan(null);
       }
     },
-    [user, refreshUser, router]
+    [user, refreshUser, router, requiredParam, featureParam, featureRedirectParam]
   );
 
   const handleSelectPaidPlan = async (planId: PlanId) => {
@@ -215,7 +245,11 @@ export function PlanSelection() {
     // If 100% coupon applied, execute immediate zero-cost order activation
     if (appliedCoupon && (appliedCoupon.finalAmountUsdt === '0.000000' || appliedCoupon.finalAmountUsdt === '0.0000')) {
       if (!user) {
-        const returnTarget = `/choose-plan?checkout=${encodeURIComponent(planId)}&coupon=${encodeURIComponent(appliedCoupon.code)}`;
+        const returnTarget = buildPlanSelectionReturnTarget(planId, appliedCoupon.code, {
+          required: requiredParam,
+          feature: featureParam,
+          redirect: featureRedirectParam,
+        });
         router.push(`/login?redirect=${encodeURIComponent(returnTarget)}`);
         return;
       }
@@ -230,7 +264,11 @@ export function PlanSelection() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to activate coupon');
         await refreshUser();
-        router.push('/account');
+        router.push(resolvePlanCompletionDestination({
+          required: requiredParam,
+          feature: featureParam,
+          redirect: featureRedirectParam,
+        }, planId));
         return;
       } catch (err: any) {
         setError(err.message || 'Failed to activate zero-cost plan');
@@ -276,6 +314,18 @@ export function PlanSelection() {
         <p className="text-muted text-sm sm:text-base max-w-xl mx-auto">
           Select between our ad-supported free tier or distraction-free subscription plans with zero automated card rebills.
         </p>
+
+        {isPdfIntelligenceUpgrade && (
+          <div
+            role="status"
+            className="max-w-2xl mx-auto rounded-lg border border-brand/30 bg-brand/5 p-4 text-left text-sm text-ink"
+          >
+            <p className="font-semibold">Pro access required for PDF Intelligence</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              PDF Intelligence is restricted to active Weekly Pro, Monthly Pro, and Yearly Pro subscribers and administrators while these tools are being tested. Choose a Pro plan to continue to your requested tool after activation. Free and Standard plans do not unlock this testing area.
+            </p>
+          </div>
+        )}
 
         {/* Grandfathered Banner */}
         {isGrandfathered && (
@@ -577,7 +627,11 @@ export function PlanSelection() {
           onConfirmed={async () => {
             await refreshUser();
             setActiveOrder(null);
-            router.push('/account');
+            router.push(resolvePlanCompletionDestination({
+              required: requiredParam,
+              feature: featureParam,
+              redirect: featureRedirectParam,
+            }, activeOrder.plan));
           }}
           onNewOrder={(code, method, plan) =>
             handleStartCheckout(plan || activeOrder.plan || standardPlanId, code, method)
