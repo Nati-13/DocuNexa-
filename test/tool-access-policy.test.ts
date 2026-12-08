@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { resolveToolAccessMode } from '../src/lib/tools/toolAccessPolicy';
+import {
+  buildPlanSelectionReturnTarget,
+  getPdfIntelligenceReturnPath,
+  isPdfIntelligenceUpgradeContext,
+  resolvePlanCompletionDestination,
+} from '../src/lib/planRedirect';
 
 assert.equal(
   resolveToolAccessMode({ data: { access_mode: 'public' }, error: null }),
@@ -88,3 +94,90 @@ assert.ok(
 
 console.log('PASS: tool access policy defaults only on an absent row and fails closed on lookup errors or invalid values.');
 console.log('PASS: PDF Intelligence page and execution API enforce the shared Pro/Admin entitlement on the server.');
+
+
+const intelligenceUpgradeContext = {
+  required: 'pro',
+  feature: 'pdf-intelligence',
+  redirect: '/tools/ai-summarizer',
+};
+assert.equal(
+  isPdfIntelligenceUpgradeContext(intelligenceUpgradeContext),
+  true,
+  'The explicit PDF Intelligence upgrade context should be recognized'
+);
+assert.equal(
+  getPdfIntelligenceReturnPath(intelligenceUpgradeContext),
+  '/tools/ai-summarizer',
+  'A valid internal tool route should be retained for a Pro upgrade'
+);
+assert.equal(
+  buildPlanSelectionReturnTarget('monthly_pro', 'SPRING2026', intelligenceUpgradeContext),
+  '/choose-plan?checkout=monthly_pro&coupon=SPRING2026&required=pro&feature=pdf-intelligence&redirect=%2Ftools%2Fai-summarizer',
+  'Sign-in and consent detours must preserve the requested tool and coupon'
+);
+assert.equal(
+  resolvePlanCompletionDestination(intelligenceUpgradeContext, 'monthly_pro'),
+  '/tools/ai-summarizer',
+  'Successful Pro activation should return to the originally requested Intelligence tool'
+);
+assert.equal(
+  resolvePlanCompletionDestination(intelligenceUpgradeContext, 'weekly'),
+  '/account',
+  'A Standard plan must not redirect into a Pro-only tool'
+);
+assert.equal(
+  resolvePlanCompletionDestination(intelligenceUpgradeContext, 'free'),
+  '/account',
+  'Free selection must not redirect into a Pro-only tool'
+);
+assert.equal(
+  resolvePlanCompletionDestination(intelligenceUpgradeContext, 'unknown'),
+  '/account',
+  'Unknown plan IDs must never unlock the Pro-only return path'
+);
+assert.equal(
+  getPdfIntelligenceReturnPath({
+    required: 'pro',
+    feature: 'pdf-intelligence',
+    redirect: 'https://attacker.example/steal',
+  }),
+  null,
+  'External redirect targets must be rejected'
+);
+assert.equal(
+  getPdfIntelligenceReturnPath({
+    required: 'pro',
+    feature: 'pdf-intelligence',
+    redirect: '/tools/ai-summarizer?next=https://attacker.example',
+  }),
+  null,
+  'Only a plain internal tool route may be used as the post-upgrade destination'
+);
+
+const planSelectionSource = readFileSync(
+  resolve(process.cwd(), 'src/app/choose-plan/PlanSelection.tsx'),
+  'utf8'
+);
+assert.match(
+  planSelectionSource,
+  /searchParams\.get\('redirect'\)/,
+  'Plan selection must read the requested feature return path'
+);
+assert.match(
+  planSelectionSource,
+  /buildPlanSelectionReturnTarget\(planId,\s*couponCodeParam/,
+  'Login and consent redirects must retain the original Pro upgrade context'
+);
+assert.match(
+  planSelectionSource,
+  /resolvePlanCompletionDestination\([\s\S]*?activeOrder\.plan\)/,
+  'Confirmed checkout must return to the requested tool only for a Pro plan'
+);
+assert.match(
+  planSelectionSource,
+  /isPdfIntelligenceUpgrade && \([\s\S]*?Pro access required for PDF Intelligence/,
+  'The plan page must explain why the Pro upgrade is being requested'
+);
+
+console.log('PASS: PDF Intelligence upgrade redirects are validated, preserved through login/consent, and restored only after Pro activation.');
