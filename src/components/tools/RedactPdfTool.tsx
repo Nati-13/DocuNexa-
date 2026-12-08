@@ -5,6 +5,7 @@ import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { trueRedactPdfPages, redactPdfAreas, RedactionArea } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -100,7 +101,8 @@ export function RedactPdfTool({ toolId = 'redact-pdf' }: { toolId?: string }) {
       if (selected.size === 0 || selected.size > MAX_REDACTION_PDF_BYTES) {
         throw new Error('The secure redaction beta supports non-empty PDFs up to 25 MB.');
       }
-      const buffer = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'Redact PDF' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
       const doc = await task.promise;
@@ -356,10 +358,8 @@ export function RedactPdfTool({ toolId = 'redact-pdf' }: { toolId?: string }) {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
-
       const outputBytes = await trueRedactPdfPages(
-        freshBuf,
+        fileBuffer.slice(0),
         redactions.map((r) => ({
           page: r.page,
           x: r.x,

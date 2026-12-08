@@ -433,3 +433,77 @@ assert.ok(
 );
 
 console.log('PASS: Batch, Compare, Unlock, and Protect workspaces preflight inputs before quota and clean up parsing resources.');
+
+const pdfaWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/PdfToPdfaTool.tsx'),
+  'utf8'
+);
+const pdfaSelectionStart = pdfaWorkspaceSource.indexOf('const handleFileSelected = async');
+const pdfaSelectionEnd = pdfaWorkspaceSource.indexOf('// Pre-scan uploaded document', pdfaSelectionStart);
+const pdfaSelectionSource = pdfaWorkspaceSource.slice(pdfaSelectionStart, pdfaSelectionEnd);
+assert.ok(
+  pdfaSelectionSource.includes('normalizePdfInput(selected') &&
+  pdfaSelectionSource.includes('setFileBuffer(buffer)'),
+  'PDF/A must store the normalized PDF buffer that passed selection-time parsing'
+);
+const pdfaScanStart = pdfaWorkspaceSource.indexOf('const handlePreflightScan = async () => {');
+const pdfaScanEnd = pdfaWorkspaceSource.indexOf('// Cancel long-running processing', pdfaScanStart);
+const pdfaScanSource = pdfaWorkspaceSource.slice(pdfaScanStart, pdfaScanEnd);
+assert.ok(
+  pdfaScanSource.includes('validatePdfA(fileBuffer.slice(0), targetProfile)') &&
+  !pdfaScanSource.includes('.arrayBuffer()'),
+  'PDF/A preflight scan must use the selected normalized buffer rather than rereading the File'
+);
+const pdfaConvertStart = pdfaWorkspaceSource.indexOf('const handleConvertToPdfA = async () => {');
+const pdfaConvertEnd = pdfaWorkspaceSource.indexOf('// Download validation audit report', pdfaConvertStart);
+const pdfaConvertSource = pdfaWorkspaceSource.slice(pdfaConvertStart, pdfaConvertEnd);
+assert.ok(
+  pdfaConvertSource.includes('convertToPdfA(fileBuffer.slice(0),') &&
+  !pdfaConvertSource.includes('.arrayBuffer()'),
+  'PDF/A conversion must process the exact normalized buffer that passed preflight'
+);
+
+const redactWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/RedactPdfTool.tsx'),
+  'utf8'
+);
+const redactSelectionStart = redactWorkspaceSource.indexOf('const handleFileSelected = async');
+const redactSelectionEnd = redactWorkspaceSource.indexOf('// Render the current page', redactSelectionStart);
+const redactSelectionSource = redactWorkspaceSource.slice(redactSelectionStart, redactSelectionEnd);
+assert.ok(
+  redactSelectionSource.includes('normalizePdfInput(selected') &&
+  redactSelectionSource.includes('setFileBuffer(buffer)'),
+  'Redact PDF must retain the normalized bytes that were parsed for its preview'
+);
+const redactHandlerStart = redactWorkspaceSource.indexOf('const handleRedactPdf = async () => {');
+const redactHandlerEnd = redactWorkspaceSource.indexOf('\n  };', redactHandlerStart);
+const redactHandlerSource = redactWorkspaceSource.slice(redactHandlerStart, redactHandlerEnd);
+assert.ok(
+  redactHandlerSource.includes('trueRedactPdfPages(\n        fileBuffer.slice(0),') &&
+  !redactHandlerSource.includes('.arrayBuffer()'),
+  'Redact PDF must execute against the same normalized source bytes used by its preview and preflight'
+);
+
+const signWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/SignPdfTool.tsx'),
+  'utf8'
+);
+const signSelectionStart = signWorkspaceSource.indexOf('const handleFileSelected = async');
+const signSelectionEnd = signWorkspaceSource.indexOf('const handleSignatureUpload', signSelectionStart);
+const signSelectionSource = signWorkspaceSource.slice(signSelectionStart, signSelectionEnd);
+assert.ok(
+  signSelectionSource.includes('normalizePdfInput(selected') &&
+  signSelectionSource.includes('setFileBuffer(buffer)'),
+  'Sign PDF must retain a normalized source buffer before loading the preview'
+);
+const signHandlerStart = signWorkspaceSource.indexOf('const handleApplySignature = async () => {');
+const signHandlerEnd = signWorkspaceSource.indexOf('\n  const handleReset', signHandlerStart);
+const signHandlerSource = signWorkspaceSource.slice(signHandlerStart, signHandlerEnd);
+assert.ok(
+  signHandlerSource.includes('PDFDocument.load(fileBuffer.slice(0))') &&
+  signHandlerSource.includes('applySignatureToPdf(\n        fileBuffer,') &&
+  !signHandlerSource.includes('.arrayBuffer()'),
+  'Sign PDF preview and signing must use the same normalized source buffer'
+);
+
+console.log('PASS: PDF/A, Redact, and Sign retain normalized file bytes through preflight and processing.');

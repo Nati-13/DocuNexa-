@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { applySignatureToPdf } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -117,7 +118,8 @@ export function SignPdfTool() {
     setResultFiles(null);
 
     try {
-      const buffer = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'Sign PDF' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
       let doc: any = null;

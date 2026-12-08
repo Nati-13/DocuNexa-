@@ -5,6 +5,7 @@ import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { convertToPdfA } from '@/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport, PdfARuleResult } from '@/lib/pdfa/pdfaValidator';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -78,7 +79,8 @@ export function PdfToPdfaTool() {
     }
 
     try {
-      const buffer = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'PDF/A Conversion' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
       const doc = await task.promise;
@@ -110,8 +112,7 @@ export function PdfToPdfaTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
-      const report = await validatePdfA(freshBuf, targetProfile);
+      const report = await validatePdfA(fileBuffer.slice(0), targetProfile);
       setPreScanReport(report);
     } catch (err: any) {
       setErrorMessage(err.message || 'Preflight inspection failed.');
@@ -150,10 +151,9 @@ export function PdfToPdfaTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
       const baseName = sanitizeBaseName(file.name);
 
-      const result = await convertToPdfA(freshBuf, {
+      const result = await convertToPdfA(fileBuffer.slice(0), {
         profile: targetProfile,
         baseName,
         stripProhibitedContent: true,
