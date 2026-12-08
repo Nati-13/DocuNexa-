@@ -704,18 +704,21 @@ export function ChatWithPdfTool() {
   const ask = async () => {
     if (!question.trim() || busy || !file) return;
     if (question.length > 1000) { setError('Search query is limited to 1,000 characters.'); return; }
+    // Validate that at least one searchable content term exists before consuming a daily run.
+    const stopWords = new Set(['the', 'and', 'for', 'with', 'what', 'where', 'when', 'who', 'how', 'does', 'did', 'are', 'was', 'were', 'this', 'that', 'from', 'into', 'about', 'can', 'you', 'your', 'pdf', 'document']);
+    const normalizedQuestion = question.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const terms = [...new Set(normalizedQuestion.split(' ').filter((term) => term.length >= 3 && !stopWords.has(term)))];
+    if (terms.length === 0) {
+      setError('');
+      setAnswer({ text: 'Add a specific name, subject, phrase, or other content word from the PDF. Common question words are ignored.', pages: [] });
+      return;
+    }
+
     setBusy(true); setError('');
     try {
       const access = await assertToolExecutionAccess('chat-with-pdf');
       if (!access.allowed) throw new Error(access.error || 'Tool access could not be verified.');
-      const stopWords = new Set(['the', 'and', 'for', 'with', 'what', 'where', 'when', 'who', 'how', 'does', 'did', 'are', 'was', 'were', 'this', 'that', 'from', 'into', 'about', 'can', 'you', 'your', 'pdf', 'document']);
-      const normalizedQuestion = question.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-      const terms = [...new Set(normalizedQuestion.split(' ').filter((term) => term.length >= 3 && !stopWords.has(term)))];
-      if (terms.length === 0) {
-        setAnswer({ text: 'Add a specific name, subject, phrase, or other content word from the PDF. Common question words are ignored.', pages: [] });
-        return;
-      }
-
+      
       const ranked = pages.flatMap((page) => page.text
         .split(/(?<=[.!?])\s+|\n+/)
         .map((sentence) => sentence.trim())
