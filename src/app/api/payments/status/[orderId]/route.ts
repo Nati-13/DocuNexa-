@@ -33,7 +33,24 @@ export async function GET(
       .eq('user_id', profile.id)
       .single();
 
-    if (error || !order) {
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PAYMENT_STATUS_DATABASE_READ_FAILED',
+        message: 'The authenticated owner-scoped payment status read failed.',
+        route: '/api/payments/status/[orderId]',
+        requestId,
+        userId: profile.id,
+        details: { databaseCode: error.code || 'PAYMENT_STATUS_READ_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Unable to check payment status right now.' },
+        { status: 503 },
+        requestId
+      );
+    }
+    if (!order) {
       return secureJsonResponse({ error: 'Payment order not found' }, { status: 404 }, requestId);
     }
 
@@ -60,7 +77,7 @@ export async function GET(
       source: 'api',
       severity: 'error',
       code: 'PAYMENT_STATUS_LOOKUP_FAILED',
-      message: err instanceof Error ? err.message : 'Payment status lookup failed.',
+      message: 'The payment status endpoint threw unexpectedly.',
       route: '/api/payments/status',
       requestId,
     });

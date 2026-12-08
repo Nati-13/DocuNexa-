@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export async function POST(
   req: NextRequest,
@@ -51,7 +52,19 @@ export async function POST(
       .eq('id', paymentId)
       .single();
 
-    if (orderErr || !order) {
+    if (orderErr) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_PAYMENT_REVIEW_LOOKUP_FAILED',
+        message: 'The Admin payment review could not load the requested payment order.',
+        route: '/api/admin/payments/[id]/review',
+        userId: adminProfile.id,
+        details: { databaseCode: orderErr.code || 'ADMIN_PAYMENT_LOOKUP_FAILED' },
+      });
+      return NextResponse.json({ error: 'Unable to load payment order for review.' }, { status: 503 });
+    }
+    if (!order) {
       return NextResponse.json({ error: 'Payment order not found' }, { status: 404 });
     }
 
@@ -95,13 +108,21 @@ export async function POST(
       });
 
       if (rpcErr) {
-        console.error('[AdminPaymentReview] Atomic approval RPC failed:', rpcErr);
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'ADMIN_PAYMENT_ATOMIC_APPROVAL_FAILED',
+          message: 'The atomic Admin payment approval transaction failed.',
+          route: '/api/admin/payments/[id]/review',
+          userId: adminProfile.id,
+          details: { databaseCode: rpcErr.code || 'ADMIN_PAYMENT_APPROVAL_RPC_FAILED' },
+        });
         return NextResponse.json(
           {
-            error: `Atomic payment approval failed: ${rpcErr.message}. Migration 20261108200000_subscription_plans_and_entitlements must be applied to the database.`,
-            code: rpcErr.code || 'RPC_EXECUTION_FAILED',
+            error: 'Atomic payment approval is temporarily unavailable. Please try again later.',
+            code: 'RPC_EXECUTION_FAILED',
           },
-          { status: 500 }
+          { status: 503 }
         );
       }
 
@@ -132,18 +153,36 @@ export async function POST(
       });
     } else {
       // Manual rejection
-      const { error: rejectErr } = await admin
+      const { data: rejectedOrder, error: rejectErr } = await admin
         .from('payment_orders')
         .update({
           failure_reason: `Rejected by admin: ${reason}`,
           updated_at: nowIso,
         })
-        .eq('id', order.id);
+        .eq('id', order.id)
+        .eq('status', order.status)
+        .select('id')
+        .maybeSingle();
 
       if (rejectErr) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'ADMIN_PAYMENT_REJECTION_UPDATE_FAILED',
+          message: 'The Admin payment rejection update failed.',
+          route: '/api/admin/payments/[id]/review',
+          userId: adminProfile.id,
+          details: { databaseCode: rejectErr.code || 'PAYMENT_REJECTION_UPDATE_FAILED' },
+        });
         return NextResponse.json(
-          { error: `Failed to reject payment order: ${rejectErr.message}` },
-          { status: 500 }
+          { error: 'Unable to reject payment order right now.' },
+          { status: 503 }
+        );
+      }
+      if (!rejectedOrder?.id) {
+        return NextResponse.json(
+          { error: 'Payment order status changed during review. Refresh the order before retrying.', code: 'PAYMENT_REVIEW_CONFLICT' },
+          { status: 409 }
         );
       }
 
@@ -168,8 +207,17 @@ export async function POST(
     }
   } catch (err: any) {
     const s = err.statusCode || 500;
+    if (s !== 401 && s !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_PAYMENT_REVIEW_REQUEST_FAILED',
+        message: 'The Admin payment review request failed unexpectedly.',
+        route: '/api/admin/payments/[id]/review',
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error processing payment review' },
+      { error: s === 401 || s === 403 ? (err.message || 'Access denied.') : 'Unable to process payment review right now.' },
       { status: s }
     );
   }
