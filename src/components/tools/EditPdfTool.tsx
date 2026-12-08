@@ -55,19 +55,27 @@ export function EditPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+
+    setCurrentPage(1);
 
     try {
       const norm = await normalizePdfInput(selected, { toolName: 'Text Annotation Stamp (Beta)' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(norm.arrayBuffer);
-      setTotalPages(doc.numPages);
-      setCurrentPage(1);
-      await doc.destroy();
-      await task.destroy();
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        setFile(selected);
+        setFileBuffer(norm.arrayBuffer);
+        setTotalPages(doc.numPages);
+        setCurrentPage(1);
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to load PDF for text stamping:', err);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');

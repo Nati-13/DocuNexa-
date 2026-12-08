@@ -41,6 +41,11 @@ export function PdfFormsTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    setFormFields([]);
+    setFormValues({});
     setHasScannedNotice(false);
     setXfaNotice(null);
 
@@ -48,14 +53,22 @@ export function PdfFormsTool() {
       const norm = await normalizePdfInput(selected, { toolName: 'PDF Forms' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
-      const doc = await task.promise;
+      let pageCount = 0;
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        pageCount = Number(doc.numPages) || 0;
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
+      if (pageCount < 1) throw new Error('The selected PDF contains no pages.');
 
+      // Detect fields before making the new file available for processing.
+      const detection = await detectPdfFormFields(norm.arrayBuffer);
       setFile(selected);
       setFileBuffer(norm.arrayBuffer);
-      setTotalPages(doc.numPages);
-
-      // Detect fields
-      const detection = await detectPdfFormFields(norm.arrayBuffer);
+      setTotalPages(pageCount);
       if (detection.isXfa && detection.xfaNotice) {
         setXfaNotice(detection.xfaNotice);
       } else if (!detection.hasForm || detection.fields.length === 0) {
@@ -71,6 +84,13 @@ export function PdfFormsTool() {
       }
     } catch (err: any) {
       console.error('Failed to load PDF for forms:', err);
+      setFile(null);
+      setFileBuffer(null);
+      setTotalPages(0);
+      setFormFields([]);
+      setFormValues({});
+      setHasScannedNotice(false);
+      setXfaNotice(null);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');
     }
   };

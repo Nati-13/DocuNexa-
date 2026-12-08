@@ -572,3 +572,73 @@ assert.ok(
 );
 
 console.log('PASS: Compare, Redact, and Sign invalidate stale selections before validating replacement files.');
+
+const selectionResetCases = [
+  {
+    file: 'src/components/tools/CropPdfTool.tsx',
+    message: 'Crop PDF must clear the prior file and buffer before replacement validation',
+  },
+  {
+    file: 'src/components/tools/EditPdfTool.tsx',
+    message: 'Edit PDF must clear the prior file and buffer before replacement validation',
+  },
+  {
+    file: 'src/components/tools/PageNumbersTool.tsx',
+    message: 'Page Numbers must clear the prior file and buffer before replacement validation',
+  },
+  {
+    file: 'src/components/tools/PdfFormsTool.tsx',
+    message: 'PDF Forms must clear the prior document and form data before replacement validation',
+  },
+  {
+    file: 'src/components/tools/RotatePdfTool.tsx',
+    message: 'Rotate PDF must clear the prior file and buffer before replacement validation',
+  },
+  {
+    file: 'src/components/tools/WatermarkPdfTool.tsx',
+    message: 'Watermark PDF must clear the prior file and buffer before replacement validation',
+  },
+];
+for (const item of selectionResetCases) {
+  const source = readFileSync(resolve(process.cwd(), item.file), 'utf8');
+  const start = source.indexOf('const handleFileSelected = async (files: File[]) => {');
+  const end = source.indexOf('\n  };', start);
+  assert.ok(start >= 0 && end > start, item.message + ': selection handler must exist');
+  const handler = source.slice(start, end);
+  const normalization = handler.indexOf('normalizePdfInput(selected');
+  for (const reset of ['setFile(null)', 'setFileBuffer(null)', 'setTotalPages(0)']) {
+    const resetIndex = handler.indexOf(reset);
+    assert.ok(
+      resetIndex >= 0 && normalization > resetIndex,
+      item.message + ': ' + reset + ' must occur before parsing the new file'
+    );
+  }
+}
+const editWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/EditPdfTool.tsx'),
+  'utf8'
+);
+const editSelectionHandlerStart = editWorkspaceSource.indexOf('const handleFileSelected = async (files: File[]) => {');
+const editSelectionHandlerEnd = editWorkspaceSource.indexOf('\n  };', editSelectionHandlerStart);
+const editSelectionHandler = editWorkspaceSource.slice(editSelectionHandlerStart, editSelectionHandlerEnd);
+assert.ok(
+  editSelectionHandler.includes('finally {') &&
+  editSelectionHandler.includes('await doc.destroy()') &&
+  editSelectionHandler.includes('await task.destroy()'),
+  'Edit PDF must release its PDF.js document and loading task on both success and failure'
+);
+const formsWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/PdfFormsTool.tsx'),
+  'utf8'
+);
+const formsSelectionHandlerStart = formsWorkspaceSource.indexOf('const handleFileSelected = async (files: File[]) => {');
+const formsSelectionHandlerEnd = formsWorkspaceSource.indexOf('\n  };', formsSelectionHandlerStart);
+const formsSelectionHandler = formsWorkspaceSource.slice(formsSelectionHandlerStart, formsSelectionHandlerEnd);
+assert.ok(
+  formsSelectionHandler.includes('finally {') &&
+  formsSelectionHandler.includes('await doc.destroy()') &&
+  formsSelectionHandler.includes('await task.destroy()'),
+  'PDF Forms must release its PDF.js document and loading task before scanning form fields'
+);
+
+console.log('PASS: Crop, Edit, Page Numbers, PDF Forms, Rotate, and Watermark invalidate stale selections before replacement validation.');

@@ -41,6 +41,9 @@ export function CropPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
 
     try {
       const norm = await normalizePdfInput(selected, { toolName: 'Crop PDF' });

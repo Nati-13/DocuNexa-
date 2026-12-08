@@ -39,6 +39,9 @@ export function RotatePdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
     setRotations({});
 
     try {
