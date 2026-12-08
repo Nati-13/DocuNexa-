@@ -52,7 +52,7 @@ import {
   redactPdfAreas,
   comparePdfs,
 } from '../src/lib/pdfEngine';
-import { createZipBundle } from '../src/lib/cutter';
+import { createZipBundle, saveFilesToDirectory } from '../src/lib/cutter';
 
 // ============================================================================
 // CONTRACT ASSERTION HELPERS
@@ -431,6 +431,61 @@ async function runDownloadContractAudit() {
   assert('Mixed-format ZIP preserves PNG bytes', Buffer.from(zippedPng).equals(Buffer.from(VALID_PNG_BYTES)));
   assert('Mixed-format ZIP preserves Markdown bytes', Buffer.from(zippedMarkdown).equals(Buffer.from(mdBytes)));
   assert('Mixed-format ZIP preserves PDF bytes', Buffer.from(zippedPdf).equals(Buffer.from(pdfBytes)));
+
+  // Exercise the File System Access export path with a deterministic in-memory directory handle.
+  const priorWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const savedFolderFiles = new Map<string, Uint8Array>();
+  const fakeDirectoryHandle = {
+    async getFileHandle(filename: string, options?: { create?: boolean }) {
+      if (!savedFolderFiles.has(filename) && !options?.create) {
+        throw new Error('File does not exist.');
+      }
+      return {
+        async createWritable() {
+          return {
+            async write(value: Uint8Array) { savedFolderFiles.set(filename, value.slice()); },
+            async close() {},
+          };
+        },
+      };
+    },
+  };
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { showDirectoryPicker: async () => fakeDirectoryHandle },
+  });
+  try {
+    const folderResult = await saveFilesToDirectory([
+      { filename: 'cover.PNG', bytes: VALID_PNG_BYTES },
+      { filename: 'notes.md', bytes: mdBytes },
+      { filename: 'report.pdf', bytes: pdfBytes },
+    ]);
+    const folderNames = [...savedFolderFiles.keys()].sort();
+    assert(
+      'Save-to-folder preserves mixed native extensions',
+      folderResult.savedCount === 3 &&
+        JSON.stringify(folderNames) === JSON.stringify(['cover.png', 'notes.md', 'report.pdf'].sort()),
+      folderNames.join(', ')
+    );
+    assert(
+      'Save-to-folder preserves PNG bytes',
+      Buffer.from(savedFolderFiles.get('cover.png') || []).equals(Buffer.from(VALID_PNG_BYTES))
+    );
+    assert(
+      'Save-to-folder preserves Markdown bytes',
+      Buffer.from(savedFolderFiles.get('notes.md') || []).equals(Buffer.from(mdBytes))
+    );
+    assert(
+      'Save-to-folder preserves PDF bytes',
+      Buffer.from(savedFolderFiles.get('report.pdf') || []).equals(Buffer.from(pdfBytes))
+    );
+  } finally {
+    if (priorWindowDescriptor) {
+      Object.defineProperty(globalThis, 'window', priorWindowDescriptor);
+    } else {
+      delete (globalThis as any).window;
+    }
+  }
 
   // Test detection from byte signatures
   assert('Detect PDF from bytes', detectFormatFromBytes(pdfBytes) === 'pdf');
