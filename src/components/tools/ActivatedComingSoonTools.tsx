@@ -23,6 +23,33 @@ function safePdfFile(file: File): void {
   }
 }
 
+/**
+ * Parse and bound a selected PDF before the user starts a quota-counted run.
+ * This prevents fake .pdf files, parser failures, and known page-limit violations
+ * from consuming a daily allowance. The caller still opens the document again
+ * for its actual operation after server authorization succeeds.
+ */
+async function inspectPdfFileBeforeRun(file: File, toolName: string, maxPages?: number): Promise<number> {
+  safePdfFile(file);
+  const pdfjs = await getPdfJs();
+  const task = pdfjs.getDocument(getPdfJsDocumentParams(await file.arrayBuffer()));
+  let doc: any = null;
+  try {
+    doc = await task.promise;
+    const pageCount = Number(doc?.numPages) || 0;
+    if (pageCount < 1) {
+      throw new Error(toolName + ' could not find any readable pages in this PDF.');
+    }
+    if (typeof maxPages === 'number' && pageCount > maxPages) {
+      throw new Error(toolName + ' supports up to ' + maxPages + ' pages per PDF. This file contains ' + pageCount + ' pages.');
+    }
+    return pageCount;
+  } finally {
+    try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { if (task && typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+  }
+}
+
 function WorkspaceFrame({ children, note }: { children: React.ReactNode; note?: string }) {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
@@ -372,7 +399,7 @@ export function PdfAccessibilityCheckerTool() {
     const selected = files[0];
     if (!selected) return;
     setError(''); setFindings(null);
-    try { safePdfFile(selected); setFile(selected); }
+    try { await inspectPdfFileBeforeRun(selected, 'PDF Accessibility Checker', 300); setFile(selected); }
     catch (cause) { setFile(null); setFindings(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
@@ -481,7 +508,7 @@ export function ExtractImagesFromPdfTool() {
     const selected = files[0];
     if (!selected) return;
     setError(''); setResults(null); setExtractSummary('');
-    try { safePdfFile(selected); setFile(selected); }
+    try { await inspectPdfFileBeforeRun(selected, 'Extract Images from PDF', 80); setFile(selected); }
     catch (cause) { setFile(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
@@ -897,7 +924,7 @@ export function AiPdfTranslatorTool() {
     const selected = files[0];
     if (!selected) return;
     setFile(null); setResult(null); setError('');
-    try { safePdfFile(selected); setFile(selected); }
+    try { await inspectPdfFileBeforeRun(selected, 'English–Amharic Glossary Translator'); setFile(selected); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
 
