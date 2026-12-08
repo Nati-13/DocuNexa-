@@ -220,6 +220,44 @@ async function handleMaintenance(req: NextRequest) {
       batchSize: 10,
       leaseSeconds: 30,
     });
+    if (receiptIssuanceSummary.workerError) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt issuance recovery worker reported an infrastructure failure.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_ISSUANCE_WORKER_REPORTED_FAILURE',
+        message: 'The receipt-issuance recovery worker returned a workerError result.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: {
+          failed: receiptIssuanceSummary.failed,
+          deadLettered: receiptIssuanceSummary.deadLettered,
+        },
+      });
+    } else if (receiptIssuanceSummary.deadLettered > 0) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt issuance recovery reached the dead-letter threshold.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_ISSUANCE_DEAD_LETTERED',
+        message: 'One or more receipt-issuance jobs reached the dead-letter threshold.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { deadLettered: receiptIssuanceSummary.deadLettered },
+      });
+    } else if (receiptIssuanceSummary.failed > 0) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'CRON_RECEIPT_ISSUANCE_RETRIES_PENDING',
+        message: 'One or more receipt-issuance jobs failed and remain scheduled for retry.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { failed: receiptIssuanceSummary.failed },
+      });
+    }
   } catch {
     criticalFailure = true;
     receiptIssuanceSummary.workerError = 'Receipt issuance recovery failed.';
@@ -240,6 +278,44 @@ async function handleMaintenance(req: NextRequest) {
       { batchSize: 10, leaseSeconds: 30, maxExecutionTimeMs: 12_000 },
       { adminSupabase: admin }
     );
+    if (receiptEmailSummary.workerError) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt email outbox worker reported an infrastructure failure.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_EMAIL_WORKER_REPORTED_FAILURE',
+        message: 'The receipt email outbox worker returned a workerError result.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: {
+          failed: receiptEmailSummary.failed,
+          deadLettered: receiptEmailSummary.deadLettered,
+        },
+      });
+    } else if (receiptEmailSummary.deadLettered > 0) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt email outbox reached the dead-letter threshold.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_EMAIL_DEAD_LETTERED',
+        message: 'One or more receipt email outbox items reached the dead-letter threshold.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { deadLettered: receiptEmailSummary.deadLettered },
+      });
+    } else if (receiptEmailSummary.failed > 0) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'CRON_RECEIPT_EMAIL_RETRIES_PENDING',
+        message: 'One or more receipt email outbox items failed and remain scheduled for retry.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { failed: receiptEmailSummary.failed },
+      });
+    }
   } catch {
     criticalFailure = true;
     receiptEmailSummary.workerError = 'Receipt email outbox processing failed.';

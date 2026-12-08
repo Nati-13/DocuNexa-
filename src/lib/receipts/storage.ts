@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getReceiptStorageBucket } from './config';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export interface StoredPdfObject {
   storagePath: string;
@@ -63,7 +64,19 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
       });
 
     if (error) {
-      throw new Error(`RECEIPT_STORAGE_UPLOAD_FAILED: ${error.message || 'Unknown storage error'}`);
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'RECEIPT_STORAGE_UPLOAD_FAILED',
+        message: 'A signed receipt PDF could not be uploaded to private storage.',
+        route: '/internal/receipt-storage',
+        details: {
+          storageCode: typeof error.statusCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.statusCode)
+            ? error.statusCode
+            : 'STORAGE_UPLOAD_FAILED',
+        },
+      });
+      throw new Error('RECEIPT_STORAGE_UPLOAD_FAILED');
     }
 
     const sha256 = crypto.createHash('sha256').update(pdfBytes).digest('hex');
@@ -75,7 +88,30 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
       .from(this.bucket)
       .download(storagePath);
 
-    if (error || !data) {
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'RECEIPT_STORAGE_DOWNLOAD_FAILED',
+        message: 'A private receipt PDF could not be downloaded from storage.',
+        route: '/internal/receipt-storage',
+        details: {
+          storageCode: typeof error.statusCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.statusCode)
+            ? error.statusCode
+            : 'STORAGE_DOWNLOAD_FAILED',
+        },
+      });
+      return null;
+    }
+
+    if (!data) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'RECEIPT_STORAGE_OBJECT_MISSING',
+        message: 'A receipt record references a private PDF object that is not present in storage.',
+        route: '/internal/receipt-storage',
+      });
       return null;
     }
 
@@ -84,6 +120,20 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
   }
 
   async deletePdf(storagePath: string): Promise<void> {
-    await this.adminSupabase.storage.from(this.bucket).remove([storagePath]);
+    const { error } = await this.adminSupabase.storage.from(this.bucket).remove([storagePath]);
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'RECEIPT_STORAGE_DELETE_FAILED',
+        message: 'An orphaned or superseded private receipt PDF object could not be removed.',
+        route: '/internal/receipt-storage',
+        details: {
+          storageCode: typeof error.statusCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.statusCode)
+            ? error.statusCode
+            : 'STORAGE_DELETE_FAILED',
+        },
+      });
+    }
   }
 }

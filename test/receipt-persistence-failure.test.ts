@@ -4,6 +4,8 @@ import path from 'node:path';
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'src/lib/receipts/serverIntegration.ts'), 'utf8');
+const cron = fs.readFileSync(path.join(root, 'src/app/api/cron/maintenance/route.ts'), 'utf8');
+const storage = fs.readFileSync(path.join(root, 'src/lib/receipts/storage.ts'), 'utf8');
 
 assert.match(source, /RECEIPT_CONFIRMED_ORDER_LOOKUP_FAILED/);
 assert.match(source, /RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED/);
@@ -42,6 +44,16 @@ assert.match(trigger, /attemptsForFailure = Number\.isFinite\(storedAttempts\)/)
 assert.match(recovery, /if \(res\.queuedForRecovery\)/);
 assert.match(recovery, /if \(reconcileRes\.error\)/);
 assert.match(recovery, /if \(leaseErr \|\| !Array\.isArray\(jobs\)\)/);
+assert.match(cron, /if \(receiptIssuanceSummary\.workerError\)/);
+assert.match(cron, /CRON_RECEIPT_ISSUANCE_WORKER_REPORTED_FAILURE/);
+assert.match(cron, /if \(receiptEmailSummary\.workerError\)/);
+assert.match(cron, /CRON_RECEIPT_EMAIL_WORKER_REPORTED_FAILURE/);
+assert.match(cron, /CRON_RECEIPT_ISSUANCE_DEAD_LETTERED/);
+assert.match(cron, /CRON_RECEIPT_EMAIL_DEAD_LETTERED/);
+assert.match(storage, /RECEIPT_STORAGE_UPLOAD_FAILED/);
+assert.match(storage, /RECEIPT_STORAGE_DOWNLOAD_FAILED/);
+assert.match(storage, /RECEIPT_STORAGE_OBJECT_MISSING/);
+assert.match(storage, /RECEIPT_STORAGE_DELETE_FAILED/);
 
 console.log('PASS: Receipt/outbox/job writes are checked and surfaced to monitoring.');
 console.log('PASS: Email queue retries existing receipts instead of requiring issued.created.');
