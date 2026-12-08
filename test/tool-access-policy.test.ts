@@ -181,3 +181,51 @@ assert.match(
 );
 
 console.log('PASS: PDF Intelligence upgrade redirects are validated, preserved through login/consent, and restored only after Pro activation.');
+
+const pdfUnitCutterSource = readFileSync(
+  resolve(process.cwd(), 'src/app/tools/pdf-unit-cutter/page.tsx'),
+  'utf8'
+);
+function assertQuotaGuardAfterValidation(
+  handlerStart: string,
+  prerequisites: string[],
+  message: string
+) {
+  const start = pdfUnitCutterSource.indexOf(handlerStart);
+  assert.ok(start >= 0, message + ': handler must exist');
+  const end = pdfUnitCutterSource.indexOf('\n  };', start);
+  assert.ok(end > start, message + ': handler boundary must exist');
+  const handler = pdfUnitCutterSource.slice(start, end);
+  const guard = handler.indexOf("const access = await assertToolExecutionAccess('pdf-unit-cutter')");
+  assert.ok(guard >= 0, message + ': must still enforce the server quota');
+  for (const prerequisite of prerequisites) {
+    const prerequisiteIndex = handler.indexOf(prerequisite);
+    assert.ok(
+      prerequisiteIndex >= 0 && prerequisiteIndex < guard,
+      message + ': quota must be consumed after ' + prerequisite
+    );
+  }
+}
+
+assertQuotaGuardAfterValidation(
+  'const handleAnalyze = async () => {',
+  ['if (!activeBuf)'],
+  'PDF analysis'
+);
+assertQuotaGuardAfterValidation(
+  'const handleRunOcr = async () => {',
+  ['if (!activeBuf)', 'if (!spec.ocrSupported || !spec.tesseractCode)'],
+  'PDF Unit Cutter OCR'
+);
+assertQuotaGuardAfterValidation(
+  'const handleDownloadSinglePart = async (part: DetectedPart) => {',
+  ['part.startPage < 1', 'if (!activeBuf)'],
+  'Single-part download'
+);
+assertQuotaGuardAfterValidation(
+  'const handleCutPdf = async () => {',
+  ['if (effectiveUncertain && !isBoundariesConfirmed)', 'if (!activeBuf)'],
+  'PDF cutting'
+);
+
+console.log('PASS: PDF Unit Cutter consumes daily runs only after input, language, range, and boundary validation.');
