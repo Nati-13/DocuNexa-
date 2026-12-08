@@ -252,7 +252,7 @@ const universalToolSource = readFileSync(
   'utf8'
 );
 const disabledReasonStart = universalToolSource.indexOf('const getDisabledReason = (): string | null => {');
-const disabledReasonEnd = universalToolSource.indexOf('\\n  };', disabledReasonStart);
+const disabledReasonEnd = universalToolSource.indexOf('\n  };', disabledReasonStart);
 assert.ok(disabledReasonStart >= 0 && disabledReasonEnd > disabledReasonStart,
   'Universal tool preflight validator must exist');
 const disabledReasonSource = universalToolSource.slice(disabledReasonStart, disabledReasonEnd);
@@ -270,7 +270,7 @@ assert.ok(
 );
 
 const universalProcessStart = universalToolSource.indexOf('const handleProcessTool = async () => {');
-const universalProcessEnd = universalToolSource.indexOf('\\n  };', universalProcessStart);
+const universalProcessEnd = universalToolSource.indexOf('\n  };', universalProcessStart);
 assert.ok(universalProcessStart >= 0 && universalProcessEnd > universalProcessStart,
   'Universal tool processing handler must exist');
 const universalProcessSource = universalToolSource.slice(universalProcessStart, universalProcessEnd);
