@@ -88,9 +88,8 @@ export function ComparePdfTool() {
 
     try {
       setProgress(50);
-      const freshA = await fileA.arrayBuffer();
-      const freshB = await fileB.arrayBuffer();
-      const result = await comparePdfs(freshA, fileA.name, freshB, fileB.name);
+      // Use the exact normalized buffers already parsed during file selection.
+      const result = await comparePdfs(bufferA.slice(0), fileA.name, bufferB.slice(0), fileB.name);
 
       setProgress(100);
       await new Promise((r) => setTimeout(r, 150));

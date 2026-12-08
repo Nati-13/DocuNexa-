@@ -380,6 +380,14 @@ assert.ok(
   (compareSelectionSource.match(/PDFDocument\.load\(normalized\.arrayBuffer\.slice\(0\)\)/g) || []).length === 2,
   'Compare PDF must validate both documents before enabling a comparison run'
 );
+const compareHandlerStart = compareWorkspaceSource.indexOf('const handleCompare = async () => {');
+const compareHandlerEnd = compareWorkspaceSource.indexOf('\n  const downloadReport', compareHandlerStart);
+const compareHandlerSource = compareWorkspaceSource.slice(compareHandlerStart, compareHandlerEnd);
+assert.ok(
+  compareHandlerSource.includes('comparePdfs(bufferA.slice(0), fileA.name, bufferB.slice(0), fileB.name)') &&
+  !compareHandlerSource.includes('.arrayBuffer()'),
+  'Compare PDF must process the normalized buffers that passed preflight instead of rereading original File bytes'
+);
 
 const unlockWorkspaceSource = readFileSync(
   resolve(process.cwd(), 'src/components/tools/UnlockPdfTool.tsx'),
@@ -392,6 +400,14 @@ assert.ok(
   unlockSelectionSource.indexOf('normalizePdfInput(selected') >= 0 &&
   unlockSelectionSource.indexOf('normalizePdfInput(selected') < unlockSelectionSource.indexOf('setFile(selected)'),
   'Unlock PDF must reject invalid binary inputs before storing a file for a quota-counted attempt'
+);
+const unlockHandlerStart = unlockWorkspaceSource.indexOf('const handleUnlockPdf = async () => {');
+const unlockHandlerEnd = unlockWorkspaceSource.indexOf('\n  const resetAll', unlockHandlerStart);
+const unlockHandlerSource = unlockWorkspaceSource.slice(unlockHandlerStart, unlockHandlerEnd);
+assert.ok(
+  unlockHandlerSource.includes('decryptPdfFile(fileBuffer.slice(0), password)') &&
+  !unlockHandlerSource.includes('.arrayBuffer()'),
+  'Unlock PDF must decrypt the normalized buffer that passed preflight instead of rereading the original File'
 );
 
 const protectWorkspaceSource = readFileSync(
@@ -406,6 +422,14 @@ assert.ok(
   protectSelectionSource.includes('doc.destroy') &&
   protectSelectionSource.includes('task.destroy'),
   'Protect PDF must validate uploaded content and release its PDF.js document and loading task'
+);
+const protectHandlerStart = protectWorkspaceSource.indexOf('const handleProtectPdf = async () => {');
+const protectHandlerEnd = protectWorkspaceSource.indexOf('\n  const resetAll', protectHandlerStart);
+const protectHandlerSource = protectWorkspaceSource.slice(protectHandlerStart, protectHandlerEnd);
+assert.ok(
+  protectHandlerSource.includes('encryptPdfFile(fileBuffer.slice(0), password, {') &&
+  !protectHandlerSource.includes('.arrayBuffer()'),
+  'Protect PDF must encrypt the normalized buffer that passed preflight instead of rereading the original File'
 );
 
 console.log('PASS: Batch, Compare, Unlock, and Protect workspaces preflight inputs before quota and clean up parsing resources.');

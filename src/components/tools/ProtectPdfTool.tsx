@@ -125,12 +125,12 @@ export function ProtectPdfTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
+      // Use the normalized PDF bytes that passed the selection-time validation.
       await new Promise((r) => setTimeout(r, 150));
       setProgress(50);
       setProgressStatus('Applying password security & permission locks...');
 
-      const protectedBytes = await encryptPdfFile(freshBuf, password, {
+      const protectedBytes = await encryptPdfFile(fileBuffer.slice(0), password, {
         allowPrinting,
         allowCopying,
         allowModifying,

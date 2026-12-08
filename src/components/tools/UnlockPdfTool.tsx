@@ -87,14 +87,14 @@ export function UnlockPdfTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
+      // Use the normalized PDF bytes that passed the selection-time validation.
       await new Promise((r) => setTimeout(r, 150));
       setProgress(60);
       setProgressStatus('Authenticating document cipher...');
 
       let decryptedBytes: Uint8Array;
       try {
-        decryptedBytes = await decryptPdfFile(freshBuf, password);
+        decryptedBytes = await decryptPdfFile(fileBuffer.slice(0), password);
       } catch (decryptErr: any) {
         throw new Error('Incorrect password or unable to unlock this PDF.');
       }
