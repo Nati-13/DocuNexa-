@@ -220,6 +220,13 @@ export function PdfMetadataEditorTool() {
     if (!selected) return;
     setError('');
     setResults(null);
+    setFile(null);
+    setTitle('');
+    setAuthor('');
+    setSubject('');
+    setKeywords('');
+    setCreator('');
+    setProducer('');
     try {
       safePdfFile(selected);
       const doc = await PDFDocument.load(await selected.arrayBuffer());
@@ -318,6 +325,8 @@ export function FlattenPdfTool() {
     const selected = files[0];
     if (!selected) return;
     setError(''); setResults(null);
+    setFile(null);
+    setFieldCount(null);
     try {
       safePdfFile(selected);
       const doc = await PDFDocument.load(await selected.arrayBuffer());
@@ -398,7 +407,7 @@ export function PdfAccessibilityCheckerTool() {
   const chooseFile = async (files: File[]) => {
     const selected = files[0];
     if (!selected) return;
-    setError(''); setFindings(null);
+    setError(''); setFindings(null); setFile(null);
     try { await inspectPdfFileBeforeRun(selected, 'PDF Accessibility Checker', 300); setFile(selected); }
     catch (cause) { setFile(null); setFindings(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };
@@ -507,7 +516,7 @@ export function ExtractImagesFromPdfTool() {
   const chooseFile = async (files: File[]) => {
     const selected = files[0];
     if (!selected) return;
-    setError(''); setResults(null); setExtractSummary('');
+    setError(''); setResults(null); setExtractSummary(''); setFile(null); setProgress(0);
     try { await inspectPdfFileBeforeRun(selected, 'Extract Images from PDF', 80); setFile(selected); }
     catch (cause) { setFile(null); setError(cause instanceof Error ? cause.message : 'Choose a valid PDF.'); }
   };

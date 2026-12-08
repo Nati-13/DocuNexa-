@@ -642,3 +642,58 @@ assert.ok(
 );
 
 console.log('PASS: Crop, Edit, Page Numbers, PDF Forms, Rotate, and Watermark invalidate stale selections before replacement validation.');
+
+const activatedWorkspaceSource = readFileSync(
+  resolve(process.cwd(), 'src/components/tools/ActivatedComingSoonTools.tsx'),
+  'utf8'
+);
+const activatedReplacementCases = [
+  {
+    exportName: 'PdfMetadataEditorTool',
+    reset: 'setFile(null)',
+    prerequisites: ['setTitle(\'\')', 'setAuthor(\'\')', 'setSubject(\'\')', 'setKeywords(\'\')'],
+    message: 'PDF Metadata Editor must clear the old file and old document properties before validating a replacement',
+  },
+  {
+    exportName: 'FlattenPdfTool',
+    reset: 'setFile(null)',
+    prerequisites: ['setFieldCount(null)'],
+    message: 'Flatten PDF must clear the old file and field count before validating a replacement',
+  },
+  {
+    exportName: 'PdfAccessibilityCheckerTool',
+    reset: 'setFile(null)',
+    prerequisites: ['setFindings(null)'],
+    message: 'PDF Accessibility Checker must clear the old file and audit findings before validating a replacement',
+  },
+  {
+    exportName: 'ExtractImagesFromPdfTool',
+    reset: 'setFile(null)',
+    prerequisites: ['setResults(null)', 'setExtractSummary(\'\')', 'setProgress(0)'],
+    message: 'Extract Images must clear the old file and extracted results before validating a replacement',
+  },
+];
+for (const item of activatedReplacementCases) {
+  const componentStart = activatedWorkspaceSource.indexOf('export function ' + item.exportName + '(');
+  const nextComponent = activatedWorkspaceSource.indexOf('\nexport function ', componentStart + 1);
+  const componentEnd = nextComponent >= 0 ? nextComponent : activatedWorkspaceSource.length;
+  const component = activatedWorkspaceSource.slice(componentStart, componentEnd);
+  const handlerStart = component.indexOf('const chooseFile = async (files: File[]) => {');
+  const handlerEnd = component.indexOf('\n  };', handlerStart);
+  assert.ok(componentStart >= 0 && handlerStart >= 0 && handlerEnd > handlerStart,
+    item.message + ': chooseFile handler must exist');
+  const handler = component.slice(handlerStart, handlerEnd);
+  const validation = Math.max(
+    handler.indexOf('safePdfFile(selected)'),
+    handler.indexOf('inspectPdfFileBeforeRun(selected'),
+    handler.indexOf('PDFDocument.load(await selected.arrayBuffer())')
+  );
+  const resetIndex = handler.indexOf(item.reset);
+  assert.ok(resetIndex >= 0 && validation > resetIndex,
+    item.message + ': the prior file must be cleared before preflight');
+  for (const prerequisite of item.prerequisites) {
+    assert.ok(handler.indexOf(prerequisite) >= 0 && handler.indexOf(prerequisite) < validation,
+      item.message + ': ' + prerequisite + ' must reset before preflight');
+  }
+}
+console.log('PASS: Metadata Editor, Flatten, Accessibility Checker, and Extract Images invalidate stale selections before replacement preflight.');
