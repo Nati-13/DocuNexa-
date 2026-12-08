@@ -98,7 +98,7 @@ export async function createZipBundle(
   const usedLowerNames = new Set<string>();
 
   items.forEach((item) => {
-    const baseName = sanitizeDownloadFilename(item.filename, 'pdf');
+    const baseName = sanitizeDownloadFilename(item.filename);
     let finalName = baseName;
     let counter = 1;
 
@@ -169,7 +169,7 @@ export async function saveFilesToDirectory(
   const batchLowerNames = new Set<string>();
 
   for (const item of items) {
-    let targetName = sanitizeDownloadFilename(item.filename, 'pdf');
+    let targetName = sanitizeDownloadFilename(item.filename);
 
     // Prevent in-batch collisions
     const baseTarget = targetName;

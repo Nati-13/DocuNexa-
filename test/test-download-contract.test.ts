@@ -411,6 +411,27 @@ async function runDownloadContractAudit() {
   const zipBuf = await zipBlob.arrayBuffer();
   const zipBytes = new Uint8Array(zipBuf as ArrayBuffer);
 
+  // Mixed-format bundles must retain each file's native extension and exact bytes.
+  const mixedZipBlob = await createZipBundle([
+    { filename: 'cover.PNG', bytes: VALID_PNG_BYTES },
+    { filename: 'notes.md', bytes: mdBytes },
+    { filename: 'report.pdf', bytes: pdfBytes },
+    { filename: 'COVER.png', bytes: VALID_PNG_BYTES },
+  ]);
+  const mixedZip = await JSZip.loadAsync(await mixedZipBlob.arrayBuffer());
+  const mixedZipNames = Object.keys(mixedZip.files).filter((name) => !mixedZip.files[name].dir).sort();
+  assert(
+    'Mixed-format ZIP preserves original file extensions and deduplicates case-insensitively',
+    JSON.stringify(mixedZipNames) === JSON.stringify(['COVER (1).png', 'cover.png', 'notes.md', 'report.pdf'].sort()),
+    mixedZipNames.join(', ')
+  );
+  const zippedPng = await mixedZip.file('cover.png')!.async('uint8array');
+  const zippedMarkdown = await mixedZip.file('notes.md')!.async('uint8array');
+  const zippedPdf = await mixedZip.file('report.pdf')!.async('uint8array');
+  assert('Mixed-format ZIP preserves PNG bytes', Buffer.from(zippedPng).equals(Buffer.from(VALID_PNG_BYTES)));
+  assert('Mixed-format ZIP preserves Markdown bytes', Buffer.from(zippedMarkdown).equals(Buffer.from(mdBytes)));
+  assert('Mixed-format ZIP preserves PDF bytes', Buffer.from(zippedPdf).equals(Buffer.from(pdfBytes)));
+
   // Test detection from byte signatures
   assert('Detect PDF from bytes', detectFormatFromBytes(pdfBytes) === 'pdf');
   assert('Detect DOCX from bytes', detectFormatFromBytes(docxBytes) === 'docx');
