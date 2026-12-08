@@ -518,6 +518,7 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
                   maybeSingle: async () => {
                     if (table === 'payment_orders') return { data: orders.get(val) || null, error: null };
                     if (table === 'profiles') return { data: { email: 'rec@example.com' }, error: null };
+                    if (table === 'receipt_issuance_jobs') return { data: jobs.get(val) || null, error: null };
                     return { data: null, error: null };
                   },
                 };

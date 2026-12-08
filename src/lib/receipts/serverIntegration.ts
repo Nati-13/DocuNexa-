@@ -285,7 +285,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
   adminSupabase: any,
   orderId: string,
   deps?: ReceiptIssuanceIntegrationDeps,
-  currentAttempts = 0,
+  currentAttempts?: number,
 ): Promise<TriggerReceiptIssuanceResult> {
   let orderUserId: string | null = null;
 
@@ -350,6 +350,30 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
       return { triggered: false, reason: 'RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED' };
     }
 
+    let attemptsForFailure = Math.max(0, Number(currentAttempts ?? 0));
+    if (currentAttempts === undefined) {
+      const { data: jobState, error: jobStateError } = await adminSupabase
+        .from('receipt_issuance_jobs')
+        .select('attempts')
+        .eq('order_id', order.order_id)
+        .maybeSingle();
+
+      if (jobStateError || !jobState) {
+        await recordReceiptPersistenceError({
+          code: 'RECEIPT_ISSUANCE_JOB_ATTEMPT_READ_FAILED',
+          message: 'The receipt-issuance retry counter could not be read before processing.',
+          userId: orderUserId,
+          databaseCode: receiptDatabaseCode(jobStateError, 'RECEIPT_JOB_ATTEMPT_READ_FAILED'),
+        });
+        return {
+          triggered: false,
+          reason: 'RECEIPT_ISSUANCE_JOB_ATTEMPT_READ_FAILED',
+        };
+      }
+      const storedAttempts = Number(jobState.attempts ?? 0);
+      attemptsForFailure = Number.isFinite(storedAttempts) ? Math.max(0, storedAttempts) : 0;
+    }
+
     // Profile/email lookup failure remains retryable; it must not be mistaken for no email.
     let customerEmail: string | null = null;
     let profileLookupFailed = false;
@@ -380,7 +404,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
         : loadReceiptSigningConfiguration();
 
     if (!signingConfig) {
-      await markIssuanceJobFailed(adminSupabase, order.order_id, currentAttempts, 'RECEIPT_SIGNING_CONFIG_UNAVAILABLE', orderUserId);
+      await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_SIGNING_CONFIG_UNAVAILABLE', orderUserId);
       return {
         triggered: true,
         queuedForRecovery: true,
@@ -401,7 +425,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
     });
 
     if (profileLookupFailed) {
-      await markIssuanceJobFailed(adminSupabase, order.order_id, currentAttempts, 'RECEIPT_CUSTOMER_EMAIL_LOOKUP_FAILED', orderUserId);
+      await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_CUSTOMER_EMAIL_LOOKUP_FAILED', orderUserId);
       return {
         triggered: true,
         created: issued.created,
@@ -434,7 +458,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
           userId: orderUserId,
           databaseCode: receiptDatabaseCode(emailEnqueueError, 'RECEIPT_EMAIL_ENQUEUE_FAILED'),
         });
-        await markIssuanceJobFailed(adminSupabase, order.order_id, currentAttempts, 'RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED', orderUserId);
+        await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED', orderUserId);
         return {
           triggered: true,
           created: issued.created,
@@ -467,7 +491,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
         userId: orderUserId,
         databaseCode: receiptDatabaseCode(completionError, 'RECEIPT_JOB_FINALIZE_FAILED'),
       });
-      await markIssuanceJobFailed(adminSupabase, order.order_id, currentAttempts, 'RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED', orderUserId);
+      await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED', orderUserId);
       return {
         triggered: true,
         created: issued.created,
@@ -490,7 +514,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
       message: 'Receipt issuance failed unexpectedly and requires scheduled recovery.',
       userId: orderUserId,
     });
-    await markIssuanceJobFailed(adminSupabase, orderId, currentAttempts, 'RECEIPT_ISSUANCE_UNEXPECTED_FAILURE', orderUserId);
+    await markIssuanceJobFailed(adminSupabase, orderId, attemptsForFailure, 'RECEIPT_ISSUANCE_UNEXPECTED_FAILURE', orderUserId);
     return {
       triggered: true,
       queuedForRecovery: true,

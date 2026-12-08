@@ -36,6 +36,9 @@ assert.match(failedHelper, /last_error: errorCode\.slice/);
 const recoveryStart = source.indexOf('export async function processReceiptIssuanceRecoveryBatch');
 const recovery = source.slice(recoveryStart);
 assert.match(recovery, /triggerReceiptIssuanceForConfirmedOrder\(adminSupabase, job\.order_id, deps, job\.attempts\)/);
+assert.match(trigger, /if \(currentAttempts === undefined\)/,
+  'Direct receipt triggers must load the persisted retry counter.');
+assert.match(trigger, /attemptsForFailure = Number\.isFinite\(storedAttempts\)/);
 assert.match(recovery, /if \(res\.queuedForRecovery\)/);
 assert.match(recovery, /if \(reconcileRes\.error\)/);
 assert.match(recovery, /if \(leaseErr \|\| !Array\.isArray\(jobs\)\)/);
