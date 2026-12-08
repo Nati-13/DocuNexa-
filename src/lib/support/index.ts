@@ -477,7 +477,9 @@ export async function getCustomerTickets(userId: string): Promise<UnifiedTicketV
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
-  if (error || !Array.isArray(tickets)) return [];
+  if (error || !Array.isArray(tickets)) {
+    throw new Error('Customer support tickets could not be loaded.');
+  }
 
   return tickets.map((t: any) => ({
     id: t.id,
