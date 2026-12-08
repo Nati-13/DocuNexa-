@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { PDFDocument } from 'pdf-lib';
 import { FileText, Layers, RefreshCw, ShieldCheck } from 'lucide-react';
 import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
@@ -74,8 +75,10 @@ export function BatchPdfProcessingTool() {
     setResults(null);
     setProgress(2);
     try {
-      const access = await assertToolExecutionAccess('batch-pdf-processing');
-      if (!access.allowed) throw new Error(access.error || 'Please sign in to use this tool.');
+      // Reject invalid settings and malformed inputs before charging a daily run.
+      if (operation === 'split' && (!Number.isInteger(pagesPerPart) || pagesPerPart < 1 || pagesPerPart > 100)) {
+        throw new Error('Pages per output PDF must be a whole number between 1 and 100.');
+      }
       setStatus('Validating selected PDFs locally...');
       const buffers: ArrayBuffer[] = [];
       for (let index = 0; index < files.length; index += 1) {
@@ -83,9 +86,17 @@ export function BatchPdfProcessingTool() {
           requirePdfHeader: true,
           toolName: 'Batch PDF Processing',
         });
+        const inspectedDoc = await PDFDocument.load(normalized.arrayBuffer.slice(0));
+        if (inspectedDoc.getPageCount() < 1) {
+          throw new Error(files[index].name + ': the PDF contains no pages.');
+        }
         buffers.push(normalized.arrayBuffer);
         setProgress(5 + Math.round(((index + 1) / files.length) * 15));
       }
+
+      // The per-tool server quota is consumed only after all PDFs and settings pass preflight.
+      const access = await assertToolExecutionAccess('batch-pdf-processing');
+      if (!access.allowed) throw new Error(access.error || 'Please sign in to use this tool.');
 
       const output: ResultFileItem[] = [];
       if (operation === 'merge') {
