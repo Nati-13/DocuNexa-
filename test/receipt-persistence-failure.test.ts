@@ -14,7 +14,10 @@ assert.match(source, /RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED/);
 assert.match(source, /RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED/);
 assert.match(source, /RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_FAILED/);
 assert.match(source, /PAYMENT_RECEIPT_EVENT_INSERT_FAILED/);
+assert.match(source, /PAYMENT_RECEIPT_EVENT_INSERT_EXCEPTION/);
 assert.match(source, /PAYMENT_RECEIPT_LIFECYCLE_EVENT_FAILED/);
+assert.match(source, /PAYMENT_RECEIPT_LIFECYCLE_EVENT_EXCEPTION/);
+assert.match(source, /if \(isReceiptEmailEnabled\(\) && order\.user_id\)/);
 
 const triggerStart = source.indexOf('export async function triggerReceiptIssuanceForConfirmedOrder');
 const triggerEnd = source.indexOf('async function markIssuanceJobFailed', triggerStart);

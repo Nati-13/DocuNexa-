@@ -205,20 +205,28 @@ export function createSupabaseReceiptRepository(adminSupabase: any): ReceiptRepo
 
       const inserted = data as PaymentReceiptRecord;
       if (events.length > 0) {
-        const { error: eventError } = await adminSupabase.from('payment_receipt_events').insert(
-          events.map((evt) => ({
-            receipt_id: inserted.id,
-            event_type: evt.event_type,
-            actor_type: evt.actor_type,
-            metadata: evt.metadata,
-          }))
-        );
-        if (eventError) {
+        try {
+          const { error: eventError } = await adminSupabase.from('payment_receipt_events').insert(
+            events.map((evt) => ({
+              receipt_id: inserted.id,
+              event_type: evt.event_type,
+              actor_type: evt.actor_type,
+              metadata: evt.metadata,
+            }))
+          );
+          if (eventError) {
+            await recordReceiptPersistenceError({
+              code: 'PAYMENT_RECEIPT_EVENT_INSERT_FAILED',
+              message: 'The receipt record was inserted, but its issuance audit events could not be persisted.',
+              userId: record.user_id || null,
+              databaseCode: receiptDatabaseCode(eventError, 'RECEIPT_EVENT_INSERT_FAILED'),
+            });
+          }
+        } catch {
           await recordReceiptPersistenceError({
-            code: 'PAYMENT_RECEIPT_EVENT_INSERT_FAILED',
-            message: 'The receipt record was inserted, but its issuance audit events could not be persisted.',
+            code: 'PAYMENT_RECEIPT_EVENT_INSERT_EXCEPTION',
+            message: 'The receipt record was inserted, but its issuance audit event write threw an exception.',
             userId: record.user_id || null,
-            databaseCode: receiptDatabaseCode(eventError, 'RECEIPT_EVENT_INSERT_FAILED'),
           });
         }
       }
@@ -253,19 +261,27 @@ export function createSupabaseReceiptRepository(adminSupabase: any): ReceiptRepo
         throw new Error(error?.message || 'RECEIPT_LIFECYCLE_UPDATE_FAILED');
       }
 
-      const { error: eventError } = await adminSupabase.from('payment_receipt_events').insert({
-        receipt_id: receiptId,
-        event_type: newStatus,
-        actor_type: actorType,
-        actor_id: actorId || null,
-        metadata: { reason },
-      });
-      if (eventError) {
+      try {
+        const { error: eventError } = await adminSupabase.from('payment_receipt_events').insert({
+          receipt_id: receiptId,
+          event_type: newStatus,
+          actor_type: actorType,
+          actor_id: actorId || null,
+          metadata: { reason },
+        });
+        if (eventError) {
+          await recordReceiptPersistenceError({
+            code: 'PAYMENT_RECEIPT_LIFECYCLE_EVENT_FAILED',
+            message: 'The receipt lifecycle changed, but its audit event could not be persisted.',
+            userId: actorId || null,
+            databaseCode: receiptDatabaseCode(eventError, 'RECEIPT_LIFECYCLE_EVENT_FAILED'),
+          });
+        }
+      } catch {
         await recordReceiptPersistenceError({
-          code: 'PAYMENT_RECEIPT_LIFECYCLE_EVENT_FAILED',
-          message: 'The receipt lifecycle changed, but its audit event could not be persisted.',
+          code: 'PAYMENT_RECEIPT_LIFECYCLE_EVENT_EXCEPTION',
+          message: 'The receipt lifecycle changed, but its audit event write threw an exception.',
           userId: actorId || null,
-          databaseCode: receiptDatabaseCode(eventError, 'RECEIPT_LIFECYCLE_EVENT_FAILED'),
         });
       }
 
@@ -378,7 +394,7 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
     // Profile/email lookup failure remains retryable; it must not be mistaken for no email.
     let customerEmail: string | null = null;
     let profileLookupFailed = false;
-    if (order.user_id) {
+    if (isReceiptEmailEnabled() && order.user_id) {
       const { data: profile, error: profileError } = await adminSupabase
         .from('profiles')
         .select('email')
