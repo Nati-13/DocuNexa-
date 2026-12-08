@@ -23,6 +23,7 @@ const projectRoot = path.resolve(__dirname, '..');
 // Regression and unit test suites in the standard offline harness
 export const TEST_SUITES = [
   'test/build-validation-config.test.ts',
+  'test/payment-state-persistence.test.ts',
   'test/payment-cron-observability.test.ts',
   'test/admin-observability-failure.test.ts',
   'test/support-ticket-list-failure.test.ts',

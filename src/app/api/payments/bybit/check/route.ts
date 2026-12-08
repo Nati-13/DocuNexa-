@@ -15,6 +15,7 @@ import {
 } from '@/lib/payments/observation';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { fulfillPaymentOrder } from '@/lib/payments/subscriptionFulfillment';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
 
 export const dynamic = 'force-dynamic';
@@ -47,6 +48,67 @@ function hasRecordedPaymentEvidence(order: PaymentOrderCheckRecord): boolean {
     return true;
   }
   return false;
+}
+
+type PaymentOrderUpdateResult = 'updated' | 'conflict' | 'error';
+
+/**
+ * A payment state is never reported to the customer until the owner-scoped
+ * order row update has been confirmed by PostgreSQL. A zero-row update is
+ * treated as a concurrent state change, not as a successful transition.
+ */
+async function persistPaymentOrderState(
+  admin: any,
+  orderId: string,
+  values: Record<string, unknown>,
+  options: {
+    requestId: string;
+    userId: string;
+    allowedStatuses?: string[];
+  },
+): Promise<PaymentOrderUpdateResult> {
+  let query = admin
+    .from('payment_orders')
+    .update(values)
+    .eq('order_id', orderId);
+
+  if (options.allowedStatuses?.length) {
+    query = query.in('status', options.allowedStatuses);
+  }
+
+  const { data, error } = await query
+    .select('order_id')
+    .maybeSingle();
+
+  if (error) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'PAYMENT_ORDER_STATE_UPDATE_FAILED',
+      message: 'A payment verification state transition could not be persisted.',
+      route: '/api/payments/bybit/check',
+      requestId: options.requestId,
+      userId: options.userId,
+      details: { databaseCode: error.code || 'PAYMENT_STATE_UPDATE_FAILED' },
+    });
+    return 'error';
+  }
+
+  return data?.order_id ? 'updated' : 'conflict';
+}
+
+function paymentStateUpdateFailure(result: PaymentOrderUpdateResult, requestId: string): NextResponse {
+  return secureJsonResponse(
+    {
+      error: result === 'error'
+        ? 'Payment status could not be saved. Please try again shortly.'
+        : 'Payment order status changed while verification was in progress. Refresh the order status.',
+      code: result === 'error' ? 'PAYMENT_STATE_PERSISTENCE_FAILED' : 'PAYMENT_STATE_CONFLICT',
+      requestId,
+    },
+    { status: result === 'error' ? 503 : 409 },
+    requestId,
+  );
 }
 
 interface OrderConfirmationResult {
@@ -263,7 +325,7 @@ async function respondForElapsedWindow({
   }
 
   if (order.status === 'pending') {
-    const { data: expiredRows } = await admin
+    const { data: expiredRows, error: expirationError } = await admin
       .from('payment_orders')
       .update({
         status: 'expired',
@@ -280,6 +342,24 @@ async function respondForElapsedWindow({
       .is('block_hash', null)
       .is('confirmations', null)
       .select('status');
+
+    if (expirationError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_ORDER_EXPIRY_UPDATE_FAILED',
+        message: 'An expired payment order could not be updated.',
+        route: '/api/payments/bybit/check',
+        requestId,
+        userId: profile.id,
+        details: { databaseCode: expirationError.code || 'PAYMENT_EXPIRY_UPDATE_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Payment status could not be refreshed. Please try again shortly.' },
+        { status: 503 },
+        requestId,
+      );
+    }
 
     const updatedCount = Array.isArray(expiredRows) ? expiredRows.length : 0;
     if (updatedCount === 0) {
@@ -418,7 +498,24 @@ export async function GET(req: NextRequest) {
     if (typeof (consumedQuery as any).or === 'function') {
       consumedQuery = (consumedQuery as any).or('bybit_deposit_id.not.is.null,tx_id.not.is.null');
     }
-    const { data: consumedRows } = await consumedQuery;
+    const { data: consumedRows, error: consumedRowsError } = await consumedQuery;
+    if (consumedRowsError || !Array.isArray(consumedRows)) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_REPLAY_GUARD_READ_FAILED',
+        message: 'The payment replay-protection lookup could not be completed.',
+        route: '/api/payments/bybit/check',
+        requestId,
+        userId: profile.id,
+        details: { databaseCode: consumedRowsError?.code || 'PAYMENT_REPLAY_LOOKUP_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Payment verification is temporarily unavailable. Please try again shortly.' },
+        { status: 503 },
+        requestId,
+      );
+    }
 
     const consumedSet = new Set<string>();
     if (consumedRows) {
@@ -460,14 +557,19 @@ export async function GET(req: NextRequest) {
       if (!keyIdentity.valid || !keyIdentity.isUidMatched) {
         // If API key identity fails or doesn't match configured receiving UID, fallback to review/Option B
         if (customerTxId && customerTxId.trim().length > 0) {
-          await admin
-            .from('payment_orders')
-            .update({
+          const paymentStateWrite1 = await persistPaymentOrderState(
+            admin,
+            order.order_id,
+            {
               tx_id: customerTxId.trim(),
               failure_reason: 'Pending administrator review of Bybit internal transfer ID (API identity unverified)',
               updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
+            },
+            { requestId, userId: profile.id },
+          );
+          if (paymentStateWrite1 !== 'updated') {
+            return paymentStateUpdateFailure(paymentStateWrite1, requestId);
+          }
 
           return NextResponse.json({
             status: order.status,
@@ -518,14 +620,19 @@ export async function GET(req: NextRequest) {
 
         // Option B: If customer submitted a transaction ID, record it for admin review
         if (customerTxId && customerTxId.trim().length > 0) {
-          await admin
-            .from('payment_orders')
-            .update({
+          const paymentStateWrite2 = await persistPaymentOrderState(
+            admin,
+            order.order_id,
+            {
               tx_id: customerTxId.trim(),
               failure_reason: 'Pending administrator review of Bybit internal transfer ID',
               updated_at: nowIso,
-            })
-            .eq('order_id', order.order_id);
+            },
+            { requestId, userId: profile.id },
+          );
+          if (paymentStateWrite2 !== 'updated') {
+            return paymentStateUpdateFailure(paymentStateWrite2, requestId);
+          }
 
           return NextResponse.json({
             status: order.status,
@@ -627,17 +734,21 @@ export async function GET(req: NextRequest) {
 
       // 2. Detected / Processing on Bybit
       if (match.matched && match.status === 'detected' && match.deposit) {
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite3 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'detected',
             detected_at: order.detected_at || nowIso,
             tx_id: match.deposit.txID || order.tx_id || null,
             received_amount: match.deposit.amount,
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id)
-          .in('status', ['pending', 'expired']);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite3 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite3, requestId);
+        }
 
         return NextResponse.json({
           status: 'detected',
@@ -652,16 +763,21 @@ export async function GET(req: NextRequest) {
 
       // 3. Late Payment
       if (match.matched && match.status === 'late_payment' && match.deposit) {
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite4 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'late_payment',
             tx_id: match.deposit.txID,
             received_amount: match.deposit.amount,
             failure_reason: 'Transfer arrived after order expiration window',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite4 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite4, requestId);
+        }
 
         return NextResponse.json({
           status: 'late_payment',
@@ -675,16 +791,21 @@ export async function GET(req: NextRequest) {
 
       // 4. Amount Mismatch
       if (match.status === 'amount_mismatch' && match.deposit) {
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite5 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'amount_mismatch',
             tx_id: match.deposit.txID,
             received_amount: match.deposit.amount,
             failure_reason: match.reason || 'Amount mismatch on Bybit internal transfer',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite5 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite5, requestId);
+        }
 
         return NextResponse.json({
           status: 'amount_mismatch',
@@ -697,13 +818,18 @@ export async function GET(req: NextRequest) {
 
       // 5. Ambiguous Payment / Pending Manual Review (multiple candidate deposits or missing sender UID/txID)
       if (match.status === 'ambiguous' || (match.status === 'pending' && match.ambiguous)) {
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite6 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             failure_reason: match.reason || 'Pending manual review: matching sender UID or verified txID required',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite6 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite6, requestId);
+        }
 
         return NextResponse.json({
           status: 'pending',
@@ -825,16 +951,21 @@ export async function GET(req: NextRequest) {
         const txHash = match.txHash || `aptos:${act.transaction_version}`;
         const receivedAmount = (Number(act.amount) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite7 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'late_payment',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: 'Deposit arrived after 20-minute window expired on Aptos',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite7 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite7, requestId);
+        }
 
         return NextResponse.json({
           status: 'late_payment',
@@ -852,16 +983,21 @@ export async function GET(req: NextRequest) {
         const txHash = match.txHash || `aptos:${act.transaction_version}`;
         const receivedAmount = (Number(act.amount) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite8 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'amount_mismatch',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: match.reason || 'Amount mismatch on Aptos',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite8 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite8, requestId);
+        }
 
         return NextResponse.json({
           status: 'amount_mismatch',
@@ -966,16 +1102,21 @@ export async function GET(req: NextRequest) {
         const txHash = tx.transaction_id;
         const receivedAmount = (Number(tx.value) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite9 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'late_payment',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: 'Deposit arrived after 20-minute window expired on TRON',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite9 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite9, requestId);
+        }
 
         return NextResponse.json({
           status: 'late_payment',
@@ -992,16 +1133,21 @@ export async function GET(req: NextRequest) {
         const txHash = tx.transaction_id;
         const receivedAmount = (Number(tx.value) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite10 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'amount_mismatch',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: match.reason || 'Amount mismatch on TRON',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite10 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite10, requestId);
+        }
 
         return NextResponse.json({
           status: 'amount_mismatch',
@@ -1105,18 +1251,22 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite11 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'detected',
             detected_at: order.detected_at || nowIso,
             tx_id: txHash,
             confirmations: transfer.confirmations || 1,
             received_amount: receivedAmount,
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id)
-          .in('status', ['pending', 'expired']);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite11 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite11, requestId);
+        }
 
         return NextResponse.json({
           status: 'detected',
@@ -1136,16 +1286,21 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite12 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'late_payment',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: match.reason || 'Deposit arrived after 20-minute window expired on Polygon USDC',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite12 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite12, requestId);
+        }
 
         return NextResponse.json({
           status: 'late_payment',
@@ -1163,16 +1318,21 @@ export async function GET(req: NextRequest) {
         const txHash = transfer.txHash;
         const receivedAmount = (Number(transfer.value) / 1000000).toFixed(6);
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite13 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'amount_mismatch',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: match.reason || 'Amount mismatch on Polygon USDC',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite13 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite13, requestId);
+        }
 
         return NextResponse.json({
           status: 'amount_mismatch',
@@ -1322,18 +1482,22 @@ export async function GET(req: NextRequest) {
           observedBy: 'polygon_usdt_runtime_checker',
         });
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite14 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'detected',
             detected_at: order.detected_at || nowIso,
             tx_id: txHash,
             confirmations: transfer.confirmations || 1,
             received_amount: receivedAmount,
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id)
-          .in('status', ['pending', 'expired']);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite14 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite14, requestId);
+        }
 
         return NextResponse.json({
           status: 'detected',
@@ -1369,16 +1533,21 @@ export async function GET(req: NextRequest) {
           observedBy: 'polygon_usdt_runtime_checker',
         });
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite15 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'late_payment',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: onChainMatch.reason || 'Deposit arrived after 20-minute window expired on Polygon USDT',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite15 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite15, requestId);
+        }
 
         return NextResponse.json({
           status: 'late_payment',
@@ -1414,16 +1583,21 @@ export async function GET(req: NextRequest) {
           },
         });
 
-        await admin
-          .from('payment_orders')
-          .update({
+        const paymentStateWrite16 = await persistPaymentOrderState(
+          admin,
+          order.order_id,
+          {
             status: 'amount_mismatch',
             tx_id: txHash,
             received_amount: receivedAmount,
             failure_reason: onChainMatch.reason || 'Amount mismatch on Polygon USDT',
             updated_at: nowIso,
-          })
-          .eq('order_id', order.order_id);
+          },
+          { requestId, userId: profile.id },
+        );
+        if (paymentStateWrite16 !== 'updated') {
+          return paymentStateUpdateFailure(paymentStateWrite16, requestId);
+        }
 
         return NextResponse.json({
           status: 'amount_mismatch',
@@ -1499,18 +1673,22 @@ export async function GET(req: NextRequest) {
     if (match.matched && match.status === 'detected' && match.deposit) {
       const dep = match.deposit;
 
-      await admin
-        .from('payment_orders')
-        .update({
+      const paymentStateWrite17 = await persistPaymentOrderState(
+        admin,
+        order.order_id,
+        {
           status: 'detected',
           detected_at: order.detected_at || nowIso,
           tx_id: dep.txID,
           confirmations: dep.confirmations ? parseInt(dep.confirmations, 10) : null,
           received_amount: dep.amount,
           updated_at: nowIso,
-        })
-        .eq('order_id', order.order_id)
-        .in('status', ['pending', 'expired']);
+        },
+        { requestId, userId: profile.id },
+      );
+      if (paymentStateWrite17 !== 'updated') {
+        return paymentStateUpdateFailure(paymentStateWrite17, requestId);
+      }
 
       return NextResponse.json({
         status: 'detected',
@@ -1526,16 +1704,21 @@ export async function GET(req: NextRequest) {
     if (match.matched && match.status === 'late_payment' && match.deposit) {
       const dep = match.deposit;
 
-      await admin
-        .from('payment_orders')
-        .update({
+      const paymentStateWrite18 = await persistPaymentOrderState(
+        admin,
+        order.order_id,
+        {
           status: 'late_payment',
           tx_id: dep.txID,
           received_amount: dep.amount,
           failure_reason: 'Deposit arrived after 20-minute window expired',
           updated_at: nowIso,
-        })
-        .eq('order_id', order.order_id);
+        },
+        { requestId, userId: profile.id },
+      );
+      if (paymentStateWrite18 !== 'updated') {
+        return paymentStateUpdateFailure(paymentStateWrite18, requestId);
+      }
 
       return NextResponse.json({
         status: 'late_payment',
@@ -1548,16 +1731,21 @@ export async function GET(req: NextRequest) {
 
     // 4. Amount Mismatch
     if (match.status === 'amount_mismatch' && match.deposit) {
-      await admin
-        .from('payment_orders')
-        .update({
+      const paymentStateWrite19 = await persistPaymentOrderState(
+        admin,
+        order.order_id,
+        {
           status: 'amount_mismatch',
           tx_id: match.deposit.txID,
           received_amount: match.deposit.amount,
           failure_reason: match.reason || 'Amount mismatch',
           updated_at: nowIso,
-        })
-        .eq('order_id', order.order_id);
+        },
+        { requestId, userId: profile.id },
+      );
+      if (paymentStateWrite19 !== 'updated') {
+        return paymentStateUpdateFailure(paymentStateWrite19, requestId);
+      }
 
       return NextResponse.json({
         status: 'amount_mismatch',
