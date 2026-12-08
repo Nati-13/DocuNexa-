@@ -183,7 +183,6 @@ export function PlanSelection() {
             return;
           }
           if (res.status === 403 && data.code === 'CONSENT_REQUIRED') {
-            const couponQ = couponCodeParam ? `&coupon=${encodeURIComponent(couponCodeParam)}` : '';
             const returnTarget = buildPlanSelectionReturnTarget(planId, couponCodeParam, {
               required: requiredParam,
               feature: featureParam,
