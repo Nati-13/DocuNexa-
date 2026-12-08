@@ -531,18 +531,34 @@ function makeOrder(overrides: Partial<EligiblePaymentOrderInput> = {}): Eligible
             return { error: null };
           },
           update(patch: any) {
+            let matchedOrderId: string | null = null;
             return {
               eq(_col: string, val: string) {
+                matchedOrderId = val;
                 if (table === 'receipt_issuance_jobs' && jobs.has(val)) {
                   jobs.set(val, { ...jobs.get(val), ...patch });
                 }
-                return Promise.resolve({ error: null });
+                return {
+                  select() {
+                    return {
+                      maybeSingle: async () => ({
+                        data: table === 'receipt_issuance_jobs' && matchedOrderId && jobs.has(matchedOrderId)
+                          ? { order_id: matchedOrderId }
+                          : null,
+                        error: null,
+                      }),
+                    };
+                  },
+                };
               },
             };
           },
         };
       },
       async rpc(fn: string) {
+        if (fn === 'reconcile_missing_receipt_issuance_jobs') {
+          return { data: { recovered_count: 0, order_ids: [] }, error: null };
+        }
         if (fn === 'lease_receipt_issuance_jobs_batch') {
           const claimable = Array.from(jobs.values()).filter((j) => j.status === 'failed' || j.status === 'pending');
           return { data: claimable, error: null };

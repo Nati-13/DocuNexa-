@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'src/lib/receipts/serverIntegration.ts'), 'utf8');
+
+assert.match(source, /RECEIPT_CONFIRMED_ORDER_LOOKUP_FAILED/);
+assert.match(source, /RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED/);
+assert.match(source, /RECEIPT_CUSTOMER_EMAIL_LOOKUP_FAILED/);
+assert.match(source, /RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED/);
+assert.match(source, /RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED/);
+assert.match(source, /RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_FAILED/);
+assert.match(source, /PAYMENT_RECEIPT_EVENT_INSERT_FAILED/);
+assert.match(source, /PAYMENT_RECEIPT_LIFECYCLE_EVENT_FAILED/);
+
+const triggerStart = source.indexOf('export async function triggerReceiptIssuanceForConfirmedOrder');
+const triggerEnd = source.indexOf('async function markIssuanceJobFailed', triggerStart);
+const trigger = source.slice(triggerStart, triggerEnd);
+const emailGate = trigger.indexOf('if (isReceiptEmailEnabled() && customerEmail)');
+assert.ok(emailGate > 0, 'Email queue must remain behind the fail-closed feature flag.');
+assert.doesNotMatch(trigger.slice(Math.max(0, emailGate - 500), emailGate), /issued\.created/,
+  'Email outbox recovery must not depend on whether this attempt created the receipt.');
+assert.match(trigger, /const \{ error: emailEnqueueError \} = await adminSupabase/);
+assert.match(trigger, /if \(emailEnqueueError\)/);
+assert.match(trigger, /completionError \|\| !completedJob\?\.order_id/);
+
+const failedStart = source.indexOf('async function markIssuanceJobFailed');
+const failedEnd = source.indexOf('export interface ReceiptIssuanceRecoverySummary', failedStart);
+const failedHelper = source.slice(failedStart, failedEnd);
+assert.match(failedHelper, /\.select\('order_id'\)/);
+assert.match(failedHelper, /\.maybeSingle\(\)/);
+assert.match(failedHelper, /if \(error \|\| !data\?\.order_id\)/);
+assert.match(failedHelper, /last_error: errorCode\.slice/);
+
+const recoveryStart = source.indexOf('export async function processReceiptIssuanceRecoveryBatch');
+const recovery = source.slice(recoveryStart);
+assert.match(recovery, /triggerReceiptIssuanceForConfirmedOrder\(adminSupabase, job\.order_id, deps, job\.attempts\)/);
+assert.match(recovery, /if \(res\.queuedForRecovery\)/);
+assert.match(recovery, /if \(reconcileRes\.error\)/);
+assert.match(recovery, /if \(leaseErr \|\| !Array\.isArray\(jobs\)\)/);
+
+console.log('PASS: Receipt/outbox/job writes are checked and surfaced to monitoring.');
+console.log('PASS: Email queue retries existing receipts instead of requiring issued.created.');
+console.log('PASS: Receipt recovery preserves job attempt counters and finalization failures remain retryable.');
