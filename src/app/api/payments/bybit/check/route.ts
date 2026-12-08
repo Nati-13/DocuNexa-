@@ -51,6 +51,27 @@ function hasRecordedPaymentEvidence(order: PaymentOrderCheckRecord): boolean {
   return false;
 }
 
+type PaymentProviderFailure = {
+  code: string;
+  provider: string;
+  requestId: string;
+  userId: string;
+  severity?: 'warning' | 'error' | 'critical';
+};
+
+async function recordPaymentProviderFailure(input: PaymentProviderFailure): Promise<void> {
+  await recordSystemError({
+    source: 'api',
+    severity: input.severity || 'error',
+    code: input.code,
+    message: 'A payment verification provider was unavailable while checking a payment order.',
+    route: '/api/payments/bybit/check',
+    requestId: input.requestId,
+    userId: input.userId,
+    details: { provider: input.provider },
+  });
+}
+
 type PaymentOrderUpdateResult = 'updated' | 'conflict' | 'error';
 
 /**
@@ -639,8 +660,18 @@ export async function GET(req: NextRequest) {
         txID: customerTxId || undefined,
       });
 
-      // If Bybit API credentials are not configured or request fails
+      // If Bybit API credentials are not configured or request fails, keep the order
+      // state unchanged and record the provider outage without storing raw response text.
       if (!depositsResult.success) {
+        await recordPaymentProviderFailure({
+          code: depositsResult.rateLimited
+            ? 'PAYMENT_BYBIT_INTERNAL_RATE_LIMITED'
+            : 'PAYMENT_BYBIT_INTERNAL_UNAVAILABLE',
+          provider: 'BYBIT_INTERNAL_DEPOSITS',
+          requestId,
+          userId: profile.id,
+          severity: depositsResult.rateLimited ? 'warning' : 'error',
+        });
         if (depositsResult.rateLimited) {
           return NextResponse.json({
             status: order.status,
@@ -930,13 +961,23 @@ export async function GET(req: NextRequest) {
       });
 
       if (!depositsResult.success) {
-        return NextResponse.json({
-          status: order.status,
-          isAdFree: false,
-          orderId: order.order_id,
-          message: 'We are temporarily unable to verify Aptos payments. Please wait and try again.',
-          retryable: true,
+        await recordPaymentProviderFailure({
+          code: 'PAYMENT_APTOS_INDEXER_UNAVAILABLE',
+          provider: 'APTOS_INDEXER',
+          requestId,
+          userId: profile.id,
         });
+        return secureJsonResponse(
+          {
+            status: order.status,
+            isAdFree: false,
+            orderId: order.order_id,
+            error: 'Aptos payment verification is temporarily unavailable.',
+            retryable: true,
+          },
+          { status: 503 },
+          requestId,
+        );
       }
 
       const match = await matchAptosDepositToOrder(order, depositsResult.activities, consumedSet);
@@ -1083,13 +1124,23 @@ export async function GET(req: NextRequest) {
       });
 
       if (!tronResult.success) {
-        return NextResponse.json({
-          status: order.status,
-          isAdFree: false,
-          orderId: order.order_id,
-          message: 'We are temporarily unable to verify TRON payments. Please wait and try again.',
-          retryable: true,
+        await recordPaymentProviderFailure({
+          code: 'PAYMENT_TRON_INDEXER_UNAVAILABLE',
+          provider: 'TRON_INDEXER',
+          requestId,
+          userId: profile.id,
         });
+        return secureJsonResponse(
+          {
+            status: order.status,
+            isAdFree: false,
+            orderId: order.order_id,
+            error: 'TRON payment verification is temporarily unavailable.',
+            retryable: true,
+          },
+          { status: 503 },
+          requestId,
+        );
       }
 
       const match = await matchTronDepositToOrder(order, tronResult.transactions, consumedSet);
@@ -1230,13 +1281,23 @@ export async function GET(req: NextRequest) {
       });
 
       if (!usdcResult.success) {
-        return NextResponse.json({
-          status: order.status,
-          isAdFree: false,
-          orderId: order.order_id,
-          message: 'We are temporarily unable to verify Polygon USDC payments. Please wait and try again.',
-          retryable: true,
+        await recordPaymentProviderFailure({
+          code: 'PAYMENT_POLYGON_USDC_RPC_UNAVAILABLE',
+          provider: 'POLYGON_USDC_RPC',
+          requestId,
+          userId: profile.id,
         });
+        return secureJsonResponse(
+          {
+            status: order.status,
+            isAdFree: false,
+            orderId: order.order_id,
+            error: 'Polygon USDC payment verification is temporarily unavailable.',
+            retryable: true,
+          },
+          { status: 503 },
+          requestId,
+        );
       }
 
       const match = await matchPolygonUsdcTransferToOrder(order, usdcResult.transfers, consumedSet);
@@ -1415,6 +1476,29 @@ export async function GET(req: NextRequest) {
       receivingAddress: order.destination_address,
       fromBlockOffset: 1200,
     });
+
+    if (!onChainUsdtResult.success) {
+      await recordPaymentProviderFailure({
+        code: 'PAYMENT_POLYGON_USDT_RPC_UNAVAILABLE',
+        provider: 'POLYGON_USDT_RPC_FALLBACK_TO_BYBIT',
+        requestId,
+        userId: profile.id,
+        severity: 'warning',
+      });
+    }
+
+    if (onChainUsdtResult.success && onChainUsdtResult.transfers.some((transfer) => !transfer.blockTimestampMs)) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'warning',
+        code: 'PAYMENT_POLYGON_USDT_BLOCK_TIMESTAMP_UNAVAILABLE',
+        message: 'One or more Polygon USDT transfers could not be enriched with a verified block timestamp.',
+        route: '/api/payments/bybit/check',
+        requestId,
+        userId: profile.id,
+        details: { provider: 'POLYGON_USDT_BLOCK_LOOKUP' },
+      });
+    }
 
     if (onChainUsdtResult.success && onChainUsdtResult.transfers.length > 0) {
       const onChainMatch = await matchPolygonUsdtTransferToOrder(
@@ -1751,13 +1835,23 @@ export async function GET(req: NextRequest) {
     });
 
     if (!depositsResult.success) {
-      return NextResponse.json({
-        status: order.status,
-        isAdFree: false,
-        orderId: order.order_id,
-        message: 'We are temporarily unable to verify the payment. Please wait and try again.',
-        retryable: true,
+      await recordPaymentProviderFailure({
+        code: 'PAYMENT_BYBIT_CUSTODIAL_DEPOSITS_UNAVAILABLE',
+        provider: 'BYBIT_CUSTODIAL_DEPOSITS',
+        requestId,
+        userId: profile.id,
       });
+      return secureJsonResponse(
+        {
+          status: order.status,
+          isAdFree: false,
+          orderId: order.order_id,
+          error: 'Payment verification is temporarily unavailable.',
+          retryable: true,
+        },
+        { status: 503 },
+        requestId,
+      );
     }
 
     const deposits = depositsResult.rows || [];
