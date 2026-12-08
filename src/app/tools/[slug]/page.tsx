@@ -611,8 +611,38 @@ export default function UniversalToolPage() {
         ? 'Please click one or more pages in the preview grid to remove'
         : 'Please click one or more pages in the preview grid to extract';
     }
-    if (tool.id === 'split-pdf' && splitMode === 'ranges' && !rangeInput.trim()) {
-      return 'Please enter valid page ranges (e.g. 1-5, 6-10)';
+    if (tool.id === 'split-pdf' && splitMode === 'ranges') {
+      if (!rangeInput.trim()) return 'Please enter valid page ranges (e.g. 1-5, 6-10)';
+      const parts = rangeInput.split(',').map((value) => value.trim());
+      if (parts.length === 0 || parts.some((part) => part.length === 0)) {
+        return 'Enter page ranges such as 1-5, 6-10. Empty ranges are not allowed.';
+      }
+      for (const part of parts) {
+        const match = /^(\\d+)(?:\\s*-\\s*(\\d+))?$/.exec(part);
+        if (!match) {
+          return 'Invalid page range "' + part + '". Use a whole page number or an inclusive range such as 2-5.';
+        }
+        const start = Number(match[1]);
+        const end = Number(match[2] || match[1]);
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > totalPages) {
+          return 'Page range "' + part + '" is invalid. This PDF contains ' + totalPages + ' page(s); ranges must be within 1-' + totalPages + ' and start no later than they end.';
+        }
+      }
+    }
+    if (tool.id === 'split-pdf' && splitMode === 'every-n' && (!Number.isInteger(everyN) || everyN < 1)) {
+      return 'Enter a positive whole number of pages per split part.';
+    }
+    if (tool.id === 'organize-pdf') {
+      if (organizeConfigs.length === 0) return 'Organize PDF has no pages selected. Restore at least one page before processing.';
+      if (organizeConfigs.some((cfg) =>
+        !Number.isInteger(cfg.pageNumber) ||
+        cfg.pageNumber < 1 ||
+        cfg.pageNumber > totalPages ||
+        !Number.isInteger(cfg.rotation) ||
+        cfg.rotation % 90 !== 0
+      )) {
+        return 'Organize PDF contains an invalid page number or rotation. Review the page order and use only 0°, 90°, 180°, or 270° rotations.';
+      }
     }
     if (pageSelectionErrors[tool.id]) return pageSelectionErrors[tool.id];
     if (tool.id === 'pdf-to-jpg' && pdfToJpgScope !== 'all' && pdfToJpgPages.length === 0) return 'Choose at least one valid PDF page to convert.';
@@ -641,18 +671,12 @@ export default function UniversalToolPage() {
   // Execution Handlers per Tool (NO Generic Fallback)
   // ----------------------------------------------------
   const handleProcessTool = async () => {
+    // All cheap input and operation-setting checks must pass before quota is charged.
     if (getDisabledReason()) return;
 
-    // Enforce signup-required setting before execution
-    const access = await assertToolExecutionAccess(tool.id);
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
-    }
-
     setIsProcessing(true);
-    setProgress(10);
-    setProcessingStatus('Preparing document processor...');
+    setProgress(5);
+    setProcessingStatus('Validating uploaded documents...');
 
     try {
       const isNonPdfInputTool = [
@@ -666,6 +690,8 @@ export default function UniversalToolPage() {
         'ocr-pdf',
       ].includes(tool.id);
 
+      // Normalize every selected file before charging a daily run. This rejects
+      // empty, oversized, malformed, or wrong-type inputs without spending quota.
       const freshBuffers = await Promise.all(
         selectedFiles.map(async (f) => {
           const norm = await normalizePdfInput(f, {
@@ -677,6 +703,17 @@ export default function UniversalToolPage() {
           return norm.arrayBuffer;
         })
       );
+
+      // Verify authentication, entitlement, and the per-tool daily allowance
+      // only after input and operation configuration have passed preflight.
+      const access = await assertToolExecutionAccess(tool.id);
+      if (!access.allowed) {
+        alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+        return;
+      }
+
+      setProgress(10);
+      setProcessingStatus('Preparing document processor...');
       const primaryBuf = freshBuffers[0];
       const baseName = sanitizeBaseName(selectedFiles[0]?.name || 'document');
 
