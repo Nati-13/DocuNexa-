@@ -43,40 +43,48 @@ assert.match(accessControlSource, /resolveToolAccessMode\(\{\s*data,\s*error\s*\
 assert.match(accessControlSource, /catch\s*\{[\s\S]*?return 'signup_required';/,
   'Thrown lookup failures must also fail closed');
 
-const toolLayoutSource = readFileSync(
-  resolve(process.cwd(), 'src/components/tools/ToolLayout.tsx'),
+const toolSlugLayoutSource = readFileSync(
+  resolve(process.cwd(), 'src/app/tools/[slug]/layout.tsx'),
   'utf8'
 );
 assert.match(
-  toolLayoutSource,
-  /tool\.category === 'intelligence'/,
-  'PDF Intelligence must be identified as a Pro/Admin-only test category in the workspace UI'
+  accessControlSource,
+  /requiresProTestAccess\(tool\.category\)/,
+  'The server access verifier must apply the Pro test entitlement to the Intelligence category'
 );
 assert.match(
-  toolLayoutSource,
-  /data\.requiresPro === true/,
-  'The workspace must consume the server-provided Pro entitlement requirement'
+  accessControlSource,
+  /hasProTestAccess\(profile,\s*isAdmin\)/,
+  'The server access verifier must allow only active Pro subscribers or administrators'
 );
 assert.match(
-  toolLayoutSource,
-  /typeof data\.allowed === 'boolean'[\s\S]*?setAccessAllowed\(data\.allowed\)/,
-  'The workspace must honor the server decision instead of relying only on the generic access mode'
+  accessControlSource,
+  /code:\s*'PRO_REQUIRED'/,
+  'Signed-in users without an active Pro or admin entitlement must be denied'
 );
 assert.match(
-  toolLayoutSource,
-  /showProLoading[\s\S]*?showProPrompt/,
-  'The Intelligence workspace must stay hidden while access is checked and when access is denied'
+  toolSlugLayoutSource,
+  /requiresProTestAccess\(tool\.category\)/,
+  'The server-rendered tool route must apply the Pro test gate before rendering'
 );
 assert.match(
-  toolLayoutSource,
-  /PRO_REQUIRED[\s\S]*?choose-plan/,
-  'A signed-in non-Pro user must be shown a Pro-plan path rather than a Free-account signup prompt'
+  toolSlugLayoutSource,
+  /const profile = await getCurrentProfile\(\)/,
+  'The page gate must load the server-side profile'
+);
+assert.ok(
+  toolSlugLayoutSource.includes("redirect(`/login?redirect=${encodeURIComponent(returnPath)}`)"),
+  'Visitors without an eligible signed-in profile must be redirected to sign in'
 );
 assert.match(
-  toolLayoutSource,
-  /active Weekly Pro, Monthly Pro, or Yearly Pro subscribers and administrators/,
-  'The guest prompt must accurately state the Pro/Admin entitlement requirement'
+  toolSlugLayoutSource,
+  /hasProTestAccess\(profile,\s*isAdmin\)/,
+  'The page gate must use the shared Pro/Admin entitlement rule'
+);
+assert.ok(
+  toolSlugLayoutSource.includes("redirect(`/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`)"),
+  'Signed-in non-Pro users must be directed to the Pro plan selection flow'
 );
 
 console.log('PASS: tool access policy defaults only on an absent row and fails closed on lookup errors or invalid values.');
-console.log('PASS: PDF Intelligence workspace UI honors Pro/Admin authorization and keeps unverified workspaces locked.');
+console.log('PASS: PDF Intelligence page and execution API enforce the shared Pro/Admin entitlement on the server.');
