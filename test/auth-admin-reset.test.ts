@@ -19,6 +19,7 @@ delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 delete process.env.SUPABASE_SECRET_KEY;
 delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+process.env.PASSWORD_RESET_HASH_SECRET = 'synthetic-offline-password-reset-pepper';
 import {
   generateRecoveryCode,
   isValidRecoveryCodeFormat,
@@ -84,10 +85,14 @@ async function runTests() {
   console.log('\n--- 2. CRYPTOGRAPHIC HASHING (NO PLAINTEXT STORAGE) ---');
 
   const rawCode = '9182XY';
+  const originalPepper = process.env.PASSWORD_RESET_HASH_SECRET;
   const hashed = hashResetSecret(rawCode);
-  assert(typeof hashed === 'string' && hashed.length === 64, 'Code is hashed using SHA-256 (64 hex characters)');
+  assert(typeof hashed === 'string' && hashed.length === 64, 'Recovery code is stored as a 64-character HMAC-SHA256 digest');
   assert(!hashed.includes(rawCode), 'Raw code is NEVER stored or contained in hash');
-  assert(hashResetSecret(rawCode) === hashed, 'SHA-256 hash is deterministic for identical secret');
+  assert(hashResetSecret(rawCode) === hashed, 'HMAC digest is deterministic for identical secret');
+  process.env.PASSWORD_RESET_HASH_SECRET = 'synthetic-offline-alternate-pepper';
+  assert(hashResetSecret(rawCode) !== hashed, 'A database-only attacker cannot validate guesses without the server-only HMAC pepper');
+  process.env.PASSWORD_RESET_HASH_SECRET = originalPepper || 'synthetic-offline-password-reset-pepper';
 
   // --- SECTION 3: REQUEST FLOW & EMAIL ENUMERATION PROTECTION ---
   console.log('\n--- 3. REQUEST FLOW & ENUMERATION RESISTANCE ---');

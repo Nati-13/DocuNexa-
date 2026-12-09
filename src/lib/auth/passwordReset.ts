@@ -44,9 +44,35 @@ export function isValidRecoveryCodeFormat(code: string): boolean {
 }
 
 /**
- * Computes a SHA-256 cryptographic hash of the recovery code or token.
+ * Returns a server-only pepper for recovery-code and reset-token HMACs.
+ * A dedicated value is preferred; the existing Supabase server secret is the
+ * fallback so deployments do not need a new environment variable.
  */
+function getPasswordResetHashPepper(): string {
+  const pepper =
+    process.env.PASSWORD_RESET_HASH_SECRET?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  if (!pepper) {
+    throw new Error('A server-only password reset hashing secret is required.');
+  }
+  return pepper;
+}
+
+/** HMAC-SHA256 prevents offline guessing of the low-entropy recovery code. */
 export function hashResetSecret(secret: string): string {
+  if (typeof secret !== 'string') {
+    throw new Error('Password reset secret must be a string.');
+  }
+  return crypto
+    .createHmac('sha256', getPasswordResetHashPepper())
+    .update(secret.trim())
+    .digest('hex');
+}
+
+/** Legacy digest accepted only to complete still-valid pre-HMAC reset records. */
+function hashLegacyResetSecret(secret: string): string {
   return crypto.createHash('sha256').update(secret.trim()).digest('hex');
 }
 
@@ -161,12 +187,29 @@ export async function requestPasswordReset(
     // Save in database table
     let dbPersisted = false;
     try {
-      // Invalidate existing DB codes
-      await admin
+      // Invalidate all prior pending requests before creating or emailing a new
+      // code. A failed invalidation must not leave an older code usable.
+      const { error: invalidateError } = await admin
         .from('password_resets')
         .update({ used_at: new Date().toISOString() })
         .eq('email', email)
         .is('used_at', null);
+
+      if (invalidateError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'PASSWORD_RESET_PRIOR_CODES_INVALIDATE_FAILED',
+          message: 'Existing password reset requests could not be invalidated before issuing a new code.',
+          route: '/api/auth/reset-password/request',
+          details: { databaseCode: invalidateError.code || 'RESET_INVALIDATION_FAILED' },
+        });
+        return {
+          success: false,
+          error: 'Password reset service is temporarily unavailable. Please try again later.',
+          message: 'Password reset service is temporarily unavailable. Please try again later.',
+        };
+      }
 
       const { error: insertError } = await admin.from('password_resets').insert({
         id: recordId,
@@ -182,9 +225,24 @@ export async function requestPasswordReset(
 
       if (!insertError) {
         dbPersisted = true;
+      } else {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'PASSWORD_RESET_RECORD_INSERT_FAILED',
+          message: 'The new password reset request could not be persisted.',
+          route: '/api/auth/reset-password/request',
+          details: { databaseCode: insertError.code || 'RESET_INSERT_FAILED' },
+        });
       }
     } catch {
-      // Database failure handled below
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_RECORD_PERSIST_EXCEPTION',
+        message: 'The password reset persistence operation threw an exception.',
+        route: '/api/auth/reset-password/request',
+      });
     }
 
     const isTestEnv = process.env.NODE_ENV === 'test';
@@ -379,7 +437,10 @@ export async function verifyRecoveryCode(
 
   // Compare hashes safely
   const storedHash = record.code_hash || record.codeHash;
-  const isMatch = storedHash === codeHash;
+  const isMatch =
+    storedHash === codeHash ||
+    // Backward compatibility for codes issued before HMAC hashing was deployed.
+    storedHash === hashLegacyResetSecret(code);
 
   if (!isMatch) {
     const remaining = maxAttempts - attempts;
@@ -463,6 +524,7 @@ export async function completePasswordReset(
   }
 
   const tokenHash = hashResetSecret(resetToken);
+  const legacyTokenHash = hashLegacyResetSecret(resetToken);
   const now = Date.now();
   let admin: any = null;
   let dbRecord: any = null;
@@ -474,9 +536,10 @@ export async function completePasswordReset(
       .from('password_resets')
       .select('*')
       .eq('email', email)
-      .eq('verification_token_hash', tokenHash)
+      .in('verification_token_hash', [tokenHash, legacyTokenHash])
       .is('used_at', null)
       .gt('expires_at', new Date(now).toISOString())
+      .order('created_at', { ascending: false })
       .limit(1);
 
     if (lookupError) {
@@ -534,7 +597,7 @@ export async function completePasswordReset(
       .update({ used_at: nowIso, verification_token_hash: null })
       .eq('id', record.id)
       .eq('email', email)
-      .eq('verification_token_hash', tokenHash)
+      .eq('verification_token_hash', record.verification_token_hash || tokenHash)
       .is('used_at', null)
       .gt('expires_at', nowIso)
       .select('id, user_id')
