@@ -29,9 +29,9 @@ function AdminAccessUnavailable({ message }: { message: string }) {
         </div>
         <h1 className="text-xl font-bold text-ink">Administrator verification temporarily unavailable</h1>
         <p className="text-xs text-muted">{message} No administrator access has been granted. Retry after the authorization service recovers.</p>
-        <a href="/admin" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
+        <Link href="/admin" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
           Retry verification
-        </a>
+        </Link>
       </div>
     </div>
   );
@@ -109,9 +109,9 @@ export default async function AdminLayout({
           </div>
           <h1 className="text-xl font-bold text-ink">403 — Account access restricted</h1>
           <p className="text-xs text-muted">This account is not eligible for administrator access. No administrative permissions have been granted.</p>
-          <a href="/" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
+          <Link href="/" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
             Return to Home
-          </a>
+          </Link>
         </div>
       </div>
     );
