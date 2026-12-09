@@ -4,6 +4,9 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/admin/audit';
 import { getTicketDetailWithMessages } from '@/lib/support';
 import { calculateTicketSla } from '@/lib/support/sla';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { isMissingSupportTicketsTableError } from '@/lib/support/dbErrors';
+import { guardApiRequest } from '@/lib/security/apiGuard';
 import type { SupportStatus, SupportPriority, Database } from '@/lib/supabase/types';
 
 export const dynamic = 'force-dynamic';
@@ -12,8 +15,16 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['GET'],
+    rateLimitAction: 'admin-support-ticket-detail',
+    maxRequests: 60,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
-    await requireAdmin();
+    const { profile: adminProfile } = await requireAdmin();
     const { id: ticketId } = await params;
 
     if (!ticketId) {
@@ -23,7 +34,12 @@ export async function GET(
     const result = await getTicketDetailWithMessages({
       ticketId,
       isAdmin: true,
+      requestId,
     });
+
+    if (result.statusCode === 503 && !result.legacyFallbackEligible) {
+      return NextResponse.json({ error: 'Support ticket details are temporarily unavailable.' }, { status: 503 });
+    }
 
     if (result.error || !result.ticket) {
       // Read historical submissions written by the pre-canonical audit-log
@@ -37,7 +53,17 @@ export async function GET(
         .limit(1);
 
       if (legacyLookupError) {
-        return NextResponse.json({ error: 'Unable to retrieve support ticket details.' }, { status: 500 });
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_LEGACY_TICKET_LOOKUP_FAILED',
+          message: 'The legacy Admin support-ticket compatibility lookup failed.',
+          route: '/api/admin/support/[id]',
+          requestId,
+          userId: adminProfile.id,
+          details: { databaseCode: legacyLookupError.code || 'LEGACY_TICKET_LOOKUP_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to retrieve support ticket details.' }, { status: 503 });
       }
 
       const legacyRow = legacyRows?.[0];
@@ -90,10 +116,21 @@ export async function GET(
       ticket: result.ticket,
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_SUPPORT_TICKET_DETAIL_REQUEST_FAILED',
+        message: 'The Admin support-ticket detail endpoint failed unexpectedly.',
+        route: '/api/admin/support/[id]',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error fetching support ticket details' },
-      { status: s }
+      { error: status === 500 ? 'Unable to retrieve support ticket details.' : (err.message || 'Access denied.') },
+      { status }
     );
   }
 }
@@ -102,6 +139,15 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['PATCH'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'admin-support-ticket-update',
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
     const { profile: adminProfile } = await requireAdmin();
     const { id: ticketId } = await params;
@@ -143,12 +189,27 @@ export async function PATCH(
     const admin = createAdminSupabaseClient();
     const nowIso = new Date().toISOString();
 
-    // 1. Fetch current ticket to compare changes
-    const { data: existingTicket } = await admin
+    // 1. Fetch current ticket to compare changes. Only a genuine missing
+    // canonical table is allowed to use the legacy audit-log compatibility path.
+    const { data: existingTicket, error: existingTicketError } = await admin
       .from('support_tickets')
       .select('*')
       .eq('id', ticketId)
-      .single();
+      .maybeSingle();
+
+    if (existingTicketError && !isMissingSupportTicketsTableError(existingTicketError)) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_SUPPORT_TICKET_UPDATE_LOOKUP_FAILED',
+        message: 'The Admin support-ticket lookup failed before an update.',
+        route: '/api/admin/support/[id]',
+        requestId,
+        userId: adminProfile.id,
+        details: { databaseCode: existingTicketError.code || 'SUPPORT_TICKET_LOOKUP_FAILED' },
+      });
+      return NextResponse.json({ error: 'Support ticket update is temporarily unavailable.' }, { status: 503 });
+    }
 
     // The live Production schema is older than Staging. Reject fields that
     // do not exist there instead of letting the UI imply that they were saved.
@@ -188,21 +249,43 @@ export async function PATCH(
       updates.assigned_at = assignedTo ? nowIso : null;
     }
 
-    // 3. Update canonical support_tickets table
+    // 3. Update canonical support_tickets only when the canonical row was read.
+    // A real database outage is not permission to switch to the legacy write path.
     let updatedTicket: any = null;
-    try {
-      const { data, error } = await admin
-        .from('support_tickets')
-        .update(updates)
-        .eq('id', ticketId)
-        .select('*')
-        .single();
+    let canonicalUpdateError: any = null;
 
-      if (!error && data) {
-        updatedTicket = data;
+    if (existingTicket) {
+      try {
+        const { data, error } = await admin
+          .from('support_tickets')
+          .update(updates)
+          .eq('id', ticketId)
+          .select('*')
+          .maybeSingle();
+
+        if (error) canonicalUpdateError = error;
+        else if (data) updatedTicket = data;
+      } catch (error) {
+        canonicalUpdateError = error;
       }
-    } catch {
-      // Fallback
+
+      if (canonicalUpdateError && !isMissingSupportTicketsTableError(canonicalUpdateError)) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_TICKET_UPDATE_PERSISTENCE_FAILED',
+          message: 'The canonical Admin support-ticket update failed.',
+          route: '/api/admin/support/[id]',
+          requestId,
+          userId: adminProfile.id,
+          details: { databaseCode: canonicalUpdateError.code || 'SUPPORT_TICKET_UPDATE_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to persist the support ticket update.' }, { status: 503 });
+      }
+
+      if (!updatedTicket && !canonicalUpdateError) {
+        return NextResponse.json({ error: 'Support ticket not found.' }, { status: 404 });
+      }
     }
 
     // 4. Update the legacy fallback record only when it exists, and verify persistence.
@@ -254,11 +337,25 @@ export async function PATCH(
     }
 
     if (!updatedTicket) {
-      const persistenceFailed = Boolean(fallbackLookupError || existingTicket || fallbackRecordFound);
-      return NextResponse.json(
-        { error: persistenceFailed ? 'Unable to persist the support ticket update.' : 'Support ticket not found.' },
-        { status: persistenceFailed ? 500 : 404 }
-      );
+      if (fallbackLookupError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_LEGACY_TICKET_UPDATE_FAILED',
+          message: 'The legacy Admin support-ticket lookup or update failed.',
+          route: '/api/admin/support/[id]',
+          requestId,
+          userId: adminProfile.id,
+          details: {
+            databaseCode: (fallbackLookupError as any)?.code || 'LEGACY_TICKET_UPDATE_FAILED',
+          },
+        });
+        return NextResponse.json({ error: 'Unable to persist the support ticket update.' }, { status: 503 });
+      }
+      if (fallbackRecordFound) {
+        return NextResponse.json({ error: 'Unable to persist the support ticket update.' }, { status: 503 });
+      }
+      return NextResponse.json({ error: 'Support ticket not found.' }, { status: 404 });
     }
 
     // 5. Emit granular audit logs for each changed attribute

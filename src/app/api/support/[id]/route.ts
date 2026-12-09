@@ -40,6 +40,7 @@ export async function GET(
       ticketId,
       customerUserId: profile.id,
       isAdmin: false,
+      requestId,
     });
 
     if (result.error || !result.ticket) {

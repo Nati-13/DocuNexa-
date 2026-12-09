@@ -55,6 +55,7 @@ export async function POST(
       senderChannel: 'web',
       customerUserId: profile.id,
       userEmail: profile.email,
+      requestId,
     });
 
     if (!appendResult.success) {

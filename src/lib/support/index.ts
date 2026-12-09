@@ -1,6 +1,7 @@
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { logAdminAction } from '@/lib/admin/audit';
+import { isMissingSupportTicketsTableError } from './dbErrors';
 import { enqueueTelegramOutboxMessage } from '@/lib/telegram/outbox';
 import { escapeHtml } from '@/lib/telegram/bot';
 import {
@@ -236,6 +237,7 @@ export async function appendTicketMessage(params: {
   agentUserId?: string;
   userEmail?: string;
   customerUserId?: string | null;
+  requestId?: string;
   updateStatus?: SupportStatus;
 }): Promise<{
   success: boolean;
@@ -265,9 +267,27 @@ export async function appendTicketMessage(params: {
     ticketQuery = ticketQuery.eq('user_id', params.customerUserId!);
   }
 
-  const { data: currentTicket, error: fetchErr } = await ticketQuery.single();
+  const { data: currentTicket, error: fetchErr } = await ticketQuery.maybeSingle();
 
-  if (fetchErr || !currentTicket) {
+  if (fetchErr) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_TICKET_OWNER_LOOKUP_FAILED',
+      message: 'The owner-scoped support ticket lookup failed before a message was appended.',
+      route: '/api/support/[id]/messages',
+      requestId: params.requestId,
+      userId: params.customerUserId || params.agentUserId || null,
+      details: { databaseCode: fetchErr.code || 'SUPPORT_TICKET_LOOKUP_FAILED' },
+    });
+    return {
+      success: false,
+      error: 'Support ticket details are temporarily unavailable. Please retry.',
+      statusCode: 503,
+    };
+  }
+
+  if (!currentTicket) {
     return { success: false, error: 'Ticket not found.', statusCode: 404 };
   }
 
@@ -410,21 +430,33 @@ export async function appendTicketMessage(params: {
     }
   }
 
-  const { error: ticketLifecycleUpdateError } = await admin
+  // Reapply the customer ownership predicate to the write itself. The initial
+  // owner-scoped read is not a substitute for a scoped mutation.
+  let lifecycleUpdateQuery = admin
     .from('support_tickets')
     .update(ticketUpdates)
     .eq('id', params.ticketId);
 
-  if (ticketLifecycleUpdateError) {
+  if (params.senderRole === 'customer') {
+    lifecycleUpdateQuery = lifecycleUpdateQuery.eq('user_id', params.customerUserId!);
+  }
+
+  const { data: lifecycleUpdated, error: ticketLifecycleUpdateError } = await lifecycleUpdateQuery
+    .select('id')
+    .maybeSingle();
+
+  if (ticketLifecycleUpdateError || !lifecycleUpdated) {
     // The message itself is already persisted. Do not tell the client to retry
     // and risk duplicate messages; instead surface the partial failure to Admin.
     await recordSystemError({
       source: 'database',
       severity: 'warning',
       code: 'SUPPORT_TICKET_LIFECYCLE_UPDATE_FAILED',
-      message: 'A support message was saved, but its ticket lifecycle update failed.',
+      message: 'A support message was saved, but its owner-scoped ticket lifecycle update could not be confirmed.',
       route: '/api/support/[id]/messages',
+      requestId: params.requestId,
       userId: params.customerUserId || params.agentUserId || null,
+      details: { databaseCode: ticketLifecycleUpdateError?.code || (lifecycleUpdated ? null : 'NO_OWNER_SCOPED_ROW_UPDATED') },
     });
   }
 
@@ -570,7 +602,13 @@ export async function getTicketDetailWithMessages(params: {
   ticketId: string;
   customerUserId?: string | null;
   isAdmin?: boolean;
-}): Promise<{ ticket: UnifiedTicketView | null; error?: string; statusCode?: number }> {
+  requestId?: string;
+}): Promise<{
+  ticket: UnifiedTicketView | null;
+  error?: string;
+  statusCode?: number;
+  legacyFallbackEligible?: boolean;
+}> {
   const admin = createAdminSupabaseClient();
 
   // 1. Fetch ticket
@@ -587,8 +625,33 @@ export async function getTicketDetailWithMessages(params: {
     ticketQuery = ticketQuery.eq('user_id', params.customerUserId);
   }
 
-  const { data: ticket, error: ticketErr } = await ticketQuery.single();
-  if (ticketErr || !ticket) {
+  const { data: ticket, error: ticketErr } = await ticketQuery.maybeSingle();
+  if (ticketErr) {
+    const legacyFallbackEligible = isMissingSupportTicketsTableError(ticketErr);
+    await recordSystemError({
+      source: 'database',
+      severity: legacyFallbackEligible ? 'warning' : 'error',
+      code: legacyFallbackEligible
+        ? 'SUPPORT_TICKET_CANONICAL_TABLE_MISSING'
+        : 'SUPPORT_TICKET_OWNER_DETAIL_LOOKUP_FAILED',
+      message: legacyFallbackEligible
+        ? 'The canonical support ticket table is missing; only the Admin legacy compatibility path may be used.'
+        : 'The owner-scoped support ticket detail query failed.',
+      route: params.isAdmin ? '/api/admin/support/[id]' : '/api/support/[id]',
+      requestId: params.requestId,
+      userId: params.customerUserId || null,
+      details: { databaseCode: ticketErr.code || 'SUPPORT_TICKET_DETAIL_QUERY_FAILED' },
+    });
+    return {
+      ticket: null,
+      error: legacyFallbackEligible
+        ? 'Canonical support ticket storage is unavailable.'
+        : 'Support ticket details are temporarily unavailable.',
+      statusCode: 503,
+      legacyFallbackEligible,
+    };
+  }
+  if (!ticket) {
     // Same response for unknown and non-owned IDs prevents resource enumeration.
     return { ticket: null, error: 'Ticket not found.', statusCode: 404 };
   }
