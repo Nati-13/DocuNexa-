@@ -132,6 +132,43 @@ async function run() {
     setMockAdminSupabaseClient(null);
   }
 
+  const previousConsoleError = console.error;
+  const auditFailureLogs: string[] = [];
+  console.error = (...args: unknown[]) => {
+    auditFailureLogs.push(args.map((value) => String(value)).join(' '));
+  };
+  setMockAdminSupabaseClient({
+    from: (table: string) => {
+      assert.equal(table, 'admin_audit_logs');
+      return {
+        insert: async () => ({
+          error: {
+            code: 'DB_DENIED',
+            message: 'private@example.com secret=PRIVATE_DB_ERROR_SENTINEL',
+          },
+        }),
+      };
+    },
+  } as any);
+
+  try {
+    const failedAudit = await logAdminAction({
+      adminUserId: '00000000-0000-4000-8000-000000000001',
+      action: 'user_password_recovery_initiated',
+      reason: 'Safe action reason',
+    });
+    assert.equal(failedAudit.success, false);
+    assert.equal(failedAudit.error, 'Administrative audit persistence is unavailable.');
+    assert.equal(auditFailureLogs.some((line) => line.includes('DB_DENIED')), true,
+      'A safe database error code should remain available for operations.');
+    assert.equal(auditFailureLogs.join('\n').includes('private@example.com'), false);
+    assert.equal(auditFailureLogs.join('\n').includes('PRIVATE_DB_ERROR_SENTINEL'), false);
+    assert.equal(failedAudit.error.includes('PRIVATE_DB_ERROR_SENTINEL'), false);
+  } finally {
+    setMockAdminSupabaseClient(null);
+    console.error = previousConsoleError;
+  }
+
   const root = process.cwd();
   const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
   const adminAnalytics = read('src/app/api/admin/analytics/route.ts');
