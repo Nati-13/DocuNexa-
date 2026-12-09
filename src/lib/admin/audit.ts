@@ -35,23 +35,38 @@ export interface AuditLogParams {
 }
 
 /**
- * Sanitizes metadata to guarantee that no secret keys or credentials are ever recorded into audit logs.
+ * Keep raw credentials and direct contact identifiers out of durable audit metadata.
+ * Recurse through arrays/objects because update payloads may nest user-supplied values.
  */
-function sanitizeMetadata(metadata?: Record<string, any>): Json {
-  if (!metadata || typeof metadata !== 'object') return {};
+function redactAuditText(value: string): string {
+  return value
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[REDACTED_EMAIL]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/\b(?:sb_secret_|sk_live_|sk_test_)[A-Za-z0-9_-]{8,}/g, '[REDACTED_CREDENTIAL]')
+    .replace(/\beyJ[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/(password|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+    .slice(0, 1000);
+}
 
-  const sanitized: Record<string, any> = {};
+function sanitizeAuditValue(value: unknown): Json {
+  if (typeof value === 'string') return redactAuditText(value);
+  if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
+  if (Array.isArray(value)) return value.slice(0, 100).map(sanitizeAuditValue);
+  if (value && typeof value === 'object') {
+    return sanitizeMetadata(value as Record<string, unknown>);
+  }
+  return null;
+}
+
+function sanitizeMetadata(metadata?: Record<string, unknown>): Json {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {};
+
+  const sanitized: Record<string, Json> = {};
   const forbiddenPatterns = [/secret/i, /key/i, /password/i, /token/i, /credential/i, /auth/i];
 
-  for (const [k, v] of Object.entries(metadata)) {
-    const isSensitive = forbiddenPatterns.some((pattern) => pattern.test(k));
-    if (isSensitive) {
-      sanitized[k] = '[REDACTED]';
-    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
-      sanitized[k] = sanitizeMetadata(v);
-    } else {
-      sanitized[k] = v;
-    }
+  for (const [key, value] of Object.entries(metadata).slice(0, 100)) {
+    const isSensitive = forbiddenPatterns.some((pattern) => pattern.test(key));
+    sanitized[key.slice(0, 100)] = isSensitive ? '[REDACTED]' : sanitizeAuditValue(value);
   }
 
   return sanitized as Json;
@@ -73,7 +88,7 @@ export async function logAdminAction(params: AuditLogParams): Promise<{ success:
       target_payment_id: params.targetPaymentId || null,
       target_coupon_id: params.targetCouponId || null,
       metadata: cleanMeta,
-      reason: params.reason || null,
+      reason: params.reason ? redactAuditText(params.reason) : null,
       created_at: new Date().toISOString(),
     });
 
