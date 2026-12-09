@@ -46,7 +46,9 @@ export default function AdminSupportInboxPage() {
   const [tickets, setTickets] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<any>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [agentsError, setAgentsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -94,14 +96,14 @@ export default function AdminSupportInboxPage() {
   }, []);
 
   const fetchAgents = useCallback(async () => {
+    setAgentsError(null);
     try {
       const res = await fetch('/api/admin/support/agents');
-      if (res.ok) {
-        const data = await res.json();
-        setAgents(data.agents || []);
-      }
-    } catch {
-      // Non-blocking
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load the support-agent directory.');
+      setAgents(data.agents || []);
+    } catch (error: any) {
+      setAgentsError(error?.message || 'Unable to load the support-agent directory.');
     }
   }, []);
 
@@ -129,6 +131,7 @@ export default function AdminSupportInboxPage() {
 
   const fetchTickets = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
@@ -138,15 +141,15 @@ export default function AdminSupportInboxPage() {
       if (channelFilter !== 'all') params.set('channel', channelFilter);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
 
-      const res = await fetch(`/api/admin/support?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load tickets');
-      const data = await res.json();
+      const res = await fetch('/api/admin/support?' + params.toString());
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load support tickets. Please retry.');
       setTickets(data.tickets || []);
       if (data.metrics) {
         setMetrics(data.metrics);
       }
-    } catch {
-      // Error
+    } catch (error: any) {
+      setListError(error?.message || 'Unable to load support tickets. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -625,9 +628,23 @@ export default function AdminSupportInboxPage() {
         </select>
       </div>
 
+      {agentsError && (
+        <div role="alert" className="mb-3 p-3 rounded-md border border-amber-300 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+          Support-agent directory unavailable: {agentsError}
+          <button type="button" onClick={() => fetchAgents()} className="ml-2 underline font-semibold">Retry</button>
+        </div>
+      )}
+
       {/* Tickets Table */}
       <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
-        {loading ? (
+        {listError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{listError}</p>
+            <button type="button" onClick={() => fetchTickets()} className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper">
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center space-y-2">
             <Loader2 className="animate-spin text-brand mx-auto" size={24} />
             <p className="text-xs text-muted">Loading support tickets...</p>
