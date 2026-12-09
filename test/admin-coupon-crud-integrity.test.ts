@@ -24,6 +24,12 @@ assert.match(item, /ADMIN_COUPON_DELETE_RPC_INVALID_RESPONSE/);
 assert.doesNotMatch(create, /const \{ data: existingCoupon \} = await admin/);
 assert.doesNotMatch(item, /if \(fetchErr \|\| !existingCoupon\)/);
 
+assert.match(create, /parseOptionalIsoDate\(body\?\.startsAt\)/);
+assert.match(create, /typeof body\?\.active !== 'boolean'/);
+assert.match(create, /parsePositiveIntegerOrNull\(body\?\.maxRedemptions\)/);
+assert.doesNotMatch(create, /Boolean\(body\.active\)/);
+assert.doesNotMatch(create, /parseInt\(body\.maxRedemptionsPerUser, 10\)/);
+
 console.log('PASS: coupon duplicate lookup failures cannot be mistaken for no existing coupon.');
 console.log('PASS: coupon update database failures do not become false 404 results.');
 console.log('PASS: coupon create/update/delete writes and atomic delete failures are guarded and tracked.');

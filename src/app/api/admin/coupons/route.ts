@@ -15,6 +15,32 @@ import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
+function parseOptionalIsoDate(value: unknown): { valid: boolean; value: string | null } {
+  if (value === undefined || value === null || value === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return { valid: false, value: null };
+  }
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: new Date(timestamp).toISOString() };
+}
+
+function parsePositiveIntegerOrNull(value: unknown): { valid: boolean; value: number | null } {
+  if (value === null || value === '') return { valid: true, value: null };
+  const raw = typeof value === 'number'
+    ? String(value)
+    : typeof value === 'string' ? value.trim() : '';
+  if (!/^[1-9][0-9]*$/.test(raw)) return { valid: false, value: null };
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return { valid: false, value: null };
+  return { valid: true, value: parsed };
+}
+
+
 export async function GET(req: NextRequest) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
@@ -142,22 +168,39 @@ export async function POST(req: NextRequest) {
     const rawCode = body?.code;
     const discountType: CouponDiscountType = body?.discountType;
     const rawDiscountValue = body?.discountValue;
-    const startsAt = body?.startsAt ? new Date(body.startsAt).toISOString() : null;
-    const expiresAt = body?.expiresAt ? new Date(body.expiresAt).toISOString() : null;
-    const maxRedemptions =
-      body?.maxRedemptions !== undefined && body?.maxRedemptions !== null && body?.maxRedemptions !== ''
-        ? parseInt(body.maxRedemptions, 10)
-        : null;
-    const maxRedemptionsPerUser =
-      body?.maxRedemptionsPerUser !== undefined && body?.maxRedemptionsPerUser !== null
-        ? Math.max(1, parseInt(body.maxRedemptionsPerUser, 10))
-        : 1;
-    const rawMaxUniqueUsers = body?.maxUniqueUsers ?? body?.max_unique_users;
-    const maxUniqueUsers =
-      rawMaxUniqueUsers !== undefined && rawMaxUniqueUsers !== null && rawMaxUniqueUsers !== ''
-        ? parseInt(rawMaxUniqueUsers, 10)
-        : null;
-    const active = body?.active !== undefined ? Boolean(body.active) : true;
+    const startDateValue = parseOptionalIsoDate(body?.startsAt);
+    const expiryDateValue = parseOptionalIsoDate(body?.expiresAt);
+    if (!startDateValue.valid || !expiryDateValue.valid) {
+      return secureJsonResponse(
+        { error: 'Start and expiration dates must be valid date strings or empty.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+    const startsAt = startDateValue.value;
+    const expiresAt = expiryDateValue.value;
+
+    const maxRedemptionsResult = parsePositiveIntegerOrNull(body?.maxRedemptions);
+    const maxUniqueUsersResult = parsePositiveIntegerOrNull(body?.maxUniqueUsers ?? body?.max_unique_users);
+    const perUserResult = body?.maxRedemptionsPerUser === undefined || body?.maxRedemptionsPerUser === null
+      ? { valid: true, value: 1 }
+      : parsePositiveIntegerOrNull(body.maxRedemptionsPerUser);
+    if (!maxRedemptionsResult.valid || !maxUniqueUsersResult.valid || !perUserResult.valid ||
+      perUserResult.value === null) {
+      return secureJsonResponse(
+        { error: 'Redemption limits must be positive whole numbers or empty where unlimited is supported.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+    const maxRedemptions = maxRedemptionsResult.value;
+    const maxRedemptionsPerUser = perUserResult.value;
+    const maxUniqueUsers = maxUniqueUsersResult.value;
+
+    if (body?.active !== undefined && typeof body.active !== 'boolean') {
+      return secureJsonResponse({ error: 'Active must be a boolean value.' }, { status: 400 }, requestId);
+    }
+    const active = body?.active ?? true;
     const rawApplicablePlans = body?.applicablePlanIds ?? body?.applicable_plan_ids;
 
     // 1. Code normalization & format validation

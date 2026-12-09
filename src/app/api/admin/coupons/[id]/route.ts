@@ -64,9 +64,12 @@ export async function PATCH(
     const updates: Database['public']['Tables']['coupons']['Update'] = {};
     const auditActions: string[] = [];
 
-    // Active state toggle
+    // Active state toggle. Do not coerce string values such as "false".
     if (body.active !== undefined) {
-      const newActive = Boolean(body.active);
+      if (typeof body.active !== 'boolean') {
+        return secureJsonResponse({ error: 'Active must be a boolean value.' }, { status: 400 }, requestId);
+      }
+      const newActive = body.active;
       if (newActive !== existingCoupon.active) {
         updates.active = newActive;
         auditActions.push(newActive ? 'coupon_reactivated' : 'coupon_deactivated');
@@ -75,7 +78,11 @@ export async function PATCH(
 
     // Expiration update
     if (body.expiresAt !== undefined) {
-      const newExpiresAt = body.expiresAt ? new Date(body.expiresAt).toISOString() : null;
+      const expiration = parseOptionalIsoDate(body.expiresAt);
+      if (!expiration.valid) {
+        return secureJsonResponse({ error: 'Expiration date must be a valid date string or empty.' }, { status: 400 }, requestId);
+      }
+      const newExpiresAt = expiration.value;
       if (newExpiresAt && existingCoupon.starts_at && new Date(existingCoupon.starts_at) >= new Date(newExpiresAt)) {
         return NextResponse.json(
           { error: 'Expiration date must be after start date.' },
@@ -87,43 +94,30 @@ export async function PATCH(
 
     // Max redemptions update
     if (body.maxRedemptions !== undefined) {
-      const maxR = body.maxRedemptions !== null && body.maxRedemptions !== ''
-        ? parseInt(body.maxRedemptions, 10)
-        : null;
-      if (maxR !== null && (isNaN(maxR) || maxR <= 0)) {
-        return NextResponse.json(
-          { error: 'Max redemptions must be a positive integer or null.' },
-          { status: 400 }
-        );
+      const parsedMax = parsePositiveIntegerOrNull(body.maxRedemptions);
+      if (!parsedMax.valid) {
+        return secureJsonResponse({ error: 'Max redemptions must be a positive whole number or null.' }, { status: 400 }, requestId);
       }
-      updates.max_redemptions = maxR;
+      updates.max_redemptions = parsedMax.value;
     }
 
     // Per-user limit update
     if (body.maxRedemptionsPerUser !== undefined) {
-      const perUser = parseInt(body.maxRedemptionsPerUser, 10);
-      if (isNaN(perUser) || perUser <= 0) {
-        return NextResponse.json(
-          { error: 'Max redemptions per user must be a positive integer.' },
-          { status: 400 }
-        );
+      const parsedPerUser = parsePositiveIntegerOrNull(body.maxRedemptionsPerUser);
+      if (!parsedPerUser.valid || parsedPerUser.value === null) {
+        return secureJsonResponse({ error: 'Max redemptions per user must be a positive whole number.' }, { status: 400 }, requestId);
       }
-      updates.max_redemptions_per_user = perUser;
+      updates.max_redemptions_per_user = parsedPerUser.value;
     }
 
     // Max unique users update
     const rawMaxUniqueUsers = body.maxUniqueUsers !== undefined ? body.maxUniqueUsers : body.max_unique_users;
     if (rawMaxUniqueUsers !== undefined) {
-      const maxU = rawMaxUniqueUsers !== null && rawMaxUniqueUsers !== ''
-        ? parseInt(rawMaxUniqueUsers, 10)
-        : null;
-      if (maxU !== null && (isNaN(maxU) || maxU <= 0)) {
-        return NextResponse.json(
-          { error: 'Maximum unique users must be a positive integer or null.' },
-          { status: 400 }
-        );
+      const parsedMaxUniqueUsers = parsePositiveIntegerOrNull(rawMaxUniqueUsers);
+      if (!parsedMaxUniqueUsers.valid) {
+        return secureJsonResponse({ error: 'Maximum unique users must be a positive whole number or null.' }, { status: 400 }, requestId);
       }
-      updates.max_unique_users = maxU;
+      updates.max_unique_users = parsedMaxUniqueUsers.value;
     }
 
     // Discount value update
