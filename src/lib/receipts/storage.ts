@@ -49,6 +49,19 @@ export class InMemoryReceiptStorageAdapter implements ReceiptStorageAdapter {
  * Server-only Supabase private bucket storage adapter.
  * Never exposes public URLs or service credentials to clients.
  */
+function isMissingPrivateReceiptObjectError(error: any): boolean {
+  // Supabase's current Storage error model uses NoSuchKey (404). The legacy
+  // response shape may expose not_found/httpStatusCode instead. Do not treat
+  // NoSuchBucket, AccessDenied, or service errors as a missing PDF.
+  const code = [
+    error?.error,
+    error?.code,
+    error?.name,
+  ].find((value) => typeof value === 'string') as string | undefined;
+  const status = Number(error?.statusCode ?? error?.status ?? error?.httpStatusCode);
+  return code === 'NoSuchKey' || code === 'not_found' || (!code && status === 404);
+}
+
 export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapter {
   constructor(
     private readonly adminSupabase: any,
@@ -117,6 +130,22 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
     }
 
     if (error) {
+      if (isMissingPrivateReceiptObjectError(error)) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'warning',
+          code: 'RECEIPT_STORAGE_OBJECT_MISSING',
+          message: 'A receipt record references a private PDF object that is not present in storage.',
+          route: '/internal/receipt-storage',
+          details: {
+            storageCode: typeof error.statusCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.statusCode)
+              ? error.statusCode
+              : 'NoSuchKey',
+          },
+        });
+        return null;
+      }
+
       await recordSystemError({
         source: 'database',
         severity: 'error',
