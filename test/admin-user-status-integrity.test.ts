@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 assert.match(source, /maxBodyBytes: 4 \* 1024/);
-assert.match(source, /payload && typeof payload === 'object' && !Array\.isArray\(payload\)/);
+assert.match(source, /if \(!payload \|\| typeof payload !== 'object' \|\| Array\.isArray\(payload\)\)/);
 assert.match(source, /typeof body\.reason === 'string'/);
 assert.match(source, /body\.confirm === true/);
 assert.match(source, /\.maybeSingle\(\)/,
