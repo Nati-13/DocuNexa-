@@ -40,7 +40,28 @@ export default async function AdminLayout({
     redirect('/accept-terms?redirect=/admin');
   }
 
-  const isAdmin = await isUserAdmin(profile.id);
+  let isAdmin = false;
+  try {
+    isAdmin = await isUserAdmin(profile.id);
+  } catch (error: any) {
+    if (error?.statusCode !== 503) throw error;
+    return (
+      <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">
+        <div role="alert" className="max-w-md w-full p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-900 shadow-subtle space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900 flex items-center justify-center text-amber-700 dark:text-amber-300">
+            <ShieldAlert size={24} />
+          </div>
+          <h1 className="text-xl font-bold text-ink">Administrator access temporarily unavailable</h1>
+          <p className="text-xs text-muted">
+            DocuNexa could not verify your administrator membership because an authorization service is unavailable. No administrator access has been granted. Please retry after the service recovers.
+          </p>
+          <a href="/admin" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
+            Retry verification
+          </a>
+        </div>
+      </div>
+    );
+  }
   if (!isAdmin) {
     return (
       <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">

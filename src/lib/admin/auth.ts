@@ -1,5 +1,26 @@
 import { getCurrentProfile, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { Profile } from '@/lib/supabase/types';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
+
+async function adminAuthorizationUnavailable(input: {
+  userId?: string;
+  code: string;
+  message: string;
+  databaseCode?: string;
+}): Promise<never> {
+  await recordSystemError({
+    source: 'database',
+    severity: 'critical',
+    code: input.code,
+    message: input.message,
+    route: '/admin',
+    userId: input.userId,
+    details: input.databaseCode ? { databaseCode: input.databaseCode } : undefined,
+  });
+  const error = new Error('Administrator authorization cannot be verified right now.');
+  (error as Error & { statusCode?: number }).statusCode = 503;
+  throw error;
+}
 
 export interface AdminAuthResult {
   isAdmin: boolean;
@@ -14,25 +35,55 @@ export interface AdminAuthResult {
  */
 export async function isUserAdmin(userId: string): Promise<boolean> {
   if (!userId) return false;
+
   try {
     const admin = createAdminSupabaseClient();
-    const { data, error } = await admin
+    const { data: membership, error: membershipError } = await admin
       .from('admin_users')
       .select('user_id')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) return false;
-
-    // Verify email is confirmed
-    const { data: userData } = await admin.auth.admin.getUserById(userId);
-    if (!userData?.user || !userData.user.email_confirmed_at) {
-      return false;
+    if (membershipError) {
+      return adminAuthorizationUnavailable({
+        userId,
+        code: 'ADMIN_MEMBERSHIP_LOOKUP_FAILED',
+        message: 'The Admin membership database lookup failed.',
+        databaseCode: membershipError.code || 'ADMIN_MEMBERSHIP_LOOKUP_FAILED',
+      });
     }
 
-    return true;
-  } catch {
-    return false;
+    // A genuinely absent membership row is an authorization denial, not a service error.
+    if (!membership) return false;
+
+    // Verify the server-managed Auth record and confirmed email.
+    const { data: userData, error: authError } = await admin.auth.admin.getUserById(userId);
+    if (authError) {
+      return adminAuthorizationUnavailable({
+        userId,
+        code: 'ADMIN_AUTH_METADATA_LOOKUP_FAILED',
+        message: 'The Admin Auth metadata lookup failed.',
+        databaseCode: (authError as any).code || 'ADMIN_AUTH_LOOKUP_FAILED',
+      });
+    }
+    if (!userData?.user) {
+      return adminAuthorizationUnavailable({
+        userId,
+        code: 'ADMIN_AUTH_RECORD_MISSING',
+        message: 'An Admin membership row exists but its Auth user record is missing.',
+        databaseCode: 'ADMIN_AUTH_RECORD_MISSING',
+      });
+    }
+
+    return Boolean(userData.user.email_confirmed_at);
+  } catch (cause) {
+    if ((cause as { statusCode?: number })?.statusCode === 503) throw cause;
+    return adminAuthorizationUnavailable({
+      userId,
+      code: 'ADMIN_AUTHORIZATION_CHECK_EXCEPTION',
+      message: 'The Admin authorization check threw an unexpected exception.',
+      databaseCode: cause instanceof Error ? cause.name : 'UNKNOWN',
+    });
   }
 }
 
