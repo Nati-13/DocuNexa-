@@ -66,7 +66,6 @@ export default async function AdminLayout({
         details: { authCode: (error as any).code || 'AUTH_SESSION_LOOKUP_FAILED' },
       });
       return <AdminAccessUnavailable message="Authentication status could not be verified." />;
-    }
     } else {
       sessionUser = data?.user || null;
     }

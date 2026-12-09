@@ -120,7 +120,6 @@ export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: s
       const unavailable = new Error('Authentication service is temporarily unavailable.');
       (unavailable as Error & { statusCode?: number }).statusCode = 503;
       throw unavailable;
-    }
     } else {
       user = data?.user || null;
     }
