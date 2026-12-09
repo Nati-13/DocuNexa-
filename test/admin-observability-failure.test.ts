@@ -100,6 +100,9 @@ async function run() {
         nested: { targetEmail: 'customer@example.com', note: 'Keep this audit context.' },
         values: ['array@example.com', 'ordinary value'],
         apiKey: 'sb_secret_abcdefghijklmnop',
+        'customer@example.com': 'Key names are redacted too.',
+        circular: (() => { const item: Record<string, unknown> = {}; item.self = item; return item; })(),
+        deep: { child: { child: { child: { child: { child: { child: { child: { child: 'too deep' } } } } } } },
       },
     });
 
@@ -121,6 +124,10 @@ async function run() {
     assert.equal(storedAudit.metadata.apiKey, '[REDACTED]');
     assert.equal(storedAudit.reason.includes('[REDACTED_EMAIL]'), true);
     assert.equal(storedAudit.reason.includes('Bearer [REDACTED]'), true);
+
+    assert.equal(storedAudit.metadata['[REDACTED_EMAIL]'], 'Key names are redacted too.');
+    assert.equal(storedAudit.metadata.circular.self, '[CIRCULAR]');
+    assert.equal(storedAudit.metadata.deep.child.child.child.child.child.child.child.child, '[MAX_DEPTH]');
   } finally {
     setMockAdminSupabaseClient(null);
   }
