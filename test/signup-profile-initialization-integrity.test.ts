@@ -16,6 +16,7 @@ assert.match(signup, /SIGNUP_PROFILE_UPSERT_FAILED_TRIGGER_VERIFIED/);
 assert.match(signup, /\.from\('profiles'\)[\s\S]*\.eq\('id', userId\)[\s\S]*\.maybeSingle\(\)/);
 assert.match(signup, /SIGNUP_PROFILE_INITIALIZATION_FAILED/);
 assert.match(signup, /admin\.auth\.admin\.deleteUser\(userId\)/);
+assert.match(signup, /catch \(cleanupError: unknown\)[\s\S]*cleanupError instanceof Error/);
 assert.match(signup, /registration_failed: true/);
 assert.match(signup, /PROFILE_INITIALIZATION_FAILED/);
 assert.match(signup, /manualReviewRequired/);

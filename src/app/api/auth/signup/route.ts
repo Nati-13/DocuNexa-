@@ -257,7 +257,7 @@ export async function POST(req: Request) {
           const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
           if (deleteError) throw deleteError;
           accountDeleted = true;
-        } catch {
+        } catch (cleanupError: unknown) {
           await recordSystemError({
             source: 'database',
             severity: 'critical',
