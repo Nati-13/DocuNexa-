@@ -1,0 +1,57 @@
+name: DocuNexa Critical Dependency Remediation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cross-spawn-critical-remediation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-spawn-critical-remediation
+  cancel-in-progress: true
+
+jobs:
+  validate-remediation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Verify patched package in the committed lockfile
+        run: |
+          node <<'NODE'
+          const lock = require('./package-lock.json');
+          const entries = Object.entries(lock.packages || {}).filter(([name]) =>
+            name === 'node_modules/cross-spawn' || name.endsWith('/node_modules/cross-spawn')
+          );
+          if (!entries.length) throw new Error('cross-spawn was not found in package-lock.json');
+          for (const [name, pkg] of entries) {
+            console.log(name, pkg.version, pkg.resolved);
+            const [major, minor, patch] = pkg.version.split('.').map(Number);
+            const fixed = major > 7 || (major === 7 && (minor > 1 || (minor === 1 && patch >= 2)));
+            if (!fixed) throw new Error(`Unpatched cross-spawn remains: ${pkg.version}`);
+          }
+          NODE
+      - name: Install exactly from the committed lockfile
+        run: npm ci
+      - name: Confirm installed cross-spawn versions
+        run: npm ls cross-spawn --all
+      - name: Fail if critical npm advisories remain
+        run: npm audit --audit-level=critical
+      - name: Environment isolation regression
+        run: npm test -- environment-isolation
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
