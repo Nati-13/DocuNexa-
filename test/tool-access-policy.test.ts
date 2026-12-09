@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { resolveToolAccessMode } from '../src/lib/tools/toolAccessPolicy';
+import { ALL_TOOLS } from '../src/config/tools';
 import {
   buildPlanSelectionReturnTarget,
   getPdfIntelligenceReturnPath,
@@ -109,6 +110,23 @@ const freeProfile = {
   plan: 'free',
   subscription_expires_at: null,
 } as Parameters<typeof hasProTestAccess>[0];
+
+const expectedIntelligenceToolIds = [
+  'ai-summarizer',
+  'translate-pdf',
+  'pdf-to-markdown',
+  'ai-pdf-translator',
+  'ai-humanizer',
+  'ai-writing-detector',
+  'chat-with-pdf',
+  'pdf-accessibility-checker',
+];
+const actualIntelligenceToolIds = ALL_TOOLS
+  .filter((tool) => tool.category === 'intelligence')
+  .map((tool) => tool.id)
+  .sort();
+assert.deepEqual(actualIntelligenceToolIds, [...expectedIntelligenceToolIds].sort(),
+  'Every currently registered PDF Intelligence tool must remain in the shared Pro/Admin category.');
 
 assert.equal(requiresProTestAccess('intelligence'), true);
 assert.equal(requiresProTestAccess(' Intelligence '), true);
