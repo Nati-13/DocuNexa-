@@ -251,12 +251,13 @@ export async function POST(req: Request) {
 
         // Attempt to remove the incomplete Auth account. If deletion itself
         // fails, apply the server-managed registration_failed ban used by login.
-        let cleanupConfirmed = false;
+        let accountDeleted = false;
+        let accountQuarantined = false;
         try {
           const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
           if (deleteError) throw deleteError;
-          cleanupConfirmed = true;
-        } catch (cleanupError: any) {
+          accountDeleted = true;
+        } catch {
           await recordSystemError({
             source: 'database',
             severity: 'critical',
@@ -277,7 +278,7 @@ export async function POST(req: Request) {
               },
             });
             if (flagError) throw flagError;
-            cleanupConfirmed = true;
+            accountQuarantined = true;
           } catch (flagError: any) {
             await recordSystemError({
               source: 'database',
@@ -296,7 +297,10 @@ export async function POST(req: Request) {
           {
             error: 'Account registration could not be completed because its profile could not be verified. Please try again or contact support.',
             code: 'PROFILE_INITIALIZATION_FAILED',
-            ...(cleanupConfirmed ? {} : { manualReviewRequired: true }),
+            ...(accountDeleted ? {} : {
+              manualReviewRequired: true,
+              accountQuarantined,
+            }),
           },
           { status: 503 },
           requestId,
