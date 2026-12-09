@@ -56,6 +56,7 @@ export const TEST_SUITES = [
   'test/analytics-country-names.test.ts',
   'test/support-ticket-list-failure.test.ts',
   'test/server-error-instrumentation.test.ts',
+  'test/current-profile-auth-failure.test.ts',
   'test/brand-palette.test.ts',
   'test/brand-atmosphere.test.ts',
   'test/coming-soon-tools.test.ts',
