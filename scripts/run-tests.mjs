@@ -49,6 +49,7 @@ export const TEST_SUITES = [
   'test/admin-membership-outage-integrity.test.ts',
   'test/admin-guard-session-integrity.test.ts',
   'test/supabase-public-private-key-boundary.test.ts',
+  'test/server-only-test-loader.test.ts',
   'test/signup-profile-initialization-integrity.test.ts',
   'test/admin-analytics-read-integrity.test.ts',
   'test/analytics-visitor-ip-integrity.test.ts',
@@ -220,7 +221,12 @@ function runTests() {
 
     process.stdout.write(`⏳ ${progress} Running ${suiteName}... `);
 
-    const result = spawnSync(process.execPath, [tsxCli, suite], {
+    const result = spawnSync(process.execPath, [
+      '--import',
+      path.resolve(projectRoot, 'scripts/register-test-server-only-loader.mjs'),
+      tsxCli,
+      suite,
+    ], {
       cwd: projectRoot,
       env: testEnv,
       stdio: 'pipe',
