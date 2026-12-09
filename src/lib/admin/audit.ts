@@ -65,7 +65,7 @@ function sanitizeAuditValue(value: unknown, depth: number, seen: WeakSet<object>
   }
 
   if (value && typeof value === 'object') {
-    return sanitizeMetadata(value as Record<string, unknown>, depth + 1, seen);
+    return sanitizeMetadata(value as Record<string, unknown>, depth, seen);
   }
 
   return null;
