@@ -6,6 +6,8 @@ const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'src/lib/receipts/serverIntegration.ts'), 'utf8');
 const cron = fs.readFileSync(path.join(root, 'src/app/api/cron/maintenance/route.ts'), 'utf8');
 const storage = fs.readFileSync(path.join(root, 'src/lib/receipts/storage.ts'), 'utf8');
+const receiptService = fs.readFileSync(path.join(root, 'src/lib/receipts/receiptService.ts'), 'utf8');
+const downloadRoute = fs.readFileSync(path.join(root, 'src/app/api/account/receipts/[receiptId]/download/route.ts'), 'utf8');
 
 assert.match(source, /RECEIPT_CONFIRMED_ORDER_LOOKUP_FAILED/);
 assert.match(source, /RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED/);

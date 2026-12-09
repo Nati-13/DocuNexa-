@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 process.env.DOCUNEXA_TEST_ENV = 'true';
+process.env.DOCUNEXA_RECEIPT_STORAGE_BUCKET = 'docunexa-payment-receipts';
 
 import { SupabasePrivateReceiptStorageAdapter } from '../src/lib/receipts/storage';
 import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
