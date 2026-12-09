@@ -31,7 +31,16 @@ assert.match(list, /\.in\('user_id', userIds\)/,
   'Related payment and redemption summaries must stay limited to the current profile page.');
 assert.match(list, /lastLogin: lastLoginMap\[u\.id\] \?\? null/,
   'Unknown last-login metadata must remain null, not be replaced with profile updated_at.');
+assert.match(list, /lastLoginStatus: authLookupFailureUserIds\.has\(u\.id\) \? 'unavailable' : 'available'/,
+  'An Auth lookup failure must be distinguishable from a user who never signed in.');
 assert.doesNotMatch(list, /lastLogin: lastLoginMap\[u\.id\] \|\| u\.updated_at/);
+
+const usersPage = read('src/app/admin/users/page.tsx');
+assert.match(usersPage, /const \[listError, setListError\] = useState<string \| null>\(null\)/);
+assert.match(usersPage, /setListError\(error\?\.message \|\| 'Unable to load user records\. Please retry\.'\)/);
+assert.match(usersPage, /u\.lastLoginStatus === 'unavailable'[\s\S]*'Unavailable'[\s\S]*'Never'/,
+  'The UI must show Unavailable for failed Auth lookups and reserve Never for confirmed null last-login timestamps.');
+assert.match(usersPage, /onClick=\{\(\) => fetchUsers\(\)\}[\s\S]*Retry/);
 
 console.log('PASS: Admin user detail does not hide profile/Auth/payment/redemption/audit query failures.');
 console.log('PASS: Admin user list does not synthesize financial totals from failed related queries.');

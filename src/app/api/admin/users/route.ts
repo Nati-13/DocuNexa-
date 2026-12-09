@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
     // Auth metadata is optional for the directory, but a failed lookup must be
     // visible and must never be substituted with profiles.updated_at.
     const lastLoginMap: Record<string, string | null> = {};
-    let authLookupFailures = 0;
+    const authLookupFailureUserIds = new Set<string>();
     if (userIds.length > 0) {
       const authLookupResults = await Promise.allSettled(
         userIds.map(async (uid) => {
@@ -137,15 +137,15 @@ export async function GET(req: NextRequest) {
         }),
       );
 
-      for (const lookup of authLookupResults) {
+      authLookupResults.forEach((lookup, index) => {
         if (lookup.status === 'fulfilled') {
           lastLoginMap[lookup.value.uid] = lookup.value.lastSignInAt;
         } else {
-          authLookupFailures += 1;
+          authLookupFailureUserIds.add(userIds[index]);
         }
-      }
+      });
 
-      if (authLookupFailures > 0) {
+      if (authLookupFailureUserIds.size > 0) {
         await recordSystemError({
           source: 'api',
           severity: 'warning',
@@ -153,7 +153,7 @@ export async function GET(req: NextRequest) {
           message: 'Some user Auth metadata could not be loaded for the Admin directory.',
           route: '/api/admin/users',
           requestId,
-          details: { failedLookupCount: authLookupFailures },
+          details: { failedLookupCount: authLookupFailureUserIds.size },
         });
       }
     }
@@ -190,6 +190,7 @@ export async function GET(req: NextRequest) {
         entitlementExpiry: u.plan === 'ad_free' ? 'Lifetime Access' : 'N/A',
         createdAt: u.created_at,
         lastLogin: lastLoginMap[u.id] ?? null,
+        lastLoginStatus: authLookupFailureUserIds.has(u.id) ? 'unavailable' : 'available',
         paymentsCount: ordersCountMap[u.id] || 0,
         totalSpendUsdt: spendFormatted,
         couponRedemptionsCount: redemptionsCountMap[u.id] || 0,
