@@ -15,6 +15,10 @@ assert.match(create, /ADMIN_COUPON_CREATE_PERSISTENCE_FAILED/);
 
 assert.match(item, /rateLimitAction: 'admin-coupon-update'/);
 assert.match(item, /rateLimitAction: 'admin-coupon-delete'/);
+assert.match(create, /function parseOptionalIsoDate/);
+assert.match(create, /value === undefined \|\| value === null \|\| value === ''/);
+assert.match(item, /function parseOptionalIsoDate/);
+assert.match(item, /function parsePositiveIntegerOrNull/);
 assert.match(item, /ADMIN_COUPON_UPDATE_LOOKUP_FAILED/);
 assert.match(item, /\.eq\('id', couponId\)\s*\.maybeSingle\(\)/);
 assert.match(item, /if \(fetchErr\) \{[\s\S]*status: 503/);

@@ -7,6 +7,31 @@ import { Database } from '@/lib/supabase/types';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
+function parseOptionalIsoDate(value: unknown): { valid: boolean; value: string | null } {
+  if (value === undefined || value === null || value === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return { valid: false, value: null };
+  }
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: new Date(timestamp).toISOString() };
+}
+
+function parsePositiveIntegerOrNull(value: unknown): { valid: boolean; value: number | null } {
+  if (value === undefined || value === null || value === '') return { valid: true, value: null };
+  const raw = typeof value === 'number'
+    ? String(value)
+    : typeof value === 'string' ? value.trim() : '';
+  if (!/^[1-9][0-9]*$/.test(raw)) return { valid: false, value: null };
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return { valid: false, value: null };
+  return { valid: true, value: parsed };
+}
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

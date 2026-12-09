@@ -30,7 +30,7 @@ function parseOptionalIsoDate(value: unknown): { valid: boolean; value: string |
 }
 
 function parsePositiveIntegerOrNull(value: unknown): { valid: boolean; value: number | null } {
-  if (value === null || value === '') return { valid: true, value: null };
+  if (value === undefined || value === null || value === '') return { valid: true, value: null };
   const raw = typeof value === 'number'
     ? String(value)
     : typeof value === 'string' ? value.trim() : '';
