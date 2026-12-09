@@ -2,6 +2,11 @@ import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClien
 import { Profile } from '@/lib/supabase/types';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
+export function isAuthSessionMissingError(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' &&
+    (error as { name?: string }).name === 'AuthSessionMissingError');
+}
+
 async function adminAuthorizationUnavailable(input: {
   userId?: string;
   code: string;
@@ -101,7 +106,9 @@ export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: s
   try {
     const sessionClient = await createServerSupabaseClient();
     const { data, error } = await sessionClient.auth.getUser();
-    if (error) {
+    if (error && isAuthSessionMissingError(error) && !data?.user) {
+      user = null;
+    } else if (error) {
       await recordSystemError({
         source: 'api',
         severity: 'error',
@@ -114,7 +121,9 @@ export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: s
       (unavailable as Error & { statusCode?: number }).statusCode = 503;
       throw unavailable;
     }
-    user = data?.user || null;
+    } else {
+      user = data?.user || null;
+    }
   } catch (cause) {
     if ((cause as { statusCode?: number })?.statusCode === 503) throw cause;
     await recordSystemError({
