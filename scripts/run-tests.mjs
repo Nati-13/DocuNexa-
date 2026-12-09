@@ -33,6 +33,7 @@ export const TEST_SUITES = [
   'test/admin-observability-failure.test.ts',
   'test/admin-support-list-integrity.test.ts',
   'test/admin-user-status-integrity.test.ts',
+  'test/admin-user-data-integrity.test.ts',
   'test/support-ticket-list-failure.test.ts',
   'test/server-error-instrumentation.test.ts',
   'test/brand-palette.test.ts',

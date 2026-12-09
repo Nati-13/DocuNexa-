@@ -5,11 +5,33 @@ import { UserPlan } from '@/lib/supabase/types';
 import { parseExactUsdt } from '@/lib/payments/bybit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { buildLiteralSearchPattern } from '@/lib/security/search';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
+async function adminUsersUnavailable(input: {
+  requestId: string;
+  code: string;
+  message: string;
+  databaseCode?: string;
+}): Promise<NextResponse> {
+  await recordSystemError({
+    source: 'database',
+    severity: 'error',
+    code: input.code,
+    message: input.message,
+    route: '/api/admin/users',
+    requestId: input.requestId,
+    details: input.databaseCode ? { databaseCode: input.databaseCode } : undefined,
+  });
+  return NextResponse.json(
+    { error: 'User management data is temporarily unavailable. Please retry.' },
+    { status: 503 },
+  );
+}
+
 export async function GET(req: NextRequest) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-users',
     maxRequests: 60,
@@ -53,40 +75,82 @@ export async function GET(req: NextRequest) {
 
     const { data: users, count: totalCount, error } = await query;
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return adminUsersUnavailable({
+        requestId,
+        code: 'ADMIN_USERS_PROFILE_LIST_FAILED',
+        message: 'The Admin user profile list query failed.',
+        databaseCode: error.code || 'PROFILE_LIST_FAILED',
+      });
     }
 
     const userList = users || [];
     const userIds = userList.map((u) => u.id);
 
-    // Fetch related payment orders for these users to calculate spend & orders count
-    const { data: userOrders } = await admin
+    // Fetch related payment orders for these users. An error must not produce
+    // apparently authoritative zero-spend/zero-order totals.
+    const { data: userOrders, error: userOrdersError } = await admin
       .from('payment_orders')
       .select('user_id, status, payment_amount_usdt, received_amount, final_amount_usdt')
       .in('user_id', userIds);
 
-    // Fetch related coupon redemptions count
-    const { data: userRedemptions } = await admin
+    if (userOrdersError) {
+      return adminUsersUnavailable({
+        requestId,
+        code: 'ADMIN_USERS_PAYMENT_SUMMARY_FAILED',
+        message: 'The Admin user-list payment summary query failed.',
+        databaseCode: userOrdersError.code || 'PAYMENT_SUMMARY_FAILED',
+      });
+    }
+
+    // Fetch related coupon redemptions count.
+    const { data: userRedemptions, error: userRedemptionsError } = await admin
       .from('coupon_redemptions')
       .select('user_id')
       .in('user_id', userIds);
 
-    // Fetch last login from auth or analytics
+    if (userRedemptionsError) {
+      return adminUsersUnavailable({
+        requestId,
+        code: 'ADMIN_USERS_REDEMPTIONS_SUMMARY_FAILED',
+        message: 'The Admin user-list coupon summary query failed.',
+        databaseCode: userRedemptionsError.code || 'REDEMPTIONS_SUMMARY_FAILED',
+      });
+    }
+
+    // Auth metadata is optional for the directory, but a failed lookup must be
+    // visible and must never be substituted with profiles.updated_at.
     const lastLoginMap: Record<string, string | null> = {};
+    let authLookupFailures = 0;
     if (userIds.length > 0) {
-      // Check auth users in parallel
-      await Promise.allSettled(
+      const authLookupResults = await Promise.allSettled(
         userIds.map(async (uid) => {
-          try {
-            const { data: authUser } = await admin.auth.admin.getUserById(uid);
-            if (authUser?.user?.last_sign_in_at) {
-              lastLoginMap[uid] = authUser.user.last_sign_in_at;
-            }
-          } catch {
-            // Non-critical if auth lookup fails
+          const { data: authUser, error: authError } = await admin.auth.admin.getUserById(uid);
+          if (authError || !authUser?.user) {
+            throw new Error('AUTH_METADATA_UNAVAILABLE');
           }
-        })
+          return { uid, lastSignInAt: authUser.user.last_sign_in_at || null };
+        }),
       );
+
+      for (const lookup of authLookupResults) {
+        if (lookup.status === 'fulfilled') {
+          lastLoginMap[lookup.value.uid] = lookup.value.lastSignInAt;
+        } else {
+          authLookupFailures += 1;
+        }
+      }
+
+      if (authLookupFailures > 0) {
+        await recordSystemError({
+          source: 'api',
+          severity: 'warning',
+          code: 'ADMIN_USERS_AUTH_METADATA_PARTIAL',
+          message: 'Some user Auth metadata could not be loaded for the Admin directory.',
+          route: '/api/admin/users',
+          requestId,
+          details: { failedLookupCount: authLookupFailures },
+        });
+      }
     }
 
     const spendMap: Record<string, bigint> = {};
@@ -120,7 +184,7 @@ export async function GET(req: NextRequest) {
         status: isSuspended ? 'suspended' : 'active',
         entitlementExpiry: u.plan === 'ad_free' ? 'Lifetime Access' : 'N/A',
         createdAt: u.created_at,
-        lastLogin: lastLoginMap[u.id] || u.updated_at || null,
+        lastLogin: lastLoginMap[u.id] ?? null,
         paymentsCount: ordersCountMap[u.id] || 0,
         totalSpendUsdt: spendFormatted,
         couponRedemptionsCount: redemptionsCountMap[u.id] || 0,
@@ -138,9 +202,18 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    const status = err.statusCode || 500;
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'ADMIN_USERS_LIST_UNEXPECTED_FAILURE',
+      message: 'The Admin users-list endpoint failed unexpectedly.',
+      route: '/api/admin/users',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
     return NextResponse.json(
-      { error: err.message || 'Error fetching users list' },
+      { error: status === 500 ? 'Unable to retrieve user list.' : (err.message || 'Access denied.') },
       { status }
     );
   }
