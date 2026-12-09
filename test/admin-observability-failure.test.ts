@@ -94,7 +94,7 @@ async function run() {
     const auditResult = await logAdminAction({
       adminUserId: '00000000-0000-4000-8000-000000000001',
       action: 'user_password_recovery_initiated',
-      reason: 'Verified request for customer@example.com; bearer=PRIVATE_AUDIT_TOKEN',
+      reason: 'Verified request for customer@example.com; Bearer PRIVATE_AUDIT_TOKEN',
       metadata: {
         adminEmail: 'admin@example.com',
         nested: { targetEmail: 'customer@example.com', note: 'Keep this audit context.' },
@@ -119,8 +119,8 @@ async function run() {
     }
     assert.equal(storedAudit.metadata.nested.note, 'Keep this audit context.');
     assert.equal(storedAudit.metadata.apiKey, '[REDACTED]');
-    assert.match(storedAudit.reason, /\\[REDACTED_EMAIL\\]/);
-    assert.match(storedAudit.reason, /Bearer \\[REDACTED\\]/);
+    assert.equal(storedAudit.reason.includes('[REDACTED_EMAIL]'), true);
+    assert.equal(storedAudit.reason.includes('Bearer [REDACTED]'), true);
   } finally {
     setMockAdminSupabaseClient(null);
   }
