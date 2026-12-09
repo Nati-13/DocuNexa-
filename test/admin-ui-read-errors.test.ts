@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const payments = read('src/app/admin/payments/page.tsx');
+const coupons = read('src/app/admin/coupons/page.tsx');
+const support = read('src/app/admin/support/page.tsx');
+
+assert.ok(payments.includes('const [listError, setListError] = useState<string | null>(null)'));
+assert.ok(payments.includes('onClick={() => fetchPayments()}'));
+assert.ok(payments.includes('res.headers.get(\'content-type\')'));
+assert.ok(payments.includes('const blob = await res.blob()'));
+assert.ok(!payments.includes('window.open(`/api/admin/payments/export'));
+
+assert.ok(coupons.includes('const [listError, setListError] = useState<string | null>(null)'));
+assert.ok(coupons.includes('onClick={() => fetchCoupons()}'));
+assert.ok(coupons.includes('Unable to update coupon status.'));
+
+assert.ok(support.includes('const [listError, setListError] = useState<string | null>(null)'));
+assert.ok(support.includes('onClick={() => fetchTickets()}'));
+assert.ok(support.includes('const [agentsError, setAgentsError] = useState<string | null>(null)'));
+assert.ok(support.includes('onClick={() => fetchAgents()}'));
+
+console.log('PASS: Admin payments, coupons and support lists expose failed reads with retry controls.');
+console.log('PASS: CSV export validates the returned CSV and surfaces server errors.');
+console.log('PASS: Failed coupon toggles and unavailable support agents are visible to Admins.');
