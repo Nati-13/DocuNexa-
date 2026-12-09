@@ -5,8 +5,31 @@ import { PaymentOrderStatus, PaymentNetwork } from '@/lib/supabase/types';
 import { formatPaymentAmount } from '@/lib/payments/format';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { buildLiteralSearchPattern } from '@/lib/security/search';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
+
+async function adminPaymentsUnavailable(input: {
+  requestId: string;
+  code: string;
+  message: string;
+  databaseCode?: string;
+}): Promise<NextResponse> {
+  await recordSystemError({
+    source: 'database',
+    severity: 'error',
+    code: input.code,
+    message: input.message,
+    route: '/api/admin/payments',
+    requestId: input.requestId,
+    details: input.databaseCode ? { databaseCode: input.databaseCode } : undefined,
+  });
+  return secureJsonResponse(
+    { error: 'Payment records are temporarily unavailable. Please retry.' },
+    { status: 503 },
+    input.requestId,
+  );
+}
 
 export async function GET(req: NextRequest) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -74,7 +97,12 @@ export async function GET(req: NextRequest) {
       ]);
 
       if (orderMatches.error || transactionMatches.error || overlap.error) {
-        return NextResponse.json({ error: 'Payment search could not be completed safely.' }, { status: 500 });
+        return adminPaymentsUnavailable({
+          requestId,
+          code: 'ADMIN_PAYMENT_SEARCH_QUERY_FAILED',
+          message: 'One or more Admin payment-search queries failed.',
+          databaseCode: orderMatches.error?.code || transactionMatches.error?.code || overlap.error?.code || 'PAYMENT_SEARCH_FAILED',
+        });
       }
 
       const unique = new Map<string, any>();
@@ -88,7 +116,14 @@ export async function GET(req: NextRequest) {
       totalCount = Math.max(0, (orderMatches.count || 0) + (transactionMatches.count || 0) - (overlap.count || 0));
     } else {
       const { data, count, error } = await makeBaseQuery().range(offset, offset + limit - 1);
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (error) {
+        return adminPaymentsUnavailable({
+          requestId,
+          code: 'ADMIN_PAYMENT_LIST_QUERY_FAILED',
+          message: 'The Admin payment list query failed.',
+          databaseCode: error.code || 'PAYMENT_LIST_QUERY_FAILED',
+        });
+      }
       orders = data || [];
       totalCount = count || 0;
     }
@@ -131,10 +166,22 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error fetching payments' },
-      { status: s }
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_PAYMENT_LIST_UNEXPECTED_FAILURE',
+        message: 'The Admin payment-list endpoint failed unexpectedly.',
+        route: '/api/admin/payments',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
+    return secureJsonResponse(
+      { error: status === 500 ? 'Unable to load payment records.' : (err.message || 'Access denied.') },
+      { status },
+      requestId,
     );
   }
 }
