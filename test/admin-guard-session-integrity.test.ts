@@ -17,6 +17,7 @@ assert.match(layout, /createServerSupabaseClient\(\)/);
 assert.match(layout, /if \(!sessionUser\)[\s\S]*redirect\('\/login\?redirect=\/admin'\)/);
 assert.match(layout, /AdminAccessUnavailable message="Account permissions could not be loaded\."/);
 assert.match(layout, /Administrator verification temporarily unavailable/);
+assert.match(layout, /isUserAdmin\(profile!\.id\)/);
 assert.doesNotMatch(layout, /<a href="\//);
 assert.match(layout, /<Link href="\/admin"/);
 assert.match(layout, /<Link href="\/">/);

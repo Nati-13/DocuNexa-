@@ -122,9 +122,11 @@ export default async function AdminLayout({
     redirect('/accept-terms?redirect=/admin');
   }
 
+  // The earlier guarded branches return when profile is null; assert the
+  // narrowed invariant for TypeScript across the async authorization call.
   let isAdmin = false;
   try {
-    isAdmin = await isUserAdmin(profile.id);
+    isAdmin = await isUserAdmin(profile!.id);
   } catch (error: any) {
     if (error?.statusCode !== 503) throw error;
     return <AdminAccessUnavailable message="Administrator membership could not be verified." />;
