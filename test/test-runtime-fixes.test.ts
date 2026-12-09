@@ -13,8 +13,7 @@ import { summarizePdfDocument, formatSummaryAsMarkdown, formatSummaryAsPlainText
 import { translatePdfDocument } from '../src/lib/tools/translatePdf';
 import { getTranslationProvider } from '../src/lib/tools/translationProvider';
 import { getToolDefinition, REGISTERED_TOOLS } from '../src/lib/tools/toolRegistry';
-import * as fs from 'fs';
-import * as path from 'path';
+import { createScannedImageOnlyPdf } from './sample-pdf-fixtures';
 
 async function runRuntimeVerification() {
   console.log('================================================================');
@@ -627,8 +626,7 @@ async function runRuntimeVerification() {
   );
 
   // 34. Translate PDF: Scanned-only PDF rejection (0 selectable text)
-  const samplesDir = path.join(__dirname, 'samples');
-  const scannedPdfBuf = fs.readFileSync(path.join(samplesDir, 'scanned-document.pdf'));
+  const scannedPdfBuf = await createScannedImageOnlyPdf();
   const scTrans = await translatePdfDocument(
     scannedPdfBuf.buffer.slice(scannedPdfBuf.byteOffset, scannedPdfBuf.byteOffset + scannedPdfBuf.byteLength) as ArrayBuffer,
     'amh'

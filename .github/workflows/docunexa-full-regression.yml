@@ -1,0 +1,40 @@
+name: DocuNexa Full Regression
+
+on:
+  push:
+    branches:
+      - fix/missing-pdf-test-fixtures-2026-12
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "test/**"
+      - ".github/workflows/docunexa-full-regression.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-full-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run all offline regression suites
+        run: npm test
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
