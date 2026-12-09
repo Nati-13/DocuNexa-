@@ -106,10 +106,6 @@ export async function POST(req: NextRequest) {
         adminUserId: adminProfile.id,
         action: 'user_password_recovery_initiated',
         reason: reason || 'Admin initiated password reset for locked account',
-        metadata: {
-          targetEmail: cleanEmail,
-          adminEmail: adminProfile.email,
-        },
       });
 
       return NextResponse.json({
