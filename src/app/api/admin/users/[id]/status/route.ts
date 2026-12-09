@@ -158,7 +158,6 @@ export async function POST(
       action: shouldSuspend ? 'user_suspended' : 'user_restored',
       targetUserId,
       reason,
-
     });
 
     if (!auditResult.success) {
