@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,11 +11,13 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['POST'],
+    maxBodyBytes: 4 * 1024,
     rateLimitAction: 'admin-user-status',
     maxRequests: 30,
     windowSeconds: 60,
+    failClosedOnUnavailable: true,
   });
 
   if (errorResponse) {
@@ -29,10 +32,14 @@ export async function POST(
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const action = body?.action; // 'suspend' | 'restore'
-    const reason = (body?.reason || '').trim();
-    const confirmed = Boolean(body?.confirm);
+    const payload = await req.json().catch(() => null);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return NextResponse.json({ error: 'Invalid account status request.' }, { status: 400 });
+    }
+    const body = payload as Record<string, unknown>;
+    const action = body.action;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    const confirmed = body.confirm === true;
 
     if (action !== 'suspend' && action !== 'restore') {
       return NextResponse.json(
@@ -48,14 +55,14 @@ export async function POST(
       );
     }
 
-    if (!reason || reason.length < 5) {
+    if (reason.length < 5 || reason.length > 1000) {
       return NextResponse.json(
-        { error: 'A documented justification of at least 5 characters is required.' },
+        { error: 'A documented justification between 5 and 1,000 characters is required.' },
         { status: 400 }
       );
     }
 
-    // Safety check: Prevent admin from suspending themselves
+    // Safety check: Prevent admin from suspending themselves.
     if (adminProfile.id === targetUserId && action === 'suspend') {
       return NextResponse.json(
         { error: 'Administrators cannot suspend their own active administrative account.' },
@@ -68,39 +75,85 @@ export async function POST(
       .from('profiles')
       .select('id, email, is_suspended')
       .eq('id', targetUserId)
-      .single();
+      .maybeSingle();
 
-    if (fetchErr || !targetUser) {
+    if (fetchErr) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_USER_STATUS_LOOKUP_FAILED',
+        message: 'The Admin user-status lookup failed.',
+        route: '/api/admin/users/[id]/status',
+        requestId,
+        userId: adminProfile.id,
+        details: { databaseCode: fetchErr.code || 'USER_LOOKUP_FAILED' },
+      });
+      return NextResponse.json({ error: 'Unable to verify the target account.' }, { status: 503 });
+    }
+
+    if (!targetUser) {
       return NextResponse.json({ error: 'Target user not found.' }, { status: 404 });
     }
 
     const shouldSuspend = action === 'suspend';
     const nowIso = new Date().toISOString();
 
-    // 1. Update public.profiles is_suspended
-    const { error: updateErr } = await admin
+    // Persist the profile flag and confirm that a row was actually changed.
+    const { data: updatedProfile, error: updateErr } = await admin
       .from('profiles')
       .update({
         is_suspended: shouldSuspend,
         updated_at: nowIso,
       })
-      .eq('id', targetUserId);
+      .eq('id', targetUserId)
+      .select('id')
+      .maybeSingle();
 
-    if (updateErr) {
-      return NextResponse.json({ error: 'Failed to update user profile status.' }, { status: 500 });
+    if (updateErr || !updatedProfile) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_USER_STATUS_PROFILE_UPDATE_FAILED',
+        message: 'The Admin user-status profile update was not confirmed.',
+        route: '/api/admin/users/[id]/status',
+        requestId,
+        userId: adminProfile.id,
+        details: { databaseCode: updateErr?.code || (updatedProfile ? 'UNKNOWN' : 'ZERO_ROWS_UPDATED') },
+      });
+      return NextResponse.json({ error: 'The account profile status could not be confirmed.' }, { status: 503 });
     }
 
-    // 2. Synchronize with Supabase Auth ban state
+    // Supabase Auth returns failures in { error }; they are not guaranteed to throw.
+    let authBanError: { code?: string } | null = null;
     try {
-      await admin.auth.admin.updateUserById(targetUserId, {
+      const { error } = await admin.auth.admin.updateUserById(targetUserId, {
         ban_duration: shouldSuspend ? '876600h' : 'none',
       });
-    } catch (authBanErr) {
-      console.warn('[Admin User Status]: Supabase Auth ban sync warning:', authBanErr);
+      if (error) authBanError = error;
+    } catch {
+      authBanError = { code: 'AUTH_BAN_SYNC_EXCEPTION' };
     }
 
-    // 3. Write immutable audit log
-    await logAdminAction({
+    if (authBanError) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'critical',
+        code: 'ADMIN_USER_AUTH_BAN_SYNC_FAILED',
+        message: 'The account profile status was saved, but Supabase Auth did not confirm the matching ban-state update.',
+        route: '/api/admin/users/[id]/status',
+        requestId,
+        userId: adminProfile.id,
+        details: { targetUserId, action, authCode: authBanError.code || 'AUTH_BAN_SYNC_FAILED' },
+      });
+      return NextResponse.json({
+        success: false,
+        partial: true,
+        isSuspended: shouldSuspend,
+        error: 'The profile status was saved, but Supabase Auth did not confirm the matching access restriction. Do not treat this action as complete; retry or verify the Auth account state.',
+      }, { status: 503 });
+    }
+
+    const auditResult = await logAdminAction({
       adminUserId: adminProfile.id,
       action: shouldSuspend ? 'user_suspended' : 'user_restored',
       targetUserId,
@@ -112,17 +165,42 @@ export async function POST(
       },
     });
 
+    if (!auditResult.success) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'ADMIN_USER_STATUS_AUDIT_FAILED',
+        message: 'The account status and Auth restriction were updated, but the administrative audit event was not confirmed.',
+        route: '/api/admin/users/[id]/status',
+        requestId,
+        userId: adminProfile.id,
+        details: { targetUserId, action },
+      });
+      return NextResponse.json({
+        success: false,
+        partial: true,
+        isSuspended: shouldSuspend,
+        error: 'The account status was updated, but its audit event was not saved. Administrator follow-up is required.',
+      }, { status: 503 });
+    }
+
     return NextResponse.json({
       success: true,
       message: `User ${targetUser.email} has been successfully ${shouldSuspend ? 'suspended' : 'restored'}.`,
       status: shouldSuspend ? 'suspended' : 'active',
       isSuspended: shouldSuspend,
     });
-  } catch (err: any) {
-    const status = err.statusCode || 500;
+  } catch {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'ADMIN_USER_STATUS_REQUEST_FAILED',
+      message: 'The Admin user-status request failed unexpectedly.',
+      route: '/api/admin/users/[id]/status',
+    });
     return NextResponse.json(
-      { error: err.message || 'Error updating user status' },
-      { status }
+      { error: 'Unable to complete the account status change.' },
+      { status: 500 }
     );
   }
 }
