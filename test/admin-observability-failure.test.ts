@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getAnalyticsSummary } from '../src/lib/analytics/tracker';
+import { recordSystemError } from '../src/lib/monitoring/errorTracker';
 import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
 
 async function run() {
@@ -39,6 +40,38 @@ async function run() {
       'The persistent analytics summary query failed; the temporary in-memory fallback was used.');
     assert.equal(JSON.stringify(rpcCalls[0].args).includes('private database error detail'), false,
       'Raw database error text must not be stored in the analytics failure event');
+  } finally {
+    setMockAdminSupabaseClient(null);
+  }
+
+  const routeCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  setMockAdminSupabaseClient({
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      routeCalls.push({ name, args });
+      return { data: null, error: null };
+    },
+  } as any);
+
+  try {
+    await recordSystemError({
+      source: 'client',
+      code: 'UNHANDLED_WINDOW_ERROR',
+      message: 'Client runtime error.',
+      route: '/tools/search/alice%40example.com/550e8400-e29b-41d4-a716-446655440000/123456789/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signaturetoken?query=PRIVATE_QUERY_SENTINEL',
+    });
+
+    assert.equal(routeCalls.length, 1);
+    assert.equal(routeCalls[0].name, 'record_system_error_event');
+    assert.equal(
+      routeCalls[0].args.p_route,
+      '/tools/search/[redacted]/[redacted]/[redacted]/[redacted]',
+      'Client-reported routes must not persist emails, UUIDs, long numeric IDs, or token-like path segments',
+    );
+    assert.equal(
+      JSON.stringify(routeCalls[0].args).includes('PRIVATE_QUERY_SENTINEL'),
+      false,
+      'Query-string values must never be copied into monitoring events',
+    );
   } finally {
     setMockAdminSupabaseClient(null);
   }
