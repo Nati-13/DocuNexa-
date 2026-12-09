@@ -16,7 +16,7 @@ function IntelligenceAccessUnavailable() {
       <div role="alert" className="max-w-lg rounded-lg border border-amber-300 dark:border-amber-900 bg-surface p-6 space-y-3 text-center">
         <h1 className="text-lg font-bold text-ink">PDF Intelligence access check temporarily unavailable</h1>
         <p className="text-sm text-muted">
-          DocuNexa could not verify the signed-in account's Pro/Admin entitlement. No access has been granted. Retry after account services recover.
+          DocuNexa could not verify the signed-in account&apos;s Pro/Admin entitlement. No access has been granted. Retry after account services recover.
         </p>
         <Link href="/tools" className="inline-flex items-center rounded-md border border-border px-3 py-2 text-xs font-semibold text-ink hover:bg-paper">
           Return to Tools
