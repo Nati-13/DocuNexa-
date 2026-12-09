@@ -25,7 +25,7 @@ export async function POST(
     const { id: ticketId } = await params;
 
     if (!ticketId) {
-      return NextResponse.json({ error: 'Ticket ID is required' }, { status: 400 });
+      return secureJsonResponse({ error: 'Ticket ID is required' }, { status: 400 }, requestId);
     }
 
     const payload = await req.json().catch(() => null);
@@ -43,9 +43,10 @@ export async function POST(
 
     const validation = validateSupportMessageInput({ message: messageText });
     if (!validation.valid || !validation.sanitized) {
-      return NextResponse.json(
+      return secureJsonResponse(
         { error: validation.error || 'Message cannot be empty.' },
-        { status: 400 }
+        { status: 400 },
+        requestId,
       );
     }
 
