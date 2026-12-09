@@ -22,14 +22,17 @@ export async function POST(req: Request) {
       return secureJsonResponse({ error: 'Malformed request JSON.' }, { status: 400 }, requestId);
     }
 
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return secureJsonResponse({ error: 'Invalid verification request.' }, { status: 400 }, requestId);
+    }
     const { email, code } = body;
-    if (!email || !code) {
+    if (typeof email !== 'string' || typeof code !== 'string' || !email || !code) {
       return secureJsonResponse({ error: 'Email and recovery code are required.' }, { status: 400 }, requestId);
     }
 
     const result = await verifyRecoveryCode(email, code);
     if (!result.success) {
-      return secureJsonResponse({ error: result.error || 'Verification failed.' }, { status: 400 }, requestId);
+      return secureJsonResponse({ error: result.error || 'Verification failed.' }, { status: result.statusCode || 400 }, requestId);
     }
 
     return secureJsonResponse(

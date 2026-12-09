@@ -23,8 +23,11 @@ export async function POST(req: Request) {
       return secureJsonResponse({ error: 'Malformed request JSON.' }, { status: 400 }, requestId);
     }
 
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return secureJsonResponse({ error: 'Invalid password reset request.' }, { status: 400 }, requestId);
+    }
     const { email } = body;
-    if (!email || typeof email !== 'string') {
+    if (typeof email !== 'string' || !email) {
       return secureJsonResponse({ error: 'A valid email address is required.' }, { status: 400 }, requestId);
     }
 

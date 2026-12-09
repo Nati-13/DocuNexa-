@@ -22,9 +22,12 @@ export async function POST(req: Request) {
       return secureJsonResponse({ error: 'Malformed request JSON.' }, { status: 400 }, requestId);
     }
 
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return secureJsonResponse({ error: 'Invalid password reset request.' }, { status: 400 }, requestId);
+    }
     const { email, resetToken, newPassword, confirmPassword } = body;
 
-    if (!email || !resetToken || !newPassword) {
+    if (typeof email !== 'string' || typeof resetToken !== 'string' || typeof newPassword !== 'string' || !email || !resetToken || !newPassword) {
       return secureJsonResponse({ error: 'Missing required reset parameters.' }, { status: 400 }, requestId);
     }
 
@@ -34,7 +37,7 @@ export async function POST(req: Request) {
 
     const result = await completePasswordReset(email, resetToken, newPassword);
     if (!result.success) {
-      return secureJsonResponse({ error: result.error || 'Password reset failed.' }, { status: 400 }, requestId);
+      return secureJsonResponse({ error: result.error || 'Password reset failed.' }, { status: result.statusCode || 400 }, requestId);
     }
 
     return secureJsonResponse(

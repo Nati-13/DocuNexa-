@@ -154,6 +154,22 @@ async function runTests() {
       'weak'
     );
     assert(!weakPass.success, 'Rejects password shorter than 8 characters');
+
+    // Verified reset authorization must expire after its 15-minute lifetime.
+    const originalDateNow = Date.now;
+    const verifiedAt = originalDateNow();
+    try {
+      Date.now = () => verifiedAt + 16 * 60 * 1000;
+      const expiredToken = await completePasswordReset(
+        'singleuse_user@example.com',
+        verifySuccess.resetToken!,
+        'StrongResetPassword123!'
+      );
+      assert(!expiredToken.success,
+        'A verified reset authorization token is rejected after its 15-minute expiry.');
+    } finally {
+      Date.now = originalDateNow;
+    }
   }
 
   // --- SECTION 6: ADMIN SECURITY & BOOTSTRAP PROTECTION ---
