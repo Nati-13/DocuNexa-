@@ -204,7 +204,7 @@ export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseCli
  * Checks server auth session and returns profile data.
  */
 async function trackCurrentProfileResolutionError(
-  code: 'AUTH_PROFILE_LOOKUP_FAILED' | 'AUTH_PROFILE_RESOLUTION_EXCEPTION',
+  code: 'AUTH_USER_LOOKUP_FAILED' | 'AUTH_PROFILE_LOOKUP_FAILED' | 'AUTH_PROFILE_RESOLUTION_EXCEPTION',
   details: Record<string, unknown> = {},
 ): Promise<void> {
   try {
@@ -215,9 +215,11 @@ async function trackCurrentProfileResolutionError(
       source: 'database',
       severity: 'error',
       code,
-      message: code === 'AUTH_PROFILE_LOOKUP_FAILED'
-        ? 'The authenticated user profile lookup failed.'
-        : 'The authenticated user profile resolver threw an exception.',
+      message: code === 'AUTH_USER_LOOKUP_FAILED'
+        ? 'The Supabase Auth user lookup failed while resolving the current profile.'
+        : code === 'AUTH_PROFILE_LOOKUP_FAILED'
+          ? 'The authenticated user profile lookup failed.'
+          : 'The authenticated user profile resolver threw an exception.',
       route: '/api/auth/me',
       details,
     });
@@ -234,7 +236,21 @@ export async function getCurrentProfile(): Promise<Profile | null> {
       error: userError,
     } = await supabase.auth.getUser();
 
-    if (userError || !user) return null;
+    if (userError) {
+      // A missing session is an ordinary guest state; other Auth failures are
+      // service errors and must be visible in Admin monitoring, not silently
+      // indistinguishable from a signed-out visitor.
+      if ((userError as { name?: string }).name === 'AuthSessionMissingError' && !user) {
+        return null;
+      }
+
+      await trackCurrentProfileResolutionError('AUTH_USER_LOOKUP_FAILED', {
+        authCode: (userError as { code?: string }).code || 'AUTH_USER_LOOKUP_FAILED',
+      });
+      return null;
+    }
+
+    if (!user) return null;
 
     // Fail-closed protection: reject access if account has administrative failure flags in app_metadata
     // NOTE: app_metadata is strictly server-managed and cannot be altered or forged by client users
