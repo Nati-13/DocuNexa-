@@ -29,10 +29,10 @@ function sanitizeRoute(value?: string | null): string | null {
         return '[redacted]';
       }
 
-      const containsEmail = /^[^@\\s/]+@[^@\\s/]+\\.[^@\\s/]+$/i.test(decoded);
+      const containsEmail = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/i.test(decoded);
       const containsUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(decoded);
-      const containsLongNumericId = /^\\d{5,}$/.test(decoded);
-      const containsCredential = /^(?:sb_(?:secret|service_role)_|sk_(?:live|test)_|eyJ[A-Za-z0-9_-]{12,}\\.)/i.test(decoded);
+      const containsLongNumericId = /^\d{5,}$/.test(decoded);
+      const containsCredential = /^(?:sb_(?:secret|service_role)_|sk_(?:live|test)_|eyJ[A-Za-z0-9_-]{12,}\.)/i.test(decoded);
       const containsOpaqueIdentifier = /^[a-f0-9]{24,}$/i.test(decoded) || /^[A-Za-z0-9_-]{48,}$/.test(decoded);
 
       // Client-reported paths may contain emails, account/order IDs, or bearer-like
