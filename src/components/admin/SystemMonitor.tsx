@@ -128,13 +128,24 @@ export function SystemMonitor() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
-          {error}
+        <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200 flex flex-wrap items-center justify-between gap-3">
+          <span>
+            {error}
+            {data && ' The last successful sample remains visible; it may be stale.'}
+          </span>
+          <button type="button" onClick={() => void refresh()} className="font-bold underline">Retry</button>
         </div>
       )}
 
       {loading ? (
         <div className="rounded-md border border-border bg-surface p-6 text-sm text-muted">Checking monitoring services…</div>
+      ) : !data ? (
+        <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 dark:bg-rose-950/30 p-6 text-sm text-rose-800 dark:text-rose-200 space-y-3">
+          <p>Monitoring data is unavailable. Health and error counts are not being reported as zero.</p>
+          <button type="button" onClick={() => void refresh()} className="rounded-md border border-border px-3 py-1.5 text-xs font-bold text-ink">
+            Retry monitoring check
+          </button>
+        </div>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-3">

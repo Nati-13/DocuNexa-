@@ -18,19 +18,23 @@ import { LockedAccountRecord } from '@/lib/auth/loginSecurity';
 export function LockedAccountsConsole() {
   const [lockedAccounts, setLockedAccounts] = useState<LockedAccountRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoadingEmail, setActionLoadingEmail] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchLockedAccounts = async () => {
     setLoading(true);
+    setLoadError(null);
     setFeedback(null);
     try {
-      const res = await fetch('/api/admin/security/locked-accounts');
-      if (!res.ok) throw new Error('Failed to fetch locked accounts');
-      const data = await res.json();
-      setLockedAccounts(data.lockedAccounts || []);
+      const res = await fetch('/api/admin/security/locked-accounts', { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data?.lockedAccounts)) {
+        throw new Error(data?.error || 'Locked-account data is unavailable. Please retry.');
+      }
+      setLockedAccounts(data.lockedAccounts);
     } catch (err: any) {
-      setFeedback({ type: 'error', text: err.message || 'Error loading locked accounts' });
+      setLoadError(err?.message || 'Locked-account data is unavailable. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -120,6 +124,13 @@ export function LockedAccountsConsole() {
           <Loader2 className="animate-spin text-brand mx-auto" size={20} />
           <p className="text-xs text-muted">Inspecting locked account records...</p>
         </div>
+      ) : loadError ? (
+        <div role="alert" className="p-8 text-center rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 space-y-3">
+          <p className="text-xs text-rose-700 dark:text-rose-300">Locked-account list unavailable: {loadError}</p>
+          <button type="button" onClick={() => fetchLockedAccounts()} className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper">
+            Retry
+          </button>
+        </div>
       ) : lockedAccounts.length === 0 ? (
         <div className="p-8 text-center rounded-md bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 space-y-2">
           <ShieldCheck className="text-emerald-500 mx-auto" size={24} />
@@ -127,7 +138,7 @@ export function LockedAccountsConsole() {
             Zero Locked Accounts
           </p>
           <p className="text-[11px] text-emerald-600 dark:text-emerald-400 max-w-md mx-auto">
-            All user accounts are in good standing. No accounts currently require administrator-assisted lockout recovery.
+            The lockout service returned no active lockout records.
           </p>
         </div>
       ) : (
@@ -161,10 +172,10 @@ export function LockedAccountsConsole() {
                       </span>
                     </td>
                     <td className="py-3 px-3 text-muted text-[11px]">
-                      {account.lockedAt ? new Date(account.lockedAt).toLocaleString() : 'Recent'}
+                      {account.lockedAt ? new Date(account.lockedAt).toLocaleString() : 'Not recorded'}
                     </td>
                     <td className="py-3 px-3 font-mono text-[10px] text-muted">
-                      {account.lastIp || '127.0.0.1'}
+                      {account.lastIp || 'Not recorded'}
                     </td>
                     <td className="py-3 px-3 text-right space-x-2">
                       <button
