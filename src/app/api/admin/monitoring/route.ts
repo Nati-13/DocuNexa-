@@ -53,6 +53,15 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // A failed heartbeat write means this request did not produce a new
+    // durable heartbeat. Never return an older row as though it were current.
+    if (heartbeatError) {
+      return secureJsonResponse({
+        success: false,
+        error: 'The heartbeat could not be persisted. The previous heartbeat is not a current health check.',
+      }, { status: 503 }, requestId);
+    }
+
     const [{ data: heartbeat, error: heartbeatReadError }, { data: errors, error: errorReadError }] = await Promise.all([
       admin.from('system_heartbeats')
         .select('component, status, checked_at, response_ms, environment, deployment_id, details')

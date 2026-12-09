@@ -16,6 +16,11 @@ assert.ok(lockout.includes('if (!res.ok || !Array.isArray(data?.lockedAccounts))
 assert.ok(lockout.includes(') : loadError ? ('));
 assert.ok(lockout.includes('The lockout service returned no active lockout records.'));
 assert.ok(lockout.includes("account.lastIp || 'Not recorded'"));
+const monitoringApi = read('src/app/api/admin/monitoring/route.ts');
+assert.ok(monitoringApi.includes('if (heartbeatError)'));
+assert.ok(monitoringApi.includes('The previous heartbeat is not a current health check.'));
+assert.ok(monitoringApi.includes('status: 503'));
+
 assert.ok(!lockout.includes("account.lastIp || '127.0.0.1'"));
 
 console.log('PASS: Monitoring does not show zero errors when the monitoring API is unavailable.');
