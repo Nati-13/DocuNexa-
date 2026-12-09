@@ -22,6 +22,12 @@ assert.match(source, /if \(authBanError\) \{[\s\S]*ADMIN_USER_AUTH_BAN_SYNC_FAIL
 assert.match(source, /const auditResult = await logAdminAction/);
 assert.match(source, /if \(!auditResult\.success\) \{[\s\S]*ADMIN_USER_STATUS_AUDIT_FAILED[\s\S]*partial: true[\s\S]*status: 503/);
 assert.match(source, /ADMIN_USER_STATUS_REQUEST_FAILED/);
+assert.doesNotMatch(source, /targetEmail:\\s*targetUser\\.email/,
+  'Audit metadata must not duplicate a customer's email address.');
+assert.doesNotMatch(source, /adminEmail:\\s*adminProfile\\.email/,
+  'Audit metadata must not duplicate an administrator email address.');
+assert.doesNotMatch(source, /details:\\s*\\{\\s*targetUserId/,
+  'Monitoring diagnostics must not copy target account UUIDs into retained JSON details.');
 
 console.log('PASS: Admin account-status input is normalized and bounded.');
 console.log('PASS: user lookup and profile write failures cannot be reported as successful status changes.');
