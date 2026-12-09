@@ -48,30 +48,51 @@ function redactAuditText(value: string): string {
     .slice(0, 1000);
 }
 
-function sanitizeAuditValue(value: unknown): Json {
+function sanitizeAuditValue(value: unknown, depth: number, seen: WeakSet<object>): Json {
   if (typeof value === 'string') return redactAuditText(value);
-  if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
-  if (Array.isArray(value)) return value.slice(0, 100).map(sanitizeAuditValue);
-  if (value && typeof value === 'object') {
-    return sanitizeMetadata(value as Record<string, unknown>);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'boolean' || value === null) return value;
+  if (depth >= 8) return '[MAX_DEPTH]';
+
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return '[CIRCULAR]';
+    seen.add(value);
+    const sanitized = value
+      .slice(0, 100)
+      .map((item) => sanitizeAuditValue(item, depth + 1, seen));
+    seen.delete(value);
+    return sanitized;
   }
+
+  if (value && typeof value === 'object') {
+    return sanitizeMetadata(value as Record<string, unknown>, depth + 1, seen);
+  }
+
   return null;
 }
 
-function sanitizeMetadata(metadata?: Record<string, unknown>): Json {
+function sanitizeMetadata(
+  metadata?: Record<string, unknown>,
+  depth = 0,
+  seen = new WeakSet<object>(),
+): Json {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {};
+  if (depth >= 8) return '[MAX_DEPTH]';
+  if (seen.has(metadata)) return '[CIRCULAR]';
 
+  seen.add(metadata);
   const sanitized: Record<string, Json> = {};
   const forbiddenPatterns = [/secret/i, /key/i, /password/i, /token/i, /credential/i, /auth/i];
 
   for (const [key, value] of Object.entries(metadata).slice(0, 100)) {
     const isSensitive = forbiddenPatterns.some((pattern) => pattern.test(key));
-    sanitized[key.slice(0, 100)] = isSensitive ? '[REDACTED]' : sanitizeAuditValue(value);
+    const safeKey = redactAuditText(key).slice(0, 100) || '[empty-key]';
+    sanitized[safeKey] = isSensitive ? '[REDACTED]' : sanitizeAuditValue(value, depth + 1, seen);
   }
 
+  seen.delete(metadata);
   return sanitized as Json;
 }
-
 /**
  * Records an immutable administrative audit event into public.admin_audit_logs.
  * Returns { success: boolean; error?: string } to allow callers to verify durable persistence.
