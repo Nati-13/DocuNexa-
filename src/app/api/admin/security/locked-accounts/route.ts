@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     const status = err.statusCode || 500;
     return NextResponse.json(
-      { error: err.message || 'Error fetching locked accounts' },
+      { error: status === 503 ? 'Locked-account security data is unavailable. Please retry after database recovery.' : err.message || 'Error fetching locked accounts' },
       { status }
     );
   }

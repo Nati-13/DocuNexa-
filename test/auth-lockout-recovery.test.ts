@@ -32,6 +32,7 @@ const mockAuditLogs: any[] = [];
 let mockRpcFailure = false;
 let mockSuccessfulLoginRpcFailure = false;
 let mockAuditInsertFailure = false;
+let mockLockedAccountsQueryFailure = false;
 
 function buildMockAdminClient() {
   const client: any = {
@@ -77,6 +78,12 @@ function buildMockAdminClient() {
         },
         then: (resolve: any) => {
           if (table === 'account_login_attempts') {
+            if (isOrQuery && mockLockedAccountsQueryFailure) {
+              return Promise.resolve({
+                data: null,
+                error: { code: 'DB_OFFLINE', message: 'synthetic database outage' },
+              }).then(resolve);
+            }
             if (isOrQuery) {
               const locked = Array.from(mockLoginAttempts.values()).filter(
                 (r) => r.is_locked || r.failed_attempts >= 5
@@ -209,6 +216,7 @@ import {
   recordSuccessfulLogin,
   adminUnlockAccount,
   listLockedAccounts,
+  LockedAccountListUnavailableError,
 } from '../src/lib/auth/loginSecurity';
 
 let passed = 0;
@@ -302,6 +310,25 @@ async function runLockoutTests() {
     assert('listLockedAccounts includes the locked customer account', Boolean(foundAccount));
     assert('Locked record reports failed attempts >= 5', (foundAccount?.failedAttempts || 0) >= 5);
     assert('Locked record preserves originating IP', foundAccount?.lastIp === testIp);
+
+    // A failed durable query must never masquerade as an empty list.
+    mockLockedAccountsQueryFailure = true;
+    let lockedListFailureWasVisible = false;
+    try {
+      await listLockedAccounts();
+    } catch (error) {
+      lockedListFailureWasVisible = error instanceof LockedAccountListUnavailableError;
+    } finally {
+      mockLockedAccountsQueryFailure = false;
+    }
+    assert('Locked-account database outage is surfaced as unavailable, not an empty list', lockedListFailureWasVisible);
+
+    const lockedRouteSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/api/admin/security/locked-accounts/route.ts'),
+      'utf8',
+    );
+    assert('Admin locked-account endpoint returns HTTP 503 for unavailable security data',
+      /status === 503[\\s\\S]*status/.test(lockedRouteSource) && lockedRouteSource.includes('Locked-account security data is unavailable'));
 
     const invalidEmailUnlock = await adminUnlockAccount('', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
     assert('adminUnlockAccount rejects empty email', invalidEmailUnlock.success === false);
