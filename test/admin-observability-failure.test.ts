@@ -151,6 +151,23 @@ async function run() {
   assert.match(accountDelete, /code: 'ACCOUNT_DELETION_STAGE_FAILED'/);
   assert.match(accountDelete, /code: 'ACCOUNT_DELETION_UNEXPECTED_FAILURE'/);
 
+  const couponUpdate = read('src/app/api/admin/coupons/[id]/route.ts');
+  const couponCreate = read('src/app/api/admin/coupons/route.ts');
+  const paymentReview = read('src/app/api/admin/payments/[id]/review/route.ts');
+  const lockoutActions = read('src/app/api/admin/security/locked-accounts/route.ts');
+  const toolAccess = read('src/app/api/admin/tools/access/route.ts');
+  for (const [label, source] of [
+    ['coupon update audit', couponUpdate],
+    ['coupon create audit', couponCreate],
+    ['payment review audit', paymentReview],
+    ['locked-account audit', lockoutActions],
+    ['tool access audit', toolAccess],
+  ] as const) {
+    assert.doesNotMatch(source, /adminEmail:\\s*adminProfile\\.email/, label + ' must not duplicate administrator email');
+    assert.doesNotMatch(source, /targetEmail:\\s*cleanEmail/, label + ' must not duplicate customer email');
+    assert.doesNotMatch(source, /updatedBy:\\s*adminProfile\\.email/, label + ' must not duplicate administrator email');
+  }
+
   console.log('PASS: Supabase analytics query errors are recorded before the in-memory fallback is used.');
   console.log('PASS: Admin analytics, audit, monitoring, receipt and account-deletion failures are observable.');
   console.log('PASS: Receipt lookup remains constrained by the authenticated owner ID.');
