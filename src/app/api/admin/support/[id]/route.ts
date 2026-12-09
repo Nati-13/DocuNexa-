@@ -424,10 +424,21 @@ export async function PATCH(
       message: 'Support ticket updated successfully.',
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_SUPPORT_TICKET_UPDATE_UNEXPECTED_FAILURE',
+        message: 'The Admin support-ticket update endpoint failed unexpectedly.',
+        route: '/api/admin/support/[id]',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error updating support ticket' },
-      { status: s }
+      { error: status === 500 ? 'Unable to update the support ticket.' : (err.message || 'Access denied.') },
+      { status }
     );
   }
 }
