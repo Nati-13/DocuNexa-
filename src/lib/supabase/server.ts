@@ -202,6 +202,29 @@ export function createAdminSupabaseClient(): ReturnType<typeof createSupabaseCli
  * Helper to fetch current authenticated user profile from Supabase.
  * Checks server auth session and returns profile data.
  */
+async function trackCurrentProfileResolutionError(
+  code: 'AUTH_PROFILE_LOOKUP_FAILED' | 'AUTH_PROFILE_RESOLUTION_EXCEPTION',
+  details: Record<string, unknown> = {},
+): Promise<void> {
+  try {
+    // Dynamic import avoids a static module cycle: errorTracker uses this module
+    // to obtain its privileged server-only Supabase client.
+    const { recordSystemError } = await import('@/lib/monitoring/errorTracker');
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code,
+      message: code === 'AUTH_PROFILE_LOOKUP_FAILED'
+        ? 'The authenticated user profile lookup failed.'
+        : 'The authenticated user profile resolver threw an exception.',
+      route: '/api/auth/me',
+      details,
+    });
+  } catch {
+    console.error('[DocuNexa profile resolver] monitoring unavailable');
+  }
+}
+
 export async function getCurrentProfile(): Promise<Profile | null> {
   try {
     const supabase = await createServerSupabaseClient();
@@ -219,15 +242,26 @@ export async function getCurrentProfile(): Promise<Profile | null> {
       return null;
     }
 
-    // Fetch user profile from public.profiles
+    // Distinguish a genuinely absent profile (brief trigger/replication race) from
+    // a database outage. Only the absent-row case may receive the temporary Free
+    // fallback; a failed query must not silently erase the user's real entitlement.
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
-      .single();
+      .maybeSingle();
 
-    if (profileError || !profile) {
-      // Return basic user info with default free plan if profile row is still syncing
+    if (profileError) {
+      await trackCurrentProfileResolutionError(
+        'AUTH_PROFILE_LOOKUP_FAILED',
+        { databaseCode: profileError.code || 'PROFILE_LOOKUP_FAILED' },
+      );
+      return null;
+    }
+
+    if (!profile) {
+      // Return basic user info with default free plan only when the profile row is
+      // genuinely absent, not when the database failed to answer the query.
       return {
         id: user.id,
         email: user.email || '',
@@ -238,7 +272,11 @@ export async function getCurrentProfile(): Promise<Profile | null> {
     }
 
     return profile;
-  } catch {
+  } catch (error) {
+    await trackCurrentProfileResolutionError(
+      'AUTH_PROFILE_RESOLUTION_EXCEPTION',
+      { errorType: error instanceof Error ? error.name : 'UNKNOWN' },
+    );
     return null;
   }
 }
