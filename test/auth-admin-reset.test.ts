@@ -184,6 +184,13 @@ async function runTests() {
       !passwordResetSource.includes('.auth.admin.listUsers'),
     'Reset requests use the complete indexed profile lookup and fail closed on lookup errors',
   );
+  assert(
+    passwordResetSource.includes('invalidateUndeliveredResetRecord') &&
+      passwordResetSource.includes('PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED') &&
+      passwordResetSource.includes(".is('used_at', null)") &&
+      passwordResetSource.includes(".select('id')"),
+    'Failed reset-email delivery requires a confirmed conditional DB invalidation and raises an Admin alert when cleanup is unconfirmed',
+  );
 
   // --- SECTION 3: REQUEST FLOW & EMAIL ENUMERATION PROTECTION ---
   console.log('\n--- 3. REQUEST FLOW & ENUMERATION RESISTANCE ---');
@@ -399,6 +406,59 @@ async function runTests() {
   );
 
   // 7E: Recovery-code invalidation on message delivery failure
+  const cleanupEventCodes: string[] = [];
+  let pendingResetId: string | null = null;
+  const invalidationFailureAdmin: any = {
+    from: (table: string) => {
+      if (table === 'profiles') {
+        const query: any = {
+          select: () => query,
+          eq: () => query,
+          maybeSingle: async () => ({ data: { id: 'synthetic-user-id' }, error: null }),
+        };
+        return query;
+      }
+      if (table === 'password_resets') {
+        return {
+          insert: async (row: any) => { pendingResetId = row.id; return { data: null, error: null }; },
+          update: () => {
+            const query: any = {
+              eq: () => query,
+              is: () => query,
+              select: () => query,
+              maybeSingle: async () => ({
+                data: null,
+                error: { code: 'SYNTHETIC_CLEANUP_WRITE_FAILURE' },
+              }),
+              then: (resolve: any) => Promise.resolve({ data: null, error: null }).then(resolve),
+            };
+            return query;
+          },
+        };
+      }
+      throw new Error('Unexpected table access: ' + table);
+    },
+    rpc: async (_name: string, args: any) => {
+      cleanupEventCodes.push(args?.p_error_code || 'NO_CODE');
+      return { data: null, error: null };
+    },
+    auth: { admin: { listUsers: async () => ({ data: { users: [] }, error: null }) } },
+  };
+  setMockAdminSupabaseClient(invalidationFailureAdmin);
+  const rejectedDelivery = await requestPasswordReset(
+    'undelivered_record@example.com',
+    '127.0.0.1',
+    { transporter: mockAuthFailTransporter },
+  );
+  assert(!rejectedDelivery.success, 'SMTP rejection returns a failed password-reset request');
+  assert(
+    !!pendingResetId && cleanupEventCodes.includes('PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED'),
+    'A returned DB invalidation error is escalated to the Admin error tracker',
+  );
+  const rejectedCodeVerification = await verifyRecoveryCode('undelivered_record@example.com', '1234AB');
+  assert(!rejectedCodeVerification.success, 'An undelivered reset code is not exposed by the failed request');
+  setMockAdminSupabaseClient(mockAdmin);
+
   const failEmail = 'delivery_fail_user@example.com';
   const deliveryFailRes = await requestPasswordReset(failEmail, '127.0.0.1', {
     transporter: mockAuthFailTransporter,

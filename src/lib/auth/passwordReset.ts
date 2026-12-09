@@ -77,6 +77,51 @@ function hashLegacyResetSecret(secret: string): string {
 }
 
 /**
+ * Retires a reset record whose code was not successfully delivered or whose
+ * request aborted after persistence. Confirm the conditional update actually
+ * matched a still-pending row; a returned Supabase error or zero-row update is
+ * never silently treated as successful cleanup.
+ */
+async function invalidateUndeliveredResetRecord(
+  admin: any,
+  recordId: string,
+  errorCode: 'PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED' | 'PASSWORD_RESET_REQUEST_CLEANUP_FAILED',
+): Promise<boolean> {
+  try {
+    const { data, error } = await admin
+      .from('password_resets')
+      .update({ used_at: new Date().toISOString() })
+      .eq('id', recordId)
+      .is('used_at', null)
+      .select('id')
+      .maybeSingle();
+
+    if (!error && data?.id === recordId) {
+      return true;
+    }
+
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: errorCode,
+      message: 'An undelivered password reset record could not be confirmed as invalidated.',
+      route: '/api/auth/reset-password/request',
+      details: { databaseCode: error?.code || 'RESET_RECORD_NOT_CONFIRMED_INVALID' },
+    });
+    return false;
+  } catch {
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: errorCode,
+      message: 'The password reset record cleanup operation threw an exception.',
+      route: '/api/auth/reset-password/request',
+    });
+    return false;
+  }
+}
+
+/**
  * Initiates a password reset request.
  * - Always returns a generic safe message (prevents email enumeration).
  * - Invalidates any previous pending reset codes for this email.
@@ -121,6 +166,7 @@ export async function requestPasswordReset(
   }
 
   let recordId: string | null = null;
+  let dbPersisted = false;
   let admin: any = null;
 
   try {
@@ -196,7 +242,6 @@ export async function requestPasswordReset(
     }
 
     // Save in database table
-    let dbPersisted = false;
     try {
       // Invalidate all prior pending requests before creating or emailing a new
       // code. A failed invalidation must not leave an older code usable.
@@ -274,15 +319,17 @@ export async function requestPasswordReset(
     // 3. Send reset email
     const emailResult = await sendPasswordResetEmail({ to: email, code, transporter: options?.transporter });
     if (!emailResult.success) {
-      // Ensure a reset code that could not be emailed is not left usable
+      // Never leave a code usable after email delivery failed. Confirm that the
+      // durable record is actually retired; cleanup failures become Admin alerts.
       if (recordId) {
         memoryResetVault.delete(recordId);
-        try {
-          await admin
-            .from('password_resets')
-            .update({ used_at: new Date().toISOString() })
-            .eq('id', recordId);
-        } catch {}
+        if (dbPersisted) {
+          await invalidateUndeliveredResetRecord(
+            admin,
+            recordId,
+            'PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED',
+          );
+        }
       }
 
       return {
@@ -301,13 +348,12 @@ export async function requestPasswordReset(
   } catch (err: any) {
     if (recordId) {
       memoryResetVault.delete(recordId);
-      if (admin) {
-        try {
-          await admin
-            .from('password_resets')
-            .update({ used_at: new Date().toISOString() })
-            .eq('id', recordId);
-        } catch {}
+      if (admin && dbPersisted) {
+        await invalidateUndeliveredResetRecord(
+          admin,
+          recordId,
+          'PASSWORD_RESET_REQUEST_CLEANUP_FAILED',
+        );
       }
     }
 
