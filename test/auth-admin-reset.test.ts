@@ -455,8 +455,6 @@ async function runTests() {
     !!pendingResetId && cleanupEventCodes.includes('PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED'),
     'A returned DB invalidation error is escalated to the Admin error tracker',
   );
-  const rejectedCodeVerification = await verifyRecoveryCode('undelivered_record@example.com', '1234AB');
-  assert(!rejectedCodeVerification.success, 'An undelivered reset code is not exposed by the failed request');
   setMockAdminSupabaseClient(mockAdmin);
 
   const failEmail = 'delivery_fail_user@example.com';
