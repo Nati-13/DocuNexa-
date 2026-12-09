@@ -11,6 +11,7 @@ import {
 import { CouponDiscountType } from '@/lib/supabase/types';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { buildLiteralSearchPattern } from '@/lib/security/search';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,13 +51,35 @@ export async function GET(req: NextRequest) {
 
     const { data: coupons, error } = await query;
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_COUPON_LIST_QUERY_FAILED',
+        message: 'The Admin coupon list query failed.',
+        route: '/api/admin/coupons',
+        requestId,
+        details: { databaseCode: error.code || 'COUPON_LIST_QUERY_FAILED' },
+      });
+      return secureJsonResponse({ error: 'Unable to load coupons. Please retry.' }, { status: 503 }, requestId);
     }
 
-    // Query distinct redemptions per coupon to accurately compute unique_users_count
-    const { data: redemptions } = await admin
+    // Query distinct redemptions per coupon to accurately compute unique_users_count.
+    const { data: redemptions, error: redemptionsError } = await admin
       .from('coupon_redemptions')
       .select('coupon_id, user_id');
+
+    if (redemptionsError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_COUPON_REDEMPTION_COUNTS_FAILED',
+        message: 'The Admin coupon unique-user summary query failed.',
+        route: '/api/admin/coupons',
+        requestId,
+        details: { databaseCode: redemptionsError.code || 'COUPON_REDEMPTIONS_QUERY_FAILED' },
+      });
+      return secureJsonResponse({ error: 'Coupon redemption statistics are temporarily unavailable.' }, { status: 503 }, requestId);
+    }
 
     const uniqueUsersMap = new Map<string, Set<string>>();
     for (const r of redemptions || []) {
@@ -78,10 +101,22 @@ export async function GET(req: NextRequest) {
       coupons: enrichedCoupons,
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error fetching coupons' },
-      { status: s }
+    const s = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (s === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_COUPON_LIST_UNEXPECTED_FAILURE',
+        message: 'The Admin coupon list endpoint failed unexpectedly.',
+        route: '/api/admin/coupons',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
+    return secureJsonResponse(
+      { error: s === 500 ? 'Unable to load coupons.' : (err.message || 'Access denied.') },
+      { status: s },
+      requestId,
     );
   }
 }
