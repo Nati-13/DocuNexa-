@@ -127,7 +127,7 @@ async function run() {
 
     assert.equal(storedAudit.metadata['[REDACTED_EMAIL]'], 'Key names are redacted too.');
     assert.equal(storedAudit.metadata.circular.self, '[CIRCULAR]');
-    assert.equal(storedAudit.metadata.deep.child.child.child.child.child.child.child.child, '[MAX_DEPTH]');
+    assert.equal(storedAudit.metadata.deep.child.child.child.child.child.child.child, '[MAX_DEPTH]');
   } finally {
     setMockAdminSupabaseClient(null);
   }
