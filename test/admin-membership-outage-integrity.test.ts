@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 process.env.DOCUNEXA_TEST_ENV = 'true';
 
-import { isUserAdmin, requireAdmin } from '../src/lib/admin/auth';
+import { isUserAdmin } from '../src/lib/admin/auth';
 import {
   setMockAdminSupabaseClient,
   setMockServerSupabaseClient,
