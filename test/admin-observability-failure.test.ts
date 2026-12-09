@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getAnalyticsSummary } from '../src/lib/analytics/tracker';
+import { logAdminAction } from '../src/lib/admin/audit';
 import { recordSystemError } from '../src/lib/monitoring/errorTracker';
 import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
 
@@ -72,6 +73,54 @@ async function run() {
       false,
       'Query-string values must never be copied into monitoring events',
     );
+  } finally {
+    setMockAdminSupabaseClient(null);
+  }
+
+  const auditRows: Array<Record<string, any>> = [];
+  setMockAdminSupabaseClient({
+    from: (table: string) => {
+      assert.equal(table, 'admin_audit_logs');
+      return {
+        insert: async (row: Record<string, any>) => {
+          auditRows.push(row);
+          return { error: null };
+        },
+      };
+    },
+  } as any);
+
+  try {
+    const auditResult = await logAdminAction({
+      adminUserId: '00000000-0000-4000-8000-000000000001',
+      action: 'user_password_recovery_initiated',
+      reason: 'Verified request for customer@example.com; bearer=PRIVATE_AUDIT_TOKEN',
+      metadata: {
+        adminEmail: 'admin@example.com',
+        nested: { targetEmail: 'customer@example.com', note: 'Keep this audit context.' },
+        values: ['array@example.com', 'ordinary value'],
+        apiKey: 'sb_secret_abcdefghijklmnop',
+      },
+    });
+
+    assert.equal(auditResult.success, true);
+    assert.equal(auditRows.length, 1);
+    const storedAudit = auditRows[0];
+    const serializedAudit = JSON.stringify(storedAudit);
+    for (const privateValue of [
+      'admin@example.com',
+      'customer@example.com',
+      'array@example.com',
+      'PRIVATE_AUDIT_TOKEN',
+      'sb_secret_abcdefghijklmnop',
+    ]) {
+      assert.equal(serializedAudit.includes(privateValue), false,
+        'Audit metadata and reasons must not retain direct emails or credential values');
+    }
+    assert.equal(storedAudit.metadata.nested.note, 'Keep this audit context.');
+    assert.equal(storedAudit.metadata.apiKey, '[REDACTED]');
+    assert.match(storedAudit.reason, /\\[REDACTED_EMAIL\\]/);
+    assert.match(storedAudit.reason, /Bearer \\[REDACTED\\]/);
   } finally {
     setMockAdminSupabaseClient(null);
   }
