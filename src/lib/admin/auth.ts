@@ -1,4 +1,4 @@
-import { getCurrentProfile, createAdminSupabaseClient } from '@/lib/supabase/server';
+import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
 import { Profile } from '@/lib/supabase/types';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
@@ -97,11 +97,68 @@ export async function isUserAdmin(userId: string): Promise<boolean> {
  * Throws or returns typed AdminAuthResult with appropriate status code (401 or 403).
  */
 export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: string }> {
-  const profile = await getCurrentProfile();
-  if (!profile) {
+  let user: any = null;
+  try {
+    const sessionClient = await createServerSupabaseClient();
+    const { data, error } = await sessionClient.auth.getUser();
+    if (error) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_SESSION_VERIFICATION_FAILED',
+        message: 'The Admin guard could not verify the current session.',
+        route: '/api/admin',
+        details: { authCode: (error as any).code || 'AUTH_SESSION_LOOKUP_FAILED' },
+      });
+      const unavailable = new Error('Authentication service is temporarily unavailable.');
+      (unavailable as Error & { statusCode?: number }).statusCode = 503;
+      throw unavailable;
+    }
+    user = data?.user || null;
+  } catch (cause) {
+    if ((cause as { statusCode?: number })?.statusCode === 503) throw cause;
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'ADMIN_SESSION_VERIFICATION_EXCEPTION',
+      message: 'The Admin session verification threw an unexpected exception.',
+      route: '/api/admin',
+      details: { errorType: cause instanceof Error ? cause.name : 'UNKNOWN' },
+    });
+    const unavailable = new Error('Authentication service is temporarily unavailable.');
+    (unavailable as Error & { statusCode?: number }).statusCode = 503;
+    throw unavailable;
+  }
+
+  if (!user) {
     const err = new Error('Authentication required.');
     (err as any).statusCode = 401;
     throw err;
+  }
+
+  const appMeta = user.app_metadata || {};
+  if (appMeta.consent_persistence_failed === true || appMeta.registration_failed === true) {
+    const err = new Error('This account is not eligible for administrator access.');
+    (err as any).statusCode = 403;
+    throw err;
+  }
+
+  // The session is already verified. A null profile now means profile
+  // resolution failed, because a genuinely absent row receives the Free
+  // fallback in getCurrentProfile().
+  const profile = await getCurrentProfile();
+  if (!profile) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'ADMIN_PROFILE_RESOLUTION_FAILED',
+      message: 'The Admin guard could not resolve an authenticated user profile.',
+      route: '/api/admin',
+      userId: user.id,
+    });
+    const unavailable = new Error('Account authorization data is temporarily unavailable.');
+    (unavailable as Error & { statusCode?: number }).statusCode = 503;
+    throw unavailable;
   }
 
   const isAdmin = await isUserAdmin(profile.id);

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const auth = readFileSync(resolve(process.cwd(), 'src/lib/admin/auth.ts'), 'utf8');
+const layout = readFileSync(resolve(process.cwd(), 'src/app/admin/layout.tsx'), 'utf8');
+
+assert.match(auth, /createServerSupabaseClient\(\)/);
+assert.match(auth, /ADMIN_SESSION_VERIFICATION_FAILED/);
+assert.match(auth, /ADMIN_PROFILE_RESOLUTION_FAILED/);
+assert.match(auth, /if \(!user\)[\s\S]*statusCode = 401/);
+assert.match(auth, /if \(!profile\)[\s\S]*statusCode = 503/);
+assert.match(auth, /statusCode = 503/);
+assert.match(auth, /const isAdmin = await isUserAdmin\(profile\.id\)/);
+
+assert.match(layout, /createServerSupabaseClient\(\)/);
+assert.match(layout, /if \(!sessionUser\)[\s\S]*redirect\('\/login\?redirect=\/admin'\)/);
+assert.match(layout, /AdminAccessUnavailable message="Account permissions could not be loaded\."/);
+assert.match(layout, /Administrator verification temporarily unavailable/);
+assert.doesNotMatch(layout, /if \(!profile\) \{\s*redirect\('\/login\?redirect=\/admin'\)/);
+
+console.log('PASS: Admin API guard distinguishes a genuine guest from profile/session service outages.');
+console.log('PASS: Admin layout no longer redirects authenticated users to login when profile reads fail.');

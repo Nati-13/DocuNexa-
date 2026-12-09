@@ -2,7 +2,8 @@ import { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { getCurrentProfile, hasUserAcceptedCurrentTerms } from '@/lib/supabase/server';
+import { getCurrentProfile, hasUserAcceptedCurrentTerms, createServerSupabaseClient } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { isUserAdmin } from '@/lib/admin/auth';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
@@ -19,6 +20,23 @@ export const metadata: Metadata = {
   },
 };
 
+function AdminAccessUnavailable({ message }: { message: string }) {
+  return (
+    <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">
+      <div role="alert" className="max-w-md w-full p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-900 shadow-subtle space-y-4">
+        <div className="w-12 h-12 mx-auto rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900 flex items-center justify-center text-amber-700 dark:text-amber-300">
+          <ShieldAlert size={24} />
+        </div>
+        <h1 className="text-xl font-bold text-ink">Administrator verification temporarily unavailable</h1>
+        <p className="text-xs text-muted">{message} No administrator access has been granted. Retry after the authorization service recovers.</p>
+        <a href="/admin" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
+          Retry verification
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export default async function AdminLayout({
   children,
 }: {
@@ -30,12 +48,76 @@ export default async function AdminLayout({
     return <>{children}</>;
   }
 
-  const profile = await getCurrentProfile();
-  if (!profile) {
+  // Verify the session separately so a real guest can be redirected to
+  // login while a backend outage is shown as unavailable, not unauthenticated.
+  let sessionUser: any = null;
+  try {
+    const sessionClient = await createServerSupabaseClient();
+    const { data, error } = await sessionClient.auth.getUser();
+    if (error) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_LAYOUT_SESSION_LOOKUP_FAILED',
+        message: 'The Admin layout could not verify the current session.',
+        route: '/admin',
+        details: { authCode: (error as any).code || 'AUTH_SESSION_LOOKUP_FAILED' },
+      });
+      return <AdminAccessUnavailable message="Authentication status could not be verified." />;
+    }
+    sessionUser = data?.user || null;
+  } catch (error) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'ADMIN_LAYOUT_SESSION_LOOKUP_EXCEPTION',
+      message: 'The Admin layout session lookup threw an exception.',
+      route: '/admin',
+      details: { errorType: error instanceof Error ? error.name : 'UNKNOWN' },
+    });
+    return <AdminAccessUnavailable message="Authentication status could not be verified." />;
+  }
+
+  if (!sessionUser) {
     redirect('/login?redirect=/admin');
   }
 
-  const hasConsent = await hasUserAcceptedCurrentTerms(profile.id);
+  const appMeta = sessionUser.app_metadata || {};
+  const accountBlocked =
+    appMeta.consent_persistence_failed === true ||
+    appMeta.registration_failed === true;
+
+  const profile = accountBlocked ? null : await getCurrentProfile();
+  if (!profile && !accountBlocked) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'ADMIN_LAYOUT_PROFILE_LOOKUP_FAILED',
+      message: 'The Admin layout could not resolve an authenticated user profile.',
+      route: '/admin',
+      userId: sessionUser.id,
+    });
+    return <AdminAccessUnavailable message="Account permissions could not be loaded." />;
+  }
+
+  if (accountBlocked) {
+    return (
+      <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">
+        <div className="max-w-md w-full p-8 rounded-md bg-surface border border-border shadow-subtle space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-md bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-center justify-center text-rose-600 dark:text-rose-400">
+            <ShieldAlert size={24} />
+          </div>
+          <h1 className="text-xl font-bold text-ink">403 — Account access restricted</h1>
+          <p className="text-xs text-muted">This account is not eligible for administrator access. No administrative permissions have been granted.</p>
+          <a href="/" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
+            Return to Home
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const hasConsent = await hasUserAcceptedCurrentTerms(profile!.id);
   if (!hasConsent) {
     redirect('/accept-terms?redirect=/admin');
   }
@@ -45,22 +127,7 @@ export default async function AdminLayout({
     isAdmin = await isUserAdmin(profile.id);
   } catch (error: any) {
     if (error?.statusCode !== 503) throw error;
-    return (
-      <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">
-        <div role="alert" className="max-w-md w-full p-8 rounded-md bg-surface border border-amber-300 dark:border-amber-900 shadow-subtle space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900 flex items-center justify-center text-amber-700 dark:text-amber-300">
-            <ShieldAlert size={24} />
-          </div>
-          <h1 className="text-xl font-bold text-ink">Administrator access temporarily unavailable</h1>
-          <p className="text-xs text-muted">
-            DocuNexa could not verify your administrator membership because an authorization service is unavailable. No administrator access has been granted. Please retry after the service recovers.
-          </p>
-          <a href="/admin" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-500 transition-all shadow-sm">
-            Retry verification
-          </a>
-        </div>
-      </div>
-    );
+    return <AdminAccessUnavailable message="Administrator membership could not be verified." />;
   }
   if (!isAdmin) {
     return (
@@ -111,7 +178,7 @@ export default async function AdminLayout({
 
           <div className="flex items-center gap-3 text-xs">
             <span className="hidden sm:inline-block text-muted">
-              Admin: <strong className="text-ink">{profile.email}</strong>
+              Admin: <strong className="text-ink">{profile!.email}</strong>
             </span>
             <div className="px-2 py-0.5 rounded-full bg-brand/10 border border-brand/20 text-brand font-bold text-[10px] uppercase tracking-wider">
               Superadmin
