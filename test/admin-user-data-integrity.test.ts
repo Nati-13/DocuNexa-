@@ -6,7 +6,7 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 const detail = read('src/app/api/admin/users/[id]/route.ts');
 const list = read('src/app/api/admin/users/route.ts');
 
-assert.match(detail, /\.eq\('id', targetUserId\)\.maybeSingle\(\)/,
+assert.match(detail, /\.eq\('id', targetUserId\)\s*\.maybeSingle\(\)/,
   'Admin user detail must look up one exact profile ID.');
 assert.match(detail, /ADMIN_USER_PROFILE_LOOKUP_FAILED/);
 assert.match(detail, /ADMIN_USER_AUTH_METADATA_LOOKUP_FAILED/);

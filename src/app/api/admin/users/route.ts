@@ -87,11 +87,14 @@ export async function GET(req: NextRequest) {
     const userIds = userList.map((u) => u.id);
 
     // Fetch related payment orders for these users. An error must not produce
-    // apparently authoritative zero-spend/zero-order totals.
-    const { data: userOrders, error: userOrdersError } = await admin
-      .from('payment_orders')
-      .select('user_id, status, payment_amount_usdt, received_amount, final_amount_usdt')
-      .in('user_id', userIds);
+    // apparently authoritative zero-spend/zero-order totals. Avoid an empty
+    // PostgREST IN filter when the requested page contains no profiles.
+    const { data: userOrders, error: userOrdersError } = userIds.length > 0
+      ? await admin
+          .from('payment_orders')
+          .select('user_id, status, payment_amount_usdt, received_amount, final_amount_usdt')
+          .in('user_id', userIds)
+      : { data: [], error: null };
 
     if (userOrdersError) {
       return adminUsersUnavailable({
@@ -103,10 +106,12 @@ export async function GET(req: NextRequest) {
     }
 
     // Fetch related coupon redemptions count.
-    const { data: userRedemptions, error: userRedemptionsError } = await admin
-      .from('coupon_redemptions')
-      .select('user_id')
-      .in('user_id', userIds);
+    const { data: userRedemptions, error: userRedemptionsError } = userIds.length > 0
+      ? await admin
+          .from('coupon_redemptions')
+          .select('user_id')
+          .in('user_id', userIds)
+      : { data: [], error: null };
 
     if (userRedemptionsError) {
       return adminUsersUnavailable({
@@ -202,16 +207,18 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    await recordSystemError({
-      source: 'api',
-      severity: 'error',
-      code: 'ADMIN_USERS_LIST_UNEXPECTED_FAILURE',
-      message: 'The Admin users-list endpoint failed unexpectedly.',
-      route: '/api/admin/users',
-      requestId,
-      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
-    });
     const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_USERS_LIST_UNEXPECTED_FAILURE',
+        message: 'The Admin users-list endpoint failed unexpectedly.',
+        route: '/api/admin/users',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
       { error: status === 500 ? 'Unable to retrieve user list.' : (err.message || 'Access denied.') },
       { status }

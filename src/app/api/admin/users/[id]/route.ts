@@ -187,16 +187,18 @@ export async function GET(
       auditEvents: auditEvents || [],
     });
   } catch (err: any) {
-    await recordSystemError({
-      source: 'api',
-      severity: 'error',
-      code: 'ADMIN_USER_DETAIL_UNEXPECTED_FAILURE',
-      message: 'The Admin user-detail endpoint failed unexpectedly.',
-      route: '/api/admin/users/[id]',
-      requestId,
-      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
-    });
     const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_USER_DETAIL_UNEXPECTED_FAILURE',
+        message: 'The Admin user-detail endpoint failed unexpectedly.',
+        route: '/api/admin/users/[id]',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
       { error: status === 500 ? 'Unable to retrieve user details.' : (err.message || 'Access denied.') },
       { status }
