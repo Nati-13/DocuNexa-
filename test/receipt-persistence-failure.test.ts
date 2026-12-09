@@ -73,6 +73,17 @@ assert.match(emailOutbox, /if \(!finalized\)/);
 assert.match(emailOutbox, /OUTBOX_LEASE_INVALID_RESPONSE/);
 assert.match(source, /Number\.isFinite\(suppliedAttempts\)/);
 
+
+// Storage outage and corrupt stream reads must throw so account downloads return 503;
+// genuine absence is the only getPdf outcome mapped to "missing object".
+assert.match(storage, /RECEIPT_STORAGE_DOWNLOAD_EXCEPTION[\s\S]*throw new Error\('RECEIPT_STORAGE_DOWNLOAD_FAILED'\)/);
+assert.match(storage, /RECEIPT_STORAGE_DOWNLOAD_FAILED[\s\S]*throw new Error\('RECEIPT_STORAGE_DOWNLOAD_FAILED'\)/);
+assert.match(storage, /RECEIPT_STORAGE_OBJECT_MISSING[\s\S]*return null/);
+assert.match(storage, /RECEIPT_STORAGE_BUFFER_READ_FAILED[\s\S]*throw new Error\('RECEIPT_STORAGE_BUFFER_READ_FAILED'\)/);
+assert.match(receiptService, /let pdfBytes: Buffer \| null = null[\s\S]*catch \{[\s\S]*outcome: 'temporarily_unverifiable'/);
+assert.match(downloadRoute, /catch \{[\s\S]*ACCOUNT_RECEIPT_STORAGE_READ_FAILED[\s\S]*status: 503/);
+assert.match(downloadRoute, /\.eq\('id', receiptId\)[\s\S]*\.eq\('user_id', user\.id\)/);
+
 console.log('PASS: Receipt/outbox/job writes are checked and surfaced to monitoring.');
 console.log('PASS: Email queue retries existing receipts instead of requiring issued.created.');
 console.log('PASS: Receipt recovery preserves job attempt counters and finalization failures remain retryable.');

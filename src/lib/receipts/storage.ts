@@ -113,7 +113,7 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
         message: 'An exception interrupted the private receipt PDF download.',
         route: '/internal/receipt-storage',
       });
-      return null;
+      throw new Error('RECEIPT_STORAGE_DOWNLOAD_FAILED');
     }
 
     if (error) {
@@ -129,7 +129,7 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
             : 'STORAGE_DOWNLOAD_FAILED',
         },
       });
-      return null;
+      throw new Error('RECEIPT_STORAGE_DOWNLOAD_FAILED');
     }
 
     if (!data) {
@@ -154,7 +154,7 @@ export class SupabasePrivateReceiptStorageAdapter implements ReceiptStorageAdapt
         message: 'The private receipt PDF response could not be read into memory.',
         route: '/internal/receipt-storage',
       });
-      return null;
+      throw new Error('RECEIPT_STORAGE_BUFFER_READ_FAILED');
     }
   }
 

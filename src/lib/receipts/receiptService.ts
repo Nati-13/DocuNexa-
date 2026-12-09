@@ -312,9 +312,23 @@ export async function verifyPublicReceipt(
     };
   }
 
-  // Verify stored PDF hash + PDF digital signature if storage is provided
+  // Verify stored PDF hash + PDF digital signature if storage is provided.
+  // A missing object and a storage service failure are both unverifiable publicly;
+  // the account download endpoint distinguishes missing (404) from outage (503).
   if (deps.storage) {
-    const pdfBytes = await deps.storage.getPdf(receipt.pdf_storage_path);
+    let pdfBytes: Buffer | null = null;
+    try {
+      pdfBytes = await deps.storage.getPdf(receipt.pdf_storage_path);
+    } catch {
+      return {
+        outcome: 'temporarily_unverifiable',
+        authentic: false,
+        receiptNumber: receipt.receipt_number,
+        status: receipt.receipt_status,
+        issuedAt: receipt.issued_at,
+        message: 'Receipt PDF storage is temporarily unavailable for signature verification.',
+      };
+    }
     if (!pdfBytes) {
       return {
         outcome: 'temporarily_unverifiable',
