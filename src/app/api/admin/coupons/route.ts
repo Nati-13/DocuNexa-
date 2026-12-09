@@ -358,7 +358,6 @@ export async function POST(req: NextRequest) {
         maxUniqueUsers: newCoupon.max_unique_users,
         expiresAt: newCoupon.expires_at,
         applicablePlans: newCoupon.applicable_plan_ids,
-        adminEmail: adminProfile.email,
       },
     });
 
