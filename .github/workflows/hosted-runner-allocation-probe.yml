@@ -1,0 +1,52 @@
+name: DocuNexa Isolated Hosted Runner Allocation Probe
+
+on:
+  push:
+    branches:
+      - diagnostics/hosted-runner-allocation-20261209
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-isolated-runner-probe
+  cancel-in-progress: false
+
+jobs:
+  ubuntu-latest:
+    name: ubuntu-latest allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Prove hosted runner allocation
+        shell: bash
+        run: |
+          echo "RUNNER_PROBE=PASS"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "RUNNER_NAME=$RUNNER_NAME"
+          echo "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT"
+          uname -a
+      - name: Prove Node and npm execute
+        run: |
+          node --version
+          npm --version
+
+  ubuntu-24-04:
+    name: ubuntu-24.04 allocation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Prove hosted runner allocation
+        shell: bash
+        run: |
+          echo "RUNNER_PROBE=PASS"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "RUNNER_NAME=$RUNNER_NAME"
+          echo "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT"
+          uname -a
+      - name: Prove Node and npm execute
+        run: |
+          node --version
+          npm --version
