@@ -81,6 +81,15 @@ assert.match(
   /const profile = await getCurrentProfile\(\)/,
   'The page gate must load the server-side profile'
 );
+assert.match(toolSlugLayoutSource, /createServerSupabaseClient\(\)/,
+  'The page gate must verify the authenticated session separately from profile lookup.');
+assert.match(toolSlugLayoutSource, /isAuthSessionMissingError\(error\)[\s\S]*redirect\(\`\/login\?/,
+  'Only an explicit missing-session result may redirect to login.');
+assert.match(toolSlugLayoutSource, /IntelligenceAccessUnavailable/,
+  'Authenticated profile/Admin service outages must be visible and must not masquerade as a guest.');
+assert.match(toolSlugLayoutSource, /hasProTestAccess\(profile,\s*isAdmin\)/,
+  'The same Pro/Admin entitlement must remain authoritative after session resolution.');
+
 assert.ok(
   toolSlugLayoutSource.includes("redirect(`/login?redirect=${encodeURIComponent(returnPath)}`)"),
   'Visitors without an eligible signed-in profile must be redirected to sign in'
