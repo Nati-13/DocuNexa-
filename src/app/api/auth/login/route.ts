@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail } from '@/lib/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { getClientIp } from '@/lib/security/rateLimit';
 import {
   checkAccountLockoutStatus,
   recordFailedLoginAttempt,
@@ -43,7 +44,8 @@ export async function POST(req: Request) {
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    // Use the trusted-proxy resolver rather than trusting browser-supplied forwarded headers.
+    const ip = getClientIp(req);
 
     // 0. Pre-authentication account lockout check
     const lockoutStatus = await checkAccountLockoutStatus(cleanEmail);
@@ -264,7 +266,7 @@ export async function POST(req: Request) {
       req.headers.get('cf-ipcountry') ||
       req.headers.get('x-country') ||
       null;
-    const clientIp = ip || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    const clientIp = ip;
 
     const { recordAnalyticsEvent } = await import('@/lib/analytics/tracker');
     recordAnalyticsEvent({

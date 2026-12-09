@@ -18,6 +18,8 @@
  */
 
 import { POST } from '../src/app/api/auth/login/route';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   setMockAdminSupabaseClient,
   setMockServerSupabaseClient,
@@ -47,6 +49,15 @@ async function runRouteTests() {
   console.log('================================================================');
   console.log(' DOCUNEXA — LOGIN ROUTE SECURITY & SESSION CLEARING TESTS       ');
   console.log('================================================================\n');
+
+  const loginRouteSource = readFileSync(
+    resolve(process.cwd(), 'src/app/api/auth/login/route.ts'),
+    'utf8',
+  );
+  assert('Login IP identity uses the shared trusted-proxy resolver', loginRouteSource.includes('const ip = getClientIp(req);'));
+  assert('Successful-login analytics reuses the trusted IP result', loginRouteSource.includes('const clientIp = ip;'));
+  assert('Login route does not trust raw X-Forwarded-For values', !loginRouteSource.includes('x-forwarded-for'));
+  assert('Login route does not invent a loopback address when IP is missing', !loginRouteSource.includes('127.0.0.1'));
 
   let signOutCalled: boolean = false;
   let analyticsDispatched: boolean = false;
