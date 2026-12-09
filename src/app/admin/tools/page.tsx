@@ -158,7 +158,7 @@ export default function AdminToolAccessPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-md bg-surface border border-border space-y-1">
           <span className="text-xs font-medium text-muted">Total Registered Tools</span>
-          <p className="text-2xl font-extrabold text-ink">{totalCount}</p>
+          <p className="text-2xl font-extrabold text-ink">{loadError ? '—' : totalCount}</p>
         </div>
 
         <div className="p-4 rounded-md bg-surface border border-border space-y-1">
@@ -169,7 +169,7 @@ export default function AdminToolAccessPage() {
             </span>
           </div>
           <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            {publicCount}
+            {loadError ? '—' : publicCount}
           </p>
         </div>
 
@@ -181,7 +181,7 @@ export default function AdminToolAccessPage() {
             </span>
           </div>
           <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-400">
-            {protectedCount}
+            {loadError ? '—' : protectedCount}
           </p>
         </div>
       </div>

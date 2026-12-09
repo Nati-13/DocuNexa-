@@ -34,6 +34,10 @@ assert.ok(audit.includes('onClick={() => fetchLogs()}'));
 assert.ok(tools.includes('const [loadError, setLoadError] = useState<string | null>(null)'));
 assert.ok(tools.includes('onClick={() => void fetchTools()}'));
 assert.ok(tools.includes('Unable to load tool access configurations. Please retry.'));
+assert.ok(tools.includes(\"{loadError ? '—' : totalCount}\"));
+assert.ok(tools.includes(\"{loadError ? '—' : publicCount}\"));
+assert.ok(tools.includes(\"{loadError ? '—' : protectedCount}\"));
+
 
 
 console.log('PASS: Admin payments, coupons and support lists expose failed reads with retry controls.');
