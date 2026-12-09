@@ -163,7 +163,7 @@ async function run() {
       'A safe database error code should remain available for operations.');
     assert.equal(auditFailureLogs.join('\n').includes('private@example.com'), false);
     assert.equal(auditFailureLogs.join('\n').includes('PRIVATE_DB_ERROR_SENTINEL'), false);
-    assert.equal(failedAudit.error.includes('PRIVATE_DB_ERROR_SENTINEL'), false);
+    assert.equal(failedAudit.error?.includes('PRIVATE_DB_ERROR_SENTINEL'), false);
   } finally {
     setMockAdminSupabaseClient(null);
     console.error = previousConsoleError;
