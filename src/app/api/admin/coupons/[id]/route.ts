@@ -60,7 +60,7 @@ export async function PATCH(
     if (!bodyValue || typeof bodyValue !== 'object' || Array.isArray(bodyValue)) {
       return secureJsonResponse({ error: 'Invalid coupon update request.' }, { status: 400 }, requestId);
     }
-    const body: Record<string, unknown> = bodyValue;
+    const body: any = bodyValue;
     const updates: Database['public']['Tables']['coupons']['Update'] = {};
     const auditActions: string[] = [];
 

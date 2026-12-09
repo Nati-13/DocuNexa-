@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
       return secureJsonResponse({ error: 'Invalid coupon creation request.' }, { status: 400 }, requestId);
     }
-    const body: Record<string, unknown> = payload;
+    const body: any = payload;
 
     const rawCode = body?.code;
     const discountType: CouponDiscountType = body?.discountType;
