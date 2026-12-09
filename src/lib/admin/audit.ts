@@ -81,7 +81,7 @@ function sanitizeMetadata(
   if (seen.has(metadata)) return '[CIRCULAR]';
 
   seen.add(metadata);
-  const sanitized: Record<string, Json> = {};
+  const sanitized: Record<string, Json> = Object.create(null);
   const forbiddenPatterns = [/secret/i, /key/i, /password/i, /token/i, /credential/i, /auth/i];
 
   for (const [key, value] of Object.entries(metadata).slice(0, 100)) {
