@@ -3,6 +3,7 @@ import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/sup
 import { validateEmail, validatePasswordStrength } from '@/lib/auth';
 import { sendWelcomeEmail } from '@/lib/auth/email';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -185,9 +186,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Ensure initial profile row exists in public.profiles with default free plan
+    // 3. Ensure the profile row exists. The Auth trigger normally creates it
+    // in the same Auth transaction; an explicit upsert failure is safe to ignore
+    // only after the trigger-created row has been verified by exact user ID.
+    let profileUpsertError: any = null;
     try {
-      await admin.from('profiles').upsert(
+      const { error } = await admin.from('profiles').upsert(
         {
           id: userId,
           email: cleanEmail,
@@ -196,8 +200,108 @@ export async function POST(req: Request) {
         },
         { onConflict: 'id' }
       );
-    } catch {
-      // Trigger handles creation if upsert fails
+      profileUpsertError = error || null;
+    } catch (error) {
+      profileUpsertError = error;
+    }
+
+    if (profileUpsertError) {
+      let verifiedProfile: { id: string } | null = null;
+      let profileVerificationError: any = null;
+
+      try {
+        const { data, error } = await admin
+          .from('profiles')
+          .select('id')
+          .eq('id', userId)
+          .maybeSingle();
+        verifiedProfile = data || null;
+        profileVerificationError = error || null;
+      } catch (error) {
+        profileVerificationError = error;
+      }
+
+      if (!profileVerificationError && verifiedProfile?.id === userId) {
+        // The Auth trigger created the correct owner row. Registration can
+        // continue, but retain an operational warning about the failed upsert.
+        await recordSystemError({
+          source: 'database',
+          severity: 'warning',
+          code: 'SIGNUP_PROFILE_UPSERT_FAILED_TRIGGER_VERIFIED',
+          message: 'The explicit signup profile upsert failed, but the Auth trigger-created profile row was verified.',
+          route: '/api/auth/signup',
+          requestId,
+          userId,
+          details: { databaseCode: profileUpsertError?.code || 'PROFILE_UPSERT_FAILED' },
+        });
+      } else {
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'SIGNUP_PROFILE_INITIALIZATION_FAILED',
+          message: 'The new Auth account has no verifiable profile row; registration will be blocked and the account quarantined.',
+          route: '/api/auth/signup',
+          requestId,
+          userId,
+          details: {
+            upsertCode: profileUpsertError?.code || 'PROFILE_UPSERT_FAILED',
+            verificationCode: profileVerificationError?.code || 'PROFILE_ROW_NOT_VERIFIED',
+          },
+        });
+
+        // Attempt to remove the incomplete Auth account. If deletion itself
+        // fails, apply the server-managed registration_failed ban used by login.
+        let cleanupConfirmed = false;
+        try {
+          const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+          if (deleteError) throw deleteError;
+          cleanupConfirmed = true;
+        } catch (cleanupError: any) {
+          await recordSystemError({
+            source: 'database',
+            severity: 'critical',
+            code: 'SIGNUP_INCOMPLETE_ACCOUNT_DELETE_FAILED',
+            message: 'Cleanup of an Auth account without a verified profile row failed.',
+            route: '/api/auth/signup',
+            requestId,
+            userId,
+            details: { errorType: cleanupError instanceof Error ? cleanupError.name : 'UNKNOWN' },
+          });
+
+          try {
+            const { error: flagError } = await admin.auth.admin.updateUserById(userId, {
+              ban_duration: '876600h',
+              app_metadata: {
+                registration_failed: true,
+                consent_persistence_failed: false,
+              },
+            });
+            if (flagError) throw flagError;
+            cleanupConfirmed = true;
+          } catch (flagError: any) {
+            await recordSystemError({
+              source: 'database',
+              severity: 'critical',
+              code: 'SIGNUP_INCOMPLETE_ACCOUNT_QUARANTINE_FAILED',
+              message: 'The incomplete Auth account could not be deleted or quarantined.',
+              route: '/api/auth/signup',
+              requestId,
+              userId,
+              details: { errorType: flagError instanceof Error ? flagError.name : 'UNKNOWN' },
+            });
+          }
+        }
+
+        return secureJsonResponse(
+          {
+            error: 'Account registration could not be completed because its profile could not be verified. Please try again or contact support.',
+            code: 'PROFILE_INITIALIZATION_FAILED',
+            ...(cleanupConfirmed ? {} : { manualReviewRequired: true }),
+          },
+          { status: 503 },
+          requestId,
+        );
+      }
     }
 
     // 4. Sign the newly-created user in using the existing SSR Supabase client
