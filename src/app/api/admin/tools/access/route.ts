@@ -4,10 +4,41 @@ import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { ALL_TOOLS } from '@/config/tools';
 import { ToolAccessMode } from '@/lib/supabase/types';
+import { guardApiRequest } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function toolAccessUnavailable(input: {
+  requestId: string;
+  code: string;
+  message: string;
+  databaseCode?: string;
+}): Promise<NextResponse> {
+  await recordSystemError({
+    source: 'database',
+    severity: 'error',
+    code: input.code,
+    message: input.message,
+    route: '/api/admin/tools/access',
+    requestId: input.requestId,
+    details: input.databaseCode ? { databaseCode: input.databaseCode } : undefined,
+  });
+  return NextResponse.json(
+    { error: 'Tool access settings are temporarily unavailable. Please retry.' },
+    { status: 503 },
+  );
+}
+
+export async function GET(req: NextRequest) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['GET'],
+    rateLimitAction: 'admin-tool-access-read',
+    maxRequests: 60,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
     await requireAdmin();
     const admin = createAdminSupabaseClient();
@@ -17,7 +48,12 @@ export async function GET() {
       .select('*');
 
     if (error) {
-      console.error('[AdminToolAccess] Error loading settings:', error);
+      return toolAccessUnavailable({
+        requestId,
+        code: 'ADMIN_TOOL_ACCESS_SETTINGS_READ_FAILED',
+        message: 'The Admin tool-access settings query failed.',
+        databaseCode: error.code || 'TOOL_ACCESS_SETTINGS_READ_FAILED',
+      });
     }
 
     const settingsMap = new Map<string, { access_mode: ToolAccessMode; updated_at?: string }>();
@@ -51,15 +87,35 @@ export async function GET() {
       signupRequiredCount: tools.filter((t) => t.accessMode === 'signup_required').length,
     });
   } catch (err: any) {
-    const status = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_TOOL_ACCESS_SETTINGS_READ_EXCEPTION',
+        message: 'The Admin tool-access settings endpoint failed unexpectedly.',
+        route: '/api/admin/tools/access',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Unauthorized or error loading tool settings' },
+      { error: status === 500 ? 'Unable to load tool access settings.' : (err.message || 'Access denied.') },
       { status }
     );
   }
 }
 
 export async function PATCH(req: NextRequest) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['PATCH'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'admin-tool-access-update',
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
     const { profile: adminProfile, adminUserId } = await requireAdmin();
     const body = await req.json().catch(() => ({}));
@@ -76,7 +132,22 @@ export async function PATCH(req: NextRequest) {
     }
 
     const toolId = rawToolId.toLowerCase().trim();
-    const accessMode: ToolAccessMode = rawAccessMode === 'signup_required' ? 'signup_required' : 'public';
+    if (rawAccessMode !== 'public' && rawAccessMode !== 'signup_required') {
+      return NextResponse.json(
+        { error: 'Access mode must be exactly "public" or "signup_required".', code: 'INVALID_ACCESS_MODE' },
+        { status: 400 }
+      );
+    }
+    const accessMode = rawAccessMode as ToolAccessMode;
+
+    if (body?.description !== undefined &&
+      body.description !== null &&
+      (typeof body.description !== 'string' || body.description.length > 500)) {
+      return NextResponse.json(
+        { error: 'Description must be text no longer than 500 characters.', code: 'INVALID_DESCRIPTION' },
+        { status: 400 }
+      );
+    }
 
     // Verify tool exists in catalog
     const toolExists = ALL_TOOLS.some(
@@ -93,20 +164,24 @@ export async function PATCH(req: NextRequest) {
     const admin = createAdminSupabaseClient();
     const nowIso = new Date().toISOString();
 
-    // Execute atomic stored procedure or atomic upsert
-    let previousMode: string = 'public';
-    try {
-      const { data: existing } = await admin
-        .from('tool_access_settings')
-        .select('access_mode')
-        .eq('tool_id', toolId)
-        .single();
-      if (existing?.access_mode) {
-        previousMode = existing.access_mode;
-      }
-    } catch {
-      // Ignored
+    // Read the exact prior setting. A database failure must not be treated
+    // as an absent row, otherwise the audit log would record a fabricated mode.
+    const { data: existing, error: existingError } = await admin
+      .from('tool_access_settings')
+      .select('access_mode')
+      .eq('tool_id', toolId)
+      .maybeSingle();
+
+    if (existingError) {
+      return toolAccessUnavailable({
+        requestId,
+        code: 'ADMIN_TOOL_ACCESS_PREVIOUS_MODE_LOOKUP_FAILED',
+        message: 'The previous tool-access mode could not be read before updating.',
+        databaseCode: existingError.code || 'PREVIOUS_ACCESS_MODE_LOOKUP_FAILED',
+      });
     }
+
+    const previousMode: string = existing?.access_mode || 'public';
 
     // Upsert tool access setting
     const { data: updated, error: upsertErr } = await admin
@@ -121,12 +196,13 @@ export async function PATCH(req: NextRequest) {
       .select('*')
       .single();
 
-    if (upsertErr) {
-      console.error('[AdminToolAccess] Upsert error:', upsertErr);
-      return NextResponse.json(
-        { error: upsertErr.message || 'Failed to update tool access setting.' },
-        { status: 500 }
-      );
+    if (upsertErr || !updated) {
+      return toolAccessUnavailable({
+        requestId,
+        code: 'ADMIN_TOOL_ACCESS_UPSERT_FAILED',
+        message: 'The Admin tool-access setting could not be persisted.',
+        databaseCode: upsertErr?.code || 'TOOL_ACCESS_UPSERT_FAILED',
+      });
     }
 
     // Write audit log
@@ -149,9 +225,20 @@ export async function PATCH(req: NextRequest) {
       message: `Tool "${toolId}" access mode updated to "${accessMode}".`,
     });
   } catch (err: any) {
-    const status = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_TOOL_ACCESS_UPDATE_EXCEPTION',
+        message: 'The Admin tool-access update endpoint failed unexpectedly.',
+        route: '/api/admin/tools/access',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Unauthorized or error updating tool access setting' },
+      { error: status === 500 ? 'Unable to update tool access settings.' : (err.message || 'Access denied.') },
       { status }
     );
   }
