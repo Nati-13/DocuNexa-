@@ -110,6 +110,81 @@ async function runTests() {
   );
 
 
+  // A database error must not be mistaken for an unknown email address.
+  let fallbackAuthListCalls = 0;
+  const profileLookupFailureAdmin: any = {
+    from: () => {
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: null, error: { code: 'TEST_DB_UNAVAILABLE' } }),
+      };
+      return query;
+    },
+    rpc: async () => ({ data: null, error: null }),
+    auth: {
+      admin: {
+        listUsers: async () => {
+          fallbackAuthListCalls += 1;
+          return { data: { users: [] }, error: null };
+        },
+      },
+    },
+  };
+  setMockAdminSupabaseClient(profileLookupFailureAdmin);
+  const lookupFailure = await requestPasswordReset('lookup_failure@example.com', '127.0.0.1');
+  assert(
+    !lookupFailure.success && (lookupFailure.error || '').includes('temporarily unavailable'),
+    'A failed profile lookup returns a service failure instead of false successful delivery',
+  );
+  assert(fallbackAuthListCalls === 0, 'Reset lookup never scans a truncated first page of Auth users');
+  setMockAdminSupabaseClient(mockAdmin);
+
+  // A thrown database lookup failure must also fail visibly and be tracked.
+  const profileLookupThrowAdmin: any = {
+    from: () => {
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => { throw new Error('synthetic database outage'); },
+      };
+      return query;
+    },
+    rpc: async () => ({ data: null, error: null }),
+    auth: { admin: { listUsers: async () => ({ data: { users: [] }, error: null }) } },
+  };
+  setMockAdminSupabaseClient(profileLookupThrowAdmin);
+  const thrownLookupFailure = await requestPasswordReset('lookup_throw@example.com', '127.0.0.1');
+  assert(!thrownLookupFailure.success, 'A thrown profile lookup exception cannot return a false success');
+  setMockAdminSupabaseClient(mockAdmin);
+
+  // A genuinely absent profile keeps the same generic anti-enumeration response.
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalVercelEnv = process.env.VERCEL_ENV;
+  (process.env as any).NODE_ENV = 'development';
+  process.env.VERCEL_ENV = 'preview';
+  let unexpectedEmailSend = 0;
+  const noAccountResult = await requestPasswordReset(
+    'not_registered@example.com',
+    '127.0.0.1',
+    { transporter: { sendMail: async () => { unexpectedEmailSend += 1; return { messageId: 'unused' }; } } as any },
+  );
+  assert(
+    noAccountResult.success && noAccountResult.message.includes('If an account exists'),
+    'A confirmed missing profile retains the generic enumeration-resistant response',
+  );
+  assert(unexpectedEmailSend === 0, 'A missing account never receives or triggers a reset email');
+  (process.env as any).NODE_ENV = originalNodeEnv || 'test';
+  if (originalVercelEnv !== undefined) process.env.VERCEL_ENV = originalVercelEnv;
+  else delete process.env.VERCEL_ENV;
+
+  assert(
+    passwordResetSource.includes(".maybeSingle()") &&
+      passwordResetSource.includes('PASSWORD_RESET_REQUEST_PROFILE_LOOKUP_FAILED') &&
+      !passwordResetSource.includes('.auth.admin.listUsers'),
+    'Reset requests use the complete indexed profile lookup and fail closed on lookup errors',
+  );
+
   // --- SECTION 3: REQUEST FLOW & EMAIL ENUMERATION PROTECTION ---
   console.log('\n--- 3. REQUEST FLOW & ENUMERATION RESISTANCE ---');
 

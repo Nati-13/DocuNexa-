@@ -1,4 +1,4 @@
-name: DocuNexa Hosted Runner Probe
+name: DocuNexa Hosted Runner Probe # Re-run on this release push to isolate hosted-runner allocation
 
 on:
   push:

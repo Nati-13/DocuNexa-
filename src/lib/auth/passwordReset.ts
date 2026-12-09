@@ -127,26 +127,37 @@ export async function requestPasswordReset(
     admin = createAdminSupabaseClient();
 
     // 1. Check if user exists in profiles or auth
-    const { data: profile } = await admin
+    // public.profiles is the application's indexed, email-addressable account
+    // directory. Signup creates it transactionally via the auth.users trigger and
+    // server-side upsert; do not scan a truncated first page of auth.users.
+    const { data: profile, error: profileLookupError } = await admin
       .from('profiles')
-      .select('id, email')
+      .select('id')
       .eq('email', email)
-      .single();
+      .maybeSingle();
+
+    if (profileLookupError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_REQUEST_PROFILE_LOOKUP_FAILED',
+        message: 'The password reset account lookup failed.',
+        route: '/api/auth/reset-password/request',
+        details: { databaseCode: profileLookupError.code || 'PROFILE_LOOKUP_FAILED' },
+      });
+      return {
+        success: false,
+        error: 'Password reset service is temporarily unavailable. Please try again later.',
+        message: 'Password reset service is temporarily unavailable. Please try again later.',
+      };
+    }
 
     let targetUserId = profile?.id;
 
+    // A missing profile is a confirmed no-account result. Return the same
+    // generic message as a successful dispatch to prevent email enumeration.
     if (!targetUserId) {
-      // Fallback check against auth.users
-      const { data: userList } = await admin.auth.admin.listUsers({ page: 1, perPage: 50 });
-      const foundUser = userList?.users?.find(
-        (u: any) => u.email?.toLowerCase() === email
-      );
-      targetUserId = foundUser?.id;
-    }
-
-    // If no user exists, return generic message without error (enumeration protection)
-    if (!targetUserId) {
-      if (process.env.NODE_ENV === 'test' || options?.transporter) {
+      if (process.env.NODE_ENV === 'test') {
         targetUserId = 'test-mock-user-uuid';
       } else {
         return { success: true, message: genericMessage };
@@ -300,17 +311,21 @@ export async function requestPasswordReset(
       }
     }
 
-    if (err?.message?.includes('secret key') || err?.message?.includes('server secret')) {
-      return {
-        success: false,
-        error: 'Authentication server secret key is not configured.',
-        message: 'Authentication server secret key is not configured.',
-      };
-    }
-    if (process.env.NODE_ENV === 'test') {
-      console.error('[TEST DEBUG requestPasswordReset error]:', err?.message || err);
-    }
-    return { success: true, message: genericMessage };
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'PASSWORD_RESET_REQUEST_EXCEPTION',
+      message: 'A password reset request failed before completion.',
+      route: '/api/auth/reset-password/request',
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
+
+    const unavailableMessage = 'Password reset service is temporarily unavailable. Please try again later.';
+    return {
+      success: false,
+      error: unavailableMessage,
+      message: unavailableMessage,
+    };
   }
 }
 
