@@ -195,7 +195,6 @@ export async function POST(
         metadata: {
           orderId: order.order_id,
           previousStatus: order.status,
-          adminEmail: adminProfile.email,
         },
       });
 
