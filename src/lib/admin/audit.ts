@@ -114,13 +114,16 @@ export async function logAdminAction(params: AuditLogParams): Promise<{ success:
     });
 
     if (error) {
-      console.error('[Admin Audit Log Error]:', error);
-      return { success: false, error: error.message };
+      const errorCode = typeof error.code === 'string' && /^[A-Z0-9_]{3,80}$/.test(error.code)
+        ? error.code
+        : 'AUDIT_INSERT_FAILED';
+      console.error('[Admin Audit Log Error]:', errorCode);
+      return { success: false, error: 'Administrative audit persistence is unavailable.' };
     }
 
     return { success: true };
-  } catch (err: any) {
-    console.error('[Admin Audit Log Error]:', err);
-    return { success: false, error: err?.message || 'Failed to record administrative audit log' };
+  } catch {
+    console.error('[Admin Audit Log Error]: unexpected persistence exception');
+    return { success: false, error: 'Administrative audit persistence is unavailable.' };
   }
 }
