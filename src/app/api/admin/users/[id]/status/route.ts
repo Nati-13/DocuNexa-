@@ -143,7 +143,7 @@ export async function POST(
         route: '/api/admin/users/[id]/status',
         requestId,
         userId: adminProfile.id,
-        details: { targetUserId, action, authCode: authBanError.code || 'AUTH_BAN_SYNC_FAILED' },
+        details: { action, authCode: authBanError.code || 'AUTH_BAN_SYNC_FAILED' },
       });
       return NextResponse.json({
         success: false,
@@ -158,11 +158,7 @@ export async function POST(
       action: shouldSuspend ? 'user_suspended' : 'user_restored',
       targetUserId,
       reason,
-      metadata: {
-        targetEmail: targetUser.email,
-        adminEmail: adminProfile.email,
-        action,
-      },
+
     });
 
     if (!auditResult.success) {
@@ -174,7 +170,7 @@ export async function POST(
         route: '/api/admin/users/[id]/status',
         requestId,
         userId: adminProfile.id,
-        details: { targetUserId, action },
+        details: { action },
       });
       return NextResponse.json({
         success: false,
