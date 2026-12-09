@@ -172,6 +172,13 @@ export default function AdminAnalyticsPage() {
         </div>
       </div>
 
+      {error && data && (
+        <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-3">
+          <span>Refresh failed: {error} The metrics shown below are from the last successful load and may be stale.</span>
+          <button type="button" onClick={() => void fetchAnalytics()} className="font-bold underline">Retry</button>
+        </div>
+      )}
+
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         <div className="p-4 rounded-md bg-surface border border-border shadow-xs space-y-1">

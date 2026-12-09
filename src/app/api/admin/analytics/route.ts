@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
       ...summary,
     });
   } catch (err: any) {
-    const status = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : (err?.statusCode || 500);
     if (status !== 401 && status !== 403) {
       await recordSystemError({
         source: 'api',

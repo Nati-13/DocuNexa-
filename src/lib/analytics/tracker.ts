@@ -194,13 +194,16 @@ export async function getAnalyticsSummary(rangeDays: number = 30): Promise<Analy
         source: 'database',
         severity: 'error',
         code: 'ANALYTICS_SUMMARY_QUERY_FAILED',
-        message: 'The persistent analytics summary query failed; the temporary in-memory fallback was used.',
+        message: 'The persistent analytics summary query failed; analytics were not reported as a valid empty result.',
         route: '/api/admin/analytics',
         details: { databaseCode: error.code || 'ANALYTICS_READ_FAILED' },
       });
+      const unavailable = new Error('Persistent analytics data is temporarily unavailable.');
+      (unavailable as Error & { statusCode?: number }).statusCode = 503;
+      throw unavailable;
     }
 
-    if (!error && data && data.length > 0) {
+    if (data && data.length > 0) {
       events = data.map((d) => ({
         eventType: d.event_type,
         path: d.path,
@@ -211,14 +214,20 @@ export async function getAnalyticsSummary(rangeDays: number = 30): Promise<Analy
       }));
     }
   } catch (cause) {
+    if ((cause as { statusCode?: number })?.statusCode === 503) {
+      throw cause;
+    }
     await recordSystemError({
       source: 'database',
-      severity: 'warning',
+      severity: 'error',
       code: 'ANALYTICS_SUMMARY_READ_FAILED',
       message: 'The analytics summary database read threw an unexpected exception.',
-      route: '/api/admin/overview',
+      route: '/api/admin/analytics',
+      details: { errorType: cause instanceof Error ? cause.name : 'UNKNOWN' },
     });
-    // DB query failed or table unmigrated; use memory vault.
+    const unavailable = new Error('Persistent analytics data is temporarily unavailable.');
+    (unavailable as Error & { statusCode?: number }).statusCode = 503;
+    throw unavailable;
   }
 
   // Fallback to in-memory vault if DB was empty or unavailable
