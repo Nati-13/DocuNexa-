@@ -46,6 +46,7 @@ export const TEST_SUITES = [
   'test/support-ticket-owner-read-integrity.test.ts',
   'test/admin-support-reply-integrity.test.ts',
   'test/admin-analytics-read-integrity.test.ts',
+  'test/analytics-visitor-ip-integrity.test.ts',
   'test/support-ticket-list-failure.test.ts',
   'test/server-error-instrumentation.test.ts',
   'test/brand-palette.test.ts',

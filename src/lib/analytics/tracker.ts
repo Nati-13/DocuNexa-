@@ -25,14 +25,30 @@ interface MemoryEvent {
 
 const memoryAnalyticsVault: MemoryEvent[] = [];
 
+const NON_TRACKABLE_ANALYTICS_IPS = new Set([
+  '0.0.0.0',
+  '127.0.0.1',
+  '::',
+  '::1',
+  'localhost',
+]);
+
+export function isTrackableAnalyticsIp(ip?: string | null): ip is string {
+  const normalized = typeof ip === 'string' ? ip.trim().toLowerCase() : '';
+  return Boolean(normalized) && !NON_TRACKABLE_ANALYTICS_IPS.has(normalized);
+}
+
 /**
  * Computes a privacy-preserving daily rotating visitor hash.
  * Raw IP addresses are NEVER stored in memory or in the database.
  */
 export function hashVisitorIdentifier(
-  ip: string = '127.0.0.1',
+  ip: string | null = null,
   dateStr: string = new Date().toISOString().slice(0, 10)
 ): string {
+  const normalizedIp = typeof ip === 'string' ? ip.trim() : '';
+  if (!normalizedIp) return 'anonymous-untracked';
+
   const isProduction =
     process.env.NODE_ENV === 'production' ||
     process.env.NEXT_PUBLIC_VERCEL_ENV === 'production' ||
@@ -50,14 +66,14 @@ export function hashVisitorIdentifier(
     const devSalt = 'docunexa-dev-local-salt';
     return crypto
       .createHmac('sha256', devSalt)
-      .update(ip + '-' + dateStr)
+      .update(normalizedIp + '-' + dateStr)
       .digest('hex')
       .slice(0, 32);
   }
 
   return crypto
     .createHmac('sha256', salt)
-    .update(ip + '-' + dateStr)
+    .update(normalizedIp + '-' + dateStr)
     .digest('hex')
     .slice(0, 32);
 }
@@ -77,13 +93,17 @@ export async function recordAnalyticsEvent({
   eventType,
   path,
   countryCode,
-  ip = '127.0.0.1',
+  ip,
   userId,
 }: RecordEventParams): Promise<void> {
   const now = Date.now();
   const dateStr = new Date(now).toISOString().slice(0, 10);
   const cleanPath = (path || '/').split('?')[0].toLowerCase();
-  const visitorHash = hashVisitorIdentifier(ip || '127.0.0.1', dateStr);
+  // Never turn a missing/untrusted proxy identity into a fake shared visitor.
+  // Page-view and country aggregates remain countable; the visitor stays untracked.
+  const visitorHash = isTrackableAnalyticsIp(ip)
+    ? hashVisitorIdentifier(ip, dateStr)
+    : 'anonymous-untracked';
   const cleanCountry = normalizeCountryCode(countryCode);
 
   // Save in memory vault
@@ -104,7 +124,7 @@ export async function recordAnalyticsEvent({
   // Persist to database if available
   try {
     const admin = createAdminSupabaseClient();
-    await admin.from('analytics_events').insert({
+    const { error } = await admin.from('analytics_events').insert({
       event_type: eventType,
       path: cleanPath,
       country_code: cleanCountry,
@@ -112,14 +132,26 @@ export async function recordAnalyticsEvent({
       user_id: userId || null,
       created_at: new Date(now).toISOString(),
     });
+    if (error) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'ANALYTICS_EVENT_PERSIST_FAILED',
+        message: 'Analytics event persistence returned a database error.',
+        route: '/api/analytics/track',
+        userId: userId || null,
+        details: { databaseCode: error.code || 'ANALYTICS_INSERT_FAILED' },
+      });
+    }
   } catch (cause) {
     await recordSystemError({
       source: 'database',
       severity: 'warning',
       code: 'ANALYTICS_EVENT_PERSIST_FAILED',
-      message: cause instanceof Error ? cause.message : 'Analytics event persistence failed.',
+      message: 'Analytics event persistence threw an unexpected exception.',
       route: '/api/analytics/track',
       userId: userId || null,
+      details: { errorType: cause instanceof Error ? cause.name : 'UNKNOWN' },
     });
     // In-memory fallback continues; persistence failure is no longer invisible.
   }
