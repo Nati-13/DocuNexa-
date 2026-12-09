@@ -213,7 +213,6 @@ export async function PATCH(req: NextRequest) {
         toolId,
         previousAccessMode: previousMode,
         newAccessMode: accessMode,
-        updatedBy: adminProfile.email,
       },
     });
 
