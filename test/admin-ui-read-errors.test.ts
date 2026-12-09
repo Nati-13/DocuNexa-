@@ -6,6 +6,7 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 const payments = read('src/app/admin/payments/page.tsx');
 const coupons = read('src/app/admin/coupons/page.tsx');
 const support = read('src/app/admin/support/page.tsx');
+const audit = read('src/app/admin/audit/page.tsx');
 
 assert.ok(payments.includes('const [listError, setListError] = useState<string | null>(null)'));
 assert.ok(payments.includes('onClick={() => fetchPayments()}'));
@@ -25,6 +26,10 @@ assert.ok(support.includes('const [ticketDetailsError, setTicketDetailsError] = 
 assert.ok(support.includes('setConversationMessages([]);'));
 assert.ok(support.includes('if (!res.ok || !fullData?.ticket)'));
 assert.ok(support.includes('onClick={() => handleOpenTicket(selectedTicket)}'));
+
+assert.ok(audit.includes('const [listError, setListError] = useState<string | null>(null)'));
+assert.ok(audit.includes('setListError(error?.message || \'Unable to load audit logs. Please retry.\')'));
+assert.ok(audit.includes('onClick={() => fetchLogs()}'));
 
 
 console.log('PASS: Admin payments, coupons and support lists expose failed reads with retry controls.');
