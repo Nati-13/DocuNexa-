@@ -22,6 +22,8 @@ import { AnimatedDownloadButton } from '@/components/ui/AnimatedDownloadButton';
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [networkFilter, setNetworkFilter] = useState('all');
@@ -43,6 +45,7 @@ export default function AdminPaymentsPage() {
 
   const fetchPayments = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -54,27 +57,49 @@ export default function AdminPaymentsPage() {
       if (startDate) params.set('startDate', startDate);
       if (endDate) params.set('endDate', endDate);
 
-      const res = await fetch(`/api/admin/payments?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load payments');
-      const data = await res.json();
+      const res = await fetch('/api/admin/payments?' + params.toString());
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load payment records. Please retry.');
       setPayments(data.payments || []);
       setTotalPages(data.pagination?.totalPages || 1);
       setTotalCount(data.pagination?.total || 0);
-    } catch {
-      // Error
+    } catch (error: any) {
+      setListError(error?.message || 'Unable to load payment records. Please retry.');
     } finally {
       setLoading(false);
     }
   }, [page, search, statusFilter, networkFilter, startDate, endDate]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
+    setExportError(null);
     const params = new URLSearchParams();
     if (search.trim()) params.set('search', search.trim());
     if (statusFilter !== 'all') params.set('status', statusFilter);
     if (networkFilter !== 'all') params.set('network', networkFilter);
     if (startDate) params.set('startDate', startDate);
     if (endDate) params.set('endDate', endDate);
-    window.open(`/api/admin/payments/export?${params.toString()}`, '_blank');
+    try {
+      const res = await fetch('/api/admin/payments/export?' + params.toString());
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || 'Unable to export payment records. Please retry.');
+      }
+      const blob = await res.blob();
+      if (!blob.size || !(res.headers.get('content-type') || '').toLowerCase().includes('text/csv')) {
+        throw new Error('The payment export did not return a valid CSV file.');
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = 'docunexa-payments-' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error: any) {
+      setExportError(error?.message || 'Unable to export payment records.');
+      throw error;
+    }
   };
 
   useEffect(() => {
@@ -227,9 +252,20 @@ export default function AdminPaymentsPage() {
         </div>
       </div>
 
+      {exportError && (
+        <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-400">{exportError}</p>
+      )}
+
       {/* Payments Table */}
       <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
-        {loading ? (
+        {listError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{listError}</p>
+            <button type="button" onClick={() => fetchPayments()} className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper">
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center space-y-2">
             <Loader2 className="animate-spin text-brand mx-auto" size={24} />
             <p className="text-xs text-muted">Loading payment orders...</p>
