@@ -354,10 +354,10 @@ export default function AdminSecurityPage() {
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <ShieldAlert size={18} className="text-brand" />
-            The Five High-Security Layers Implementation
+            Documented Security Controls
           </h2>
           <p className="text-xs text-muted">
-            Automated verification of active infrastructure safeguards and cryptographic protections.
+            This is a summary of intended controls, not a live verification report. Runtime behavior must be confirmed through monitoring and controlled security tests.
           </p>
         </div>
 
