@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getCurrentProfile, hasUserAcceptedCurrentTerms, createServerSupabaseClient } from '@/lib/supabase/server';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
-import { isUserAdmin } from '@/lib/admin/auth';
+import { isUserAdmin, isAuthSessionMissingError } from '@/lib/admin/auth';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 
@@ -54,7 +54,9 @@ export default async function AdminLayout({
   try {
     const sessionClient = await createServerSupabaseClient();
     const { data, error } = await sessionClient.auth.getUser();
-    if (error) {
+    if (error && isAuthSessionMissingError(error) && !data?.user) {
+      sessionUser = null;
+    } else if (error) {
       await recordSystemError({
         source: 'api',
         severity: 'error',
@@ -65,7 +67,9 @@ export default async function AdminLayout({
       });
       return <AdminAccessUnavailable message="Authentication status could not be verified." />;
     }
-    sessionUser = data?.user || null;
+    } else {
+      sessionUser = data?.user || null;
+    }
   } catch (error) {
     await recordSystemError({
       source: 'api',

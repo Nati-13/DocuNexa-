@@ -9,10 +9,14 @@ import {
   setMockServerSupabaseClient,
 } from '../src/lib/supabase/server';
 
-function serverClient(user: any, profileResult: any = { data: { id: user?.id, email: user?.email, plan: 'free' }, error: null }) {
+function serverClient(
+  user: any,
+  profileResult: any = { data: { id: user?.id, email: user?.email, plan: 'free' }, error: null },
+  sessionError: any = null,
+) {
   return {
     auth: {
-      getUser: async () => ({ data: { user }, error: null }),
+      getUser: async () => ({ data: { user }, error: sessionError }),
     },
     from: (table: string) => {
       const chain: any = {
@@ -31,7 +35,11 @@ function request() {
 
 async function run() {
   try {
-    setMockServerSupabaseClient(serverClient(null));
+    setMockServerSupabaseClient(serverClient(null, undefined, {
+      name: 'AuthSessionMissingError',
+      message: 'Auth session missing!',
+      status: 400,
+    }));
     setMockAdminSupabaseClient({ from: () => ({}), rpc: async () => ({ data: null, error: null }) });
     const guest = await GET(request());
     const guestBody = await guest.json();
@@ -39,6 +47,15 @@ async function run() {
     assert.deepEqual(guestBody, { isAdmin: false, authenticated: false });
 
     const user = { id: '4d592f70-6fc3-42b2-a58e-3d3d2fc28bf1', email: 'user@example.test', app_metadata: {} };
+
+    setMockServerSupabaseClient(serverClient(null, undefined, {
+      name: 'AuthApiError',
+      message: 'synthetic Auth service outage',
+      status: 503,
+    }));
+    const authUnavailable = await GET(request());
+    assert.equal(authUnavailable.status, 503);
+    assert.equal((await authUnavailable.json()).authenticated, false);
     setMockServerSupabaseClient(serverClient(user, { data: null, error: { code: 'DB_OFFLINE' } }));
     const profileUnavailable = await GET(request());
     const profileBody = await profileUnavailable.json();

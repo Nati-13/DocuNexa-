@@ -1,6 +1,7 @@
 import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { isAuthSessionMissingError } from '@/lib/admin/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,10 @@ export async function GET(req: Request) {
     // an authenticated user's profile or Admin membership service outage.
     const sessionClient = await createServerSupabaseClient();
     const { data: authData, error: authError } = await sessionClient.auth.getUser();
+
+    if (authError && isAuthSessionMissingError(authError) && !authData?.user) {
+      return secureJsonResponse({ isAdmin: false, authenticated: false }, { status: 200 }, requestId);
+    }
 
     if (authError) {
       await recordSystemError({

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 process.env.DOCUNEXA_TEST_ENV = 'true';
 
-import { isUserAdmin } from '../src/lib/admin/auth';
+import { isUserAdmin, requireAdmin } from '../src/lib/admin/auth';
 import {
   setMockAdminSupabaseClient,
   setMockServerSupabaseClient,
@@ -29,6 +29,34 @@ function adminClient(membershipResult: any, authResult: any = {
 
 async function run() {
   try {
+    setMockServerSupabaseClient({
+      auth: {
+        getUser: async () => ({
+          data: { user: null },
+          error: { name: 'AuthSessionMissingError', message: 'Auth session missing!', status: 400 },
+        }),
+      },
+    });
+    await assert.rejects(
+      () => requireAdmin(),
+      (error: any) => error?.statusCode === 401,
+      'A genuinely signed-out visitor must be treated as 401, not 503.',
+    );
+
+    setMockServerSupabaseClient({
+      auth: {
+        getUser: async () => ({
+          data: { user: null },
+          error: { name: 'AuthApiError', message: 'Auth service unavailable', status: 503 },
+        }),
+      },
+    });
+    await assert.rejects(
+      () => requireAdmin(),
+      (error: any) => error?.statusCode === 503,
+      'A real Auth service outage must remain 503.',
+    );
+
     setMockAdminSupabaseClient(adminClient({ data: null, error: { code: 'DB_OFFLINE' } }));
     await assert.rejects(
       () => isUserAdmin('4d592f70-6fc3-42b2-a58e-3d3d2fc28bf1'),
