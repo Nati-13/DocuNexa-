@@ -212,7 +212,6 @@ export async function PATCH(
       metadata: {
         code: updatedCoupon.code,
         changes: updates,
-        adminEmail: adminProfile.email,
       },
     });
 
