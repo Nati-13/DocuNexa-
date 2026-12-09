@@ -19,9 +19,22 @@ import {
   EyeOff,
 } from 'lucide-react';
 
+type EnvironmentCheck = {
+  id: string;
+  name: string;
+  scope: string;
+  required: boolean;
+  configured: boolean;
+  security: string;
+};
+
 export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<any>(null);
+  const [environmentChecks, setEnvironmentChecks] = useState<EnvironmentCheck[]>([]);
+  const [environmentName, setEnvironmentName] = useState('unknown');
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [environmentError, setEnvironmentError] = useState<string | null>(null);
+  const [publicPrivilegedKeys, setPublicPrivilegedKeys] = useState<string[]>([]);
 
   // Password Rotation State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -35,14 +48,19 @@ export default function AdminSettingsPage() {
 
   const fetchSettings = async () => {
     setLoading(true);
+    setEnvironmentError(null);
     try {
-      const res = await fetch('/api/admin/overview');
-      if (res.ok) {
-        const json = await res.json();
-        setOverview(json);
+      const res = await fetch('/api/admin/settings/environment', { cache: 'no-store' });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || 'Unable to inspect runtime environment configuration.');
       }
-    } catch {
-      // Graceful fallback
+      setEnvironmentChecks(Array.isArray(json.checks) ? json.checks : []);
+      setEnvironmentName(json.environment || 'unknown');
+      setCheckedAt(json.checkedAt || null);
+      setPublicPrivilegedKeys(Array.isArray(json.publicPrivilegedKeys) ? json.publicPrivilegedKeys : []);
+    } catch (error: any) {
+      setEnvironmentError(error?.message || 'Unable to inspect runtime environment configuration.');
     } finally {
       setLoading(false);
     }
@@ -146,18 +164,18 @@ export default function AdminSettingsPage() {
               <div>
                 <span className="text-muted text-[11px]">Production Bootstrap State:</span>
                 <div className="font-bold text-ink mt-0.5">
-                  Bootstrap Locked & Sealed
+                  Not verified by this page
                 </div>
               </div>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand text-brand-fg/10 text-brand font-bold text-[11px]">
-                <Lock size={12} /> Protected
+                <AlertTriangle size={12} /> Not verified
               </span>
             </div>
 
             <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/60 text-[11px] text-amber-800 dark:text-amber-300">
-              <p className="font-bold">Setup-Key Protection Active</p>
+              <p className="font-bold">Bootstrap security is not attested here</p>
               <p className="mt-0.5 text-muted leading-relaxed">
-                Initial admin setup route (<code className="font-mono text-[10px] bg-amber-100 dark:bg-amber-900/50 px-1 py-0.5 rounded">/admin/setup</code>) is locked. Unauthorized bootstrap attempts require valid <code className="font-mono text-[10px] bg-amber-100 dark:bg-amber-900/50 px-1 py-0.5 rounded">ADMIN_SETUP_KEY</code> header.
+                This page does not claim that a setup route is locked or that an ADMIN_SETUP_KEY is present. Verify the deployed bootstrap route and its server-side authorization policy separately.
               </p>
             </div>
           </div>
@@ -269,13 +287,22 @@ export default function AdminSettingsPage() {
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <Server size={18} className="text-brand" />
-            Production Environment Configuration
+            Runtime Environment Configuration ({environmentName})
           </h2>
           <p className="text-xs text-muted">
-            Cryptographic audit of required variables. Sensitive keys remain strictly server-isolated.
+            Runtime presence check only. Secret values are never returned to this page; presence does not prove that a credential is valid or authorized.
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+          <span>Last checked: {checkedAt ? new Date(checkedAt).toLocaleString() : 'Not checked yet'}</span>
+          <span>Presence only · no secrets displayed</span>
+        </div>
+        {publicPrivilegedKeys.length > 0 && (
+          <div role="alert" className="p-3 rounded-md border border-rose-300 bg-rose-50 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">
+            Critical: privileged Supabase key names detected with a NEXT_PUBLIC_ prefix: {publicPrivilegedKeys.join(', ')}. Remove these variables from the deployment immediately.
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
@@ -287,48 +314,29 @@ export default function AdminSettingsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60 font-mono text-[11px]">
-              <tr>
-                <td className="py-3 font-semibold text-ink">NEXT_PUBLIC_SUPABASE_URL</td>
-                <td className="py-3 text-muted">Client & Server</td>
-                <td className="py-3 text-emerald-600 dark:text-emerald-400 font-bold">CONFIGURED</td>
-                <td className="py-3 text-muted">Public Endpoint</td>
-              </tr>
-              <tr>
-                <td className="py-3 font-semibold text-ink">NEXT_PUBLIC_SUPABASE_ANON_KEY</td>
-                <td className="py-3 text-muted">Client & Server</td>
-                <td className="py-3 text-emerald-600 dark:text-emerald-400 font-bold">CONFIGURED</td>
-                <td className="py-3 text-muted">Browser Publishable (RLS Guarded)</td>
-              </tr>
-              <tr>
-                <td className="py-3 font-semibold text-ink">SUPABASE_SERVICE_ROLE_KEY</td>
-                <td className="py-3 text-brand font-bold">Server-Only</td>
-                <td className="py-3 text-emerald-600 dark:text-emerald-400 font-bold">CONFIGURED</td>
-                <td className="py-3 text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                  <Lock size={12} /> Isolated (Never Client-Exposed)
-                </td>
-              </tr>
-              <tr>
-                <td className="py-3 font-semibold text-ink">BYBIT_API_KEY</td>
-                <td className="py-3 text-brand font-bold">Server-Only</td>
-                <td className="py-3 text-emerald-600 dark:text-emerald-400 font-bold">CONFIGURED</td>
-                <td className="py-3 text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                  <Lock size={12} /> Isolated (Never Client-Exposed)
-                </td>
-              </tr>
-              <tr>
-                <td className="py-3 font-semibold text-ink">BYBIT_API_SECRET</td>
-                <td className="py-3 text-brand font-bold">Server-Only</td>
-                <td className="py-3 text-emerald-600 dark:text-emerald-400 font-bold">CONFIGURED</td>
-                <td className="py-3 text-rose-600 dark:text-rose-400 flex items-center gap-1">
-                  <Lock size={12} /> Isolated (Never Client-Exposed)
-                </td>
-              </tr>
-              <tr>
-                <td className="py-3 font-semibold text-ink">BYBIT_USDT_POLYGON_ADDRESS</td>
-                <td className="py-3 text-brand font-bold">Server-Authoritative</td>
-                <td className="py-3 text-emerald-600 dark:text-emerald-400 font-bold">CONFIGURED</td>
-                <td className="py-3 text-muted">Mainnet Polygon PoS Deposit</td>
-              </tr>
+              {environmentError ? (
+                <tr>
+                  <td colSpan={4} className="py-5 px-3 text-rose-600 dark:text-rose-400">
+                    <div role="alert" className="flex flex-wrap items-center gap-3">
+                      <span>{environmentError}</span>
+                      <button type="button" onClick={() => fetchSettings()} className="underline font-bold">Retry</button>
+                    </div>
+                  </td>
+                </tr>
+              ) : loading ? (
+                <tr><td colSpan={4} className="py-5 text-center text-muted">Checking runtime variable presence…</td></tr>
+              ) : environmentChecks.length === 0 ? (
+                <tr><td colSpan={4} className="py-5 text-center text-muted">No environment checks were returned.</td></tr>
+              ) : environmentChecks.map((check) => (
+                <tr key={check.id}>
+                  <td className="py-3 font-semibold text-ink">{check.name}</td>
+                  <td className="py-3 text-muted">{check.scope}</td>
+                  <td className={`py-3 font-bold ${check.configured ? 'text-emerald-600 dark:text-emerald-400' : check.required ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                    {check.configured ? 'PRESENT' : check.required ? 'MISSING' : 'OPTIONAL / MISSING'}
+                  </td>
+                  <td className="py-3 text-muted">{check.security}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
