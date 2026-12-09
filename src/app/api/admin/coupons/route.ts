@@ -122,9 +122,22 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'admin-coupon-create',
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
     const { profile: adminProfile } = await requireAdmin();
-    const body = await req.json().catch(() => ({}));
+    const payload = await req.json().catch(() => null);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return secureJsonResponse({ error: 'Invalid coupon creation request.' }, { status: 400 }, requestId);
+    }
+    const body: Record<string, unknown> = payload;
 
     const rawCode = body?.code;
     const discountType: CouponDiscountType = body?.discountType;
@@ -208,17 +221,36 @@ export async function POST(req: NextRequest) {
 
     const admin = createAdminSupabaseClient();
 
-    // 6. Duplicate code protection
-    const { data: existingCoupon } = await admin
+    // 6. Duplicate code protection. A failed read is not proof that the
+    // coupon does not exist; fail closed before attempting an insert.
+    const { data: existingCoupon, error: duplicateLookupError } = await admin
       .from('coupons')
       .select('id')
       .eq('code', code)
-      .single();
+      .maybeSingle();
+
+    if (duplicateLookupError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_COUPON_DUPLICATE_LOOKUP_FAILED',
+        message: 'The duplicate coupon-code lookup failed before creation.',
+        route: '/api/admin/coupons',
+        requestId,
+        details: { databaseCode: duplicateLookupError.code || 'COUPON_DUPLICATE_LOOKUP_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Coupon creation is temporarily unavailable. Please retry.' },
+        { status: 503 },
+        requestId,
+      );
+    }
 
     if (existingCoupon) {
-      return NextResponse.json(
-        { error: `Coupon code '${code}' already exists. Coupon codes must be unique.` },
-        { status: 409 }
+      return secureJsonResponse(
+        { error: 'A coupon with this code already exists.', code: 'COUPON_ALREADY_EXISTS' },
+        { status: 409 },
+        requestId,
       );
     }
 
@@ -247,9 +279,26 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (insertError || !newCoupon) {
-      return NextResponse.json(
-        { error: insertError?.message || 'Failed to create coupon.' },
-        { status: 500 }
+      const isDuplicate = insertError?.code === '23505';
+      if (!isDuplicate) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_COUPON_CREATE_PERSISTENCE_FAILED',
+          message: 'The Admin coupon record could not be persisted.',
+          route: '/api/admin/coupons',
+          requestId,
+          userId: adminProfile.id,
+          details: { databaseCode: insertError?.code || 'COUPON_INSERT_FAILED' },
+        });
+      }
+      return secureJsonResponse(
+        {
+          error: isDuplicate ? 'A coupon with this code already exists.' : 'Coupon creation is temporarily unavailable.',
+          ...(isDuplicate ? { code: 'COUPON_ALREADY_EXISTS' } : {}),
+        },
+        { status: isDuplicate ? 409 : 503 },
+        requestId,
       );
     }
 
@@ -276,10 +325,22 @@ export async function POST(req: NextRequest) {
       message: `Coupon ${newCoupon.code} created successfully.`,
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error creating coupon' },
-      { status: s }
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_COUPON_CREATE_UNEXPECTED_FAILURE',
+        message: 'The Admin coupon-creation endpoint failed unexpectedly.',
+        route: '/api/admin/coupons',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
+    return secureJsonResponse(
+      { error: status === 500 ? 'Unable to create coupon.' : (err.message || 'Access denied.') },
+      { status },
+      requestId,
     );
   }
 }
