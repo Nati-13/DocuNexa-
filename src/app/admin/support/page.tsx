@@ -59,6 +59,7 @@ export default function AdminSupportInboxPage() {
   // Selected ticket for modal
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
   const [ticketDetailsLoading, setTicketDetailsLoading] = useState(false);
+  const [ticketDetailsError, setTicketDetailsError] = useState<string | null>(null);
   const [conversationMessages, setConversationMessages] = useState<MessageItem[]>([]);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
@@ -169,30 +170,28 @@ export default function AdminSupportInboxPage() {
     setAdminNotes(t.admin_notes || '');
     setActionSuccess(null);
     setActionError(null);
+    setTicketDetailsError(null);
+    setConversationMessages([]);
     setReplyText('');
     setReplyStatus('waiting_customer');
 
-    // Fetch complete ticket details including conversation thread
+    // Fetch complete ticket details including conversation thread. A summary
+    // response is not presented as a complete conversation if this read fails.
     setTicketDetailsLoading(true);
     try {
       const res = await fetch(`/api/admin/support/${t.id}`);
-      if (res.ok) {
-        const fullData = await res.json();
-        if (fullData.ticket) {
-          setSelectedTicket(fullData.ticket);
-          setUpdateStatus(fullData.ticket.status || 'open');
-          setUpdatePriority(fullData.ticket.priority || 'normal');
-          setUpdateAssignedTo(fullData.ticket.assigned_to || '');
-          setAdminNotes(fullData.ticket.admin_notes || '');
-          if (fullData.ticket.conversation?.messages) {
-            setConversationMessages(fullData.ticket.conversation.messages);
-          } else {
-            setConversationMessages([]);
-          }
-        }
+      const fullData = await res.json().catch(() => null);
+      if (!res.ok || !fullData?.ticket) {
+        throw new Error(fullData?.error || 'Unable to load the complete ticket conversation. Please retry.');
       }
-    } catch {
-      // Non-blocking fallback
+      setSelectedTicket(fullData.ticket);
+      setUpdateStatus(fullData.ticket.status || 'open');
+      setUpdatePriority(fullData.ticket.priority || 'normal');
+      setUpdateAssignedTo(fullData.ticket.assigned_to || '');
+      setAdminNotes(fullData.ticket.admin_notes || '');
+      setConversationMessages(fullData.ticket.conversation?.messages || []);
+    } catch (error: any) {
+      setTicketDetailsError(error?.message || 'Unable to load the complete ticket conversation. Please retry.');
     } finally {
       setTicketDetailsLoading(false);
     }
@@ -805,6 +804,18 @@ export default function AdminSupportInboxPage() {
                 {ticketDetailsLoading && <Loader2 size={12} className="animate-spin text-muted" />}
               </h3>
 
+              {ticketDetailsError && (
+                <div role="alert" className="p-3 rounded-md border border-rose-300 bg-rose-50 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">
+                  {ticketDetailsError}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTicket(selectedTicket)}
+                    className="ml-2 underline font-semibold"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               <div className="space-y-2.5 max-h-[220px] overflow-y-auto p-3 rounded-md bg-paper border border-border">
                 {/* Initial submitter message */}
                 <div className="p-3 rounded-md bg-surface border border-border/80 text-xs space-y-1">

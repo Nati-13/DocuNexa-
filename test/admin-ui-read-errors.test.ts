@@ -21,6 +21,11 @@ assert.ok(support.includes('const [listError, setListError] = useState<string | 
 assert.ok(support.includes('onClick={() => fetchTickets()}'));
 assert.ok(support.includes('const [agentsError, setAgentsError] = useState<string | null>(null)'));
 assert.ok(support.includes('onClick={() => fetchAgents()}'));
+assert.ok(support.includes('const [ticketDetailsError, setTicketDetailsError] = useState<string | null>(null)'));
+assert.ok(support.includes('setConversationMessages([]);'));
+assert.ok(support.includes('if (!res.ok || !fullData?.ticket)'));
+assert.ok(support.includes('onClick={() => handleOpenTicket(selectedTicket)}'));
+
 
 console.log('PASS: Admin payments, coupons and support lists expose failed reads with retry controls.');
 console.log('PASS: CSV export validates the returned CSV and surfaces server errors.');
