@@ -32,6 +32,7 @@ interface ToolAccessItem {
 export default function AdminToolAccessPage() {
   const [tools, setTools] = useState<ToolAccessItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [modeFilter, setModeFilter] = useState<'all' | 'public' | 'signup_required'>('all');
@@ -43,14 +44,16 @@ export default function AdminToolAccessPage() {
 
   const fetchTools = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch('/api/admin/tools/access');
-      if (!res.ok) {
-        throw new Error('Failed to load tool access configurations.');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Unable to load tool access configurations. Please retry.');
       }
-      const data = await res.json();
       setTools(data.tools || []);
     } catch (err: any) {
+      setLoadError(err.message || 'Unable to load tool access configurations. Please retry.');
       setNotification({
         type: 'error',
         message: err.message || 'Error fetching tool settings.',
@@ -251,7 +254,14 @@ export default function AdminToolAccessPage() {
 
       {/* Tools Table */}
       <div className="bg-surface rounded-md border border-border shadow-subtle overflow-hidden">
-        {loading ? (
+        {loadError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{loadError}</p>
+            <button type="button" onClick={() => void fetchTools()} className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper">
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center text-muted flex flex-col items-center gap-3">
             <Loader2 size={24} className="animate-spin text-brand" />
             <span className="text-xs">Loading tool configurations...</span>
