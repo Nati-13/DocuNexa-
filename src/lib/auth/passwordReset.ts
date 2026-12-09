@@ -395,13 +395,39 @@ export async function verifyRecoveryCode(
     return { success: false, error: 'Invalid or expired password reset request. Please request a new code.' };
   }
 
-  const attempts = (record.attempts ?? 0) + 1;
-  const maxAttempts = record.max_attempts ?? record.maxAttempts ?? 5;
+  const previousAttempts = Number(record.attempts ?? 0);
+  const attempts = previousAttempts + 1;
+  const maxAttempts = Number(record.max_attempts ?? record.maxAttempts ?? 5);
+  const storedHash = record.code_hash || record.codeHash;
 
-  // Check attempt limit
+  // Retire malformed/over-limit records using an owner, state and counter
+  // predicate so a stale concurrent read cannot invalidate a newer state.
   if (attempts > maxAttempts) {
     if (dbRecord) {
-      await admin.from('password_resets').update({ used_at: new Date().toISOString() }).eq('id', record.id);
+      const { data: invalidatedRow, error: invalidationError } = await admin
+        .from('password_resets')
+        .update({ used_at: new Date(now).toISOString() })
+        .eq('id', record.id)
+        .eq('attempts', previousAttempts)
+        .eq('code_hash', storedHash)
+        .is('used_at', null)
+        .select('id')
+        .maybeSingle();
+
+      if (invalidationError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'PASSWORD_RESET_LOCKOUT_INVALIDATE_FAILED',
+          message: 'An over-limit password reset code could not be invalidated.',
+          route: '/api/auth/reset-password/verify',
+          details: { databaseCode: invalidationError.code || 'RESET_LOCKOUT_INVALIDATE_FAILED' },
+        });
+        return { success: false, error: 'Password reset verification is temporarily unavailable. Please request a new code.', statusCode: 503 };
+      }
+      if (!invalidatedRow) {
+        return { success: false, error: 'This password reset request has changed. Please request a new code.', statusCode: 409 };
+      }
     }
     if (memoryRecord) {
       memoryRecord.usedAt = now;
@@ -409,34 +435,40 @@ export async function verifyRecoveryCode(
     return { success: false, error: 'Maximum verification attempts exceeded. This reset code has been invalidated.' };
   }
 
-  // Update attempt counter
+  // Use compare-and-set on the previously observed attempt count and code
+  // hash. Concurrent verifications cannot overwrite each other's counters
+  // or obtain more than the configured number of guesses.
   if (dbRecord) {
     const { data: attemptRow, error: attemptUpdateError } = await admin
       .from('password_resets')
       .update({ attempts })
       .eq('id', record.id)
+      .eq('attempts', previousAttempts)
+      .eq('code_hash', storedHash)
       .is('used_at', null)
       .select('id')
       .maybeSingle();
 
-    if (attemptUpdateError || !attemptRow) {
+    if (attemptUpdateError) {
       await recordSystemError({
         source: 'database',
         severity: 'error',
         code: 'PASSWORD_RESET_ATTEMPT_UPDATE_FAILED',
         message: 'The password reset verification attempt counter could not be persisted.',
         route: '/api/auth/reset-password/verify',
-        details: { databaseCode: attemptUpdateError?.code || 'RESET_ATTEMPT_UPDATE_UNCONFIRMED' },
+        details: { databaseCode: attemptUpdateError.code || 'RESET_ATTEMPT_UPDATE_FAILED' },
       });
       return { success: false, error: 'Password reset verification is temporarily unavailable. Please try again.', statusCode: 503 };
+    }
+    if (!attemptRow) {
+      return { success: false, error: 'Another verification request changed this code. Please try again.', statusCode: 409 };
     }
   }
   if (memoryRecord) {
     memoryRecord.attempts = attempts;
   }
 
-  // Compare hashes safely
-  const storedHash = record.code_hash || record.codeHash;
+  // Compare the supplied recovery code with the stored HMAC (or legacy) hash.
   const isMatch =
     storedHash === codeHash ||
     // Backward compatibility for codes issued before HMAC hashing was deployed.
@@ -446,7 +478,30 @@ export async function verifyRecoveryCode(
     const remaining = maxAttempts - attempts;
     if (remaining <= 0) {
       if (dbRecord) {
-        await admin.from('password_resets').update({ used_at: new Date().toISOString() }).eq('id', record.id);
+        const { data: invalidatedRow, error: invalidationError } = await admin
+          .from('password_resets')
+          .update({ used_at: new Date(now).toISOString() })
+          .eq('id', record.id)
+          .eq('attempts', attempts)
+          .eq('code_hash', storedHash)
+          .is('used_at', null)
+          .select('id')
+          .maybeSingle();
+
+        if (invalidationError) {
+          await recordSystemError({
+            source: 'database',
+            severity: 'error',
+            code: 'PASSWORD_RESET_LOCKOUT_INVALIDATE_FAILED',
+            message: 'A password reset code at its maximum failed-attempt count could not be invalidated.',
+            route: '/api/auth/reset-password/verify',
+            details: { databaseCode: invalidationError.code || 'RESET_LOCKOUT_INVALIDATE_FAILED' },
+          });
+          return { success: false, error: 'Password reset verification is temporarily unavailable. Please request a new code.', statusCode: 503 };
+        }
+        if (!invalidatedRow) {
+          return { success: false, error: 'Another verification request changed this code. Please request a new code.', statusCode: 409 };
+        }
       }
       if (memoryRecord) {
         memoryRecord.usedAt = now;
@@ -473,6 +528,7 @@ export async function verifyRecoveryCode(
       })
       .eq('id', record.id)
       .eq('code_hash', storedHash)
+      .eq('attempts', attempts)
       .is('used_at', null)
       .select('id')
       .maybeSingle();

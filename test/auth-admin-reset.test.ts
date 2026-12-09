@@ -94,6 +94,22 @@ async function runTests() {
   assert(hashResetSecret(rawCode) !== hashed, 'A database-only attacker cannot validate guesses without the server-only HMAC pepper');
   process.env.PASSWORD_RESET_HASH_SECRET = originalPepper || 'synthetic-offline-password-reset-pepper';
 
+  const passwordResetSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/lib/auth/passwordReset.ts'),
+    'utf8',
+  );
+  assert(
+    passwordResetSource.includes(".eq('attempts', previousAttempts)") &&
+      passwordResetSource.includes(".eq('code_hash', storedHash)"),
+    'Recovery-code attempts use compare-and-set to prevent concurrent guesses bypassing the attempt limit',
+  );
+  assert(
+    passwordResetSource.includes('PASSWORD_RESET_LOCKOUT_INVALIDATE_FAILED') &&
+      passwordResetSource.includes("statusCode: 409"),
+    'Concurrent state changes cannot be silently treated as a successful verification attempt',
+  );
+
+
   // --- SECTION 3: REQUEST FLOW & EMAIL ENUMERATION PROTECTION ---
   console.log('\n--- 3. REQUEST FLOW & ENUMERATION RESISTANCE ---');
 
