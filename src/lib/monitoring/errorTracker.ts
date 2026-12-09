@@ -18,7 +18,40 @@ function redactDiagnosticText(value: string): string {
 function sanitizeRoute(value?: string | null): string | null {
   if (!value || typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return null;
   try {
-    return new URL(value, 'https://docunexa.invalid').pathname.slice(0, 240);
+    const pathname = new URL(value, 'https://docunexa.invalid').pathname;
+    const safeSegments = pathname.split('/').map((segment) => {
+      if (!segment) return segment;
+
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        return '[redacted]';
+      }
+
+      const containsEmail = /^[^@\\s/]+@[^@\\s/]+\\.[^@\\s/]+$/i.test(decoded);
+      const containsUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(decoded);
+      const containsLongNumericId = /^\\d{5,}$/.test(decoded);
+      const containsCredential = /^(?:sb_(?:secret|service_role)_|sk_(?:live|test)_|eyJ[A-Za-z0-9_-]{12,}\\.)/i.test(decoded);
+      const containsOpaqueIdentifier = /^[a-f0-9]{24,}$/i.test(decoded) || /^[A-Za-z0-9_-]{48,}$/.test(decoded);
+
+      // Client-reported paths may contain emails, account/order IDs, or bearer-like
+      // identifiers. Keep useful static route names, but never persist obvious IDs.
+      if (
+        containsEmail ||
+        containsUuid ||
+        containsLongNumericId ||
+        containsCredential ||
+        containsOpaqueIdentifier ||
+        decoded.length > 80
+      ) {
+        return '[redacted]';
+      }
+
+      return segment;
+    });
+
+    return safeSegments.join('/').slice(0, 240);
   } catch {
     return null;
   }
