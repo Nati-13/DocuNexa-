@@ -4,11 +4,13 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { calculateTicketSla, SLA_REMINDER_DISCLAIMER } from '@/lib/support/sla';
 import { buildLiteralSearchPattern } from '@/lib/security/search';
+import { isMissingSupportTicketsTableError } from '@/lib/support/dbErrors';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-support-get',
     maxRequests: 60,
@@ -18,6 +20,8 @@ export async function GET(req: NextRequest) {
   if (errorResponse) {
     return errorResponse;
   }
+
+  let canonicalTicketQueryError: unknown = null;
 
   try {
     await requireAdmin();
@@ -57,7 +61,10 @@ export async function GET(req: NextRequest) {
           )
         );
         const failed = matches.find((result) => result.error);
-        if (failed) throw new Error('Support ticket search failed.');
+        if (failed) {
+          canonicalTicketQueryError = failed.error;
+          throw new Error('Support ticket search failed.');
+        }
         const unique = new Map<string, any>();
         for (const result of matches) {
           for (const ticket of result.data || []) unique.set(ticket.id, ticket);
@@ -67,18 +74,33 @@ export async function GET(req: NextRequest) {
         );
       } else {
         const { data, error } = await makeTicketQuery();
-        if (error) throw new Error('Support ticket query failed.');
+        if (error) {
+          canonicalTicketQueryError = error;
+          throw new Error('Support ticket query failed.');
+        }
         rawTickets = Array.isArray(data) ? data : [];
       }
       source = 'tickets';
 
       // Retain visibility of historical intake records created by the old
       // audit-log fallback. New submissions are never written there.
-      const { data: legacyAuditLogs } = await admin
+      const { data: legacyAuditLogs, error: legacyAuditLogsError } = await admin
         .from('admin_audit_logs')
         .select('id, metadata, reason, created_at')
         .eq('action', 'support_ticket_submitted')
         .order('created_at', { ascending: false });
+      if (legacyAuditLogsError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_LEGACY_AUDIT_QUERY_FAILED',
+          message: 'The Admin support endpoint could not load historical support submissions.',
+          route: '/api/admin/support',
+          requestId,
+          details: { databaseCode: legacyAuditLogsError.code || 'LEGACY_AUDIT_QUERY_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to load support ticket history.' }, { status: 503 });
+      }
       const existingTicketIds = new Set(rawTickets.map((ticket) => String(ticket.id)));
       const historicalTickets = (legacyAuditLogs || []).map((log: any) => {
         const metadata = log.metadata || {};
@@ -133,6 +155,19 @@ export async function GET(req: NextRequest) {
       }
       if (category && category !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.category === category);
     } catch {
+      if (!isMissingSupportTicketsTableError(canonicalTicketQueryError)) {
+        const databaseError = canonicalTicketQueryError as { code?: string } | null;
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_CANONICAL_QUERY_FAILED',
+          message: 'The Admin support ticket query failed; fallback data was not substituted for an unknown database failure.',
+          route: '/api/admin/support',
+          requestId,
+          details: { databaseCode: databaseError?.code || 'SUPPORT_QUERY_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to load support tickets.' }, { status: 503 });
+      }
       source = 'audit_logs';
     }
 
@@ -147,7 +182,16 @@ export async function GET(req: NextRequest) {
       const { data: auditLogs, error: auditErr } = await auditQuery;
 
       if (auditErr) {
-        return NextResponse.json({ error: auditErr.message }, { status: 500 });
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_AUDIT_FALLBACK_FAILED',
+          message: 'The Admin support fallback query failed.',
+          route: '/api/admin/support',
+          requestId,
+          details: { databaseCode: auditErr.code || 'AUDIT_FALLBACK_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to load support tickets.' }, { status: 503 });
       }
 
       const fallbackTickets = (auditLogs || []).map((log: any) => {
@@ -241,8 +285,18 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: any) {
     const s = err.statusCode || 500;
+    if (s !== 401 && s !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_SUPPORT_LIST_REQUEST_FAILED',
+        message: 'The Admin support list request failed unexpectedly.',
+        route: '/api/admin/support',
+        requestId,
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error fetching support tickets' },
+      { error: s === 401 || s === 403 ? err.message : 'Unable to load support tickets.' },
       { status: s }
     );
   }
