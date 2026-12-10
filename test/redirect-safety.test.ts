@@ -268,6 +268,38 @@ async function runTests() {
     record(10, 'Authentication callback rejects untrusted return targets', false, err.message);
   }
 
+  // ---------------------------------------------------------------------------
+  // Test 11: Updated-terms redirects are sanitized at every boundary
+  // ---------------------------------------------------------------------------
+  try {
+    const acceptTermsPage = readFileSync(
+      resolve(process.cwd(), 'src/app/accept-terms/page.tsx'),
+      'utf8',
+    );
+    const acceptTermsForm = readFileSync(
+      resolve(process.cwd(), 'src/app/accept-terms/AcceptTermsForm.tsx'),
+      'utf8',
+    );
+    const acceptTermsApi = readFileSync(
+      resolve(process.cwd(), 'src/app/api/auth/accept-terms/route.ts'),
+      'utf8',
+    );
+
+    assert.match(acceptTermsPage, /sanitizeReturnTo\(redirectUrl, '\/account'\)/);
+    assert.match(acceptTermsForm, /sanitizeReturnTo\(searchParams\.get\('redirect'\), '\/account'\)/);
+    assert.match(acceptTermsApi, /sanitizeReturnTo\(/);
+    assert.doesNotMatch(acceptTermsApi, /body\.redirect\.startsWith\('\/'\)/);
+
+    record(
+      11,
+      'Updated-terms redirects are sanitized at each layer',
+      true,
+      'Server page, client form, and API all use the shared safe internal redirect sanitizer',
+    );
+  } catch (err: any) {
+    record(11, 'Updated-terms redirects are sanitized at each layer', false, err.message);
+  }
+
   console.log('----------------------------------------------------------------');
   console.log(`REDIRECT SAFETY TEST RESULTS: ${results.filter((r) => r.passed).length} / ${results.length} PASSED`);
   console.log('----------------------------------------------------------------\n');
