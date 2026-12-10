@@ -15,7 +15,7 @@ function redactDiagnosticText(value: string): string {
     .slice(0, 1000);
 }
 
-function sanitizeRoute(value?: string | null): string | null {
+export function sanitizeRoute(value?: string | null): string | null {
   if (!value || typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return null;
   try {
     const pathname = new URL(value, 'https://docunexa.invalid').pathname;
