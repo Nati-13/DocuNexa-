@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { createServerSupabaseClient, hasUserAcceptedCurrentTerms } from '@/lib/supabase/server';
 import { AcceptTermsForm } from './AcceptTermsForm';
+import { sanitizeReturnTo } from '@/lib/security/redirect';
 import { ShieldCheck } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,7 @@ export default async function AcceptTermsPage({
   searchParams: Promise<{ redirect?: string }>;
 }) {
   const { redirect: redirectUrl } = (await searchParams) || {};
+  const safeRedirectUrl = sanitizeReturnTo(redirectUrl, '/account');
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -30,7 +32,7 @@ export default async function AcceptTermsPage({
 
   // If unauthenticated, redirect to login
   if (userError || !user) {
-    redirect(`/login?redirect=${encodeURIComponent(redirectUrl || '/accept-terms')}`);
+    redirect(`/login?redirect=${encodeURIComponent(safeRedirectUrl)}`);
   }
 
   // Reject administratively blocked accounts (server-managed app_metadata)
@@ -42,7 +44,7 @@ export default async function AcceptTermsPage({
   // If user has already accepted the current terms in public.legal_acceptances, proceed to target
   const hasConsent = await hasUserAcceptedCurrentTerms(user.id);
   if (hasConsent) {
-    redirect(redirectUrl || '/account');
+    redirect(safeRedirectUrl);
   }
 
   return (
