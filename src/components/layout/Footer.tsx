@@ -88,6 +88,11 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link href="/pricing" className="hover:text-ink transition-colors">
+                  Pricing & Usage Limits
+                </Link>
+              </li>
+              <li>
                 <Link href="/contact" className="hover:text-ink transition-colors">
                   Contact Us
                 </Link>
