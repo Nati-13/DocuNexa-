@@ -148,7 +148,7 @@ export async function POST(req: Request) {
     if (appMeta.consent_persistence_failed === true || appMeta.registration_failed === true) {
       await supabase.auth.signOut();
       await recordSystemError({
-        source: 'auth',
+        source: 'api',
         severity: 'warning',
         code: 'LOGIN_BLOCKED_INCOMPLETE_REGISTRATION',
         message: 'A login was blocked because the account registration is administratively flagged.',
@@ -193,7 +193,7 @@ export async function POST(req: Request) {
         const { error: signOutError } = await supabase.auth.signOut();
         if (signOutError) {
           await recordSystemError({
-            source: 'auth',
+            source: 'api',
             severity: 'critical',
             code: 'LOGIN_SECURITY_ABORT_SIGNOUT_FAILED',
             message: 'Session sign-out returned an error during a login security abort.',
@@ -205,7 +205,7 @@ export async function POST(req: Request) {
         }
       } catch (signOutErr) {
         await recordSystemError({
-          source: 'auth',
+          source: 'api',
           severity: 'critical',
           code: 'LOGIN_SECURITY_ABORT_SIGNOUT_EXCEPTION',
           message: 'Session sign-out threw during a login security abort.',
