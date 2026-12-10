@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,9 +83,16 @@ export async function POST(req: Request) {
     });
 
     if (insertError) {
-      console.error(
-        `[Accept-Terms Error] [Request ID: ${requestId}]: Failed to persist legal acceptance for user ${user.id}: ${insertError.message}`
-      );
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'LEGAL_ACCEPTANCE_PERSIST_FAILED',
+        message: 'The authenticated user legal acceptance could not be persisted.',
+        route: '/api/auth/accept-terms',
+        requestId,
+        userId: user.id,
+        details: { databaseCode: insertError.code || 'LEGAL_ACCEPTANCE_INSERT_FAILED' },
+      });
       // If database persistence fails, keep restricted access and display a recoverable error
       return secureJsonResponse(
         { error: 'Unable to save legal acceptance at this time. Please try again or contact support.' },
@@ -108,8 +116,16 @@ export async function POST(req: Request) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
-    console.error(`[Accept-Terms Error] [Request ID: ${requestId}]:`, err?.message || err);
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'LEGAL_ACCEPTANCE_HANDLER_FAILED',
+      message: 'The legal acceptance handler failed unexpectedly.',
+      route: '/api/auth/accept-terms',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
       { error: 'An unexpected error occurred while saving legal acceptance. Please try again.', requestId },
       { status: 500 },
