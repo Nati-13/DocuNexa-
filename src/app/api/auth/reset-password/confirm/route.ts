@@ -1,5 +1,6 @@
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { completePasswordReset } from '@/lib/auth/passwordReset';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -45,10 +46,19 @@ export async function POST(req: Request) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'PASSWORD_RESET_COMPLETE_HANDLER_FAILED',
+      message: 'The password reset completion handler failed unexpectedly.',
+      route: '/api/auth/reset-password/confirm',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
-      { error: err.message || 'Error completing password reset.' },
-      { status: 500 },
+      { error: 'Password reset is temporarily unavailable. Please try again.' },
+      { status: 503 },
       requestId
     );
   }
