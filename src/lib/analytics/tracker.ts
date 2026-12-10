@@ -98,7 +98,8 @@ export async function recordAnalyticsEvent({
 }: RecordEventParams): Promise<void> {
   const now = Date.now();
   const dateStr = new Date(now).toISOString().slice(0, 10);
-  // Share the route sanitizer with error monitoring so emails, account IDs, and token-like path segments never enter analytics.\n  const cleanPath = sanitizeRoute(path) || '/';
+  // Share the route sanitizer with error monitoring so emails, account IDs, and token-like path segments never enter analytics.
+  const cleanPath = sanitizeRoute(path)?.toLowerCase() || '/';
   // Never turn a missing/untrusted proxy identity into a fake shared visitor.
   // Page-view and country aggregates remain countable; the visitor stays untracked.
   const visitorHash = isTrackableAnalyticsIp(ip)
