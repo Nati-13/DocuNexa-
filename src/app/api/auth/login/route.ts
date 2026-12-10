@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail } from '@/lib/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getClientIp } from '@/lib/security/rateLimit';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import {
   checkAccountLockoutStatus,
   recordFailedLoginAttempt,
@@ -146,9 +147,16 @@ export async function POST(req: Request) {
     const appMeta = authData.user.app_metadata || {};
     if (appMeta.consent_persistence_failed === true || appMeta.registration_failed === true) {
       await supabase.auth.signOut();
-      console.error(
-        `[OPERATIONAL ALERT] [SECURITY] [Request ID: ${requestId}]: Blocked login attempt for administratively flagged account ${authData.user.id} (${cleanEmail}). Incomplete registration.`
-      );
+      await recordSystemError({
+        source: 'auth',
+        severity: 'warning',
+        code: 'LOGIN_BLOCKED_INCOMPLETE_REGISTRATION',
+        message: 'A login was blocked because the account registration is administratively flagged.',
+        route: '/api/auth/login',
+        requestId,
+        userId: authData.user.id,
+        details: { blockReason: 'REGISTRATION_OR_CONSENT_PERSISTENCE_FAILED' },
+      });
       return secureJsonResponse(
         { error: 'Account registration was incomplete or blocked. Please contact support.' },
         { status: 403 },
@@ -169,22 +177,43 @@ export async function POST(req: Request) {
     // Mandatory security invariant: require confirmed durable counter reset before reporting login success
     const resetResult = await recordSuccessfulLogin(cleanEmail);
     if (!resetResult.success) {
-      console.error(
-        `[SECURITY ALERT] [Request ID: ${requestId}]: Mandatory counter reset failed for ${cleanEmail}:`,
-        resetResult.error
-      );
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'LOGIN_SECURITY_COUNTER_RESET_FAILED',
+        message: 'The login security counter could not be reset after credential verification.',
+        route: '/api/auth/login',
+        requestId,
+        userId: authData.user.id,
+        details: { failureCategory: 'SUCCESSFUL_LOGIN_COUNTER_RESET_FAILED' },
+      });
 
       // Sign out the newly authenticated user to prevent session establishment on security failure
       try {
         const { error: signOutError } = await supabase.auth.signOut();
         if (signOutError) {
-          console.error(
-            `[SECURITY ALERT] [Request ID: ${requestId}]: signOut returned error during security abort:`,
-            signOutError.message
-          );
+          await recordSystemError({
+            source: 'auth',
+            severity: 'critical',
+            code: 'LOGIN_SECURITY_ABORT_SIGNOUT_FAILED',
+            message: 'Session sign-out returned an error during a login security abort.',
+            route: '/api/auth/login',
+            requestId,
+            userId: authData.user.id,
+            details: { failureCategory: 'SIGNOUT_RETURNED_ERROR' },
+          });
         }
       } catch (signOutErr) {
-        console.error(`[SECURITY ALERT] [Request ID: ${requestId}]: signOut failed during security abort:`, signOutErr);
+        await recordSystemError({
+          source: 'auth',
+          severity: 'critical',
+          code: 'LOGIN_SECURITY_ABORT_SIGNOUT_EXCEPTION',
+          message: 'Session sign-out threw during a login security abort.',
+          route: '/api/auth/login',
+          requestId,
+          userId: authData.user.id,
+          details: { errorType: signOutErr instanceof Error ? signOutErr.name : 'UNKNOWN' },
+        });
       }
 
       // Return HTTP 503 with generic error message (never expose internal database or RPC details)
@@ -288,7 +317,16 @@ export async function POST(req: Request) {
         created_at: authData.user.created_at,
       },
     }, { status: 200 }, requestId);
-  } catch (err: any) {
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'LOGIN_HANDLER_FAILED',
+      message: 'The login handler failed unexpectedly.',
+      route: '/api/auth/login',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
       { error: 'An unexpected error occurred during login. Please try again.' },
       { status: 500 },
