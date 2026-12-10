@@ -13,6 +13,8 @@
  */
 
 import assert from 'assert';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { sanitizeReturnTo, SAFE_REDIRECT_FALLBACK } from '../src/lib/security/redirect';
 
 console.log('================================================================');
@@ -240,6 +242,30 @@ async function runTests() {
       'Successfully preserved checkout plans, coupons, tool settings, and URL hashes');
   } catch (err: any) {
     record(9, 'Query parameters, filters, and URL fragments preserved', false, err.message);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 10: Authentication callback must sanitize untrusted return targets
+  // ---------------------------------------------------------------------------
+  try {
+    const callbackSource = readFileSync(
+      resolve(process.cwd(), 'src/app/auth/callback/route.ts'),
+      'utf8',
+    );
+
+    assert.strictEqual(sanitizeReturnTo('@attacker.example', '/choose-plan'), '/choose-plan');
+    assert.match(callbackSource, /sanitizeReturnTo\(searchParams\.get\('next'\), '\/choose-plan'\)/);
+    assert.match(callbackSource, /NextResponse\.redirect\(new URL\(next, origin\)\)/);
+    assert.doesNotMatch(callbackSource, /NextResponse\.redirect\(\x60\$\{origin\}\$\{next\}\x60\)/);
+
+    record(
+      10,
+      'Authentication callback rejects untrusted return targets',
+      true,
+      'Callback uses the shared redirect sanitizer and resolves only a sanitized internal URL',
+    );
+  } catch (err: any) {
+    record(10, 'Authentication callback rejects untrusted return targets', false, err.message);
   }
 
   console.log('----------------------------------------------------------------');
