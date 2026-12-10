@@ -110,7 +110,7 @@ export async function POST(req: Request) {
       const code = (resendError as any)?.code || 'unknown';
 
       await recordSystemError({
-        source: 'auth',
+        source: 'api',
         severity: 'warning',
         code: 'AUTH_RESEND_PROVIDER_FAILED',
         message: 'The authentication provider did not accept the confirmation resend request.',
