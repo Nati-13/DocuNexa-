@@ -58,6 +58,16 @@ async function run() {
     assert.match(saved[5].visitor_id_hash, /^[a-f0-9]{32}$/);
     assert.notEqual(saved[5].visitor_id_hash, '203.0.113.40');
 
+    // Client-provided page paths must not persist query strings or sensitive path IDs.
+    await recordAnalyticsEvent({
+      eventType: 'pageview',
+      path: '/account/123456?email=owner%40example.com&token=synthetic-secret',
+      ip: '203.0.113.42',
+    });
+    assert.equal(saved[6].path, '/account/[redacted]');
+    assert.ok(!saved[6].path.includes('owner@example.com'));
+    assert.ok(!saved[6].path.includes('synthetic-secret'));
+
     shouldFailInsert = true;
     await recordAnalyticsEvent({
       eventType: 'pageview',
