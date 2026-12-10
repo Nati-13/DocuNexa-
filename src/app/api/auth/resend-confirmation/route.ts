@@ -78,9 +78,18 @@ export async function POST(req: Request) {
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
     if (!supabaseUrl || !anonKey) {
-      console.error(
-        `[Auth Resend Confirmation Config Error] [Request ID: ${requestId}]: Client Supabase configuration missing.`
-      );
+      await recordSystemError({
+        source: 'api',
+        severity: 'critical',
+        code: 'AUTH_RESEND_CONFIGURATION_MISSING',
+        message: 'Supabase client configuration is incomplete for confirmation resend.',
+        route: '/api/auth/resend-confirmation',
+        requestId,
+        details: {
+          supabaseUrlConfigured: Boolean(supabaseUrl),
+          publicKeyConfigured: Boolean(anonKey),
+        },
+      });
       return secureJsonResponse(
         {
           error: 'Authentication service is temporarily unavailable. Please try again later.',
