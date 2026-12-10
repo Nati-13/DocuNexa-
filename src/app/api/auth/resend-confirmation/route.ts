@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail } from '@/lib/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 function getValidatedRedirectUrl(req: Request): string {
   const defaultSiteUrl = 'https://docunexa.pro.et';
@@ -108,10 +109,18 @@ export async function POST(req: Request) {
       const status = (resendError as any)?.status || 500;
       const code = (resendError as any)?.code || 'unknown';
 
-      // Log safe diagnostic information only — never log tokens, passwords, or keys
-      console.error(
-        `[Auth Resend Confirmation Error] [Request ID: ${requestId}]: code=${code}, status=${status}, message=${msg}`
-      );
+      await recordSystemError({
+        source: 'auth',
+        severity: 'warning',
+        code: 'AUTH_RESEND_PROVIDER_FAILED',
+        message: 'The authentication provider did not accept the confirmation resend request.',
+        route: '/api/auth/resend-confirmation',
+        requestId,
+        details: {
+          providerCode: /^[A-Za-z0-9_]{3,80}$/.test(code) ? code : 'UNCLASSIFIED',
+          httpStatus: Number.isFinite(Number(status)) ? Number(status) : 0,
+        },
+      });
 
       // Handle provider rate limiting
       if (
@@ -152,10 +161,16 @@ export async function POST(req: Request) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
-    console.error(
-      `[Auth Resend Confirmation Exception] [Request ID: ${requestId}]: ${err?.message || 'unknown error'}`
-    );
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'AUTH_RESEND_HANDLER_FAILED',
+      message: 'The confirmation resend handler failed unexpectedly.',
+      route: '/api/auth/resend-confirmation',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
       {
         error: 'Unable to process confirmation email request at this time. Please try again later.',
