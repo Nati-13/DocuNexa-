@@ -147,9 +147,16 @@ export async function POST(req: Request) {
     });
 
     if (acceptanceError) {
-      console.error(
-        `[Auth Signup Legal Consent Error] [Request ID: ${requestId}]: Failed to persist legal acceptance record: ${acceptanceError.message}`
-      );
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'SIGNUP_LEGAL_ACCEPTANCE_PERSIST_FAILED',
+        message: 'A newly created account could not persist its required legal acceptance.',
+        route: '/api/auth/signup',
+        requestId,
+        userId,
+        details: { databaseCode: acceptanceError.code || 'LEGAL_ACCEPTANCE_INSERT_FAILED' },
+      });
       // Fail-closed protection: attempt best-effort deletion of newly created Auth user
       // Note: Rollback is not guaranteed if Auth service deletion fails, so an operational alert is emitted
       // and secondary defensive neutralization is applied to prevent unconsented access.
@@ -159,9 +166,16 @@ export async function POST(req: Request) {
           throw deleteError;
         }
       } catch (cleanupErr: any) {
-        console.error(
-          `[OPERATIONAL ALERT] [CRITICAL] [Request ID: ${requestId}]: Failed to clean up unconsented user ${userId} (${cleanEmail}) after legal acceptance insertion failure: ${cleanupErr?.message || cleanupErr}. Account requires manual administrative deletion.`
-        );
+        await recordSystemError({
+          source: 'api',
+          severity: 'critical',
+          code: 'SIGNUP_UNCONSENTED_ACCOUNT_CLEANUP_FAILED',
+          message: 'A newly created account could not be deleted after legal acceptance persistence failed.',
+          route: '/api/auth/signup',
+          requestId,
+          userId,
+          details: { errorType: cleanupErr instanceof Error ? cleanupErr.name : 'UNKNOWN' },
+        });
         // Secondary defensive neutralization: ban user and set server-managed app_metadata failure flag (cannot be edited by client users)
         try {
           await admin.auth.admin.updateUserById(userId, {
@@ -172,10 +186,16 @@ export async function POST(req: Request) {
             },
           });
         } catch (banErr: any) {
-          console.error(
-            `[OPERATIONAL ALERT] [CRITICAL] [Request ID: ${requestId}]: Secondary administrative flagging failed for user ${userId}:`,
-            banErr?.message || banErr
-          );
+          await recordSystemError({
+            source: 'api',
+            severity: 'critical',
+            code: 'SIGNUP_EMERGENCY_ACCOUNT_BLOCK_FAILED',
+            message: 'Secondary account blocking failed after signup rollback could not remove the account.',
+            route: '/api/auth/signup',
+            requestId,
+            userId,
+            details: { errorType: banErr instanceof Error ? banErr.name : 'UNKNOWN' },
+          });
         }
       }
 
@@ -331,17 +351,30 @@ export async function POST(req: Request) {
           });
         } else {
           // SMTP failure remains retryable: do not set welcome_email_sent flag
-          console.warn(
-            `[Auth Signup Welcome Email] [Request ID: ${requestId}]: Non-critical welcome email dispatch notice: ${welcomeResult.error || 'delivery unconfirmed'}. Flag remains unset for retryability.`
-          );
+          await recordSystemError({
+            source: 'api',
+            severity: 'warning',
+            code: 'SIGNUP_WELCOME_EMAIL_NOT_CONFIRMED',
+            message: 'The account was created, but welcome email delivery was not confirmed.',
+            route: '/api/auth/signup',
+            requestId,
+            userId,
+            details: { deliveryStatus: 'UNCONFIRMED' },
+          });
         }
       }
     } catch (emailErr: any) {
       // Non-critical notification failure must never undo registration or throw an unhandled error
-      console.warn(
-        `[Auth Signup Welcome Email] [Request ID: ${requestId}]: Non-critical welcome email skipped or failed:`,
-        emailErr?.message || emailErr
-      );
+      await recordSystemError({
+        source: 'api',
+        severity: 'warning',
+        code: 'SIGNUP_WELCOME_EMAIL_FAILED',
+        message: 'The account was created, but the welcome email operation failed.',
+        route: '/api/auth/signup',
+        requestId,
+        userId,
+        details: { errorType: emailErr instanceof Error ? emailErr.name : 'UNKNOWN' },
+      });
     }
 
     if (signInError) {
@@ -376,9 +409,15 @@ export async function POST(req: Request) {
       err?.message?.includes('configuration');
 
     if (isConfigError) {
-      console.error(
-        `[Auth Signup Config Error] [Request ID: ${requestId}]: Server secret key configuration missing: ${err.message}`
-      );
+      await recordSystemError({
+        source: 'api',
+        severity: 'critical',
+        code: 'SIGNUP_SERVER_CONFIGURATION_MISSING',
+        message: 'Server-side authentication configuration is incomplete.',
+        route: '/api/auth/signup',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
       return secureJsonResponse(
         {
           error:
@@ -391,7 +430,15 @@ export async function POST(req: Request) {
       );
     }
 
-    console.error(`[Auth Signup Error] [Request ID: ${requestId}]:`, err?.message || err);
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'SIGNUP_HANDLER_FAILED',
+      message: 'The signup handler failed unexpectedly.',
+      route: '/api/auth/signup',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
       { error: 'An unexpected error occurred during account registration. Please try again.', requestId },
       { status: 500 },
