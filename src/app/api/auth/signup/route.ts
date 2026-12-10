@@ -66,11 +66,18 @@ export async function POST(req: Request) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
     if (!serviceKey || !supabaseUrl) {
-      console.error(
-        `[Auth Signup Config Error] [Request ID: ${requestId}]: Server-side Supabase configuration missing. ` +
-        `Server secret key: ${serviceKey ? 'CONFIGURED' : 'NOT CONFIGURED'}, ` +
-        `Supabase URL: ${supabaseUrl ? 'CONFIGURED' : 'NOT CONFIGURED'}`
-      );
+      await recordSystemError({
+        source: 'api',
+        severity: 'critical',
+        code: 'SIGNUP_SERVER_CONFIGURATION_MISSING',
+        message: 'Server-side Supabase configuration is incomplete for account registration.',
+        route: '/api/auth/signup',
+        requestId,
+        details: {
+          serverSecretConfigured: Boolean(serviceKey),
+          supabaseUrlConfigured: Boolean(supabaseUrl),
+        },
+      });
       return secureJsonResponse(
         {
           error:
