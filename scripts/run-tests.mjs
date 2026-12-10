@@ -90,6 +90,7 @@ export const TEST_SUITES = [
   'test/account-monetization.test.ts',
   'test/security-layers.test.ts',
   'test/security-input-isolation.test.ts',
+  'test/redirect-safety.test.ts',
   'test/house-ads.test.ts',
   'test/unit-cutter-workflow.test.ts',
   'test/aptos-payments.test.ts',
