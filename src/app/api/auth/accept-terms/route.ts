@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { sanitizeReturnTo } from '@/lib/security/redirect';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,10 +103,10 @@ export async function POST(req: Request) {
     }
 
     // Grant normal access after successful persistence
-    const redirectUrl =
-      typeof body.redirect === 'string' && body.redirect.startsWith('/') && !body.redirect.startsWith('//')
-        ? body.redirect
-        : '/account';
+    const redirectUrl = sanitizeReturnTo(
+      typeof body.redirect === 'string' ? body.redirect : null,
+      '/account'
+    );
 
     return secureJsonResponse(
       {
