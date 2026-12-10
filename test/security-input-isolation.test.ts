@@ -143,6 +143,24 @@ async function run() {
   assert.match(resetVerifyRoute, /Password reset verification is temporarily unavailable/);
   assert.match(resetConfirmRoute, /Password reset is temporarily unavailable/);
 
+  const loginRoute = read('src/app/api/auth/login/route.ts');
+  const signupRoute = read('src/app/api/auth/signup/route.ts');
+  const acceptTermsRoute = read('src/app/api/auth/accept-terms/route.ts');
+  const resendConfirmationRoute = read('src/app/api/auth/resend-confirmation/route.ts');
+
+  for (const [name, source] of [
+    ['login', loginRoute],
+    ['signup', signupRoute],
+    ['legal acceptance', acceptTermsRoute],
+    ['confirmation resend', resendConfirmationRoute],
+  ] as const) {
+    assert.match(source, /recordSystemError\(/, name + ' operational failures must be captured by the Admin error tracker');
+    assert.doesNotMatch(source, /console\.(?:error|warn|log)\(/, name + ' must not write raw auth/provider errors to server logs');
+  }
+  assert.doesNotMatch(resendConfirmationRoute, /message=\$\{msg\}/, 'confirmation resend must not log raw Supabase provider messages');
+  assert.doesNotMatch(signupRoute, /(?:acceptanceError|cleanupErr|banErr|welcomeResult|emailErr)\.message|\$\{cleanEmail\}/, 'signup monitoring must not expose raw provider errors or user email in diagnostics');
+  assert.doesNotMatch(loginRoute, /\$\{cleanEmail\}/, 'login diagnostics must not include the submitted email address');
+
   console.log('PASS: Supabase public/secret key separation, owner-scoped record reads, literal search binding, and Admin monitoring safeguards.');
 }
 
