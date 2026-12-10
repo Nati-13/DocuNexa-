@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ShieldCheck, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
+import { sanitizeReturnTo } from '@/lib/security/redirect';
 
 interface AcceptTermsFormProps {
   userEmail: string;
@@ -12,7 +13,7 @@ interface AcceptTermsFormProps {
 export function AcceptTermsForm({ userEmail }: AcceptTermsFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get('redirect') || '/account';
+  const redirectTarget = sanitizeReturnTo(searchParams.get('redirect'), '/account');
 
   // Explicitly unchecked by default (fail-closed)
   const [termsAccepted, setTermsAccepted] = useState(false);
