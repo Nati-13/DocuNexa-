@@ -124,48 +124,24 @@ async function run() {
   assert.match(errorTracker, /record_system_error_event/);
   assert.match(errorTracker, /createHash\('sha256'\)/);
 
-  console.log('PASS: Supabase public/secret key separation, owner-scoped record reads, literal search binding, and Admin monitoring safeguards.');
-}
+  const authMeRoute = read('src/app/api/auth/me/route.ts');
+  const resetVerifyRoute = read('src/app/api/auth/reset-password/verify/route.ts');
+  const resetConfirmRoute = read('src/app/api/auth/reset-password/confirm/route.ts');
 
-run().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+  for (const [name, source] of [
+    ['authenticated profile response', authMeRoute],
+    ['password reset verification', resetVerifyRoute],
+    ['password reset confirmation', resetConfirmRoute],
+  ] as const) {
+    assert.match(source, /recordSystemError\(/, name + ' must send unexpected failures to Admin monitoring');
+    assert.match(source, /errorType: err instanceof Error \? err\.name : 'UNKNOWN'/, name + ' must log only a safe exception type');
+    assert.doesNotMatch(source, /error:\s*err\.message/, name + ' must never return raw exception details to the browser');
+  }
 
-  assert.match(adminSupportRoute, /if \(!payload \|\| typeof payload !== 'object' \|\| Array\.isArray\(payload\)\)/);
-  assert.match(adminSupportRoute, /!\('priority' in existingTicket\)[\s\S]*newPriority !== 'normal'/);
-  assert.match(adminSupportRoute, /!\('assigned_to' in existingTicket\)[\s\S]*assignedTo !== null/);
-  assert.match(adminSupportRoute, /existingTicket && 'priority' in existingTicket/);
-  assert.match(adminSupportRoute, /existingTicket && 'assigned_to' in existingTicket/);
-  assert.match(adminSupportRoute, /newPriority && existingTicket && 'priority' in existingTicket/);
-  assert.match(adminSupportRoute, /assignedTo !== undefined && existingTicket && 'assigned_to' in existingTicket/);
-  assert.match(adminSupportRoute, /newStatus === 'waiting_customer' && !\('first_human_response_at' in existingTicket\)/);
-  assert.match(adminSupportRoute, /status: 409/);
-  assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
-  assert.match(adminSupportRoute, /Unable to persist the support ticket update/);
-  assert.match(adminSupportRoute, /status: persistenceFailed \? 500 : 404/);
-  assert.match(adminSupportRoute, /adminNotesChanged: adminNotes !== undefined/);
-  assert.doesNotMatch(adminSupportRoute, /adminEmail: adminProfile\.email/);
-  assert.doesNotMatch(adminSupportRoute, /\n\s+adminNotes,\n/);
-
-  const monitoringMigration = read('supabase/migrations/20261207200000_admin_error_monitoring_and_parameterized_search.sql');
-  assert.match(monitoringMigration, /ENABLE ROW LEVEL SECURITY/);
-  assert.match(monitoringMigration, /TO service_role/);
-  assert.match(monitoringMigration, /REVOKE ALL ON TABLE public\.system_error_events FROM PUBLIC, anon, authenticated/);
-  assert.match(monitoringMigration, /record_system_error_event/);
-
-  const monitoringRoute = read('src/app/api/admin/monitoring/route.ts');
-  const monitoringUi = read('src/components/admin/SystemMonitor.tsx');
-  assert.match(monitoringRoute, /requireAdmin\(\)/);
-  assert.match(monitoringRoute, /system_heartbeats/);
-  assert.match(monitoringRoute, /system_error_events/);
-  assert.match(monitoringUi, /setInterval/);
-  assert.match(monitoringUi, /Mark resolved/);
-
-  const errorTracker = read('src/lib/monitoring/errorTracker.ts');
-  assert.match(errorTracker, /redactDiagnosticText/);
-  assert.match(errorTracker, /record_system_error_event/);
-  assert.match(errorTracker, /createHash\('sha256'\)/);
+  assert.match(authMeRoute, /Authentication service is temporarily unavailable/);
+  assert.match(authMeRoute, /\{ status: 503 \}/);
+  assert.match(resetVerifyRoute, /Password reset verification is temporarily unavailable/);
+  assert.match(resetConfirmRoute, /Password reset is temporarily unavailable/);
 
   console.log('PASS: Supabase public/secret key separation, owner-scoped record reads, literal search binding, and Admin monitoring safeguards.');
 }
