@@ -139,9 +139,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 61 Public URLs',
-    sitemapItems.length === 61,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 4 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly 62 Public URLs',
+    sitemapItems.length === 62,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
@@ -162,7 +162,7 @@ async function runSeoInventoryAudit() {
     `Found tools directory: ${CANONICAL_BASE}/tools`
   );
 
-  const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact'];
+  const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact', 'pricing'];
   trustPages.forEach((slug) => {
     assert(
       `Sitemap Includes /${slug}`,
