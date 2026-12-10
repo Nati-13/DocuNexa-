@@ -1,5 +1,6 @@
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { verifyRecoveryCode } from '@/lib/auth/passwordReset';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -40,10 +41,19 @@ export async function POST(req: Request) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'PASSWORD_RESET_VERIFY_HANDLER_FAILED',
+      message: 'The password reset verification handler failed unexpectedly.',
+      route: '/api/auth/reset-password/verify',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
-      { error: err.message || 'Error verifying recovery code.' },
-      { status: 500 },
+      { error: 'Password reset verification is temporarily unavailable. Please try again.' },
+      { status: 503 },
       requestId
     );
   }
