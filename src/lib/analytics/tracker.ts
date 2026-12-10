@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { AnalyticsEventType, DbAnalyticsEvent } from '@/lib/supabase/types';
-import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { recordSystemError, sanitizeRoute } from '@/lib/monitoring/errorTracker';
 
 import {
   getCountryName,
@@ -98,7 +98,7 @@ export async function recordAnalyticsEvent({
 }: RecordEventParams): Promise<void> {
   const now = Date.now();
   const dateStr = new Date(now).toISOString().slice(0, 10);
-  const cleanPath = (path || '/').split('?')[0].toLowerCase();
+  // Share the route sanitizer with error monitoring so emails, account IDs, and token-like path segments never enter analytics.\n  const cleanPath = sanitizeRoute(path) || '/';
   // Never turn a missing/untrusted proxy identity into a fake shared visitor.
   // Page-view and country aggregates remain countable; the visitor stays untracked.
   const visitorHash = isTrackableAnalyticsIp(ip)
