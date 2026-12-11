@@ -15,12 +15,12 @@ assert.match(runner, /const tsxCli = '\.\/node_modules\/tsx\/dist\/cli\.mjs';/);
 assert.match(registerLoader, /register\(new URL\('\.\/server-only-empty-loader\.mjs', import\.meta\.url\)/);
 assert.match(resolveLoader, /specifier === 'server-only'/);
 assert.match(resolveLoader, /shortCircuit: true/);
-assert.match(registerLoader, /Module\\._resolveFilename/);
-assert.match(registerLoader, /server-only-empty-loader\\.cjs/);
-assert.match(readFileSync(resolve(process.cwd(), 'scripts/server-only-empty-loader.cjs'), 'utf8'), /module\\.exports = \\{\\}/);
+assert.match(registerLoader, /Module\._resolveFilename/);
+assert.match(registerLoader, /server-only-empty-loader\.cjs/);
+assert.match(readFileSync(resolve(process.cwd(), 'scripts/server-only-empty-loader.cjs'), 'utf8'), /module\.exports = \{\}/);
 assert.deepEqual(testRequire('server-only'), {});
-assert.doesNotMatch(runner, /process\\.exit\\(/);
-assert.match(runner, /process\\.exitCode\\s*=\\s*1/);
+assert.doesNotMatch(runner, /process\.exit\(/);
+assert.match(runner, /process\.exitCode\s*=\s*1/);
 
 assert.match(serverModule, /^import ['"]server-only['"];/);
 assert.match(serverModule, /if \(typeof window !== 'undefined'\)/);
