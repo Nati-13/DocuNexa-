@@ -8,6 +8,8 @@ const resolveLoader = readFileSync(resolve(process.cwd(), 'scripts/server-only-e
 const serverModule = readFileSync(resolve(process.cwd(), 'src/lib/supabase/server.ts'), 'utf8');
 
 assert.match(runner, /--import[\s\S]*register-test-server-only-loader\.mjs/);
+assert.match(runner, /const testOnlyLoader = '\.\/scripts\/register-test-server-only-loader\.mjs';/);
+assert.match(runner, /const tsxCli = '\.\/node_modules\/tsx\/dist\/cli\.mjs';/);
 assert.match(registerLoader, /register\(new URL\('\.\/server-only-empty-loader\.mjs', import\.meta\.url\)/);
 assert.match(resolveLoader, /specifier === 'server-only'/);
 assert.match(resolveLoader, /shortCircuit: true/);

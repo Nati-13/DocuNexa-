@@ -21,7 +21,7 @@ for (const code of [
 }
 
 assert.match(route, /async function recordPaymentProviderFailure\(/);
-assert.match(route, /source: 'api'[\s\S]*?route: '/api/payments/bybit/check'/);
+assert.match(route, /source: 'api'[\s\S]*?route: '\/api\/payments\/bybit\/check'/);
 assert.match(route, /status: 503/);
 assert.match(route, /severity: depositsResult\.rateLimited \? 'warning' : 'error'/);
 assert.match(route, /POLYGON_USDT_RPC_FALLBACK_TO_BYBIT/);

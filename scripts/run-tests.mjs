@@ -210,7 +210,10 @@ function runTests() {
   console.log('======================================================\n');
 
   const testEnv = buildSanitizedTestEnv();
-  const tsxCli = path.resolve(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  // Use cwd-relative module specifiers. Absolute Windows drive paths passed
+  // to Node's --import are parsed as URL schemes (for example, `c:`).
+  const testOnlyLoader = './scripts/register-test-server-only-loader.mjs';
+  const tsxCli = './node_modules/tsx/dist/cli.mjs';
 
   let passedCount = 0;
   let failedCount = 0;
@@ -225,7 +228,7 @@ function runTests() {
 
     const result = spawnSync(process.execPath, [
       '--import',
-      path.resolve(projectRoot, 'scripts/register-test-server-only-loader.mjs'),
+      testOnlyLoader,
       tsxCli,
       suite,
     ], {

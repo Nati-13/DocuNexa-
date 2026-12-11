@@ -102,7 +102,7 @@ async function run() {
         apiKey: 'sb_secret_abcdefghijklmnop',
         'customer@example.com': 'Key names are redacted too.',
         circular: (() => { const item: Record<string, unknown> = {}; item.self = item; return item; })(),
-        deep: { child: { child: { child: { child: { child: { child: { child: { child: 'too deep' } } } } } } },
+        deep: { child: { child: { child: { child: { child: { child: { child: { child: 'too deep' } } } } } } } },
       },
     });
 
