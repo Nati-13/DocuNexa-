@@ -200,7 +200,8 @@ function runTests() {
 
   if (suitesToRun.length === 0) {
     console.error(`No test suite matched filter: "${filter}"`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   console.log('======================================================');
@@ -264,10 +265,11 @@ function runTests() {
       if (fail.stderr) console.error(fail.stderr);
       console.error('------------------------------------------------------\n');
     }
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   } else {
     console.log('🎉 ALL TEST SUITES PASSED STRICTLY OFFLINE WITH ZERO ERRORS!\n');
-    process.exit(0);
+    process.exitCode = 0;
   }
 }
 
