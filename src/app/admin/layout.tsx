@@ -14,6 +14,7 @@ export const revalidate = 0;
 export const metadata: Metadata = {
   title: 'Admin Control Center | DocuNexa',
   description: 'Private administrative management for DocuNexa.',
+  alternates: { canonical: 'https://docunexa.pro.et/admin' },
   robots: {
     index: false,
     follow: false,

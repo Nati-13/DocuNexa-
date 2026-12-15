@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Verify Payment Receipt — DocuNexa',
   description: 'Public cryptographic verification for official DocuNexa payment confirmation receipts.',
+  alternates: { canonical: 'https://docunexa.pro.et/verify-receipt' },
   robots: { index: false, follow: false },
 };
 
