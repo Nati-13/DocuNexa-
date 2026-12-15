@@ -6,6 +6,13 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://docunexa.pro.et/tools/pdf-unit-cutter/review',
   },
+  openGraph: {
+    title: 'PDF Unit Cutter Review Workspace | DocuNexa',
+    description: 'Internal review workspace for evaluating PDF Unit Cutter batch detection corrections.',
+    url: 'https://docunexa.pro.et/tools/pdf-unit-cutter/review',
+    siteName: 'DocuNexa',
+    type: 'website',
+  },
   robots: {
     index: false,
     follow: false,

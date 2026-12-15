@@ -64,24 +64,41 @@ for (const { path } of canonicalOwners.filter((route) => route.path !== '/telegr
   assert.ok(siteMapUrls.includes(expected), `Public SEO route must be present in sitemap: ${expected}`);
 }
 
-const authAndPrivatePages = [
-  'src/app/signup/page.tsx',
-  'src/app/login/page.tsx',
-  'src/app/account/page.tsx',
-  'src/app/choose-plan/page.tsx',
-  'src/app/accept-terms/page.tsx',
-  'src/app/forgot-password/page.tsx',
-  'src/app/reset-password/page.tsx',
-  'src/app/verify-receipt/page.tsx',
-  'src/app/admin/layout.tsx',
+const privateCanonicalOwners: Array<{ path: string; source: string }> = [
+  { path: '/login', source: 'src/app/login/page.tsx' },
+  { path: '/signup', source: 'src/app/signup/page.tsx' },
+  { path: '/account', source: 'src/app/account/page.tsx' },
+  { path: '/choose-plan', source: 'src/app/choose-plan/page.tsx' },
+  { path: '/accept-terms', source: 'src/app/accept-terms/page.tsx' },
+  { path: '/forgot-password', source: 'src/app/forgot-password/page.tsx' },
+  { path: '/reset-password', source: 'src/app/reset-password/page.tsx' },
+  { path: '/verify-receipt', source: 'src/app/verify-receipt/page.tsx' },
+  { path: '/admin-setup', source: 'src/app/admin-setup/page.tsx' },
+  { path: '/admin', source: 'src/app/admin/layout.tsx' },
+  { path: '/admin/setup', source: 'src/app/admin/setup/page.tsx' },
+  { path: '/admin/analytics', source: 'src/app/admin/analytics/layout.tsx' },
+  { path: '/admin/audit', source: 'src/app/admin/audit/layout.tsx' },
+  { path: '/admin/coupons', source: 'src/app/admin/coupons/layout.tsx' },
+  { path: '/admin/monitoring', source: 'src/app/admin/monitoring/layout.tsx' },
+  { path: '/admin/payments', source: 'src/app/admin/payments/layout.tsx' },
+  { path: '/admin/plans', source: 'src/app/admin/plans/layout.tsx' },
+  { path: '/admin/security', source: 'src/app/admin/security/layout.tsx' },
+  { path: '/admin/settings', source: 'src/app/admin/settings/layout.tsx' },
+  { path: '/admin/support', source: 'src/app/admin/support/layout.tsx' },
+  { path: '/admin/tools', source: 'src/app/admin/tools/layout.tsx' },
+  { path: '/admin/users', source: 'src/app/admin/users/layout.tsx' },
 ];
-for (const source of authAndPrivatePages) {
+for (const { path, source } of privateCanonicalOwners) {
   const content = read(source);
-  assert.match(content, /index:\s*false/, `${source} must remain noindex`);
+  assert.ok(
+    content.includes(`https://docunexa.pro.et${path}`),
+    `${path} must declare its own private canonical URL`,
+  );
+  assert.match(content, /index:\s*false/);
 }
 
 console.log(`PASS: ${canonicalUrls.length} core public routes have distinct canonical URLs.`);
 console.log(`PASS: ${siteMapUrls.length} sitemap URLs are unique.`);
 console.log('PASS: Dynamic tool URLs are keyed by their own tool slugs.');
 console.log('PASS: PDF Unit Cutter review is self-canonical and noindex.');
-console.log('PASS: Authentication, account and admin pages remain noindex.');
+console.log('PASS: Authentication, account and every Admin section have distinct self-canonical URLs and remain noindex.');
