@@ -30,6 +30,17 @@ assert.match(signupRoute, /getAuthConfirmationRedirectUrl\(req\)/);
 
 assert.match(resendRoute, /auth\.resend\(\s*\{\s*type:\s*'signup'/);
 assert.match(resendRoute, /getAuthConfirmationRedirectUrl\(req\)/);
+const callbackRoute = readFileSync(
+  resolve(process.cwd(), 'src/app/auth/callback/route.ts'),
+  'utf8',
+);
+assert.ok(
+  callbackRoute.indexOf('exchangeCodeForSession(code)') <
+  callbackRoute.indexOf('sendWelcomeEmail({ to: data.user.email })'),
+);
+assert.match(callbackRoute, /process\.env\.VERCEL_ENV === 'production'/);
+assert.match(callbackRoute, /welcome_email_sent/);
+
 assert.match(signupForm, /confirmationPending/);
 assert.match(signupForm, /data\.needsEmailConfirmation === true/);
 assert.match(signupForm, /Resend confirmation email/);
@@ -108,4 +119,5 @@ try {
 console.log('PASS: Signup creates unconfirmed accounts and does not establish a session.');
 console.log('PASS: Initial signup and resend use the same safe callback URL.');
 console.log('PASS: Preview confirmations stay on the Vercel Preview host, Production uses the canonical site, and local development uses localhost.');
+console.log('PASS: The welcome email is deferred until successful confirmation and remains Production-only.');
 console.log('PASS: Signup UI holds users at the verification step and supports resend.');

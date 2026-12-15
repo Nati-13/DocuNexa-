@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { sanitizeReturnTo } from '@/lib/security/redirect';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { sendWelcomeEmail } from '@/lib/auth/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,59 @@ export async function GET(request: Request) {
             userId: data.user.id,
             details: { errorType: profileError instanceof Error ? profileError.name : 'UNKNOWN' },
           });
+        }
+
+        // Send the non-critical welcome message only after confirmation succeeds.
+        // Preview and local SMTP remain disabled by the email dispatcher.
+        if (
+          process.env.VERCEL_ENV === 'production' &&
+          data.user.email &&
+          !data.user.app_metadata?.welcome_email_sent
+        ) {
+          try {
+            const welcomeResult = await sendWelcomeEmail({ to: data.user.email });
+            if (welcomeResult.success) {
+              const admin = createAdminSupabaseClient();
+              const { error: metadataError } = await admin.auth.admin.updateUserById(data.user.id, {
+                app_metadata: {
+                  ...(data.user.app_metadata || {}),
+                  welcome_email_sent: true,
+                },
+              });
+
+              if (metadataError) {
+                await recordSystemError({
+                  source: 'api',
+                  severity: 'warning',
+                  code: 'AUTH_CALLBACK_WELCOME_FLAG_UPDATE_FAILED',
+                  message: 'The welcome email was sent after confirmation, but its delivery marker could not be saved.',
+                  route: '/auth/callback',
+                  userId: data.user.id,
+                  details: { authCode: metadataError.code || 'APP_METADATA_UPDATE_FAILED' },
+                });
+              }
+            } else {
+              await recordSystemError({
+                source: 'api',
+                severity: 'warning',
+                code: 'AUTH_CALLBACK_WELCOME_EMAIL_NOT_CONFIRMED',
+                message: 'The account was confirmed, but welcome email delivery was not confirmed.',
+                route: '/auth/callback',
+                userId: data.user.id,
+                details: { deliveryStatus: 'UNCONFIRMED' },
+              });
+            }
+          } catch (welcomeError: unknown) {
+            await recordSystemError({
+              source: 'api',
+              severity: 'warning',
+              code: 'AUTH_CALLBACK_WELCOME_EMAIL_FAILED',
+              message: 'The account was confirmed, but the welcome email operation failed.',
+              route: '/auth/callback',
+              userId: data.user.id,
+              details: { errorType: welcomeError instanceof Error ? welcomeError.name : 'UNKNOWN' },
+            });
+          }
         }
 
         return NextResponse.redirect(new URL(next, origin));
