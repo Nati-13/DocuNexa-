@@ -1,47 +1,9 @@
+import { getAuthConfirmationRedirectUrl } from '@/lib/auth/emailConfirmation';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail } from '@/lib/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
-function getValidatedRedirectUrl(req: Request): string {
-  const defaultSiteUrl = 'https://docunexa.pro.et';
-  const configuredSiteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    defaultSiteUrl;
-
-  const allowedOrigins = new Set<string>();
-
-  try {
-    allowedOrigins.add(new URL(configuredSiteUrl).origin);
-  } catch {}
-  allowedOrigins.add(defaultSiteUrl);
-
-  if (process.env.NODE_ENV !== 'production') {
-    allowedOrigins.add('http://localhost:3000');
-    allowedOrigins.add('http://127.0.0.1:3000');
-  }
-
-  const reqOrigin = req.headers.get('origin');
-  let targetOrigin = defaultSiteUrl;
-
-  if (reqOrigin) {
-    try {
-      const parsedOrigin = new URL(reqOrigin).origin;
-      if (allowedOrigins.has(parsedOrigin)) {
-        targetOrigin = parsedOrigin;
-      }
-    } catch {}
-  } else {
-    try {
-      targetOrigin = new URL(configuredSiteUrl).origin;
-    } catch {
-      targetOrigin = defaultSiteUrl;
-    }
-  }
-
-  return `${targetOrigin}/auth/callback?next=/choose-plan`;
-}
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -102,7 +64,7 @@ export async function POST(req: Request) {
     }
 
     const supabase = await createServerSupabaseClient();
-    const emailRedirectTo = getValidatedRedirectUrl(req);
+    const emailRedirectTo = getAuthConfirmationRedirectUrl(req);
 
     const { error: resendError } = await supabase.auth.resend({
       type: 'signup',

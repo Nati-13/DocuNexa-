@@ -50,6 +50,7 @@ export const TEST_SUITES = [
   'test/admin-guard-session-integrity.test.ts',
   'test/supabase-public-private-key-boundary.test.ts',
   'test/server-only-test-loader.test.ts',
+  'test/email-verification-integrity.test.ts',
   'test/signup-profile-initialization-integrity.test.ts',
   'test/admin-analytics-read-integrity.test.ts',
   'test/analytics-visitor-ip-integrity.test.ts',

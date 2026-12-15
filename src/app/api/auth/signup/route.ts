@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail, validatePasswordStrength } from '@/lib/auth';
-import { sendWelcomeEmail } from '@/lib/auth/email';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { getAuthConfirmationRedirectUrl } from '@/lib/auth/emailConfirmation';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
     const { data: createData, error: createError } = await admin.auth.admin.createUser({
       email: cleanEmail,
       password,
-      email_confirm: true,
+      email_confirm: false,
       user_metadata: {
         accepted_terms: termsAccepted !== false,
         terms_version: termsVersion || '2026.11',
@@ -335,76 +335,64 @@ export async function POST(req: Request) {
       }
     }
 
-    // 4. Sign the newly-created user in using the existing SSR Supabase client
-    const supabase = await createServerSupabaseClient();
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
-      password,
-    });
-
-    // 5. Send automated welcome email (Non-critical notification, idempotent)
+    // 4. Send a real Supabase signup-confirmation email. Do not establish a session
+    // until the recipient proves ownership by following the emailed callback link.
+    let confirmationEmailSent = false;
     try {
-      const appMeta = createData.user?.app_metadata || {};
-      if (!appMeta.welcome_email_sent) {
-        const welcomeResult = await sendWelcomeEmail({
-          to: cleanEmail,
-          requestId,
-        });
+      const supabase = await createServerSupabaseClient();
+      const { error: confirmationError } = await supabase.auth.resend({
+        type: 'signup',
+        email: cleanEmail,
+        options: {
+          emailRedirectTo: getAuthConfirmationRedirectUrl(req),
+        },
+      });
 
-        if (welcomeResult.success) {
-          // Record welcome email sent in server-managed app_metadata only after verified delivery
-          await admin.auth.admin.updateUserById(userId, {
-            app_metadata: { welcome_email_sent: true },
-          });
-        } else {
-          // SMTP failure remains retryable: do not set welcome_email_sent flag
-          await recordSystemError({
-            source: 'api',
-            severity: 'warning',
-            code: 'SIGNUP_WELCOME_EMAIL_NOT_CONFIRMED',
-            message: 'The account was created, but welcome email delivery was not confirmed.',
-            route: '/api/auth/signup',
-            requestId,
-            userId,
-            details: { deliveryStatus: 'UNCONFIRMED' },
-          });
-        }
+      if (confirmationError) {
+        const providerCode = (confirmationError as any).code || 'UNCLASSIFIED';
+        const providerStatus = (confirmationError as any).status;
+        await recordSystemError({
+          source: 'api',
+          severity: 'warning',
+          code: 'SIGNUP_CONFIRMATION_EMAIL_FAILED',
+          message: 'The account was created but Supabase did not accept the signup-confirmation email request.',
+          route: '/api/auth/signup',
+          requestId,
+          userId,
+          details: {
+            providerCode: /^[A-Za-z0-9_]{3,80}$/.test(providerCode) ? providerCode : 'UNCLASSIFIED',
+            httpStatus: Number.isFinite(Number(providerStatus)) ? Number(providerStatus) : 0,
+          },
+        });
+      } else {
+        confirmationEmailSent = true;
       }
-    } catch (emailErr: any) {
-      // Non-critical notification failure must never undo registration or throw an unhandled error
+    } catch (confirmationError: unknown) {
       await recordSystemError({
         source: 'api',
         severity: 'warning',
-        code: 'SIGNUP_WELCOME_EMAIL_FAILED',
-        message: 'The account was created, but the welcome email operation failed.',
+        code: 'SIGNUP_CONFIRMATION_EMAIL_EXCEPTION',
+        message: 'The account was created but the signup-confirmation email operation threw an exception.',
         route: '/api/auth/signup',
         requestId,
         userId,
-        details: { errorType: emailErr instanceof Error ? emailErr.name : 'UNKNOWN' },
-      });
-    }
-
-    if (signInError) {
-      return secureJsonResponse(
-        {
-          success: true,
-          user: { id: userId, email: cleanEmail, plan: 'free' },
-          redirect: '/login',
+        details: {
+          errorType: confirmationError instanceof Error ? confirmationError.name : 'UNKNOWN',
         },
-        { status: 201 },
-        requestId
-      );
+      });
     }
 
     return secureJsonResponse(
       {
         success: true,
+        needsEmailConfirmation: true,
+        confirmationEmailSent,
         user: {
           id: userId,
           email: cleanEmail,
           plan: 'free',
         },
-        redirect: '/choose-plan',
+        redirect: '/login',
       },
       { status: 201 },
       requestId
