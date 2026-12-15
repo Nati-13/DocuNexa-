@@ -51,11 +51,9 @@ assert.match(signupForm, /Resend confirmation email/);
 assert.match(signupForm, /Go to login/);
 assert.match(helperSource, /NEXT_PUBLIC_SITE_URL/);
 assert.match(helperSource, /allowedOrigins\.has\(parsedOrigin\)/);
-assert.match(helperSource, /getVercelPreviewOrigin\(process\.env\.VERCEL_BRANCH_URL\)/);
-assert.ok(
-  helperSource.indexOf('getVercelPreviewOrigin(process.env.VERCEL_BRANCH_URL)') <
-  helperSource.indexOf('getVercelPreviewOrigin(process.env.VERCEL_URL)'),
-);
+assert.match(helperSource, /process\.env\.DOCUNEXA_PREVIEW_SITE_URL/);
+assert.match(helperSource, /endsWith\('\.docunexa\.pro\.et'\)/);
+assert.doesNotMatch(helperSource, /VERCEL_BRANCH_URL|VERCEL_URL/);
 assert.equal(
   (confirmationTemplate.match(/href="{{ \.ConfirmationURL }}"/g) || []).length,
   1,
@@ -79,6 +77,7 @@ const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
 const originalVercelEnv = process.env.VERCEL_ENV;
 const originalVercelUrl = process.env.VERCEL_URL;
 const originalVercelBranchUrl = process.env.VERCEL_BRANCH_URL;
+const originalPreviewSiteUrl = process.env.DOCUNEXA_PREVIEW_SITE_URL;
 
 try {
   process.env.NODE_ENV = 'production';
@@ -86,6 +85,7 @@ try {
   process.env.VERCEL_URL = 'docunexa-preview-test.vercel.app';
   process.env.VERCEL_BRANCH_URL = 'docunexa-git-release-preview.vercel.app';
   process.env.NEXT_PUBLIC_SITE_URL = 'https://docunexa.pro.et';
+  process.env.DOCUNEXA_PREVIEW_SITE_URL = 'https://staging.docunexa.pro.et';
   delete process.env.NEXT_PUBLIC_APP_URL;
 
   const previewRequest = new Request('https://docunexa-preview-test.vercel.app/api/auth/signup', {
@@ -93,7 +93,7 @@ try {
   });
   assert.equal(
     getAuthConfirmationRedirectUrl(previewRequest),
-    'https://docunexa-git-release-preview.vercel.app/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
+    'https://staging.docunexa.pro.et/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
   );
 
   const spoofedProductionOriginRequest = new Request('https://attacker.example/api/auth/signup', {
@@ -101,8 +101,16 @@ try {
   });
   assert.equal(
     getAuthConfirmationRedirectUrl(spoofedProductionOriginRequest),
-    'https://docunexa-preview-test.vercel.app/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
+    'https://staging.docunexa.pro.et/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
   );
+
+  // Fail closed until an externally reachable, non-Production Preview domain exists.
+  delete process.env.DOCUNEXA_PREVIEW_SITE_URL;
+  assert.throws(
+    () => getAuthConfirmationRedirectUrl(previewRequest),
+    /public Staging custom domain must be configured/,
+  );
+  process.env.DOCUNEXA_PREVIEW_SITE_URL = 'https://staging.docunexa.pro.et';
 
   // Even when signup starts on the immutable deployment URL, confirmation stays
   // on the stable branch alias so the email remains valid after a new deploy.
@@ -140,11 +148,13 @@ try {
   else process.env.VERCEL_URL = originalVercelUrl;
   if (originalVercelBranchUrl === undefined) delete process.env.VERCEL_BRANCH_URL;
   else process.env.VERCEL_BRANCH_URL = originalVercelBranchUrl;
+  if (originalPreviewSiteUrl === undefined) delete process.env.DOCUNEXA_PREVIEW_SITE_URL;
+  else process.env.DOCUNEXA_PREVIEW_SITE_URL = originalPreviewSiteUrl;
 }
 
 console.log('PASS: Signup creates unconfirmed accounts and does not establish a session.');
 console.log('PASS: Initial signup and resend use the same safe callback URL.');
-console.log('PASS: Preview confirmations stay on the Vercel Preview host, Production uses the canonical site, and local development uses localhost.');
+console.log('PASS: Preview confirmations use the public Staging custom domain, fail closed without it, and never target Production or SSO-protected Vercel hosts.');
 console.log('PASS: The welcome email is deferred until successful confirmation and remains Production-only.');
 console.log('PASS: Signup UI holds users at the verification step and supports resend.');
 console.log('PASS: Confirmation email is concise, branded, and contains only one confirmation action.');

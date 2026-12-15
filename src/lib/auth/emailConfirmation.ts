@@ -1,16 +1,21 @@
 const DEFAULT_SITE_URL = 'https://docunexa.pro.et';
 
-function getVercelPreviewOrigin(value: string | undefined): string | null {
+function getConfiguredPreviewOrigin(value: string | undefined): string | null {
   if (!value) return null;
 
   try {
-    const candidate = value.trim();
-    const url = new URL(candidate.includes('://') ? candidate : `https://${candidate}`);
+    const url = new URL(value.trim());
+    const hostname = url.hostname.toLowerCase();
     if (
       url.protocol !== 'https:' ||
       url.username ||
       url.password ||
-      !url.hostname.toLowerCase().endsWith('.vercel.app')
+      url.port ||
+      url.pathname !== '/' ||
+      url.search ||
+      url.hash ||
+      hostname === 'docunexa.pro.et' ||
+      !hostname.endsWith('.docunexa.pro.et')
     ) {
       return null;
     }
@@ -26,21 +31,19 @@ export function getAuthConfirmationRedirectUrl(req: Request): string {
   let targetOrigin = DEFAULT_SITE_URL;
 
   if (isVercelPreview) {
-    // Preview Auth uses the Staging Supabase project. Never send its confirmation
-    // code to the Production custom domain, which is connected to another Auth project.
-    // Prefer Vercel's stable branch alias so a user can finish verification
-    // even if a new immutable deployment is created after the email is sent.
-    const previewOrigins = [
-      getVercelPreviewOrigin(process.env.VERCEL_BRANCH_URL),
-      getVercelPreviewOrigin(process.env.VERCEL_URL),
-    ].filter((origin): origin is string => Boolean(origin));
-
-    if (previewOrigins.length === 0) {
-      throw new Error('A valid Vercel Preview URL is required for email confirmation.');
+    // Vercel SSO protection covers vercel.app Preview hosts. Confirmation
+    // links must use a separately configured public Staging custom domain so
+    // mailbox recipients do not get sent to a Vercel sign-in interstitial.
+    // Never send a Staging confirmation code to the Production apex domain.
+    const previewOrigin = getConfiguredPreviewOrigin(process.env.DOCUNEXA_PREVIEW_SITE_URL);
+    if (!previewOrigin) {
+      throw new Error(
+        'A public Staging custom domain must be configured in DOCUNEXA_PREVIEW_SITE_URL before sending confirmation emails.',
+      );
     }
 
-    previewOrigins.forEach((origin) => allowedOrigins.add(origin));
-    targetOrigin = previewOrigins[0];
+    allowedOrigins.add(previewOrigin);
+    targetOrigin = previewOrigin;
   } else {
     const configuredSiteUrl =
       process.env.NEXT_PUBLIC_SITE_URL ||

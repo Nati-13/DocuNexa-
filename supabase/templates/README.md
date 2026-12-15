@@ -10,15 +10,20 @@ The repository copy does not automatically update the hosted Supabase Auth templ
 
 ## Staging callback routing
 
-In Authentication → URL Configuration for Staging project `geohojaknkovgecxgroa`, the Site URL should be the stable release Preview branch URL:
+The Vercel project currently has SSO protection enabled for all non-custom domains. Its `vercel.app` Preview and branch URLs are therefore not public confirmation destinations: an external email recipient may be sent to a Vercel sign-in gate. The main domain `docunexa.pro.et` is connected to Production and must not be used for Staging confirmation codes.
 
-`https://docunexa-git-release-phase8-integratio-d44d2b-nati-13s-projects.vercel.app`
+Use a dedicated public Preview hostname, for example `staging.docunexa.pro.et`:
 
-Add this exact pattern to Additional Redirect URLs:
+1. In Vercel Project Settings → Domains, add `staging.docunexa.pro.et` and assign it to the `release/phase8-integration-preview` branch using the domain's Git branch override.
+2. Add the exact DNS record(s) Vercel gives you at the authoritative DNS provider. Do not guess CNAME/IP values or change the apex website records.
+3. Once the custom domain is verified and resolves to the release Preview, add a branch-scoped Vercel Preview environment variable:
+   `DOCUNEXA_PREVIEW_SITE_URL=https://staging.docunexa.pro.et`
+4. In Staging Supabase project `geohojaknkovgecxgroa`, set Authentication → URL Configuration:
+   - Site URL: `https://staging.docunexa.pro.et`
+   - Additional Redirect URL: `https://staging.docunexa.pro.et/**`
+5. Keep Production's Site URL and redirect allow-list unchanged.
 
-`https://docunexa-git-release-phase8-integratio-d44d2b-nati-13s-projects.vercel.app/**`
-
-The application uses that stable branch host for Preview confirmation callbacks. Keep Production's Site URL and redirect allow-list separate.
+The release code now fails closed if `DOCUNEXA_PREVIEW_SITE_URL` is missing, points to the Production apex, or is not an HTTPS subdomain of `docunexa.pro.et`. It no longer sends Staging confirmation links to an SSO-protected `vercel.app` host. Do not enable Preview email confirmation until the public Staging hostname is verified end-to-end.
 
 ## No-cost Staging SMTP option
 
