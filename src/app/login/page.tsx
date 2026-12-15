@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Log In',
   description: 'Log in to your DocuNexa account to view your plan and settings.',
+  alternates: { canonical: 'https://docunexa.pro.et/login' },
   robots: {
     index: false,
     follow: false,

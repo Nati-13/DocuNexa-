@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Sign Up',
   description: 'Create an optional DocuNexa account to manage your PDF tools and preferences.',
+  alternates: { canonical: 'https://docunexa.pro.et/signup' },
   robots: {
     index: false,
     follow: false,
