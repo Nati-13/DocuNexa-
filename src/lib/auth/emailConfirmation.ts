@@ -1,28 +1,67 @@
 const DEFAULT_SITE_URL = 'https://docunexa.pro.et';
 
-export function getAuthConfirmationRedirectUrl(req: Request): string {
-  const configuredSiteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    DEFAULT_SITE_URL;
-
-  const allowedOrigins = new Set<string>();
+function getVercelPreviewOrigin(value: string | undefined): string | null {
+  if (!value) return null;
 
   try {
-    allowedOrigins.add(new URL(configuredSiteUrl).origin);
+    const candidate = value.trim();
+    const url = new URL(candidate.includes('://') ? candidate : `https://${candidate}`);
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      !url.hostname.toLowerCase().endsWith('.vercel.app')
+    ) {
+      return null;
+    }
+    return url.origin;
   } catch {
-    // Invalid configured URL falls back to the known canonical DocuNexa origin.
+    return null;
   }
-  allowedOrigins.add(DEFAULT_SITE_URL);
+}
 
-  if (process.env.NODE_ENV !== 'production') {
-    allowedOrigins.add('http://localhost:3000');
-    allowedOrigins.add('http://127.0.0.1:3000');
+export function getAuthConfirmationRedirectUrl(req: Request): string {
+  const isVercelPreview = process.env.VERCEL_ENV === 'preview';
+  const allowedOrigins = new Set<string>();
+  let targetOrigin = DEFAULT_SITE_URL;
+
+  if (isVercelPreview) {
+    // Preview Auth uses the Staging Supabase project. Never send its confirmation
+    // code to the Production custom domain, which is connected to another Auth project.
+    const previewOrigins = [
+      getVercelPreviewOrigin(process.env.VERCEL_URL),
+      getVercelPreviewOrigin(process.env.VERCEL_BRANCH_URL),
+    ].filter((origin): origin is string => Boolean(origin));
+
+    if (previewOrigins.length === 0) {
+      throw new Error('A valid Vercel Preview URL is required for email confirmation.');
+    }
+
+    previewOrigins.forEach((origin) => allowedOrigins.add(origin));
+    targetOrigin = previewOrigins[0];
+  } else {
+    const configuredSiteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      DEFAULT_SITE_URL;
+
+    try {
+      const configuredUrl = new URL(configuredSiteUrl);
+      if (configuredUrl.protocol === 'https:') {
+        allowedOrigins.add(configuredUrl.origin);
+      }
+    } catch {
+      // Invalid configured URL falls back to the canonical DocuNexa origin.
+    }
+    allowedOrigins.add(DEFAULT_SITE_URL);
+
+    if (process.env.NODE_ENV !== 'production') {
+      allowedOrigins.add('http://localhost:3000');
+      allowedOrigins.add('http://127.0.0.1:3000');
+    }
   }
 
   const requestOrigin = req.headers.get('origin');
-  let targetOrigin = DEFAULT_SITE_URL;
-
   if (requestOrigin) {
     try {
       const parsedOrigin = new URL(requestOrigin).origin;
@@ -30,13 +69,7 @@ export function getAuthConfirmationRedirectUrl(req: Request): string {
         targetOrigin = parsedOrigin;
       }
     } catch {
-      // Ignore malformed Origin headers and use the canonical site origin.
-    }
-  } else {
-    try {
-      targetOrigin = new URL(configuredSiteUrl).origin;
-    } catch {
-      targetOrigin = DEFAULT_SITE_URL;
+      // Ignore malformed Origin headers and use the safe environment origin.
     }
   }
 
