@@ -57,9 +57,11 @@ assert.equal(new Set(siteMapUrls).size, siteMapUrls.length, 'Sitemap URLs must b
 for (const url of siteMapUrls) {
   assert.ok(url.startsWith(base), `Sitemap URL must use the canonical host: ${url}`);
 }
-for (const { path } of canonicalOwners) {
+// The Telegram mini-app is intentionally linked from Telegram entry points rather
+// than listed in the public SEO sitemap, but it still owns a distinct canonical URL.
+for (const { path } of canonicalOwners.filter((route) => route.path !== '/telegram-app')) {
   const expected = `${base}${path === '/' ? '' : path}`;
-  assert.ok(siteMapUrls.includes(expected), `Public route must be present in sitemap: ${expected}`);
+  assert.ok(siteMapUrls.includes(expected), `Public SEO route must be present in sitemap: ${expected}`);
 }
 
 const authAndPrivatePages = [
