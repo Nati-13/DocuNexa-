@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getAuthConfirmationRedirectUrl } from '../src/lib/auth/emailConfirmation';
+const confirmationTemplate = readFileSync(
+  resolve(process.cwd(), 'supabase/templates/confirmation.html'),
+  'utf8',
+);
 
 const signupRoute = readFileSync(
   resolve(process.cwd(), 'src/app/api/auth/signup/route.ts'),
@@ -47,6 +51,16 @@ assert.match(signupForm, /Resend confirmation email/);
 assert.match(signupForm, /Go to login/);
 assert.match(helperSource, /NEXT_PUBLIC_SITE_URL/);
 assert.match(helperSource, /allowedOrigins\.has\(parsedOrigin\)/);
+assert.match(helperSource, /getVercelPreviewOrigin\(process\.env\.VERCEL_BRANCH_URL\)/);
+assert.ok(
+  helperSource.indexOf('getVercelPreviewOrigin(process.env.VERCEL_BRANCH_URL)') <
+  helperSource.indexOf('getVercelPreviewOrigin(process.env.VERCEL_URL)'),
+);
+assert.match(confirmationTemplate, /href="{{ \.ConfirmationURL }}"/);
+assert.doesNotMatch(confirmationTemplate, /href="{{ \.SiteURL }}/);
+assert.match(confirmationTemplate, /Confirm your email address/);
+assert.match(confirmationTemplate, /#1f3a5f/);
+
 
 const originalNodeEnv = process.env.NODE_ENV;
 const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
@@ -69,7 +83,7 @@ try {
   });
   assert.equal(
     getAuthConfirmationRedirectUrl(previewRequest),
-    'https://docunexa-preview-test.vercel.app/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
+    'https://docunexa-git-release-preview.vercel.app/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
   );
 
   const spoofedProductionOriginRequest = new Request('https://attacker.example/api/auth/signup', {
@@ -80,6 +94,8 @@ try {
     'https://docunexa-preview-test.vercel.app/auth/callback?next=%2Flogin%3Fconfirmed%3Dtrue',
   );
 
+  // Even when signup starts on the immutable deployment URL, confirmation stays
+  // on the stable branch alias so the email remains valid after a new deploy.
   process.env.VERCEL_ENV = 'production';
   process.env.VERCEL_URL = 'docunexa-production-test.vercel.app';
   const productionRequest = new Request('https://docunexa.pro.et/api/auth/signup', {

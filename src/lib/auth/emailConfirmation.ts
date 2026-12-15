@@ -28,9 +28,11 @@ export function getAuthConfirmationRedirectUrl(req: Request): string {
   if (isVercelPreview) {
     // Preview Auth uses the Staging Supabase project. Never send its confirmation
     // code to the Production custom domain, which is connected to another Auth project.
+    // Prefer Vercel's stable branch alias so a user can finish verification
+    // even if a new immutable deployment is created after the email is sent.
     const previewOrigins = [
-      getVercelPreviewOrigin(process.env.VERCEL_URL),
       getVercelPreviewOrigin(process.env.VERCEL_BRANCH_URL),
+      getVercelPreviewOrigin(process.env.VERCEL_URL),
     ].filter((origin): origin is string => Boolean(origin));
 
     if (previewOrigins.length === 0) {
@@ -65,7 +67,7 @@ export function getAuthConfirmationRedirectUrl(req: Request): string {
   if (requestOrigin) {
     try {
       const parsedOrigin = new URL(requestOrigin).origin;
-      if (allowedOrigins.has(parsedOrigin)) {
+      if (allowedOrigins.has(parsedOrigin) && !isVercelPreview) {
         targetOrigin = parsedOrigin;
       }
     } catch {

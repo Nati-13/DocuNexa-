@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="x-ua-compatible" content="ie=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>Confirm your DocuNexa email address</title>
+  <style>
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #f4f5f7; }
+    table { border-collapse: collapse !important; }
+    a { text-decoration: none; }
+    @media screen and (max-width: 620px) {
+      .outer { width: 100% !important; }
+      .card-pad { padding: 30px 22px !important; }
+      .heading { font-size: 27px !important; line-height: 34px !important; }
+      .button { display: block !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1b19;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    One quick step: confirm your email to finish creating your DocuNexa account.
+  </div>
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f5f7;">
+    <tr>
+      <td align="center" style="padding:38px 16px 42px;">
+        <table role="presentation" class="outer" width="600" cellspacing="0" cellpadding="0" border="0" style="width:600px;max-width:600px;">
+          <tr>
+            <td align="center" style="padding:0 0 24px;">
+              <a href="https://docunexa.pro.et" target="_blank" style="display:inline-block;">
+                <img src="https://docunexa.pro.et/images/docunexa-email-logo.png" width="204" alt="DocuNexa" style="display:block;width:204px;max-width:100%;height:auto;border:0;">
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#ffffff;border:1px solid #e5e7eb;border-radius:18px;overflow:hidden;">
+                <tr>
+                  <td height="7" style="height:7px;background:#1f3a5f;font-size:0;line-height:0;">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="card-pad" style="padding:42px 46px 38px;">
+                    <div style="display:inline-block;padding:7px 12px;border-radius:999px;background:#f1f4f8;color:#1f3a5f;font-size:11px;line-height:14px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">
+                      Account security
+                    </div>
+
+                    <h1 class="heading" style="margin:22px 0 12px;color:#1c1b19;font-size:31px;line-height:39px;font-weight:750;letter-spacing:-0.7px;">
+                      Confirm your email address
+                    </h1>
+
+                    <p style="margin:0 0 12px;color:#4b5563;font-size:15px;line-height:25px;">
+                      You're one step away from finishing your DocuNexa account setup.
+                    </p>
+
+                    <p style="margin:0;color:#6e6a63;font-size:14px;line-height:23px;">
+                      Confirm that you own this email address by selecting the button below. Your account will remain unconfirmed until you complete this step.
+                    </p>
+
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:30px auto 26px;">
+                      <tr>
+                        <td align="center" bgcolor="#1f3a5f" style="border-radius:9px;">
+                          <a class="button" href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:15px 28px;border:1px solid #1f3a5f;border-radius:9px;background:#1f3a5f;color:#ffffff;font-size:14px;line-height:20px;font-weight:700;text-align:center;">
+                            Confirm email address&nbsp; &rarr;
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px;">
+                      <tr>
+                        <td style="padding:15px 16px;border:1px solid #e5e7eb;border-radius:10px;background:#faf9f5;">
+                          <p style="margin:0;color:#6e6a63;font-size:12px;line-height:19px;">
+                            <strong style="color:#1f3a5f;">A quick security note</strong><br>
+                            This is a one-time confirmation link for the address {{ .Email }}. Do not forward it or share it with anyone.
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <p style="margin:0 0 8px;color:#6e6a63;font-size:12px;line-height:19px;">
+                      Having trouble with the button? Copy this link into your browser:
+                    </p>
+                    <p style="margin:0;word-break:break-all;color:#1f3a5f;font-size:12px;line-height:19px;">
+                      <a href="{{ .ConfirmationURL }}" target="_blank" style="color:#1f3a5f;text-decoration:underline;">Confirm your DocuNexa email</a>
+                    </p>
+
+                    <div style="height:1px;margin:28px 0 20px;background:#e5e7eb;font-size:0;line-height:0;">&nbsp;</div>
+
+                    <p style="margin:0;color:#6e6a63;font-size:12px;line-height:20px;">
+                      Didn't create a DocuNexa account? You can safely ignore this message. No account will become active from this email unless the confirmation link is used.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding:24px 18px 0;">
+              <p style="margin:0 0 7px;color:#1c1b19;font-size:12px;line-height:18px;font-weight:700;">
+                DocuNexa &bull; Every PDF tool. One simple workspace.
+              </p>
+              <p style="margin:0 0 10px;color:#6e6a63;font-size:11px;line-height:18px;">
+                Private, browser-based document tools with a focus on your control and privacy.
+              </p>
+              <p style="margin:0;color:#6e6a63;font-size:11px;line-height:18px;">
+                <a href="https://docunexa.pro.et" style="color:#1f3a5f;text-decoration:underline;">Website</a>
+                &nbsp;&bull;&nbsp;
+                <a href="https://docunexa.pro.et/privacy-policy" style="color:#1f3a5f;text-decoration:underline;">Privacy</a>
+                &nbsp;&bull;&nbsp;
+                <a href="mailto:docunexa.security@gmail.com" style="color:#1f3a5f;text-decoration:underline;">Support</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
