@@ -20,6 +20,25 @@ Add this exact pattern to Additional Redirect URLs:
 
 The application uses that stable branch host for Preview confirmation callbacks. Keep Production's Site URL and redirect allow-list separate.
 
+## No-cost Staging SMTP option
+
+The Staging Supabase project was created on 10 November 2026 and its organization is on the Free plan. Supabase's current Free-tier rule prevents projects created after 3 June 2026 from changing hosted Auth templates while using the built-in email service. Configuring custom SMTP unlocks template customization on the Free plan. See [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) and [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates).
+
+A no-cost starting option is the **Resend Free** plan, currently listed as 3,000 emails/month with a limit of 100/day and 3 verified domains. Resend supports SMTP, so no application code or additional mail package is required.
+
+- Resend SMTP host: `smtp.resend.com`
+- Port: `465` (SSL/TLS)
+- Username: `resend`
+- Password: the Resend API key. Keep it private; enter it only in Supabase's protected SMTP password field.
+- Suggested sending domain: `auth.docunexa.pro.et`
+- Suggested From address, after the domain is verified: `DocuNexa Security <no-reply@auth.docunexa.pro.et>`
+
+Resend must first provide the exact DNS verification records for the chosen domain. Add those generated SPF/DKIM records at the domain's actual DNS host, then wait for Resend to verify them. Do not guess record values, create a second SPF TXT record, replace website A/CNAME records, or change root-domain MX records. Check whether a DMARC record already exists before creating or changing one; start with monitoring rather than enforcement.
+
+After Resend verifies the domain, configure SMTP under **Staging Supabase → Authentication → SMTP Settings** using the settings above, then apply this repository's confirmation template under **Authentication → Email Templates → Confirm signup**. Leave Production SMTP and Auth settings unchanged. Vercel's existing `SMTP_*` / `EMAIL_FROM` variables are for the application's separate Nodemailer mailer and are not a substitute for Supabase Auth SMTP settings.
+
+Resend pricing and SMTP details: [Free plan limits](https://resend.com/pricing), [SMTP credentials](https://resend.com/changelog/smtp-service). The Free tier is sufficient for low-volume beta testing but does not guarantee that Gmail will place every message in Inbox.
+
 ## Spam and sender authentication
 
 The HTML template alone cannot guarantee Inbox placement. The visible sender in the supplied message is `docunexa.security@gmail.com`; this repository cannot inspect or change the hosted Supabase Auth SMTP sender configuration.
