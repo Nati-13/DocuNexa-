@@ -70,6 +70,7 @@ export const TEST_SUITES = [
   'test/beta-tool-integrity.test.ts',
   'test/true-pdf-redaction.test.ts',
   'test/seo-inventory.test.ts',
+  'test/page-canonical-coverage.test.ts',
   'test/weak-tools-remediation.test.ts',
   'test/all-34-tools-execution-access.test.ts',
   'test/admin-analytics-globe.test.ts',

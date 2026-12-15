@@ -56,10 +56,20 @@ assert.ok(
   helperSource.indexOf('getVercelPreviewOrigin(process.env.VERCEL_BRANCH_URL)') <
   helperSource.indexOf('getVercelPreviewOrigin(process.env.VERCEL_URL)'),
 );
-assert.match(confirmationTemplate, /href="{{ \.ConfirmationURL }}"/);
+assert.equal(
+  (confirmationTemplate.match(/href="{{ \.ConfirmationURL }}"/g) || []).length,
+  1,
+);
 assert.doesNotMatch(confirmationTemplate, /href="{{ \.SiteURL }}/);
-assert.match(confirmationTemplate, /Confirm your email address/);
+assert.match(confirmationTemplate, /Confirm your email/);
 assert.match(confirmationTemplate, /#1f3a5f/);
+assert.doesNotMatch(confirmationTemplate, /<img\\b/i);
+assert.doesNotMatch(confirmationTemplate, /Every PDF tool|Explore all|Website|Privacy Policy|Telegram Support/i);
+assert.doesNotMatch(confirmationTemplate, /{{ \.Email }}/);
+assert.equal(
+  (confirmationTemplate.match(/<a\\s/g) || []).length,
+  1,
+);
 
 
 const originalNodeEnv = process.env.NODE_ENV;
@@ -137,3 +147,4 @@ console.log('PASS: Initial signup and resend use the same safe callback URL.');
 console.log('PASS: Preview confirmations stay on the Vercel Preview host, Production uses the canonical site, and local development uses localhost.');
 console.log('PASS: The welcome email is deferred until successful confirmation and remains Production-only.');
 console.log('PASS: Signup UI holds users at the verification step and supports resend.');
+console.log('PASS: Confirmation email is concise, branded, and contains only one confirmation action.');

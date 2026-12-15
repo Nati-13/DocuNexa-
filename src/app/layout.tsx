@@ -66,7 +66,6 @@ export const metadata: Metadata = {
     title: 'DocuNexa — Every PDF tool. One simple workspace.',
     description:
       'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
-    url: 'https://docunexa.pro.et/',
     siteName: 'DocuNexa',
     locale: 'en_US',
     type: 'website',
