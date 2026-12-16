@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
-import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowRight, Loader2, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 
 export function VerifyEmailForm() {
   const router = useRouter();
