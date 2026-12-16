@@ -16,7 +16,7 @@ DocuNexa signup now uses an eight-character alphanumeric verification code sent 
 
 ## Staging database
 
-Apply migration `20261216190000_email_verification_codes.sql` to Supabase Staging project `geohojaknkovgecxgroa` only. It creates a service-role-only table and two SECURITY INVOKER functions. RLS is enabled, and browser roles receive no table or RPC privileges. Do not apply this migration to Production until all release gates pass.
+Apply migration `20261216164649_email_verification_codes.sql` to Supabase Staging project `geohojaknkovgecxgroa` only. It creates a service-role-only table and two SECURITY INVOKER functions. RLS is enabled, and browser roles receive no table or RPC privileges. Do not apply this migration to Production until all release gates pass.
 
 The application's current sender intentionally blocks real SMTP delivery in Preview and local environments. This keeps SMTP credentials server-side and Production-only. Staging can validate the database and UI without sending real email. A live delivery test must be performed through the approved Production release process after release checks are complete; do not copy SMTP secrets into Preview.
 

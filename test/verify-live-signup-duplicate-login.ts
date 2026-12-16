@@ -17,6 +17,10 @@ async function verifyLiveFlow() {
       email: testEmail,
       password: testPassword,
       confirmPassword: testPassword,
+      termsAccepted: true,
+      termsVersion: '2026.11',
+      privacyAccepted: true,
+      privacyVersion: '2026.11',
     }),
   });
   const signupData = await signupRes.json();
@@ -55,8 +59,8 @@ async function verifyLiveFlow() {
     }),
   });
   const loginData = await loginRes.json();
-  console.log(`   Status: HTTP ${loginRes.status} (Expected 200)`);
-  console.log(`   User plan: ${loginData.user?.plan}`);
+  console.log(`   Status: HTTP ${loginRes.status} (Expected 403 until email code is verified)`);
+  console.log(`   Verification required: ${loginData.needsEmailConfirmation === true}`);
 
   // Step 4: Test confirmation resend for unconfirmed / existing account
   console.log('\n4. Testing confirmation resend endpoint with existing account...');
@@ -70,7 +74,7 @@ async function verifyLiveFlow() {
   });
   const resendData = await resendRes.json();
   console.log(`   Status: HTTP ${resendRes.status}`);
-  console.log(`   Response: ${resendData.message || resendData.error}`);
+  console.log(`   Response: ${resendData.message || resendData.error} (a one-time code is sent, not a confirmation URL)`);
 
   // Step 5: Test password reset request
   console.log('\n5. Testing password reset request...');
