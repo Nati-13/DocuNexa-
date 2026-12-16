@@ -30,6 +30,8 @@ export async function POST(req: Request) {
 
     const result = await resendEmailVerificationCode(body.email, getClientIp(req));
     if (!result.success) {
+      // Never reveal whether an account exists or whether its SMTP delivery failed.
+      // Operational details are recorded server-side; the client receives one response.
       await recordSystemError({
         source: 'api',
         severity: 'warning',
@@ -38,17 +40,12 @@ export async function POST(req: Request) {
         route: '/api/auth/resend-confirmation',
         requestId,
       });
-      return secureJsonResponse(
-        { error: result.error || 'We could not send a verification code right now. Please try again later.' },
-        { status: result.statusCode || 503 },
-        requestId,
-      );
     }
 
     return secureJsonResponse(
       {
         success: true,
-        message: result.message || 'If an unverified account exists for this email, a new verification code will be sent.',
+        message: 'If an unverified account exists for this email, a new code will be sent. A recently issued code remains valid for 10 minutes.',
       },
       { status: 200 },
       requestId,

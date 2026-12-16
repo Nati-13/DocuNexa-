@@ -160,7 +160,7 @@ export async function resendEmailVerificationCode(
   ipAddress: string,
 ): Promise<VerificationResult> {
   const email = emailAddress.trim().toLowerCase();
-  const genericMessage = 'If an unverified account exists for this email, a new verification code will be sent.';
+  const genericMessage = 'If an unverified account exists for this email, a new code will be sent. A recently issued code remains valid for 10 minutes.';
 
   if (!email || !email.includes('@')) {
     return { success: true, message: genericMessage };

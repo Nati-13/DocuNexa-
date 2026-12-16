@@ -16,7 +16,7 @@ const emailSender = readFileSync(resolve(process.cwd(), 'src/lib/auth/email.ts')
 const signupForm = readFileSync(resolve(process.cwd(), 'src/app/signup/SignupForm.tsx'), 'utf8');
 const verifyForm = readFileSync(resolve(process.cwd(), 'src/app/verify-email/VerifyEmailForm.tsx'), 'utf8');
 const loginForm = readFileSync(resolve(process.cwd(), 'src/app/login/LoginForm.tsx'), 'utf8');
-const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216150000_email_verification_codes.sql'), 'utf8');
+const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216164649_email_verification_codes.sql'), 'utf8');
 const readme = readFileSync(resolve(process.cwd(), 'supabase/templates/README.md'), 'utf8');
 
 for (let index = 0; index < 500; index += 1) {
