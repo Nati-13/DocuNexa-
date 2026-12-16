@@ -11,9 +11,7 @@ import {
   Lock,
   Mail,
   ArrowRight,
-  Loader2,
-  CheckCircle2,
-  RefreshCw,
+  Loader2
 } from 'lucide-react';
 
 export function SignupForm() {
@@ -27,11 +25,6 @@ export function SignupForm() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmationPending, setConfirmationPending] = useState(false);
-  const [confirmationEmail, setConfirmationEmail] = useState('');
-  const [confirmationEmailSent, setConfirmationEmailSent] = useState(false);
-  const [confirmationResending, setConfirmationResending] = useState(false);
-  const [confirmationNotice, setConfirmationNotice] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,11 +78,10 @@ export function SignupForm() {
         throw new Error(data.error || 'Failed to create account.');
       }
 
-      // An unconfirmed signup must not create/refresh an authenticated browser session.
+      // Do not establish a session until the recipient proves email ownership.
       if (data.needsEmailConfirmation === true) {
-        setConfirmationEmail(data.user?.email || email.trim().toLowerCase());
-        setConfirmationEmailSent(data.confirmationEmailSent === true);
-        setConfirmationPending(true);
+        const verificationEmail = data.user?.email || email.trim().toLowerCase();
+        router.push(`/verify-email?email=${encodeURIComponent(verificationEmail)}&sent=${data.confirmationEmailSent === true ? '1' : '0'}`);
         setLoading(false);
         return;
       }
@@ -104,96 +96,6 @@ export function SignupForm() {
       setLoading(false);
     }
   };
-
-  const handleResendConfirmation = async () => {
-    if (!confirmationEmail || confirmationResending) return;
-    setConfirmationResending(true);
-    setConfirmationNotice(null);
-
-    try {
-      const response = await fetch('/api/auth/resend-confirmation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: confirmationEmail }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Unable to resend the confirmation email. Please try again later.');
-      }
-      setConfirmationEmailSent(true);
-      setConfirmationNotice(
-        data.message || 'If an unconfirmed account exists for this email, a confirmation link has been requested.',
-      );
-    } catch (resendError: unknown) {
-      setConfirmationNotice(
-        resendError instanceof Error
-          ? resendError.message
-          : 'Unable to resend the confirmation email. Please try again later.',
-      );
-    } finally {
-      setConfirmationResending(false);
-    }
-  };
-
-  if (confirmationPending) {
-    return (
-      <div className="w-full max-w-md bg-surface border border-border rounded-md p-6 sm:p-8 shadow-subtle space-y-6 text-ink">
-        <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-14 h-14 rounded-full bg-brand/10 text-brand flex items-center justify-center">
-            <Mail size={28} />
-          </div>
-          <DocuNexaLogo size="md" />
-          <h1 className="text-2xl font-serif font-bold tracking-tight text-ink">
-            Check your email
-          </h1>
-          <p className="text-sm text-muted">
-            Your account has been created for <strong className="text-ink">{confirmationEmail}</strong>,
-            but it cannot be used until you confirm that you own this email address.
-          </p>
-        </div>
-
-        {confirmationEmailSent ? (
-          <div role="status" className="p-3.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-2.5 text-xs text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
-            <span>A confirmation email request was accepted. Open the message and click its confirmation link to finish creating your account.</span>
-          </div>
-        ) : (
-          <div role="alert" className="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
-            The account is still unconfirmed, but the email provider did not accept the first send request. You can retry below.
-          </div>
-        )}
-
-        {confirmationNotice && (
-          <div role="status" className="p-3.5 rounded-md bg-paper border border-border text-xs text-muted">
-            {confirmationNotice}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleResendConfirmation}
-          disabled={confirmationResending}
-          className="w-full py-3 px-4 rounded-md border border-border text-ink hover:bg-paper font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-        >
-          {confirmationResending ? (
-            <>
-              <Loader2 size={16} className="animate-spin" /> Sending...
-            </>
-          ) : (
-            <>
-              <RefreshCw size={16} /> Resend confirmation email
-            </>
-          )}
-        </button>
-
-        <div className="text-center text-sm">
-          <Link href="/login" className="font-semibold text-brand hover:underline">
-            Go to login
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="w-full max-w-md bg-surface border border-border rounded-md p-6 sm:p-8 shadow-subtle space-y-6 text-ink">

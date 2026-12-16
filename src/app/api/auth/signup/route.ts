@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { validateEmail, validatePasswordStrength } from '@/lib/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
-import { getAuthConfirmationRedirectUrl } from '@/lib/auth/emailConfirmation';
+import { issueEmailVerificationCode } from '@/lib/auth/emailVerification';
+import { getClientIp } from '@/lib/security/rateLimit';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -335,50 +336,24 @@ export async function POST(req: Request) {
       }
     }
 
-    // 4. Send a real Supabase signup-confirmation email. Do not establish a session
-    // until the recipient proves ownership by following the emailed callback link.
-    let confirmationEmailSent = false;
-    try {
-      const supabase = await createServerSupabaseClient();
-      const { error: confirmationError } = await supabase.auth.resend({
-        type: 'signup',
-        email: cleanEmail,
-        options: {
-          emailRedirectTo: getAuthConfirmationRedirectUrl(req),
-        },
-      });
-
-      if (confirmationError) {
-        const providerCode = (confirmationError as any).code || 'UNCLASSIFIED';
-        const providerStatus = (confirmationError as any).status;
-        await recordSystemError({
-          source: 'api',
-          severity: 'warning',
-          code: 'SIGNUP_CONFIRMATION_EMAIL_FAILED',
-          message: 'The account was created but Supabase did not accept the signup-confirmation email request.',
-          route: '/api/auth/signup',
-          requestId,
-          userId,
-          details: {
-            providerCode: /^[A-Za-z0-9_]{3,80}$/.test(providerCode) ? providerCode : 'UNCLASSIFIED',
-            httpStatus: Number.isFinite(Number(providerStatus)) ? Number(providerStatus) : 0,
-          },
-        });
-      } else {
-        confirmationEmailSent = true;
-      }
-    } catch (confirmationError: unknown) {
+    // 4. Send an eight-character one-time code through the existing Gmail SMTP mailer.
+    // Supabase keeps the account unconfirmed until the code is verified server-side.
+    const confirmationResult = await issueEmailVerificationCode(
+      userId,
+      cleanEmail,
+      getClientIp(req),
+    );
+    const confirmationEmailSent = confirmationResult.success;
+    if (!confirmationEmailSent) {
       await recordSystemError({
         source: 'api',
         severity: 'warning',
-        code: 'SIGNUP_CONFIRMATION_EMAIL_EXCEPTION',
-        message: 'The account was created but the signup-confirmation email operation threw an exception.',
+        code: 'SIGNUP_VERIFICATION_CODE_NOT_SENT',
+        message: 'The account was created safely, but the existing email sender did not confirm delivery of its verification code.',
         route: '/api/auth/signup',
         requestId,
         userId,
-        details: {
-          errorType: confirmationError instanceof Error ? confirmationError.name : 'UNKNOWN',
-        },
+        details: { deliveryStatus: 'UNCONFIRMED' },
       });
     }
 
