@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isEmailVerificationSmtpAllowed } from '../src/lib/auth/email';
 import {
@@ -19,6 +19,7 @@ const verifyForm = readFileSync(resolve(process.cwd(), 'src/app/verify-email/Ver
 const loginForm = readFileSync(resolve(process.cwd(), 'src/app/login/LoginForm.tsx'), 'utf8');
 const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216164649_email_verification_codes.sql'), 'utf8');
 const readme = readFileSync(resolve(process.cwd(), 'supabase/templates/README.md'), 'utf8');
+assert.equal(existsSync(resolve(process.cwd(), 'src/app/auth/callback/route.ts')), false);
 
 const originalVercelEnv = process.env.VERCEL_ENV;
 const originalPreviewMailFlag = process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED;
@@ -65,6 +66,7 @@ assert.match(signupRoute, /issueEmailVerificationCode\(/);
 assert.match(signupRoute, /needsEmailConfirmation:\s*true/);
 assert.doesNotMatch(signupRoute, /auth\.resend\(/);
 assert.doesNotMatch(signupRoute, /getAuthConfirmationRedirectUrl/);
+assert.doesNotMatch(helper, /emailRedirectTo|ConfirmationURL/);
 assert.doesNotMatch(resendRoute, /auth\.resend\(/);
 assert.match(resendRoute, /resendEmailVerificationCode\(/);
 assert.match(verifyRoute, /verifyEmailVerificationCode\(/);

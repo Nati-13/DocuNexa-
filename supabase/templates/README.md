@@ -28,4 +28,4 @@ No application can guarantee that Gmail or another mailbox provider will always 
 
 ## Old link-based setup
 
-Resend DNS setup and the public Preview callback hostname are no longer required for signup verification. The old Supabase confirmation-link HTML template has been retired from this repository. The existing separate welcome and password-reset email flows continue to use the same SMTP configuration.
+Resend DNS setup, Supabase confirmation-link templates, and the public Preview callback hostname are no longer required for signup verification. The old Supabase confirmation-link HTML template and `/auth/callback` link-exchange route have been removed from this release branch. The existing separate welcome and password-reset email flows continue to use the same SMTP configuration.
