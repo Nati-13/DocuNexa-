@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isEmailVerificationSmtpAllowed } from '../src/lib/auth/email';
 import {
   generateEmailVerificationCode,
   hashEmailVerificationCode,
@@ -18,6 +19,26 @@ const verifyForm = readFileSync(resolve(process.cwd(), 'src/app/verify-email/Ver
 const loginForm = readFileSync(resolve(process.cwd(), 'src/app/login/LoginForm.tsx'), 'utf8');
 const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216164649_email_verification_codes.sql'), 'utf8');
 const readme = readFileSync(resolve(process.cwd(), 'supabase/templates/README.md'), 'utf8');
+
+const originalVercelEnv = process.env.VERCEL_ENV;
+const originalPreviewMailFlag = process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED;
+try {
+  process.env.VERCEL_ENV = 'preview';
+  delete process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED;
+  assert.equal(isEmailVerificationSmtpAllowed(), false);
+  process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED = 'true';
+  assert.equal(isEmailVerificationSmtpAllowed(), true);
+  process.env.VERCEL_ENV = 'production';
+  delete process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED;
+  assert.equal(isEmailVerificationSmtpAllowed(), true);
+  process.env.VERCEL_ENV = 'development';
+  assert.equal(isEmailVerificationSmtpAllowed(), false);
+} finally {
+  if (originalVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = originalVercelEnv;
+  if (originalPreviewMailFlag === undefined) delete process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED;
+  else process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED = originalPreviewMailFlag;
+}
 
 for (let index = 0; index < 500; index += 1) {
   const code = generateEmailVerificationCode();
@@ -79,3 +100,4 @@ console.log('PASS: Only HMAC-SHA256 digests are persisted; Supabase RPCs seriali
 console.log('PASS: Signup/resend use existing Gmail SMTP; link-based Auth resend and callback URL are removed from signup.');
 console.log('PASS: Supabase confirms the email only after the server verifies the one-time code.');
 console.log('PASS: Verification UI, resend cooldown, sender alignment, expiry, single-use, and attempt lockout are present.');
+console.log('PASS: Preview SMTP is disabled by default and enabled only by the explicit branch-scoped verification switch; Production remains enabled as before.');

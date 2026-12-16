@@ -1,7 +1,7 @@
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { hashClientIdentifier } from '@/lib/security/rateLimit';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
-import { sendEmailVerificationCode, sendWelcomeEmail } from '@/lib/auth/email';
+import { isEmailVerificationSmtpAllowed, sendEmailVerificationCode, sendWelcomeEmail } from '@/lib/auth/email';
 import {
   generateEmailVerificationCode,
   hashEmailVerificationCode,
@@ -66,10 +66,10 @@ export async function issueEmailVerificationCode(
   }
 
   const testDelivery = process.env.NODE_ENV === 'test' || Boolean(options?.transporter);
-  if (!testDelivery && (process.env.VERCEL_ENV !== 'production')) {
+  if (!testDelivery && !isEmailVerificationSmtpAllowed()) {
     return {
       success: false,
-      error: 'Email verification delivery is disabled outside Vercel Production.',
+      error: 'Email verification delivery is disabled in this deployment environment.',
       statusCode: 503,
     };
   }

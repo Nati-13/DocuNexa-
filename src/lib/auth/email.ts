@@ -266,6 +266,19 @@ function handleSmtpError(err: any): { success: boolean; error: string } {
 
 
 /**
+ * Verification codes may be sent in Production, or in the explicitly
+ * enabled Preview branch used for authenticated QA. Password reset and
+ * welcome-email dispatch retain their existing Production-only gates.
+ */
+export function isEmailVerificationSmtpAllowed(): boolean {
+  if (process.env.VERCEL_ENV === 'production') return true;
+  return (
+    process.env.VERCEL_ENV === 'preview' &&
+    process.env.DOCUNEXA_PREVIEW_EMAIL_VERIFICATION_ENABLED === 'true'
+  );
+}
+
+/**
  * Sends a branded eight-character email ownership code using the existing
  * Gmail SMTP account. The From address is aligned to the authenticated SMTP
  * username instead of allowing a mismatched custom sender.
@@ -339,16 +352,15 @@ export async function sendEmailVerificationCode({
     return { success: true };
   }
 
-  if (process.env.VERCEL_ENV !== 'production') {
-    return { success: false, error: 'Email verification delivery is disabled outside Vercel Production.' };
-  }
-
-  if (!isSmtpConfigured()) {
-    return { success: false, error: 'Email verification email service is not configured.' };
+  if (!isEmailVerificationSmtpAllowed()) {
+    return { success: false, error: 'Email verification delivery is disabled in this deployment environment.' };
   }
 
   try {
     const { host, port, secure, user, pass } = getSmtpConfig();
+    if (!user || !pass) {
+      return { success: false, error: 'Email verification email service is not configured.' };
+    }
     const transporter = nodemailer.createTransport({
       host,
       port,
