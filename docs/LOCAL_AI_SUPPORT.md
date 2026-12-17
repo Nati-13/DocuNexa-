@@ -23,7 +23,7 @@ After choosing an API provider and reviewing its terms, configure these in the r
 
 The existing `AI_FALLBACK_*` configuration is accepted as an alias. The API key, endpoint, model, and both token prices must be present. Existing daily token quota settings (`AI_DAILY_TOKEN_LIMIT_*`) and the platform monthly spend ceiling (`AI_MONTHLY_SPEND_LIMIT_USD`) are mandatory; Preview uses the persistent Supabase usage ledger for reservation and settlement.
 
-The global `DOCUNEXA_AI_ENABLED` flag can remain false for document/planning AI. The emergency `DOCUNEXA_KILL_SWITCH_AI=true` and support-specific `DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT=true` both stop website AI support. Website AI support is hard-blocked in Vercel Production regardless of flags.
+The global `DOCUNEXA_AI_ENABLED` flag and `DOCUNEXA_KILL_SWITCH_AI` remain dedicated to the global document/planning AI gateway and can stay disabled. The website Support Assistant is isolated behind `DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED` and is stopped by `DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT=true`. Website AI support is hard-blocked in Vercel Production regardless of flags.
 
 ## Validation requirements
 
