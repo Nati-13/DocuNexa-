@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { UserPlan } from '@/lib/supabase/types';
 import { parseExactUsdt } from '@/lib/payments/bybit';
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('users.view');
     const admin = createAdminSupabaseClient();
 
     const searchParams = req.nextUrl.searchParams;
