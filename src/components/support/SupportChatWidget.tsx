@@ -20,7 +20,10 @@ import {
   resolveSupportToolRecommendations,
   VerifiedToolSummary,
   buildOfflineSupportAnswer,
+  buildSupportChatSystemPrompt,
+  validateSupportChatOutput,
 } from '@/lib/knowledge/supportKnowledge';
+import { generateLocalSupportReply, type LocalSupportMessage } from '@/lib/ai/localSupportModel';
 import { SupportChatMessage, ChatMessageData } from './SupportChatMessage';
 import { SupportChatSuggestions } from './SupportChatSuggestions';
 import { SupportChatInput } from './SupportChatInput';
@@ -43,6 +46,7 @@ const INITIAL_WELCOME_MESSAGE: ChatMessageData = {
 export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, onClose }) => {
   const [messages, setMessages] = useState<ChatMessageData[]>([INITIAL_WELCOME_MESSAGE]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState('Preparing on-device AI…');
   const [isHandoffOpen, setIsHandoffOpen] = useState(false);
   const [activeLanguage, setActiveLanguage] = useState<'en' | 'am' | 'om' | 'ti'>('en');
 
@@ -69,23 +73,9 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isHandoffOpen, onClose]);
-
-  if (!isOpen) return null;
-
-  const handleResetConversation = () => {
-    setMessages([
-      {
-        ...INITIAL_WELCOME_MESSAGE,
-        id: `welcome-${Date.now()}`,
-      },
-    ]);
-  };
-
-  const handleSendMessage = async (text: string) => {
+    return () => window.removeEventListener('keydown', handleKeyD  const handleSendMessage = async (text: string) => {
     const userMsg: ChatMessageData = {
-      id: `user-${Date.now()}`,
+      id: 'user-' + Date.now(),
       role: 'user',
       content: text,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -93,8 +83,8 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
 
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
+    setLoadingStatus('Preparing on-device AI…');
 
-    // Extract recent conversational history (max 4 turns)
     const recentHistory = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
       .slice(-4)
@@ -103,82 +93,99 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         content: m.content,
       }));
 
-    let preserveApiErrorMessage = false;
     try {
-      const res = await fetch('/api/ai/support-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          history: recentHistory,
-          language: activeLanguage,
-        }),
-      });
+      const verifiedContext = buildOfflineSupportAnswer(text, activeLanguage);
 
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok) {
-        // Keep the service's explicit validation errors visible. For temporary
-        // outages or disabled AI, fall back to the offline, source-checked guide.
-        if (res.status === 503 || res.status === 429 || res.status >= 500 ||
-            data?.error === 'AI_SUPPORT_UNAVAILABLE') {
-          const offline = buildOfflineSupportAnswer(text, activeLanguage);
-          const fallbackMsg: ChatMessageData = {
-            id: `assistant-${Date.now()}`,
+      // Non-English model output is not enabled until language-specific validation passes.
+      // Sensitive, account-specific or unverified questions go straight to human handoff.
+      if (activeLanguage !== 'en' || verifiedContext.suggestsHumanHandoff) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: 'assistant-' + Date.now(),
             role: 'assistant',
-            content: `Online support is temporarily unavailable. Here is the verified offline guide:\n\n${offline.reply}`,
-            recommendedTools: offline.recommendedTools.slice(0, 2),
-            suggestsHumanHandoff: offline.suggestsHumanHandoff,
+            content: verifiedContext.reply,
+            recommendedTools: verifiedContext.recommendedTools.slice(0, 2),
+            suggestsHumanHandoff: verifiedContext.suggestsHumanHandoff,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          };
-          setMessages((prev) => [...prev, fallbackMsg]);
-          return;
-        }
-
-        preserveApiErrorMessage = true;
-        throw new Error(data?.message || data?.error || 'Failed to receive support answer.');
-      }
-
-      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
-        throw new Error('The support service returned an empty response.');
-      }
-
-      // Use only exact, published tool slugs returned by the server-side validator.
-      const tools: VerifiedToolSummary[] = resolveSupportToolRecommendations(data.recommendedTools, text);
-
-      const assistantMsg: ChatMessageData = {
-        id: `assistant-${Date.now()}`,
-        role: 'assistant',
-        content: data.reply,
-        recommendedTools: tools.slice(0, 2),
-        suggestsHumanHandoff: Boolean(data.suggestsHumanHandoff),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
-    } catch (error: unknown) {
-      if (preserveApiErrorMessage) {
-        const errorMsg: ChatMessageData = {
-          id: `error-${Date.now()}`,
-          role: 'assistant',
-          content: error instanceof Error ? error.message : 'The support request could not be completed.',
-          isError: true,
-          suggestsHumanHandoff: true,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setMessages((prev) => [...prev, errorMsg]);
+          },
+        ]);
         return;
       }
 
-      // Fetch/network/response failures should not strand visitors with a raw
-      // browser error. Offer the deterministic offline guide and its escalation.
+      const safeInquiry = (value: string) =>
+        value.replace(/<\/?user_inquiry/gi, '[reserved support tag]');
+      const promptMessages: LocalSupportMessage[] = [
+        {
+          role: 'system',
+          content:
+            buildSupportChatSystemPrompt({ language: 'en' }) +
+            '\n\nVERIFIED RETRIEVED ANSWER (the only answer source for this turn):\n' +
+            verifiedContext.reply +
+            '\n\nRewrite this verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, tell the visitor to contact human support at /support.',
+        },
+        ...recentHistory.map((item) => ({
+          role: item.role,
+          content:
+            item.role === 'user'
+              ? '<user_inquiry>' + safeInquiry(item.content) + '</user_inquiry>'
+              : item.content,
+        })),
+        {
+          role: 'user',
+          content: '<user_inquiry>' + safeInquiry(text) + '</user_inquiry>',
+        },
+      ];
+
+      const rawReply = await generateLocalSupportReply(promptMessages, (progress) => {
+        setLoadingStatus(progress);
+      });
+      setLoadingStatus('Checking the answer against verified support rules…');
+
+      const validation = validateSupportChatOutput(rawReply);
+      if (
+        !validation.sanitizedContent ||
+        validation.containsSystemPromptLeak ||
+        validation.containsDisallowedPriceClaim
+      ) {
+        throw new Error('The local answer did not pass DocuNexa support validation.');
+      }
+
+      const tools: VerifiedToolSummary[] = resolveSupportToolRecommendations(
+        validation.recommendedToolSlugs,
+        text
+      );
+      const assistantMsg: ChatMessageData = {
+        id: 'assistant-' + Date.now(),
+        role: 'assistant',
+        content: validation.sanitizedContent,
+        recommendedTools: tools.slice(0, 2),
+        suggestsHumanHandoff: validation.suggestsHumanHandoff,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch {
+      // Safe fallback: no cloud provider, no raw error disclosure, verified KB only.
       const offline = buildOfflineSupportAnswer(text, activeLanguage);
       const fallbackMsg: ChatMessageData = {
-        id: `assistant-${Date.now()}`,
+        id: 'assistant-' + Date.now(),
         role: 'assistant',
-        content: `Online support could not be reached. Here is the verified offline guide:\n\n${offline.reply}`,
+        content:
+          activeLanguage === 'en'
+            ? 'On-device AI could not run on this device. Here is the verified offline guide:\n\n' + offline.reply
+            : offline.reply,
         recommendedTools: offline.recommendedTools.slice(0, 2),
         suggestsHumanHandoff: offline.suggestsHumanHandoff,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setMessages((prev) => [...prev, fallbackMsg]);
+    } finally {
+      setIsLoading(false);
+      setLoadingStatus('Preparing on-device AI…');
+    }
+  };
+
+ffline.suggestsHumanHandoff,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, fallbackMsg]);
@@ -226,10 +233,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-xs text-ink">DocuNexa Support</span>
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-brand-50 dark:bg-brand-950/80 text-brand border border-border">
-                  Verified Guide
+                  On-device AI
                 </span>
               </div>
-              <p className="text-[10px] text-muted leading-tight">Verified help with human handoff</p>
+              <p className="text-[10px] text-muted leading-tight">Runs in your browser · no AI API request</p>
             </div>
           </div>
 
@@ -319,7 +326,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
               <div className="w-2 h-2 rounded-full bg-brand" />
               <div className="w-2 h-2 rounded-full bg-brand/70" />
               <div className="w-2 h-2 rounded-full bg-brand/40" />
-              <span className="text-[11px] ml-1">Checking verified help...</span>
+              <span className="text-[11px] ml-1">{loadingStatus}</span>
             </div>
           )}
         </div>

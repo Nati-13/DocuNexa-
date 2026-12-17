@@ -69,7 +69,8 @@
     "react-dom": "^19.0.0",
     "tesseract.js": "^7.0.0",
     "three": "^0.187.0",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "@mlc-ai/web-llm": "0.2.89"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",
