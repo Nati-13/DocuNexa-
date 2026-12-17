@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { getAnalyticsSummary } from '@/lib/analytics/tracker';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('analytics.view');
 
     const searchParams = req.nextUrl.searchParams;
     const rangeParam = searchParams.get('range') || '30d';
