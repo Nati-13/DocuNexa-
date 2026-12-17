@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { ALL_TOOLS } from '@/config/tools';
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('tools.view');
     const admin = createAdminSupabaseClient();
 
     const { data: dbSettings, error } = await admin
@@ -117,7 +117,7 @@ export async function PATCH(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile: adminProfile, adminUserId } = await requireAdmin();
+    const { profile: adminProfile, adminUserId } = await requireAdminPermission('tools.manage');
     const body = await req.json().catch(() => ({}));
 
     const rawToolId = body?.toolId || body?.tool_id;
