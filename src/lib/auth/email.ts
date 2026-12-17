@@ -303,6 +303,7 @@ export async function sendEmailVerificationCode({
     'Use this code to verify your email address:',
     code,
     '',
+    'To copy it, select the code in this message. On a phone, tap and hold the code, then choose Copy.',
     'The code expires in 10 minutes and can only be used once.',
     'If you did not create a DocuNexa account, you can ignore this message.',
     '',
@@ -322,9 +323,10 @@ export async function sendEmailVerificationCode({
       <p style="margin:0 0 9px;color:#6e6a63;font-size:11px;font-weight:700;letter-spacing:1px;">ACCOUNT SECURITY</p>
       <h1 style="margin:0 0 12px;color:#1c1b19;font-size:25px;line-height:1.25;">Verify your email address</h1>
       <p style="margin:0 0 24px;color:#4b5563;font-size:14px;line-height:1.65;">Enter this code on the DocuNexa verification screen to finish creating your account.</p>
-      <div style="margin:0 0 22px;padding:20px 12px;background:#f8f7f3;border:1px solid #e5e7eb;border-radius:10px;text-align:center;">
-        <span style="color:#1f3a5f;font-family:Consolas,'Courier New',monospace;font-size:30px;line-height:1.3;font-weight:800;letter-spacing:5px;">${code}</span>
+      <div style="margin:0 0 10px;padding:20px 12px;background:#f8f7f3;border:1px solid #e5e7eb;border-radius:10px;text-align:center;">
+        <span style="color:#1f3a5f;font-family:Consolas,'Courier New',monospace;font-size:30px;line-height:1.3;font-weight:800;letter-spacing:5px;user-select:all;-webkit-user-select:all;">${code}</span>
       </div>
+      <p style="margin:0 0 22px;color:#6e6a63;font-size:12px;line-height:1.6;">To copy: select the code above. On a phone, tap and hold it, then choose <strong>Copy</strong>.</p>
       <p style="margin:0 0 8px;color:#6e6a63;font-size:12px;line-height:1.6;">This code expires in <strong>10 minutes</strong> and can be used once.</p>
       <p style="margin:18px 0 0;color:#8a8781;font-size:12px;line-height:1.6;">Didn't request this? You can safely ignore this email.</p>
     </td></tr>
