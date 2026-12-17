@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  ADMIN_PERMISSION_DEFINITIONS,
+  GRANTABLE_ADMIN_PERMISSIONS,
+  hasAdminPermission,
+  normalizeAdminPermissions,
+} from '../src/lib/admin/permissionCatalog';
+
+const ownerOnly = ADMIN_PERMISSION_DEFINITIONS.filter((permission) => permission.ownerOnly);
+const grantable = GRANTABLE_ADMIN_PERMISSIONS.map((permission) => permission.key);
+const sampleSubAdminPermissions = ['users.view', 'payments.review', 'support.reply'];
+
+for (const permission of ADMIN_PERMISSION_DEFINITIONS) {
+  assert.equal(hasAdminPermission('owner', [], permission.key), true,
+    'Owner retains all permissions without relying on a stored client-side list.');
+}
+
+assert.equal(hasAdminPermission('sub_admin', sampleSubAdminPermissions, 'users.view'), true);
+assert.equal(hasAdminPermission('sub_admin', sampleSubAdminPermissions, 'payments.review'), true);
+assert.equal(hasAdminPermission('sub_admin', sampleSubAdminPermissions, 'payments.export'), false);
+assert.equal(hasAdminPermission('sub_admin', sampleSubAdminPermissions, 'admin.subadmins.manage' as any), false);
+
+const normalized = normalizeAdminPermissions([
+  'users.view',
+  'users.view',
+  'security.ip.manage',
+  'account.security.manage',
+  'unknown.permission',
+  42,
+]);
+assert.deepEqual(normalized, ['users.view']);
+assert.ok(ownerOnly.every((permission) => !grantable.includes(permission.key)));
+assert.ok(grantable.every((key) => !ownerOnly.some((permission) => permission.key === key)));
+
+const auth = readFileSync(resolve(process.cwd(), 'src/lib/admin/auth.ts'), 'utf8');
+const managementApi = readFileSync(resolve(process.cwd(), 'src/app/api/admin/sub-admins/route.ts'), 'utf8');
+const ownerPage = readFileSync(resolve(process.cwd(), 'src/app/admin/sub-admins/page.tsx'), 'utf8');
+const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261217155222_owner_managed_sub_admins.sql'), 'utf8');
+
+assert.match(auth, /export async function requireOwner/);
+assert.match(auth, /export async function requireAdminPermission/);
+assert.match(auth, /membership\.is_active !== true/);
+assert.match(managementApi, /await requireOwner\(\)/);
+assert.match(managementApi, /role: 'sub_admin'/);
+assert.match(managementApi, /email_confirmed_at/);
+assert.match(managementApi, /\.eq\('role', 'sub_admin'\)/);
+assert.match(managementApi, /sub_admin_removed/);
+assert.match(ownerPage, /GRANTABLE_ADMIN_PERMISSIONS/);
+assert.match(ownerPage, /Owner-only controls are never assignable/);
+assert.match(migration, /role text not null default 'owner'/);
+assert.match(migration, /permissions jsonb not null default/);
+assert.match(migration, /revoke all on table public\.admin_users from anon, authenticated/i);
+assert.match(migration, /grant select, insert, update, delete on table public\.admin_users to service_role/i);
+
+console.log('PASS: Owners retain all permissions; Sub-admin permissions are least-privilege and grantable only from the safe catalog.');
+console.log('PASS: Owner-only actions cannot be assigned, inactive memberships are denied, and Sub-admin lifecycle routes are Owner-protected.');
+console.log('PASS: admin_users remains service-role-only with a migration-backed Owner/Sub-admin role model.');
