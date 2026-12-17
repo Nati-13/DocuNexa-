@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { calculateTicketSla, SLA_REMINDER_DISCLAIMER } from '@/lib/support/sla';
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   let canonicalTicketQueryError: unknown = null;
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('support.view');
     const admin = createAdminSupabaseClient();
 
     const searchParams = req.nextUrl.searchParams;
