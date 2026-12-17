@@ -1,6 +1,7 @@
 import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
 import { Profile } from '@/lib/supabase/types';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { assertCurrentAdminIpAllowed } from '@/lib/security/adminIpAccess';
 
 export function isAuthSessionMissingError(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' &&
@@ -175,6 +176,8 @@ export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: s
     (err as any).statusCode = 403;
     throw err;
   }
+
+  await assertCurrentAdminIpAllowed();
 
   return {
     profile,

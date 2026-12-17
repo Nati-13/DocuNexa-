@@ -6,6 +6,7 @@ import { getCurrentProfile, hasUserAcceptedCurrentTerms, createServerSupabaseCli
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { isUserAdmin, isAuthSessionMissingError } from '@/lib/admin/auth';
 import { AdminNav } from '@/components/admin/AdminNav';
+import { assertCurrentAdminIpAllowed } from '@/lib/security/adminIpAccess';
 import { ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -159,10 +160,31 @@ export default async function AdminLayout({
     );
   }
 
+  try {
+    await assertCurrentAdminIpAllowed();
+  } catch (error: any) {
+    if (error?.statusCode === 403) {
+      return (
+        <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">
+          <div role="alert" className="max-w-md w-full rounded-2xl border border-rose-400/30 bg-surface/75 p-8 shadow-xl backdrop-blur-2xl space-y-4">
+            <ShieldAlert size={28} className="mx-auto text-rose-500" />
+            <h1 className="text-xl font-bold text-ink">Administrator IP access restricted</h1>
+            <p className="text-xs text-muted">This network is not on the active administrator IP policy. Contact an authorized administrator from an approved network.</p>
+            <Link href="/" className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-brand-fg">Return to DocuNexa</Link>
+          </div>
+        </div>
+      );
+    }
+    if (error?.statusCode === 503) {
+      return <AdminAccessUnavailable message="The administrator IP policy could not be verified." />;
+    }
+    throw error;
+  }
+
   return (
     <div className="min-h-screen bg-paper text-ink flex flex-col">
       {/* Admin Top Banner */}
-      <header className="sticky top-0 z-40 bg-surface  border-b border-border">
+      <header className="sticky top-0 z-40 border-b border-white/30 bg-surface/70 shadow-xl shadow-slate-950/5 backdrop-blur-2xl supports-[backdrop-filter]:bg-surface/55 dark:border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
@@ -193,13 +215,13 @@ export default async function AdminLayout({
         </div>
 
         {/* Admin Navigation Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-border/60">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-white/20 bg-white/20 backdrop-blur-xl dark:bg-white/5">
           <AdminNav />
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 [transform:translateZ(0)]">
         {children}
       </main>
     </div>

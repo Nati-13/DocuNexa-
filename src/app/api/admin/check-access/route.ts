@@ -2,6 +2,7 @@ import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClien
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { isAuthSessionMissingError } from '@/lib/admin/auth';
+import { assertCurrentAdminIpAllowed } from '@/lib/security/adminIpAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -119,6 +120,10 @@ export async function GET(req: Request) {
         { status: 503 },
         requestId,
       );
+    }
+
+    if (Boolean(adminAuthData.user.email_confirmed_at)) {
+      await assertCurrentAdminIpAllowed();
     }
 
     return secureJsonResponse({

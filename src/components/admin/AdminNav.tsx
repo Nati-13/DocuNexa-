@@ -35,10 +35,10 @@ export const AdminNav: React.FC = () => {
           <Link
             key={item.href}
             href={item.href}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-transparent text-xs font-semibold whitespace-nowrap transition-all duration-200 ${
               isActive
-                ? 'bg-brand-50 dark:bg-brand-950/60 text-brand font-bold border border-brand-200/60 dark:border-brand-800/60 shadow-xs'
-                : 'text-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-surface/60'
+                ? 'bg-brand-500/10 text-brand font-bold border border-white/40 dark:border-white/10 shadow-md shadow-brand/5 backdrop-blur-xl'
+                : 'text-muted hover:text-slate-900 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/5 hover:border-white/20'
             }`}
           >
             <Icon size={14} className={isActive ? 'text-brand' : 'text-muted'} />

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { LockedAccountsConsole } from '@/components/admin/LockedAccountsConsole';
+import { AdminIpAccessPanel } from '@/components/admin/AdminIpAccessPanel';
 
 export default function AdminSecurityPage() {
   const [loading, setLoading] = useState(true);
@@ -235,6 +236,8 @@ export default function AdminSecurityPage() {
           </div>
         </div>
       </div>
+
+      <AdminIpAccessPanel />
 
       {/* TOTP Enrollment Section */}
       <div className="p-6 sm:p-8 rounded-md bg-surface border border-border shadow-sm space-y-6">
