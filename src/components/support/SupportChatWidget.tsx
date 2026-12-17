@@ -213,7 +213,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
                   Verified Guide
                 </span>
               </div>
-              <p className="text-[10px] text-muted leading-tight">Private client-side help</p>
+              <p className="text-[10px] text-muted leading-tight">Verified help with human handoff</p>
             </div>
           </div>
 
