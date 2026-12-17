@@ -87,13 +87,12 @@ export function isSupportChatEnabled(): boolean {
 /**
  * Website Support Assistant API switch.
  *
- * This separate Preview/development path does not turn on document/planning AI.
- * The global emergency kill switch and support-chat kill switch both override it.
- * Vercel Production is hard-disabled until provider, quota, and privacy approval.
+ * This isolated Preview/development path does not use or enable the global
+ * document/planning AI gateway. Its own enable flag and support-chat kill
+ * switch govern availability. Vercel Production is hard-disabled.
  */
 export function isWebsiteAiSupportEnabled(): boolean {
   if (process.env.VERCEL_ENV === 'production') return false;
-  if (process.env.DOCUNEXA_KILL_SWITCH_AI === 'true') return false;
   if (process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT === 'true') return false;
   return process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED === 'true';
 }
