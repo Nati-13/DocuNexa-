@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { validateSupportMessageInput, appendTicketMessage } from '@/lib/support';
 import type { SupportStatus } from '@/lib/supabase/types';
 
@@ -21,7 +21,7 @@ export async function POST(
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('support.reply');
     const { id: ticketId } = await params;
 
     if (!ticketId) {
