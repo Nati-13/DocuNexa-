@@ -47,6 +47,7 @@ export const TEST_SUITES = [
   'test/support-ticket-owner-read-integrity.test.ts',
   'test/admin-support-reply-integrity.test.ts',
   'test/admin-access-check-integrity.test.ts',
+  'test/admin-sub-admin-permissions.test.ts',
   'test/admin-membership-outage-integrity.test.ts',
   'test/admin-guard-session-integrity.test.ts',
   'test/supabase-public-private-key-boundary.test.ts',
