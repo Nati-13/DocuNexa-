@@ -4,7 +4,7 @@
 
 The website support assistant uses the open-source MLC WebLLM runtime from https://github.com/mlc-ai/web-llm, pinned to version 0.2.89 and licensed under Apache-2.0. It executes inference inside a dedicated browser worker using WebGPU; there is no hosted inference endpoint, provider API key, or server-side prompt transmission.
 
-The selected prebuilt model is Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The model files are available from https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The WebLLM model catalog marks this variant as low-resource and lists approximately 945 MB required VRAM. The first use downloads model artifacts (approximately 290 MB); WebLLM caches these files in the browser for later use.
+The selected prebuilt model is Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The model files are available from https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The WebLLM model catalog marks this variant as low-resource and lists approximately 945 MB required VRAM. The first use downloads model artifacts (approximately 290 MB); WebLLM caches these files in the browser for later use. The Preview CSP permits the documented Hugging Face download hosts and raw.githubusercontent.com only when the Preview-only feature flag is set, and adds the WebAssembly evaluation source required by the runtime.
 
 ## User experience and safety
 

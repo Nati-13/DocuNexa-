@@ -122,6 +122,7 @@ export const TEST_SUITES = [
   'test/ai-gateway.test.ts',
   'test/website-support-chat-api.test.ts',
   'test/support-offline-guide.test.ts',
+  'test/local-support-csp.test.ts',
   'test/unit-cutter-ai-pilot.test.ts',
   'test/telegram-webhook-hardening.test.ts',
   'test/tool-ai-planner.test.ts',
