@@ -19,6 +19,7 @@ import {
   StartingQuestion,
   findRecommendedTools,
   VerifiedToolSummary,
+  buildOfflineSupportAnswer,
 } from '@/lib/knowledge/supportKnowledge';
 import { SupportChatMessage, ChatMessageData } from './SupportChatMessage';
 import { SupportChatSuggestions } from './SupportChatSuggestions';
@@ -35,7 +36,7 @@ const INITIAL_WELCOME_MESSAGE: ChatMessageData = {
   id: 'welcome-msg',
   role: 'assistant',
   content:
-    "Hi! I'm the DocuNexa support assistant. I can help you find the right PDF tool, understand how to use it, and answer questions about DocuNexa. How can I help you today?",
+    "Hi! I'm the DocuNexa verified support guide. I can help you find a PDF tool, understand common workflows, and connect you with human support. How can I help?",
   timestamp: 'Just now',
 };
 
@@ -118,12 +119,13 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       if (!res.ok) {
         // Honest fallback when AI is unavailable or kill switch active
         if (res.status === 503 || data.error === 'AI_SUPPORT_UNAVAILABLE') {
+          const offline = buildOfflineSupportAnswer(text, activeLanguage);
           const fallbackMsg: ChatMessageData = {
             id: `assistant-${Date.now()}`,
             role: 'assistant',
-            content:
-              "The DocuNexa AI assistant is currently paused for scheduled maintenance. You can explore our tool catalog or connect directly with our human support team below.",
-            suggestsHumanHandoff: true,
+            content: offline.reply,
+            recommendedTools: offline.recommendedTools.slice(0, 2),
+            suggestsHumanHandoff: offline.suggestsHumanHandoff,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           };
           setMessages((prev) => [...prev, fallbackMsg]);
@@ -195,7 +197,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="DocuNexa Support Assistant"
+        aria-label="DocuNexa Verified Support Guide"
         className="fixed bottom-6 right-6 z-40 w-[calc(100vw-3rem)] sm:w-96 max-h-[85vh] h-[540px] flex flex-col rounded-xl bg-surface border border-border shadow-2xl overflow-hidden print:hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
       >
         {/* Panel Header */}
@@ -208,7 +210,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-xs text-ink">DocuNexa Support</span>
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-brand-50 dark:bg-brand-950/80 text-brand border border-border">
-                  AI Guide
+                  Verified Guide
                 </span>
               </div>
               <p className="text-[10px] text-muted leading-tight">Private client-side help</p>
@@ -301,7 +303,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
               <div className="w-2 h-2 rounded-full bg-brand" />
               <div className="w-2 h-2 rounded-full bg-brand/70" />
               <div className="w-2 h-2 rounded-full bg-brand/40" />
-              <span className="text-[11px] ml-1">DocuNexa assistant is researching...</span>
+              <span className="text-[11px] ml-1">Checking verified help...</span>
             </div>
           )}
         </div>
