@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildOfflineSupportAnswer, findRecommendedTools } from '../src/lib/knowledge/supportKnowledge';
+import { buildOfflineSupportAnswer, findRecommendedTools, resolveSupportToolRecommendations } from '../src/lib/knowledge/supportKnowledge';
 
 const privacy = buildOfflineSupportAnswer('Are my PDFs private?');
 assert.match(privacy.reply, /depends on the tool/i);
@@ -30,4 +30,13 @@ assert.equal(buildOfflineSupportAnswer('Can you help?', 'om').suggestsHumanHando
 const unitCutter = buildOfflineSupportAnswer('How can I extract chapters from a textbook?');
 assert.match(unitCutter.reply, /\/tools\/pdf-unit-cutter/);
 
+
+const selectedTools = resolveSupportToolRecommendations(['pdf-unit-cutter', 'unknown-slug', 'pdf-unit-cutter'], 'split a PDF');
+assert.equal(selectedTools.length, 1);
+assert.equal(selectedTools[0].slug, 'pdf-unit-cutter');
+const injectedTool = resolveSupportToolRecommendations(['javascript:alert(1)', '../admin', 42], 'split a PDF');
+assert.ok(injectedTool.every((tool) => /^\\/tools\\/[a-z0-9-]+$/.test(tool.relativeUrl)));
+assert.ok(injectedTool.every((tool) => tool.slug !== 'admin'));
+
 console.log('PASS: offline support guide uses approved facts, verified tool links, and human escalation.');
+console.log('PASS: support recommendations resolve against published tool slugs and safely ignore untrusted values.');
