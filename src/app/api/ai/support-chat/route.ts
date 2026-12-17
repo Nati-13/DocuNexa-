@@ -54,14 +54,25 @@ function getWebsiteSupportProvider(): SecondaryProviderAdapter | null {
   if (!apiKey || !baseUrl || !model || !inputPrice || !outputPrice) return null;
 
   // Remote API endpoints must use HTTPS; localhost HTTP is permitted only in isolated tests.
+  let parsed: URL;
   try {
-    const parsed = new URL(baseUrl);
+    parsed = new URL(baseUrl);
     const localTestEndpoint =
       process.env.DOCUNEXA_TEST_ENV === 'true' &&
       parsed.protocol === 'http:' &&
       ['localhost', '127.0.0.1'].includes(parsed.hostname);
     if (parsed.protocol !== 'https:' && !localTestEndpoint) return null;
   } catch {
+    return null;
+  }
+
+  // OpenRouter's openrouter/free route serves only free models. Zero pricing is
+  // allowed only for that exact HTTPS host and free model route/variant.
+  const isOpenRouterFreeModel =
+    parsed.origin === 'https://openrouter.ai' &&
+    parsed.pathname.replace(/\/+$/, '') === '/api/v1' &&
+    (model === 'openrouter/free' || model.endsWith(':free'));
+  if ((Number(inputPrice) === 0 || Number(outputPrice) === 0) && !isOpenRouterFreeModel) {
     return null;
   }
 
@@ -72,6 +83,7 @@ function getWebsiteSupportProvider(): SecondaryProviderAdapter | null {
     model,
     inputPricePerMillion: inputPrice,
     outputPricePerMillion: outputPrice,
+    allowZeroPricing: isOpenRouterFreeModel,
     timeoutMs: 15000,
   });
 }
@@ -182,15 +194,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const safeInquiry = message.replace(/<\/?user_inquiry/gi, '[reserved support tag]');
   const systemPrompt =
     buildSupportChatSystemPrompt({ language: 'en' }) +
     '\n\nVERIFIED RETRIEVED ANSWER (the only answer source for this turn):\n' +
     verifiedAnswer.reply +
-    '\n\nRewrite this verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, direct the visitor to human support at /support.';
+    '\n\nThe visitor's original message is intentionally not sent to this provider. Rewrite only the verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, direct the visitor to human support at /support.';
   const messages = [
     { role: 'system' as const, content: systemPrompt },
-    { role: 'user' as const, content: '<user_inquiry>' + safeInquiry + '</user_inquiry>' },
+    { role: 'user' as const, content: 'Rewrite the verified retrieved support answer clearly without adding any new information.' },
   ];
 
   let requester;
