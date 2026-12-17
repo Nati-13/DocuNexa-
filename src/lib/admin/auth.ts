@@ -2,6 +2,11 @@ import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClien
 import { Profile } from '@/lib/supabase/types';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { assertCurrentAdminIpAllowed } from '@/lib/security/adminIpAccess';
+import {
+  hasAdminPermission,
+  normalizeAdminPermissions,
+  type AdminPermission,
+} from '@/lib/admin/permissionCatalog';
 
 export function isAuthSessionMissingError(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' &&
@@ -39,14 +44,20 @@ export interface AdminAuthResult {
  * Checks whether the specified user ID exists in the admin_users table.
  * Strictly uses server-side service role client.
  */
-export async function isUserAdmin(userId: string): Promise<boolean> {
-  if (!userId) return false;
+export interface AdminMembership {
+  userId: string;
+  role: 'owner' | 'sub_admin';
+  permissions: AdminPermission[];
+  isActive: boolean;
+}
 
+export async function getAdminMembership(userId: string): Promise<AdminMembership | null> {
+  if (!userId) return null;
   try {
     const admin = createAdminSupabaseClient();
     const { data: membership, error: membershipError } = await admin
       .from('admin_users')
-      .select('user_id')
+      .select('user_id, role, permissions, is_active')
       .eq('user_id', userId)
       .maybeSingle();
 
@@ -58,11 +69,16 @@ export async function isUserAdmin(userId: string): Promise<boolean> {
         databaseCode: membershipError.code || 'ADMIN_MEMBERSHIP_LOOKUP_FAILED',
       });
     }
+    if (!membership || membership.is_active !== true) return null;
+    if (membership.role !== 'owner' && membership.role !== 'sub_admin') {
+      return adminAuthorizationUnavailable({
+        userId,
+        code: 'ADMIN_MEMBERSHIP_ROLE_INVALID',
+        message: 'An Admin membership has an unsupported role.',
+        databaseCode: 'ADMIN_MEMBERSHIP_ROLE_INVALID',
+      });
+    }
 
-    // A genuinely absent membership row is an authorization denial, not a service error.
-    if (!membership) return false;
-
-    // Verify the server-managed Auth record and confirmed email.
     const { data: userData, error: authError } = await admin.auth.admin.getUserById(userId);
     if (authError) {
       return adminAuthorizationUnavailable({
@@ -72,16 +88,14 @@ export async function isUserAdmin(userId: string): Promise<boolean> {
         databaseCode: (authError as any).code || 'ADMIN_AUTH_LOOKUP_FAILED',
       });
     }
-    if (!userData?.user) {
-      return adminAuthorizationUnavailable({
-        userId,
-        code: 'ADMIN_AUTH_RECORD_MISSING',
-        message: 'An Admin membership row exists but its Auth user record is missing.',
-        databaseCode: 'ADMIN_AUTH_RECORD_MISSING',
-      });
-    }
+    if (!userData?.user?.email_confirmed_at) return null;
 
-    return Boolean(userData.user.email_confirmed_at);
+    return {
+      userId,
+      role: membership.role,
+      permissions: membership.role === 'owner' ? [] : normalizeAdminPermissions(membership.permissions),
+      isActive: true,
+    };
   } catch (cause) {
     if ((cause as { statusCode?: number })?.statusCode === 503) throw cause;
     return adminAuthorizationUnavailable({
@@ -91,6 +105,10 @@ export async function isUserAdmin(userId: string): Promise<boolean> {
       databaseCode: cause instanceof Error ? cause.name : 'UNKNOWN',
     });
   }
+}
+
+export async function isUserAdmin(userId: string): Promise<boolean> {
+  return Boolean(await getAdminMembership(userId));
 }
 
 /**
@@ -170,9 +188,9 @@ export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: s
     throw unavailable;
   }
 
-  const isAdmin = await isUserAdmin(profile.id);
-  if (!isAdmin) {
-    const err = new Error('Access denied. Administrator privileges required.');
+  const membership = await getAdminMembership(profile.id);
+  if (!membership) {
+    const err = new Error('Access denied. Active administrator privileges are required.');
     (err as any).statusCode = 403;
     throw err;
   }
@@ -182,5 +200,27 @@ export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: s
   return {
     profile,
     adminUserId: profile.id,
+    role: membership.role,
+    permissions: membership.permissions,
   };
+}
+
+export async function requireAdminPermission(permission: AdminPermission) {
+  const context = await requireAdmin();
+  if (!hasAdminPermission(context.role, context.permissions, permission)) {
+    const err = new Error('Access denied. Your Owner has not granted this administrator permission.');
+    (err as any).statusCode = 403;
+    throw err;
+  }
+  return context;
+}
+
+export async function requireOwner() {
+  const context = await requireAdmin();
+  if (context.role !== 'owner') {
+    const err = new Error('Access denied. Only the Owner can manage administrator accounts.');
+    (err as any).statusCode = 403;
+    throw err;
+  }
+  return context;
 }
