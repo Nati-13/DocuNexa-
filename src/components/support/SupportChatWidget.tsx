@@ -103,6 +103,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         content: m.content,
       }));
 
+    let preserveApiErrorMessage = false;
     try {
       const res = await fetch('/api/ai/support-chat', {
         method: 'POST',
@@ -125,7 +126,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
           const fallbackMsg: ChatMessageData = {
             id: `assistant-${Date.now()}`,
             role: 'assistant',
-            content: `Online support is temporarily unavailable. Here is the verified offline guide:\\n\\n${offline.reply}`,
+            content: `Online support is temporarily unavailable. Here is the verified offline guide:\n\n${offline.reply}`,
             recommendedTools: offline.recommendedTools.slice(0, 2),
             suggestsHumanHandoff: offline.suggestsHumanHandoff,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -134,6 +135,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
           return;
         }
 
+        preserveApiErrorMessage = true;
         throw new Error(data?.message || data?.error || 'Failed to receive support answer.');
       }
 
@@ -154,14 +156,27 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch {
+    } catch (error: unknown) {
+      if (preserveApiErrorMessage) {
+        const errorMsg: ChatMessageData = {
+          id: `error-${Date.now()}`,
+          role: 'assistant',
+          content: error instanceof Error ? error.message : 'The support request could not be completed.',
+          isError: true,
+          suggestsHumanHandoff: true,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        };
+        setMessages((prev) => [...prev, errorMsg]);
+        return;
+      }
+
       // Fetch/network/response failures should not strand visitors with a raw
       // browser error. Offer the deterministic offline guide and its escalation.
       const offline = buildOfflineSupportAnswer(text, activeLanguage);
       const fallbackMsg: ChatMessageData = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
-        content: `Online support could not be reached. Here is the verified offline guide:\\n\\n${offline.reply}`,
+        content: `Online support could not be reached. Here is the verified offline guide:\n\n${offline.reply}`,
         recommendedTools: offline.recommendedTools.slice(0, 2),
         suggestsHumanHandoff: offline.suggestsHumanHandoff,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
