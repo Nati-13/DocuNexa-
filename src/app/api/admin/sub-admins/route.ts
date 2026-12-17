@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireOwner } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
-import { logAdminAction } from '@/lib/admin/audit';
+import { logAdminAction, type AuditLogParams } from '@/lib/admin/audit';
 import {
   GRANTABLE_ADMIN_PERMISSIONS,
   normalizeAdminPermissions,
@@ -32,7 +32,7 @@ function failure(error: unknown, fallback: string) {
 async function recordOwnerAction(input: {
   ownerId: string;
   targetUserId: string;
-  action: string;
+  action: AuditLogParams['action'];
   metadata: Record<string, unknown>;
   reason: string;
 }) {
