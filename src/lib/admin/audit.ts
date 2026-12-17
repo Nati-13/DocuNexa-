@@ -29,7 +29,10 @@ export interface AuditLogParams {
     | 'support_ticket_note_added'
     | 'ip_access_mode_updated'
     | 'ip_access_rule_created'
-    | 'ip_access_rule_disabled';
+    | 'ip_access_rule_disabled'
+    | 'sub_admin_created'
+    | 'sub_admin_updated'
+    | 'sub_admin_removed';
   targetUserId?: string | null;
   targetPaymentId?: string | null;
   targetCouponId?: string | null;
