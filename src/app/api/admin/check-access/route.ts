@@ -1,8 +1,9 @@
-import { getCurrentProfile, createAdminSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
+import { getCurrentProfile, createServerSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { isAuthSessionMissingError } from '@/lib/admin/auth';
 import { assertCurrentAdminIpAllowed } from '@/lib/security/adminIpAccess';
+import { getAdminMembership } from '@/lib/admin/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,61 +75,19 @@ export async function GET(req: Request) {
       );
     }
 
-    const admin = createAdminSupabaseClient();
-    const { data: membership, error: membershipError } = await admin
-      .from('admin_users')
-      .select('user_id')
-      .eq('user_id', profile.id)
-      .maybeSingle();
-
-    if (membershipError) {
-      await recordSystemError({
-        source: 'database',
-        severity: 'error',
-        code: 'ADMIN_ACCESS_MEMBERSHIP_LOOKUP_FAILED',
-        message: 'The Admin access probe could not verify Admin membership.',
-        route: '/api/admin/check-access',
-        requestId,
-        userId: profile.id,
-        details: { databaseCode: membershipError.code || 'ADMIN_MEMBERSHIP_LOOKUP_FAILED' },
-      });
-      return secureJsonResponse(
-        { isAdmin: false, authenticated: true, error: 'Administrator permissions are temporarily unavailable.' },
-        { status: 503 },
-        requestId,
-      );
-    }
-
+    const membership = await getAdminMembership(profile.id);
     if (!membership) {
       return secureJsonResponse({ isAdmin: false, authenticated: true }, { status: 200 }, requestId);
     }
 
-    const { data: adminAuthData, error: adminAuthError } = await admin.auth.admin.getUserById(profile.id);
-    if (adminAuthError || !adminAuthData?.user) {
-      await recordSystemError({
-        source: 'api',
-        severity: 'error',
-        code: 'ADMIN_ACCESS_AUTH_METADATA_LOOKUP_FAILED',
-        message: 'The Admin access probe could not verify the Admin Auth record.',
-        route: '/api/admin/check-access',
-        requestId,
-        userId: profile.id,
-        details: { authCode: (adminAuthError as any)?.code || 'ADMIN_AUTH_METADATA_LOOKUP_FAILED' },
-      });
-      return secureJsonResponse(
-        { isAdmin: false, authenticated: true, error: 'Administrator permissions are temporarily unavailable.' },
-        { status: 503 },
-        requestId,
-      );
-    }
-
-    if (Boolean(adminAuthData.user.email_confirmed_at)) {
-      await assertCurrentAdminIpAllowed();
-    }
+    await assertCurrentAdminIpAllowed();
 
     return secureJsonResponse({
-      isAdmin: Boolean(adminAuthData.user.email_confirmed_at),
+      isAdmin: true,
       authenticated: true,
+      role: membership.role,
+      isOwner: membership.role === 'owner',
+      permissions: membership.permissions,
     }, { status: 200 }, requestId);
   } catch (error: any) {
     const status = error?.statusCode === 401 || error?.statusCode === 403 ? error.statusCode : 500;
