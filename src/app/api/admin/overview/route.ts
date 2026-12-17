@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { getBybitConfig, parseExactUsdt } from '@/lib/payments/bybit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
@@ -42,7 +42,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('dashboard.view');
     const admin = createAdminSupabaseClient();
 
     // 1. Users metrics & registration trends
