@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AdminPermissionGate } from '@/components/admin/AdminPermissionGate';
 
 export const metadata: Metadata = {
   title: 'Admin Settings | DocuNexa',
@@ -12,8 +13,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function AdminSectionLayout({
+export default async function AdminSectionLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  return children;
+  return <AdminPermissionGate permission="settings.environment.view">{children}</AdminPermissionGate>;
 }
