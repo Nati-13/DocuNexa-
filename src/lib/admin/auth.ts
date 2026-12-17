@@ -120,7 +120,14 @@ export async function isUserAdmin(userId: string): Promise<boolean> {
  *
  * Throws or returns typed AdminAuthResult with appropriate status code (401 or 403).
  */
-export async function requireAdmin(): Promise<{ profile: Profile; adminUserId: string }> {
+export interface AdminContext {
+  profile: Profile;
+  adminUserId: string;
+  role: 'owner' | 'sub_admin';
+  permissions: AdminPermission[];
+}
+
+export async function requireAdmin(): Promise<AdminContext> {
   let user: any = null;
   try {
     const sessionClient = await createServerSupabaseClient();
