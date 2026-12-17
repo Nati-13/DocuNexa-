@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getCurrentProfile, hasUserAcceptedCurrentTerms, createServerSupabaseClient } from '@/lib/supabase/server';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
-import { isUserAdmin, isAuthSessionMissingError } from '@/lib/admin/auth';
+import { getAdminMembership, isAuthSessionMissingError } from '@/lib/admin/auth';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { assertCurrentAdminIpAllowed } from '@/lib/security/adminIpAccess';
 import { ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
@@ -127,16 +127,16 @@ export default async function AdminLayout({
     redirect('/accept-terms?redirect=/admin');
   }
 
-  // The earlier guarded branches return when profile is null; assert the
-  // narrowed invariant for TypeScript across the async authorization call.
-  let isAdmin = false;
+  // Resolve the exact role and permission set from the service-role-only
+  // admin membership table. Sub-admin permissions are never read from client data.
+  let adminMembership: Awaited<ReturnType<typeof getAdminMembership>> = null;
   try {
-    isAdmin = await isUserAdmin(profile!.id);
+    adminMembership = await getAdminMembership(profile!.id);
   } catch (error: any) {
     if (error?.statusCode !== 503) throw error;
     return <AdminAccessUnavailable message="Administrator membership could not be verified." />;
   }
-  if (!isAdmin) {
+  if (!adminMembership) {
     return (
       <div className="min-h-screen bg-paper flex flex-col justify-center items-center px-4 py-16 text-center">
         <div className="max-w-md w-full p-8 rounded-md bg-surface border border-border shadow-subtle space-y-4">
@@ -209,14 +209,14 @@ export default async function AdminLayout({
               Admin: <strong className="text-ink">{profile!.email}</strong>
             </span>
             <div className="px-2 py-0.5 rounded-full bg-brand/10 border border-brand/20 text-brand font-bold text-[10px] uppercase tracking-wider">
-              Superadmin
+              {adminMembership.role === 'owner' ? 'Owner' : 'Sub-admin'}
             </div>
           </div>
         </div>
 
         {/* Admin Navigation Tabs */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-white/20 bg-white/20 backdrop-blur-xl dark:bg-white/5">
-          <AdminNav />
+          <AdminNav role={adminMembership.role} permissions={adminMembership.permissions} />
         </div>
       </header>
 
