@@ -34,6 +34,7 @@ export interface SecondaryAdapterOptions {
   timeoutMs?: number;
   inputPricePerMillion?: number | string;
   outputPricePerMillion?: number | string;
+  allowZeroPricing?: boolean;
 }
 
 export class SecondaryProviderAdapter implements AiProviderAdapter {
@@ -47,6 +48,7 @@ export class SecondaryProviderAdapter implements AiProviderAdapter {
   private readonly defaultTimeoutMs: number;
   private readonly optionsInputPrice?: number | string;
   private readonly optionsOutputPrice?: number | string;
+  private readonly allowZeroPricing: boolean;
 
   constructor(options?: SecondaryAdapterOptions) {
     this.isEnabled = options?.enabled ?? (process.env.AI_FALLBACK_ENABLED === 'true');
@@ -57,6 +59,7 @@ export class SecondaryProviderAdapter implements AiProviderAdapter {
     this.defaultTimeoutMs = options?.timeoutMs ?? 15000;
     this.optionsInputPrice = options?.inputPricePerMillion;
     this.optionsOutputPrice = options?.outputPricePerMillion;
+    this.allowZeroPricing = options?.allowZeroPricing === true;
   }
 
   public isConfigured(): boolean {
@@ -90,9 +93,10 @@ export class SecondaryProviderAdapter implements AiProviderAdapter {
     const inputPrice = typeof inputRaw === 'number' ? inputRaw : parseFloat(inputRaw);
     const outputPrice = typeof outputRaw === 'number' ? outputRaw : parseFloat(outputRaw);
 
-    if (!Number.isFinite(inputPrice) || inputPrice <= 0 || !Number.isFinite(outputPrice) || outputPrice <= 0) {
+    const minimumPrice = this.allowZeroPricing ? 0 : Number.MIN_VALUE;
+    if (!Number.isFinite(inputPrice) || inputPrice < minimumPrice || !Number.isFinite(outputPrice) || outputPrice < minimumPrice) {
       throw new AiPricingError(
-        `Invalid pricing configuration for fallback provider "${this.id}" model "${targetModel}". Input ($${inputRaw}) and output ($${outputRaw}) prices per million tokens must be positive finite numbers.`,
+        `Invalid pricing configuration for fallback provider "${this.id}" model "${targetModel}". Input (${inputRaw}) and output (${outputRaw}) prices per million tokens must be ${this.allowZeroPricing ? 'non-negative' : 'positive'} finite numbers.`,
         this.id
       );
     }
