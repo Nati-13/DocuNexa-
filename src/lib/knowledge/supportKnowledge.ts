@@ -128,6 +128,34 @@ export function findRecommendedTools(query: string, maxResults = 3): VerifiedToo
 }
 
 /**
+ * Resolve model-selected tool slugs against the published catalogue.
+ * Never turn untrusted model output into arbitrary navigation targets.
+ * Falls back to deterministic local matching when no valid slug is supplied.
+ */
+export function resolveSupportToolRecommendations(
+  recommendedSlugs: unknown,
+  fallbackQuery: string,
+  maxResults = 2,
+): VerifiedToolSummary[] {
+  const catalogue = getVerifiedToolsList();
+  const bySlug = new Map(catalogue.map((tool) => [tool.slug, tool]));
+  if (Array.isArray(recommendedSlugs)) {
+    const selected: VerifiedToolSummary[] = [];
+    const seen = new Set<string>();
+    for (const candidate of recommendedSlugs) {
+      if (typeof candidate !== 'string' || seen.has(candidate)) continue;
+      const tool = bySlug.get(candidate);
+      if (!tool) continue;
+      seen.add(candidate);
+      selected.push(tool);
+      if (selected.length >= Math.max(0, maxResults)) break;
+    }
+    if (selected.length > 0) return selected;
+  }
+  return findRecommendedTools(fallbackQuery, maxResults);
+}
+
+/**
  * Flagship PDF Unit Cutter specialist knowledge summary
  */
 export const PDF_UNIT_CUTTER_SUMMARY = {
