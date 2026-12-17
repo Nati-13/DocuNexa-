@@ -1,29 +1,35 @@
-# DocuNexa local support AI
+# DocuNexa Website Support Assistant — API-backed Preview
 
-## Runtime and model
+The website Support Assistant uses a server-side OpenAI-compatible chat-completions API. Visitors do not download model weights, install a browser model, or need WebGPU.
 
-The website support assistant uses the open-source MLC WebLLM runtime from https://github.com/mlc-ai/web-llm, pinned to version 0.2.89 and licensed under Apache-2.0. It executes inference inside a dedicated browser worker using WebGPU; there is no hosted inference endpoint, provider API key, or server-side prompt transmission.
+## Request flow
 
-The selected prebuilt model is Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The model files are available from https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The WebLLM model catalog marks this variant as low-resource and lists approximately 945 MB required VRAM. The first use downloads model artifacts (approximately 290 MB); WebLLM caches these files in the browser for later use. The Preview CSP permits the documented Hugging Face download hosts and raw.githubusercontent.com only when the Preview-only feature flag is set, and adds the WebAssembly evaluation source required by the runtime.
+1. The browser posts a bounded message to the same-origin `/api/ai/support-chat` endpoint.
+2. The server rejects document bytes, base64 payloads, oversized messages, and unsupported document fields.
+3. Account/payment/bug reports and unvalidated languages use the deterministic verified guide and human-support handoff without calling an external provider.
+4. For eligible English tool-help questions, the server builds a prompt from DocuNexa's published tool catalogue, approved FAQs, and the retrieved deterministic answer. The model may only rewrite that verified answer.
+5. Model output is validated and recommended tool slugs are restricted to the published catalogue.
+6. API credentials remain in server environment variables and are never returned to the browser.
 
-## User experience and safety
+## Preview configuration
 
-- The model is loaded only after a visitor submits a support question.
-- The inquiry and chat history are passed directly to the local browser engine. The support widget no longer posts visitor prompts to the server support-AI endpoint.
-- Generation is limited to 256 new tokens. The existing 500-character input bound remains.
-- The deterministic DocuNexa knowledge-base answer is supplied as the only answer source. The model is instructed to rewrite only that approved content.
-- Model output is checked for prompt leakage and disallowed pricing claims. Recommended tools are resolved against the published tool catalog; arbitrary model-created URLs are never used.
-- Account, billing, password, support-ticket, and unverified questions use the verified guide and human handoff instead of local model generation.
-- English is the only enabled model language until Amharic, Afaan Oromoo, and Tigrinya output passes language-specific validation.
-- When WebGPU is missing or model loading/inference fails, the widget falls back to the deterministic verified guide and human support handoff.
+After choosing an API provider and reviewing its terms, configure these in the release Preview environment:
 
-## Deployment boundary
+- `DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED=true`
+- `WEBSITE_SUPPORT_API_KEY` — server-only secret; never prefix it with `NEXT_PUBLIC_`.
+- `WEBSITE_SUPPORT_API_BASE_URL` — HTTPS base URL for an OpenAI-compatible API.
+- `WEBSITE_SUPPORT_API_MODEL` — exact model identifier supported by the provider.
+- `WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION` and `WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION` — positive USD prices per million tokens for that model.
 
-This local model path is enabled only when NEXT_PUBLIC_DOCUNEXA_LOCAL_SUPPORT_AI_ENABLED=true. Set that public feature flag on the release Preview branch only; do not add it to Production. Without the flag, the widget stays on the deterministic verified guide. Production therefore remains disabled by default until real-device quality, accessibility, privacy, and release checks are completed. This change affects the website support widget only. Other server-side AI routes remain behind the existing kill switch and persistent usage controls. No Production environment variables, secrets, or database settings are changed.
+The existing `AI_FALLBACK_*` configuration is accepted as an alias. The API key, endpoint, model, and both token prices must be present. Existing daily token quota settings (`AI_DAILY_TOKEN_LIMIT_*`) and the platform monthly spend ceiling (`AI_MONTHLY_SPEND_LIMIT_USD`) are mandatory; Preview uses the persistent Supabase usage ledger for reservation and settlement.
 
-## References
+The global `DOCUNEXA_AI_ENABLED` flag can remain false for document/planning AI. The emergency `DOCUNEXA_KILL_SWITCH_AI=true` and support-specific `DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT=true` both stop website AI support. Website AI support is hard-blocked in Vercel Production regardless of flags.
 
-- WebLLM runtime and license: https://github.com/mlc-ai/web-llm
-- WebLLM WebGPU setup: https://webllm.mlc.ai/docs/user/get_started.html
-- Qwen2.5 MLC model files: https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC
-- Official WebLLM prebuilt model catalog: https://github.com/mlc-ai/web-llm/blob/main/src/config.ts
+## Validation requirements
+
+- Keep provider credentials server-only.
+- Verify the provider's OpenAI-compatible chat-completions response and usage metadata.
+- Verify daily quota reservation, usage settlement, cancellation on provider failure, and the monthly spend ceiling.
+- Verify API failures and rejected model output fall back to the deterministic verified guide.
+- Never send private documents, passwords, payment details, or verification codes to support chat.
+- Do not enable document/planning AI or deploy this feature to Production as part of this change.
