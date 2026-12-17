@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { calculateCouponDiscount, validateApplicablePlanIds } from '@/lib/coupons';
@@ -46,7 +46,7 @@ export async function PATCH(
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('coupons.manage');
     const { id: couponId } = await params;
 
     if (!couponId) {
@@ -255,7 +255,7 @@ export async function DELETE(
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('coupons.manage');
     const { id: couponId } = await params;
 
     if (!couponId) {
