@@ -83,8 +83,9 @@ export default function SubAdminsPage() {
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.success) throw new Error(data?.error || 'Unable to save Sub-admin permissions.');
-      setNotice(editingUserId ? 'Sub-admin permissions updated.' : 'Sub-admin access created.');
+      const successMessage = editingUserId ? 'Sub-admin permissions updated.' : 'Sub-admin access created.';
       resetEditor();
+      setNotice(successMessage);
       await loadSubAdmins();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to save Sub-admin.');
