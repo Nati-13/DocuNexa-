@@ -185,6 +185,11 @@ export type DbSupportTicket = {
 export type DbAdminUser = {
   user_id: string;
   created_at: string;
+  role: 'owner' | 'sub_admin';
+  permissions: Json;
+  is_active: boolean;
+  created_by: string | null;
+  updated_at: string;
 };
 
 export type DbAdminAuditLog = {
@@ -571,10 +576,20 @@ export type Database = {
         Insert: {
           user_id: string;
           created_at?: string;
+          role?: 'owner' | 'sub_admin';
+          permissions?: Json;
+          is_active?: boolean;
+          created_by?: string | null;
+          updated_at?: string;
         };
         Update: {
           user_id?: string;
           created_at?: string;
+          role?: 'owner' | 'sub_admin';
+          permissions?: Json;
+          is_active?: boolean;
+          created_by?: string | null;
+          updated_at?: string;
         };
         Relationships: [];
       };
