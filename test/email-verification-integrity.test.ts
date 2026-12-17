@@ -111,6 +111,6 @@ console.log('PASS: Codes are cryptographically generated, exactly 8 mixed alphan
 console.log('PASS: Only HMAC-SHA256 digests are persisted; Supabase RPCs serialize code issue and verification attempts.');
 console.log('PASS: Signup/resend use existing Gmail SMTP; link-based Auth resend and callback URL are removed from signup.');
 console.log('PASS: Supabase confirms the email only after the server verifies the one-time code.');
-console.log('PASS: Verification UI, Copy code control, resend cooldown, sender alignment, expiry, single-use, and attempt lockout are present.
-console.log('PASS: Expired signup cleanup is scheduled, matches the latest code to the pending email, and excludes verified users and owned storage.');');
+console.log('PASS: Verification UI, Copy code control, resend cooldown, sender alignment, expiry, single-use, and attempt lockout are present.');
+console.log('PASS: Expired signup cleanup is scheduled, matches the latest code to the pending email, and excludes verified users and owned storage.');
 console.log('PASS: Preview SMTP is disabled by default and enabled only by the explicit branch-scoped verification switch; Production remains enabled as before.');
