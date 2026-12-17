@@ -20,10 +20,7 @@ import {
   resolveSupportToolRecommendations,
   VerifiedToolSummary,
   buildOfflineSupportAnswer,
-  buildSupportChatSystemPrompt,
-  validateSupportChatOutput,
 } from '@/lib/knowledge/supportKnowledge';
-import { generateLocalSupportReply, type LocalSupportMessage } from '@/lib/ai/localSupportModel';
 import { SupportChatMessage, ChatMessageData } from './SupportChatMessage';
 import { SupportChatSuggestions } from './SupportChatSuggestions';
 import { SupportChatInput } from './SupportChatInput';
@@ -97,21 +94,13 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
 
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
-    setLoadingStatus('Preparing verified support…');
-
-    const recentHistory = messages
-      .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .slice(-4)
-      .map((m) => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content,
-      }));
+    setLoadingStatus('Connecting to the secure support API…');
 
     try {
       const verifiedContext = buildOfflineSupportAnswer(text, activeLanguage);
 
-      // Non-English model output is not enabled until language-specific validation passes.
-      // Sensitive, account-specific or unverified questions go straight to human handoff.
+      // Sensitive/account-specific inquiries and unvalidated languages stay on
+      // the deterministic guide and human-handoff path without an API call.
       if (activeLanguage !== 'en' || verifiedContext.suggestsHumanHandoff) {
         setMessages((prev) => [
           ...prev,
@@ -127,67 +116,39 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         return;
       }
 
-      const safeInquiry = (value: string) =>
-        value.replace(/<\/?user_inquiry/gi, '[reserved support tag]');
-      const promptMessages: LocalSupportMessage[] = [
-        {
-          role: 'system',
-          content:
-            buildSupportChatSystemPrompt({ language: 'en' }) +
-            '\n\nVERIFIED RETRIEVED ANSWER (the only answer source for this turn):\n' +
-            verifiedContext.reply +
-            '\n\nRewrite this verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, tell the visitor to contact human support at /support.',
-        },
-        ...recentHistory.map((item) => ({
-          role: item.role,
-          content:
-            item.role === 'user'
-              ? '<user_inquiry>' + safeInquiry(item.content) + '</user_inquiry>'
-              : item.content,
-        })),
-        {
-          role: 'user',
-          content: '<user_inquiry>' + safeInquiry(text) + '</user_inquiry>',
-        },
-      ];
-
-      const rawReply = await generateLocalSupportReply(promptMessages, (progress) => {
-        setLoadingStatus(progress);
+      const response = await fetch('/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, language: activeLanguage }),
       });
-      setLoadingStatus('Checking the answer against verified support rules…');
-
-      const validation = validateSupportChatOutput(rawReply);
-      if (
-        !validation.sanitizedContent ||
-        validation.sanitizedContent.length > 1600 ||
-        validation.containsSystemPromptLeak ||
-        validation.containsDisallowedPriceClaim
-      ) {
-        throw new Error('The local answer did not pass DocuNexa support validation.');
+      const data = await response.json();
+      if (!response.ok || data?.success !== true || typeof data.reply !== 'string') {
+        throw new Error('The support API is unavailable or returned an invalid response.');
       }
 
+      setLoadingStatus('Preparing the verified support answer…');
       const tools: VerifiedToolSummary[] = resolveSupportToolRecommendations(
-        validation.recommendedToolSlugs,
-        text
+        data.recommendedTools,
+        text,
       );
       const assistantMsg: ChatMessageData = {
         id: 'assistant-' + Date.now(),
         role: 'assistant',
-        content: validation.sanitizedContent,
+        content: data.reply.slice(0, 1600),
         recommendedTools: tools.slice(0, 2),
-        suggestsHumanHandoff: validation.suggestsHumanHandoff,
+        suggestsHumanHandoff: data.suggestsHumanHandoff === true,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch {
-      // Safe fallback: no cloud provider, no raw error disclosure, verified KB only.
+      // Never expose provider errors or API credentials to visitors.
       const offline = buildOfflineSupportAnswer(text, activeLanguage);
       const fallbackMsg: ChatMessageData = {
         id: 'assistant-' + Date.now(),
         role: 'assistant',
         content:
           activeLanguage === 'en'
-            ? 'The local model is unavailable. Here is the verified offline guide:\n\n' + offline.reply
+            ? 'The support API is temporarily unavailable. Here is the verified support guide:\n\n' + offline.reply
             : offline.reply,
         recommendedTools: offline.recommendedTools.slice(0, 2),
         suggestsHumanHandoff: offline.suggestsHumanHandoff,
@@ -199,7 +160,6 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       setLoadingStatus('Preparing verified support…');
     }
   };
-
   const handleSelectStartingQuestion = (item: StartingQuestion) => {
     handleSendMessage(item.question);
   };
