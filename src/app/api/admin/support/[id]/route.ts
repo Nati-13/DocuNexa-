@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/admin/audit';
 import { getTicketDetailWithMessages } from '@/lib/support';
@@ -24,7 +24,7 @@ export async function GET(
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('support.view');
     const { id: ticketId } = await params;
 
     if (!ticketId) {
@@ -149,7 +149,7 @@ export async function PATCH(
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('support.manage');
     const { id: ticketId } = await params;
 
     if (!ticketId) {
