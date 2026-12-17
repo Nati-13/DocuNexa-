@@ -85,25 +85,17 @@ export function isSupportChatEnabled(): boolean {
 }
 
 /**
- * Checks whether the AI assistant responses for website support chat are active.
+ * Website Support Assistant API switch.
  *
- * FAIL-CLOSED POLICY (DocuNexa 2.0 Phase 4):
- * 1. AI support responses are strictly DISABLED by default.
- * 2. Requires affirmative DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED === 'true'.
- * 3. Requires global AI to be enabled: isAiEnabled() === true.
- * 4. Master kill switch DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT === 'true' immediately overrides.
+ * This separate Preview/development path does not turn on document/planning AI.
+ * The global emergency kill switch and support-chat kill switch both override it.
+ * Vercel Production is hard-disabled until provider, quota, and privacy approval.
  */
 export function isWebsiteAiSupportEnabled(): boolean {
-  if (!isAiEnabled()) {
-    return false;
-  }
-  if (process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT === 'true') {
-    return false;
-  }
-  if (process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED !== 'true') {
-    return false;
-  }
-  return true;
+  if (process.env.VERCEL_ENV === 'production') return false;
+  if (process.env.DOCUNEXA_KILL_SWITCH_AI === 'true') return false;
+  if (process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT === 'true') return false;
+  return process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED === 'true';
 }
 
 /**
