@@ -18,7 +18,9 @@ function adminClient(membershipResult: any, authResult: any = {
       const chain: any = {
         select: () => chain,
         eq: () => chain,
-        maybeSingle: async () => membershipResult,
+        maybeSingle: async () => membershipResult?.data?.user_id
+          ? { ...membershipResult, data: { ...membershipResult.data, role: membershipResult.data.role || 'owner', permissions: membershipResult.data.permissions || [], is_active: membershipResult.data.is_active ?? true } }
+          : membershipResult,
       };
       return chain;
     },
