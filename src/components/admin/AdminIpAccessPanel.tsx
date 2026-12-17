@@ -135,7 +135,7 @@ export function AdminIpAccessPanel() {
             <select value={snapshot?.mode || 'off'} disabled={loading || saving}
               onChange={(event) => void handleModeChange(event.target.value as 'off' | 'enforce')}
               className="min-w-0 flex-1 rounded-lg border border-border bg-surface/80 px-3 py-2 text-xs text-ink">
-              <option value="off">Off — monitor only</option>
+              <option value="off">Off — no IP blocking</option>
               <option value="enforce">Enforce IP rules</option>
             </select>
             {snapshot?.mode === 'enforce'
