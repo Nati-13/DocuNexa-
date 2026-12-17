@@ -35,7 +35,7 @@ const selectedTools = resolveSupportToolRecommendations(['pdf-unit-cutter', 'unk
 assert.equal(selectedTools.length, 1);
 assert.equal(selectedTools[0].slug, 'pdf-unit-cutter');
 const injectedTool = resolveSupportToolRecommendations(['javascript:alert(1)', '../admin', 42], 'split a PDF');
-assert.ok(injectedTool.every((tool) => /^\\/tools\\/[a-z0-9-]+$/.test(tool.relativeUrl)));
+assert.ok(injectedTool.every((tool) => /^\/tools\/[a-z0-9-]+$/.test(tool.relativeUrl)));
 assert.ok(injectedTool.every((tool) => tool.slug !== 'admin'));
 
 console.log('PASS: offline support guide uses approved facts, verified tool links, and human escalation.');
