@@ -46,7 +46,7 @@ const INITIAL_WELCOME_MESSAGE: ChatMessageData = {
 export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, onClose }) => {
   const [messages, setMessages] = useState<ChatMessageData[]>([INITIAL_WELCOME_MESSAGE]);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingStatus, setLoadingStatus] = useState('Preparing on-device AI…');
+  const [loadingStatus, setLoadingStatus] = useState('Preparing verified support…');
   const [isHandoffOpen, setIsHandoffOpen] = useState(false);
   const [activeLanguage, setActiveLanguage] = useState<'en' | 'am' | 'om' | 'ti'>('en');
 
@@ -73,7 +73,21 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyD  const handleSendMessage = async (text: string) => {
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isHandoffOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const handleResetConversation = () => {
+    setMessages([
+      {
+        ...INITIAL_WELCOME_MESSAGE,
+        id: `welcome-${Date.now()}`,
+      },
+    ]);
+  };
+
+  const handleSendMessage = async (text: string) => {
     const userMsg: ChatMessageData = {
       id: 'user-' + Date.now(),
       role: 'user',
@@ -83,7 +97,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
 
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
-    setLoadingStatus('Preparing on-device AI…');
+    setLoadingStatus('Preparing verified support…');
 
     const recentHistory = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -145,6 +159,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       const validation = validateSupportChatOutput(rawReply);
       if (
         !validation.sanitizedContent ||
+        validation.sanitizedContent.length > 1600 ||
         validation.containsSystemPromptLeak ||
         validation.containsDisallowedPriceClaim
       ) {
@@ -172,7 +187,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         role: 'assistant',
         content:
           activeLanguage === 'en'
-            ? 'On-device AI could not run on this device. Here is the verified offline guide:\n\n' + offline.reply
+            ? 'The local model is unavailable. Here is the verified offline guide:\n\n' + offline.reply
             : offline.reply,
         recommendedTools: offline.recommendedTools.slice(0, 2),
         suggestsHumanHandoff: offline.suggestsHumanHandoff,
@@ -181,16 +196,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
       setIsLoading(false);
-      setLoadingStatus('Preparing on-device AI…');
-    }
-  };
-
-ffline.suggestsHumanHandoff,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
-    } finally {
-      setIsLoading(false);
+      setLoadingStatus('Preparing verified support…');
     }
   };
 
@@ -233,10 +239,10 @@ ffline.suggestsHumanHandoff,
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-xs text-ink">DocuNexa Support</span>
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-brand-50 dark:bg-brand-950/80 text-brand border border-border">
-                  On-device AI
+                  Verified Guide
                 </span>
               </div>
-              <p className="text-[10px] text-muted leading-tight">Runs in your browser · no AI API request</p>
+              <p className="text-[10px] text-muted leading-tight">Verified help with human handoff</p>
             </div>
           </div>
 
