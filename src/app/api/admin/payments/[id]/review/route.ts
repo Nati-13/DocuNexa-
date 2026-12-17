@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { triggerReceiptIssuanceForConfirmedOrder } from '@/lib/receipts/serverIntegration';
@@ -10,7 +10,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { profile: adminProfile, adminUserId } = await requireAdmin();
+    const { profile: adminProfile, adminUserId } = await requireAdminPermission('payments.review');
     const { id: paymentId } = await params;
 
     if (!paymentId) {
