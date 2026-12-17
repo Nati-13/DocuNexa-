@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { reconcileIncompleteAccountDeletions } from '@/lib/account/accountDeletion';
 
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     isAuthorized = true;
   } else {
     try {
-      await requireAdmin();
+      await requireAdminPermission('account.retention.manage');
       isAuthorized = true;
     } catch (err: any) {
       const status = err?.statusCode || 401;
