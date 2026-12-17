@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isIP } from 'net';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/admin/audit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('security.ip.manage');
     const snapshot = await getAdminIpSnapshot();
     return NextResponse.json({ success: true, ...snapshot }, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile } = await requireAdmin();
+    const { profile } = await requireAdminPermission('security.ip.manage');
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ success: false, error: 'Invalid IP access request.' }, { status: 400 });
