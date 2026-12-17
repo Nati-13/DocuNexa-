@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
     buildSupportChatSystemPrompt({ language: 'en' }) +
     '\n\nVERIFIED RETRIEVED ANSWER (the only answer source for this turn):\n' +
     verifiedAnswer.reply +
-    '\n\nThe visitor's original message is intentionally not sent to this provider. Rewrite only the verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, direct the visitor to human support at /support.';
+    '\n\nThe original visitor message is not sent to this provider. Rewrite only the verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, direct the visitor to human support at /support.';
   const messages = [
     { role: 'system' as const, content: systemPrompt },
     { role: 'user' as const, content: 'Rewrite the verified retrieved support answer clearly without adding any new information.' },
