@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
@@ -46,7 +46,7 @@ export async function GET(
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('users.view');
     const { id: targetUserId } = await params;
 
     if (!targetUserId) {
