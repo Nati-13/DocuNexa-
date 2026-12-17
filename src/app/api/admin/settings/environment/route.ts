@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('settings.environment.view');
 
     const supabasePublicKey = Boolean(
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
