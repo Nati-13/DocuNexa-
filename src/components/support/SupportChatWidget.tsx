@@ -17,7 +17,7 @@ import {
 import { TELEGRAM_BOT_HANDLE, TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
 import {
   StartingQuestion,
-  findRecommendedTools,
+  resolveSupportToolRecommendations,
   VerifiedToolSummary,
   buildOfflineSupportAnswer,
 } from '@/lib/knowledge/supportKnowledge';
@@ -114,16 +114,18 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
       if (!res.ok) {
-        // Honest fallback when AI is unavailable or kill switch active
-        if (res.status === 503 || data.error === 'AI_SUPPORT_UNAVAILABLE') {
+        // Keep the service's explicit validation errors visible. For temporary
+        // outages or disabled AI, fall back to the offline, source-checked guide.
+        if (res.status === 503 || res.status === 429 || res.status >= 500 ||
+            data?.error === 'AI_SUPPORT_UNAVAILABLE') {
           const offline = buildOfflineSupportAnswer(text, activeLanguage);
           const fallbackMsg: ChatMessageData = {
             id: `assistant-${Date.now()}`,
             role: 'assistant',
-            content: offline.reply,
+            content: `Online support is temporarily unavailable. Here is the verified offline guide:\\n\\n${offline.reply}`,
             recommendedTools: offline.recommendedTools.slice(0, 2),
             suggestsHumanHandoff: offline.suggestsHumanHandoff,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -132,18 +134,15 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
           return;
         }
 
-        throw new Error(data.message || data.error || 'Failed to receive support answer.');
+        throw new Error(data?.message || data?.error || 'Failed to receive support answer.');
       }
 
-      // Resolve recommended tools list if slugs provided
-      let tools: VerifiedToolSummary[] = [];
-      if (Array.isArray(data.recommendedTools) && data.recommendedTools.length > 0) {
-        const found = findRecommendedTools(text);
-        tools = found;
-      } else {
-        // Fallback local tool search
-        tools = findRecommendedTools(text);
+      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
+        throw new Error('The support service returned an empty response.');
       }
+
+      // Use only exact, published tool slugs returned by the server-side validator.
+      const tools: VerifiedToolSummary[] = resolveSupportToolRecommendations(data.recommendedTools, text);
 
       const assistantMsg: ChatMessageData = {
         id: `assistant-${Date.now()}`,
@@ -155,17 +154,19 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: any) {
-      const errorMsg: ChatMessageData = {
-        id: `error-${Date.now()}`,
+    } catch {
+      // Fetch/network/response failures should not strand visitors with a raw
+      // browser error. Offer the deterministic offline guide and its escalation.
+      const offline = buildOfflineSupportAnswer(text, activeLanguage);
+      const fallbackMsg: ChatMessageData = {
+        id: `assistant-${Date.now()}`,
         role: 'assistant',
-        content:
-          err.message || 'Something went wrong while communicating with support. You can escalate to our human team.',
-        isError: true,
-        suggestsHumanHandoff: true,
+        content: `Online support could not be reached. Here is the verified offline guide:\\n\\n${offline.reply}`,
+        recommendedTools: offline.recommendedTools.slice(0, 2),
+        suggestsHumanHandoff: offline.suggestsHumanHandoff,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setMessages((prev) => [...prev, errorMsg]);
+      setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
       setIsLoading(false);
     }
