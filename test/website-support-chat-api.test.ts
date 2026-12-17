@@ -31,6 +31,7 @@ import {
 } from '../src/lib/supabase/server';
 import { AiGateway } from '../src/lib/ai/gateway';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
+import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
 console.log('================================================================');
 console.log('  DOCUNEXA 2.0 — PHASE 4: WEBSITE AI SUPPORT ACCEPTANCE TESTS   ');
@@ -237,6 +238,31 @@ async function runTests() {
     const data = await res.json();
     assert.strictEqual(res.status, 400);
     assert.strictEqual(data.error, 'HISTORY_TOO_LONG');
+  });
+
+  await test('OpenRouter free route accepts zero-cost token pricing without weakening paid-provider validation', () => {
+    const freeProvider = new SecondaryProviderAdapter({
+      enabled: true,
+      apiKey: 'test-openrouter-api-key',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'openrouter/free',
+      inputPricePerMillion: 0,
+      outputPricePerMillion: 0,
+      allowZeroPricing: true,
+    });
+    assert.strictEqual(freeProvider.isConfigured(), true);
+    assert.deepStrictEqual(freeProvider.getPricing(), { inputPricePerM: 0, outputPricePerM: 0 });
+    assert.strictEqual(freeProvider.calculateCost(1200, 400), 0);
+
+    const nonFreeAdapter = new SecondaryProviderAdapter({
+      enabled: true,
+      apiKey: 'test-openrouter-api-key',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'openrouter/free',
+      inputPricePerMillion: 0,
+      outputPricePerMillion: 0,
+    });
+    assert.throws(() => nonFreeAdapter.getPricing());
   });
 
   // --- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---
