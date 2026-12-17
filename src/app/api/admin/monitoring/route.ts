@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile } = await requireAdmin();
+    const { profile } = await requireAdminPermission('monitoring.view');
     const admin = createAdminSupabaseClient() as any;
     const startedAt = Date.now();
 
@@ -128,7 +128,7 @@ export async function PATCH(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    const { profile } = await requireAdmin();
+    const { profile } = await requireAdminPermission('monitoring.manage');
     const body = await req.json().catch(() => ({}));
     const eventId = typeof body?.eventId === 'string' ? body.eventId : '';
     const status = body?.status;
