@@ -19,6 +19,7 @@ const verifyForm = readFileSync(resolve(process.cwd(), 'src/app/verify-email/Ver
 const loginForm = readFileSync(resolve(process.cwd(), 'src/app/login/LoginForm.tsx'), 'utf8');
 const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216164649_email_verification_codes.sql'), 'utf8');
 const readme = readFileSync(resolve(process.cwd(), 'supabase/templates/README.md'), 'utf8');
+const signupCleanup = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261217100000_expired_unverified_signup_cleanup.sql'), 'utf8');
 assert.equal(existsSync(resolve(process.cwd(), 'src/app/auth/callback/route.ts')), false);
 
 const originalVercelEnv = process.env.VERCEL_ENV;
@@ -85,6 +86,15 @@ assert.doesNotMatch(emailSender.slice(emailSender.indexOf('export async function
 assert.match(signupForm, /\/verify-email\?email=/);
 assert.doesNotMatch(signupForm, /ConfirmationURL|confirmation link/i);
 assert.match(verifyForm, /maxLength=\{8\}/);
+assert.match(verifyForm, /handleCopyCode/);
+assert.match(verifyForm, /Copy code/);
+assert.match(signupCleanup, /private\.cleanup_expired_unverified_signups/);
+assert.match(signupCleanup, /u\.email_confirmed_at is null/);
+assert.match(signupCleanup, /latest\.expires_at <=/);
+assert.match(signupCleanup, /latest\.email = lower\(u\.email\)/);
+assert.match(signupCleanup, /storage\.objects/);
+assert.match(signupCleanup, /cron\.schedule/);
+assert.match(signupCleanup, /docunexa-expired-unverified-signups/);
 assert.match(verifyForm, /autoComplete="one-time-code"/);
 assert.match(verifyForm, /\/api\/auth\/verify-email-code/);
 assert.match(loginForm, /\/verify-email\?email=/);
@@ -101,5 +111,6 @@ console.log('PASS: Codes are cryptographically generated, exactly 8 mixed alphan
 console.log('PASS: Only HMAC-SHA256 digests are persisted; Supabase RPCs serialize code issue and verification attempts.');
 console.log('PASS: Signup/resend use existing Gmail SMTP; link-based Auth resend and callback URL are removed from signup.');
 console.log('PASS: Supabase confirms the email only after the server verifies the one-time code.');
-console.log('PASS: Verification UI, resend cooldown, sender alignment, expiry, single-use, and attempt lockout are present.');
+console.log('PASS: Verification UI, Copy code control, resend cooldown, sender alignment, expiry, single-use, and attempt lockout are present.
+console.log('PASS: Expired signup cleanup is scheduled, matches the latest code to the pending email, and excludes verified users and owned storage.');');
 console.log('PASS: Preview SMTP is disabled by default and enabled only by the explicit branch-scoped verification switch; Production remains enabled as before.');
