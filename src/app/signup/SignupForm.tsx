@@ -105,7 +105,7 @@ export function SignupForm() {
           Create Your Account
         </h1>
         <p className="text-xs sm:text-sm text-muted">
-          Sign up to choose between our free ad-supported plan or flexible ad-free subscription plans.
+          Your signup stays pending until you verify your email. The account is activated only after the 8-character code is confirmed.
         </p>
       </div>
 
@@ -230,11 +230,11 @@ export function SignupForm() {
         >
           {loading ? (
             <>
-              <Loader2 size={16} className="animate-spin" /> Creating Account...
+              <Loader2 size={16} className="animate-spin" /> Preparing Secure Signup...
             </>
           ) : (
             <>
-              Create Account <ArrowRight size={16} />
+              Continue to Email Verification <ArrowRight size={16} />
             </>
           )}
         </button>
