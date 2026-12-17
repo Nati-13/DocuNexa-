@@ -19,7 +19,7 @@ The selected prebuilt model is Qwen2.5-0.5B-Instruct-q4f16_1-MLC. The model file
 
 ## Deployment boundary
 
-This local model path is Preview/development only. Production explicitly stays on the existing deterministic verified guide until real-device quality, accessibility, and privacy checks are completed. This change affects the website support widget only. Other server-side AI routes remain behind the existing kill switch and persistent usage controls. No Production environment variables, secrets, or database settings are changed.
+This local model path is enabled only when NEXT_PUBLIC_DOCUNEXA_LOCAL_SUPPORT_AI_ENABLED=true. Set that public feature flag on the release Preview branch only; do not add it to Production. Without the flag, the widget stays on the deterministic verified guide. Production therefore remains disabled by default until real-device quality, accessibility, privacy, and release checks are completed. This change affects the website support widget only. Other server-side AI routes remain behind the existing kill switch and persistent usage controls. No Production environment variables, secrets, or database settings are changed.
 
 ## References
 

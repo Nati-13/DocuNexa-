@@ -33,7 +33,7 @@ let enginePromise: Promise<LocalEngine> | null = null;
  */
 export function isLocalSupportAIAvailable(): boolean {
   return (
-    process.env.VERCEL_ENV !== 'production' &&
+    process.env.NEXT_PUBLIC_DOCUNEXA_LOCAL_SUPPORT_AI_ENABLED === 'true' &&
     typeof navigator !== 'undefined' &&
     'gpu' in navigator
   );
