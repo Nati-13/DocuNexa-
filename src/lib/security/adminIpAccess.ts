@@ -103,7 +103,7 @@ export function evaluateAdminIpRules(
   const allowlistActive = active.some((rule) => rule.effect === 'allow');
   const matches = active
     .filter((rule) => doesAdminIpRuleMatch(ip, rule))
-    .sort((a, b) => b.prefix_length - a.prefix_length || (a.effect === 'deny' ? -1 : 1));
+    .sort((a, b) => b.prefix_length - a.prefix_length || (a.effect === b.effect ? 0 : a.effect === 'deny' ? -1 : 1));
   const matchedRule = matches[0] || null;
 
   if (matchedRule) {

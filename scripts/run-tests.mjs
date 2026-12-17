@@ -42,6 +42,7 @@ export const TEST_SUITES = [
   'test/admin-ui-read-errors.test.ts',
   'test/admin-audit-and-environment-ui.test.ts',
   'test/admin-security-status-truthfulness.test.ts',
+  'test/admin-ip-access-integrity.test.ts',
   'test/admin-monitoring-and-lockout-ui-integrity.test.ts',
   'test/support-ticket-owner-read-integrity.test.ts',
   'test/admin-support-reply-integrity.test.ts',
