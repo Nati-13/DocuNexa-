@@ -259,20 +259,25 @@ async function runTests() {
     assert.ok(data.fallback.humanSupportUrl);
   });
 
-  await test('Fail-closed: Returns HTTP 503 when DOCUNEXA_AI_ENABLED is false even if website flag is true', async () => {
-    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+  await test('Website support API remains independent of the global document-AI enable flag', () => {
+    const previousVercelEnv = process.env.VERCEL_ENV;
+    const previousAiFlag = process.env.DOCUNEXA_AI_ENABLED;
+    const previousSupportFlag = process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    delete process.env.VERCEL_ENV;
+    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
     process.env.DOCUNEXA_AI_ENABLED = 'false';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
 
-    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+    assert.strictEqual(isAiEnabled(), false);
+    assert.strictEqual(isWebsiteAiSupportEnabled(), true);
 
-    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
-      method: 'POST',
-      body: JSON.stringify({ message: 'How do I split a PDF?' }),
-    });
-    const res = await supportChatRoute(req);
-    const data = await res.json();
-    assert.strictEqual(res.status, 503);
-    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
+    if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousVercelEnv;
+    if (previousAiFlag === undefined) delete process.env.DOCUNEXA_AI_ENABLED;
+    else process.env.DOCUNEXA_AI_ENABLED = previousAiFlag;
+    if (previousSupportFlag === undefined) delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    else process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = previousSupportFlag;
   });
 
   await test('Emergency Kill Switch DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT immediately overrides enablement', async () => {
@@ -293,6 +298,18 @@ async function runTests() {
     assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
 
     delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
+  });
+
+  await test('Website support API is hard-disabled in Vercel Production', () => {
+    const previousVercelEnv = process.env.VERCEL_ENV;
+    const previousSupportFlag = process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    process.env.VERCEL_ENV = 'production';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+    if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousVercelEnv;
+    if (previousSupportFlag === undefined) delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    else process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = previousSupportFlag;
   });
 
   await test('Emergency Kill Switch DOCUNEXA_KILL_SWITCH_AI immediately overrides website AI support', async () => {
