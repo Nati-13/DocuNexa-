@@ -24,7 +24,7 @@ import {
   AiPricingError,
   AiKillSwitchError,
 } from '../types';
-import { isAiEnabled } from '../../security/killSwitches';
+import { isAiEnabled, isWebsiteAiSupportEnabled } from '../../security/killSwitches';
 
 export interface SecondaryAdapterOptions {
   enabled?: boolean;
@@ -106,8 +106,13 @@ export class SecondaryProviderAdapter implements AiProviderAdapter {
   }
 
   public async executeChat(request: AiChatRequest, externalSignal?: AbortSignal): Promise<AiChatResponse> {
-    // 1. Fail-closed AI enablement check at provider boundary
-    if (!isAiEnabled()) {
+    // Website support has a dedicated server API switch. The global emergency
+    // kill switch is still honored by isWebsiteAiSupportEnabled().
+    if (request.metadata?.task === 'website_support') {
+      if (!isWebsiteAiSupportEnabled()) {
+        throw new AiKillSwitchError('Website support API execution rejected by its dedicated kill switch.');
+      }
+    } else if (!isAiEnabled()) {
       throw new AiKillSwitchError('Fallback AI provider execution rejected: AI is disabled by policy.');
     }
 
