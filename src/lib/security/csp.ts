@@ -97,9 +97,7 @@ export function resolveSupabaseConnectOrigins(
  * while allowing only the validated active Supabase HTTPS + WSS origins in connect-src.
  */
 export function buildContentSecurityPolicy(
-  rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL,
-  enableBrowserLocalAI =
-    process.env.NEXT_PUBLIC_DOCUNEXA_LOCAL_SUPPORT_AI_ENABLED === 'true'
+  rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
 ): string {
   const { connectOrigins } = resolveSupabaseConnectOrigins(rawSupabaseUrl);
 
@@ -113,29 +111,10 @@ export function buildContentSecurityPolicy(
     'https://cdn.jsdelivr.net',
   ];
 
-  // WebLLM downloads its model weights from Hugging Face and the compiled
-  // WebGPU model library from raw.githubusercontent.com. Add these exact
-  // download hosts only for the Preview build with local support enabled.
-  if (enableBrowserLocalAI) {
-    connectSrcParts.push(
-      'https://huggingface.co',
-      'https://cas-server.xethub.hf.co',
-      'https://cas-server.xethub-eu.hf.co',
-      'https://transfer.xethub.hf.co',
-      'https://transfer.xethub-eu.hf.co',
-      'https://us.aws.cdn.hf.co',
-      'https://us.gcp.cdn.hf.co',
-      'https://cdn-lfs-us-1.hf.co',
-      'https://cdn-lfs-eu-1.hf.co',
-      'https://raw.githubusercontent.com'
-    );
-  }
-
   const scriptSrcParts = [
     "'self'",
     "'unsafe-eval'",
     "'unsafe-inline'",
-    ...(enableBrowserLocalAI ? ["'wasm-unsafe-eval'"] : []),
     'https://quge5.com',
     'https://*.quge5.com',
     'https://al5sm.com',
