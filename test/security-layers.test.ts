@@ -70,7 +70,7 @@ async function runSecurityTests() {
   test('Admin layout returns proper 403 Forbidden page for non-admin authenticated users', () => {
     const layoutContent = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'admin', 'layout.tsx'), 'utf8');
     assert.ok(layoutContent.includes('403 — Access Forbidden'), 'Must render 403 Forbidden screen');
-    assert.ok(layoutContent.includes('isUserAdmin'), 'Must check database admin allowlist');
+    assert.ok(layoutContent.includes('getAdminMembership') || layoutContent.includes('isUserAdmin'), 'Must check the database-backed active administrator membership allowlist');
   });
 
   test('Admin Security & MFA page exists with TOTP enrollment capabilities', () => {

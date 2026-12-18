@@ -50,7 +50,7 @@ function setupMockDatabase() {
   const serverClient: any = {
     auth: {
       getUser: async () => {
-        if (!mockCurrentUser) return { data: { user: null }, error: new Error('Not logged in') };
+        if (!mockCurrentUser) return { data: { user: null }, error: Object.assign(new Error('Not logged in'), { name: 'AuthSessionMissingError', status: 400 }) };
         return { data: { user: mockCurrentUser }, error: null };
       },
     },

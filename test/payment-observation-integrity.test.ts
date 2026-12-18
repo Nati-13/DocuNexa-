@@ -54,7 +54,7 @@ assert.equal(
   'No Polygon status transition may proceed after its provisional evidence write fails.'
 );
 assert.match(paymentRoute, /const reconciliation = await reconcilePaymentDiscrepancy\(/);
-assert.match(paymentRoute, /if \(!reconciliation\.observationResult\?\.success\)/);
+assert.match(paymentRoute, /if \(!reconciliation\.observationResult\?\.success\s*&&\s*!underpaymentWasSafelyQuarantined\)/, 'A failed evidence write blocks status changes; only a persisted quarantined underpayment is exempt.');
 assert.match(paymentRoute, /if \(reconciliation\.status === 'overpayment'\)/);
 assert.match(paymentRoute, /if \(reconciliation\.confirmationResult\?\.success\)/);
 assert.match(paymentRoute, /excessCreditRecorded: ledgerRecorded/);

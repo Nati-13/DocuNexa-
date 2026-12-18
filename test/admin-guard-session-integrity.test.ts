@@ -20,7 +20,7 @@ assert.match(auth, /export async function requireOwner/);
 assert.match(auth, /membership\.is_active !== true/);
 
 assert.match(layout, /createServerSupabaseClient\(\)/);
-assert.match(layout, /from '\.\/auth'/);
+assert.match(layout, /from ['"]@\/lib\/admin\/auth['"]/);
 assert.match(layout, /if \(!sessionUser\)[\s\S]*redirect\('\/login\?redirect=\/admin'\)/);
 assert.match(layout, /AdminAccessUnavailable message="Account permissions could not be loaded\."/);
 assert.match(layout, /Administrator verification temporarily unavailable/);

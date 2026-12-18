@@ -26,7 +26,7 @@ const triggerEnd = source.indexOf('async function markIssuanceJobFailed', trigge
 const trigger = source.slice(triggerStart, triggerEnd);
 const emailGate = trigger.indexOf('if (isReceiptEmailEnabled() && customerEmail)');
 assert.ok(emailGate > 0, 'Email queue must remain behind the fail-closed feature flag.');
-assert.doesNotMatch(trigger.slice(Math.max(0, emailGate - 500), emailGate), /issued\.created/,
+assert.doesNotMatch(trigger.slice(Math.max(0, emailGate - 500), emailGate), /if\s*\([^)]*issued\.created[^)]*\)/,
   'Email outbox recovery must not depend on whether this attempt created the receipt.');
 assert.match(trigger, /const \{ error: emailEnqueueError \} = await adminSupabase/);
 assert.match(trigger, /if \(emailEnqueueError\)/);

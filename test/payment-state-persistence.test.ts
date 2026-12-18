@@ -31,8 +31,11 @@ const rawPaymentUpdates = (source.match(/\.from\('payment_orders'\)\s*\.update\(
 assert.equal(rawPaymentUpdates, 2,
   'Only the checked persistence helper and separately handled conditional expiry query may remain as direct query-builder updates.');
 const helperCalls = (source.match(/await persistPaymentOrderState\(/g) || []).length;
-assert.equal((source.match(/expectedStatus: order\.status/g) || []).length, 19,
-  'Every payment state transition must include the status observed in the owner-scoped read.');
+assert.equal(
+  (source.match(/expectedStatus: order\.status/g) || []).length,
+  helperCalls,
+  'Every payment state write must pass the status from the owner-scoped read to the conditional persistence helper.',
+);
 assert.ok(helperCalls >= 15,
   'Every detected, late, mismatched and manually submitted payment state transition must be persisted through the checked helper.');
 

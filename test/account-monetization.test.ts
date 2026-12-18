@@ -971,7 +971,7 @@ async function runTests() {
     for (const rPath of routesToCheck) {
       assert.ok(fs.existsSync(rPath), `Route file ${rPath} must exist`);
       const content = fs.readFileSync(rPath, 'utf-8');
-      assert.ok(content.includes('requireAdmin()'), `Route ${path.basename(rPath)} must invoke requireAdmin()`);
+      assert.ok(/requireAdmin\s*\(/.test(content) || /requireAdminPermission\s*\(/.test(content), `Route ${path.basename(rPath)} must invoke a server-side Admin authorization guard`);
     }
   });
 
