@@ -8,7 +8,7 @@ const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const tsxCli = path.join(projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 
 function run(command, args, label, options = {}) {
-  console.log(`\n[Netlify release gate] ${label}`);
+  console.log(`\n[Release prebuild gate] ${label}`);
   const result = spawnSync(command, args, {
     cwd: projectRoot,
     env: process.env,
@@ -69,16 +69,23 @@ const exactNetlifyBetaBuild =
   process.env.CONTEXT === 'production' &&
   process.env.BRANCH === betaBranch;
 
-if (!exactNetlifyBetaBuild) {
-  console.log('[Netlify release gate] Offline tests and dependency audits are skipped outside the dedicated public Beta production branch.');
+const exactVercelReleasePreview =
+  process.env.VERCEL === '1' &&
+  process.env.VERCEL_ENV === 'preview' &&
+  process.env.VERCEL_GIT_COMMIT_REF === betaBranch;
+
+if (!exactNetlifyBetaBuild && !exactVercelReleasePreview) {
+  console.log('[Release prebuild gate] Offline tests and dependency audits are skipped outside the exact public Beta branch deployment.');
   process.exit(0);
 }
 
-console.log('[Netlify release gate] Exact release Beta branch detected. Only synthetic fixtures and sanitized test credentials are used.');
+console.log(
+  `[Release prebuild gate] Exact ${exactNetlifyBetaBuild ? 'Netlify Beta' : 'Vercel release Preview'} branch detected. Only synthetic fixtures and sanitized test credentials are used.`,
+);
 run(process.execPath, [tsxCli, 'test/make-sample-images.ts'], 'Generate synthetic image fixtures');
 run(process.execPath, [tsxCli, 'test/make-sample-files.ts'], 'Generate synthetic document fixtures');
 run(process.execPath, ['scripts/run-tests.mjs'], 'Run complete sanitized offline regression suite');
 assertAuditClean('Full dependency audit', ['audit', '--json']);
 assertAuditClean('Production dependency audit', ['audit', '--omit=dev', '--json']);
 
-console.log('\n[Netlify release gate] PASS: offline regression suites and both dependency audits completed cleanly.');
+console.log('\n[Release prebuild gate] PASS: offline regression suites and both dependency audits completed cleanly.');
