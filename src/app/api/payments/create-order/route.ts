@@ -10,6 +10,7 @@ import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getPlan, isPurchaseablePlan } from '@/lib/planCatalog';
 import { fulfillPaymentOrder } from '@/lib/payments/subscriptionFulfillment';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { isPaymentCheckoutAllowed } from '@/lib/payments/cryptoConfig';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -22,6 +23,20 @@ export async function POST(req: Request) {
 
   if (errorResponse) {
     return errorResponse;
+  }
+
+  // Preview uses the isolated Staging database. Never accept real payments
+  // or create payment orders on any Preview deployment.
+  if (!isPaymentCheckoutAllowed()) {
+    return secureJsonResponse(
+      {
+        success: false,
+        code: 'CHECKOUT_DISABLED_IN_PREVIEW',
+        error: 'Paid checkout is disabled in Preview. Do not send cryptocurrency to a test environment.',
+      },
+      { status: 503 },
+      requestId,
+    );
   }
 
   try {

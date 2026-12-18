@@ -45,6 +45,18 @@ export interface InternationalCryptoConfig {
   methods: Record<CryptoPaymentMethodId, CryptoPaymentMethodInfo>;
 }
 
+/**
+ * Payment orders must never be created from a Vercel Preview deployment.
+ * Preview deployments use the Staging database; accepting real crypto deposits
+ * there could credit a test account instead of the buyer's Production account.
+ * Local offline tests and the Production environment retain their existing policy.
+ */
+export function isPaymentCheckoutAllowed(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return env.VERCEL_ENV !== 'preview';
+}
+
 /** Official contract identifiers for validation */
 export const OFFICIAL_CONTRACTS = {
   APTOS_USDT_METADATA:
@@ -109,7 +121,7 @@ export function isValidEvmAddress(address: string): boolean {
  */
 export function getMissingPaymentEnvVars(methodId: CryptoPaymentMethodId): string[] {
   const missing: string[] = [];
-  const globalEnabled = stripEnv(process.env.CRYPTO_PAYMENTS_ENABLED).toLowerCase() === 'true';
+  const globalEnabled = isPaymentCheckoutAllowed() && stripEnv(process.env.CRYPTO_PAYMENTS_ENABLED).toLowerCase() === 'true';
   if (!globalEnabled) missing.push('CRYPTO_PAYMENTS_ENABLED');
 
   switch (methodId) {
@@ -261,6 +273,7 @@ export const CHECKOUT_PAYMENT_METHODS: CryptoSelectorOption[] = [
  */
 export function getInternationalCryptoConfig(): InternationalCryptoConfig {
   const globalCryptoEnabled =
+    isPaymentCheckoutAllowed() &&
     stripEnv(process.env.CRYPTO_PAYMENTS_ENABLED).toLowerCase() === 'true';
 
   const tronAddress = stripEnv(process.env.USDT_TRC20_ADDRESS);
