@@ -273,13 +273,32 @@ function runTests() {
   console.log('======================================================\n');
 
   if (failedCount > 0) {
-    console.error('❌ Failed Test Suites:\n');
-    for (const fail of failedSuites) {
-      console.error(`--- ${fail.suite} ---`);
-      if (fail.stdout) console.error(fail.stdout);
-      if (fail.stderr) console.error(fail.stderr);
-      console.error('------------------------------------------------------\n');
-    }
+    const failureReport = failedSuites.map((fail) => {
+      const combined = [fail.stdout, fail.stderr].filter(Boolean).join('\n').trim();
+      const diagnosticLines = combined
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) =>
+          /AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:|at .*test\//i.test(line)
+        )
+        .slice(0, 12);
+      return {
+        suite: fail.suite,
+        diagnostics: diagnosticLines.length > 0
+          ? diagnosticLines.join(' | ').slice(0, 1800)
+          : combined.slice(0, 1800).replace(/\s+/g, ' '),
+      };
+    });
+
+    // Keep the complete suite list readable in hosted build logs. Full raw
+    // stdout/stderr is intentionally omitted here to avoid the provider log
+    // truncating later failures and the final audit status.
+    console.error(`FAILED_TEST_SUMMARY=${JSON.stringify({
+      total: suitesToRun.length,
+      passed: passedCount,
+      failed: failedCount,
+      failures: failureReport,
+    })}`);
     process.exitCode = 1;
     return;
   } else {
