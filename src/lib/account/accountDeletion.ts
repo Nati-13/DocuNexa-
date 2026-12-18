@@ -438,7 +438,7 @@ async function executeUserDataCleanupStages(params: {
       .in('conversation_id', convBatch);
 
     if (redactChatErr) {
-      throw new Error(`Failed to redact support chat messages: ${redactChatErr.message}`);
+      throw new Error(`Failed to redact customer support chat messages: ${redactChatErr.message}`);
     }
   }
 
