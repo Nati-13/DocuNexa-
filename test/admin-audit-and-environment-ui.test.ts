@@ -19,7 +19,7 @@ assert.ok(settingsPage.includes('Not verified by this page'));
 assert.ok(!settingsPage.includes('setOverview(json)'));
 assert.ok(!settingsPage.includes('>CONFIGURED</td>'));
 
-assert.ok(environmentRoute.includes('await requireAdmin()'));
+assert.ok(environmentRoute.includes("await requireAdminPermission('settings.environment.view')") || environmentRoute.includes('await requireAdmin()'));
 assert.ok(environmentRoute.includes('failClosedOnUnavailable: true'));
 assert.ok(environmentRoute.includes('SUPABASE_SECRET_KEY'));
 assert.ok(environmentRoute.includes('SUPABASE_SERVICE_ROLE_KEY'));

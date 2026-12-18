@@ -92,7 +92,7 @@ assert.equal(page.includes('GlobeVisualization'), false);
 assert.ok(api.includes('await requireAdmin()'));
 assert.ok(api.includes('getAnalyticsSummary(rangeDays)'));
 assert.ok(api.includes("rateLimitAction: 'admin-analytics'"));
-assert.ok(adminLayout.includes('isUserAdmin(profile.id)'));
+assert.ok(adminLayout.includes('getAdminMembership(profile.id)'));
 assert.ok(adminLayout.includes("redirect('/login?redirect=/admin')"));
 assert.ok(tracker.includes('const countryList: CountryStat[]'));
 assert.ok(tracker.includes('countryCode: code'));
