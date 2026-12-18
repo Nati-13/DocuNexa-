@@ -112,6 +112,10 @@ export default async function RootLayout({
   const user = await getCurrentUser();
   const isAdFree = isUserAdFree(user?.plan, (user as any)?.subscription_expires_at);
 
+  const isPublicBetaPreview =
+    process.env.VERCEL_ENV === 'preview' &&
+    process.env.VERCEL_GIT_COMMIT_REF === 'release/phase8-integration-preview';
+
   const rootJsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -171,6 +175,26 @@ export default async function RootLayout({
           subscription_started_at: (user as any)?.subscription_started_at || null,
           created_at: user.created_at 
         } : null}>
+          {isPublicBetaPreview && (
+            <div
+              role="status"
+              aria-label="Public Beta Preview notice"
+              className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"
+            >
+              <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-1 text-center text-xs sm:flex-row sm:gap-2">
+                <strong className="font-bold">Public Beta Preview</strong>
+                <span>
+                  Test-only environment: accounts and data are separate from the live site. Paid checkout is disabled; do not send cryptocurrency here.
+                </span>
+                <a
+                  href="https://docunexa.pro.et"
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Open live site
+                </a>
+              </div>
+            </div>
+          )}
           <Navbar />
           <ScrollProgress />
           <div id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
