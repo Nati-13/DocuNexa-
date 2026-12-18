@@ -1,5 +1,5 @@
 name: DocuNexa Hosted Runner Probe
-# Re-triggered on 2026-12-09 to isolate GitHub-hosted runner allocation.
+# Re-triggered on 2026-12-18 to isolate GitHub-hosted runner allocation after empty-step failures.
 
 on:
   push:
