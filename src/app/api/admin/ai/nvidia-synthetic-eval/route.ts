@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     await requireOwner();
 
     // Do not consume or forward caller-provided content to NVIDIA.
-    if (Number(req.headers.get('content-length') || '0') > 0) {
+    if (req.body !== null || Number(req.headers.get('content-length') || '0') > 0) {
       return secureJsonResponse(
         { success: false, error: 'This synthetic check does not accept request content.' },
         { status: 400 },
