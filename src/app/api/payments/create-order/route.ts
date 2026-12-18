@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       {
         success: false,
         code: 'CHECKOUT_DISABLED_IN_PREVIEW',
-        error: 'Paid checkout is disabled in Preview. Do not send cryptocurrency to a test environment.',
+        error: 'Paid checkout is disabled in Preview/Beta. Do not send cryptocurrency to a test environment.',
       },
       { status: 503 },
       requestId,

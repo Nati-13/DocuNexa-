@@ -9,6 +9,11 @@ assert.equal(
   'All Vercel Preview deployments must reject paid checkout because they use Staging data.',
 );
 assert.equal(
+  isPaymentCheckoutAllowed({ DOCUNEXA_PUBLIC_BETA_MODE: 'true', CONTEXT: 'production' }),
+  false,
+  'The public Netlify Beta must reject checkout even though Netlify labels its main deploy production.',
+);
+assert.equal(
   isPaymentCheckoutAllowed({ VERCEL_ENV: 'production' }),
   true,
   'This Preview-only guard must not disable the Production checkout environment.',

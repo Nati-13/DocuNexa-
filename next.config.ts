@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 import path from "path";
 import { buildContentSecurityPolicy } from "./src/lib/security/csp";
+import { isDocuNexaPublicBetaMode } from "./src/lib/security/deploymentContext";
+
+const isPublicBetaBuild = isDocuNexaPublicBetaMode();
 
 const isStagingBuild = process.env.DOCUNEXA_ACTIVE_ENV === 'staging';
 
@@ -68,6 +71,9 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: buildContentSecurityPolicy(process.env.NEXT_PUBLIC_SUPABASE_URL),
           },
+          ...(isPublicBetaBuild
+            ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+            : []),
         ],
       },
     ];

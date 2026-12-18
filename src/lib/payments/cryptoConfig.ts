@@ -21,6 +21,8 @@
  *  4. Screenshot-based user claims are strictly rejected; payment requires server-to-server confirmation.
  */
 
+import { isDocuNexaPublicBetaMode } from '@/lib/security/deploymentContext';
+
 export type CryptoPaymentMethodId =
   | 'polygon_usdt'
   | 'aptos_usdt'
@@ -46,15 +48,13 @@ export interface InternationalCryptoConfig {
 }
 
 /**
- * Payment orders must never be created from a Vercel Preview deployment.
- * Preview deployments use the Staging database; accepting real crypto deposits
- * there could credit a test account instead of the buyer's Production account.
- * Local offline tests and the Production environment retain their existing policy.
+ * Paid checkout is blocked on all Vercel Previews and on an explicitly
+ * configured public Beta host. Those environments use isolated Staging data.
  */
 export function isPaymentCheckoutAllowed(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return env.VERCEL_ENV !== 'preview';
+  return env.VERCEL_ENV !== 'preview' && !isDocuNexaPublicBetaMode(env);
 }
 
 /** Official contract identifiers for validation */

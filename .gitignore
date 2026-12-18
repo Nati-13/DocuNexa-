@@ -46,5 +46,6 @@ backups/
 supabase/.temp/
 .agents/
 .vercel
+.netlify/
 .env*
 .originkit/

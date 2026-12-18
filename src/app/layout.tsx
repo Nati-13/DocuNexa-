@@ -15,6 +15,7 @@ import { CookieConsentBanner } from '@/components/legal/CookieConsentBanner';
 import { FloatingSupportButton } from '@/components/layout/FloatingSupportButton';
 import { ScrollProgress } from '@/components/ui/ScrollProgress';
 import { BackToTop } from '@/components/ui/BackToTop';
+import { isDocuNexaPublicBetaMode } from '@/lib/security/deploymentContext';
 
 const fraunces = Fraunces({
   subsets: ['latin'],
@@ -47,6 +48,9 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://docunexa.pro.et/',
   },
+  robots: isDocuNexaPublicBetaMode()
+    ? { index: false, follow: false, noarchive: true, nosnippet: true }
+    : undefined,
   keywords: [
     'DocuNexa',
     'PDF tools',
@@ -112,9 +116,7 @@ export default async function RootLayout({
   const user = await getCurrentUser();
   const isAdFree = isUserAdFree(user?.plan, (user as any)?.subscription_expires_at);
 
-  const isPublicBetaPreview =
-    process.env.VERCEL_ENV === 'preview' &&
-    process.env.VERCEL_GIT_COMMIT_REF === 'release/phase8-integration-preview';
+  const isPublicBetaPreview = isDocuNexaPublicBetaMode();
 
   const rootJsonLd = {
     '@context': 'https://schema.org',

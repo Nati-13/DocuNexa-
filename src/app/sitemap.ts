@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 import { ALL_TOOLS } from '@/config/tools';
+import { isDocuNexaPublicBetaMode } from '@/lib/security/deploymentContext';
 
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
@@ -7,6 +8,8 @@ const CANONICAL_BASE = 'https://docunexa.pro.et';
 const RELEASE_DATE = new Date('2026-12-04T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  if (isDocuNexaPublicBetaMode()) return [];
+
   const lastModified = RELEASE_DATE;
 
   const corePages: MetadataRoute.Sitemap = [
