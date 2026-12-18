@@ -1,5 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
 import { metadata as aboutMeta } from '../src/app/about/page';
@@ -353,6 +356,12 @@ async function runTrustLegalAudit() {
   // --------------------------------------------------
   console.log('\n--- 6. SITEMAP & ROBOTS TRUST PAGES INTEGRATION ---');
 
+  const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  const previousVercelEnv = process.env.VERCEL_ENV;
+  const previousVercelBranch = process.env.VERCEL_GIT_COMMIT_REF;
+  process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'false';
+  process.env.VERCEL_ENV = 'production';
+  process.env.VERCEL_GIT_COMMIT_REF = 'main';
   const sitemapItems = sitemap();
   const sitemapUrls = new Set(sitemapItems.map((item) => item.url));
 
@@ -384,6 +393,12 @@ async function runTrustLegalAudit() {
   );
 
   const robotsData = robots();
+  if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = previousVercelEnv;
+  if (previousVercelBranch === undefined) delete process.env.VERCEL_GIT_COMMIT_REF;
+  else process.env.VERCEL_GIT_COMMIT_REF = previousVercelBranch;
   const rule = Array.isArray(robotsData.rules) ? robotsData.rules[0] : robotsData.rules;
   const allowList = Array.isArray(rule?.allow) ? rule.allow : [rule?.allow];
   assert(

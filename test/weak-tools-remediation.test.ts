@@ -31,7 +31,7 @@ async function runWeakToolsRemediationAudit() {
   const splitEngineSource = readFileSync('src/lib/pdfEngine.ts', 'utf8');
   assert(
     'Split route rejects malformed page-range input',
-    splitRouteSource.includes('Invalid page range') && !splitRouteSource.includes('const validRanges = parsedRanges.length > 0 ? parsedRanges :'),
+    splitRouteSource.includes('parsePdfPageRanges(rangeInput, totalPages)') && splitRouteSource.includes('if (!validation.valid) throw new Error(validation.error)'),
     'Malformed user input can no longer silently export page one'
   );
   assert(
@@ -83,7 +83,19 @@ async function runWeakToolsRemediationAudit() {
     `Public tools count: ${publicTools.length} (43 public tools expected)`
   );
 
+  const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  const previousVercelEnv = process.env.VERCEL_ENV;
+  const previousVercelBranch = process.env.VERCEL_GIT_COMMIT_REF;
+  process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'false';
+  process.env.VERCEL_ENV = 'production';
+  process.env.VERCEL_GIT_COMMIT_REF = 'main';
   const sitemapItems = sitemap();
+  if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = previousVercelEnv;
+  if (previousVercelBranch === undefined) delete process.env.VERCEL_GIT_COMMIT_REF;
+  else process.env.VERCEL_GIT_COMMIT_REF = previousVercelBranch;
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert(
     'Redact PDF Strictly Excluded From Public Sitemap',

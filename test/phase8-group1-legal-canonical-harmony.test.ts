@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import nextConfig from '../next.config';
 import { PLAN_CATALOG } from '../src/lib/planCatalog';
 import { ALL_LEGAL_LINKS } from '../src/components/legal/LegalPageLayout';
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 console.log('--- RUNNING PHASE 8 GROUP 1 LEGAL & CANONICAL HARMONY TESTS ---');
 
