@@ -12,7 +12,7 @@ const testRequire = createRequire(resolve(process.cwd(), 'test/server-only-test-
 assert.match(runner, /--require[\s\S]*server-only-empty-loader\.cjs/);
 assert.match(runner, /--import[\s\S]*register-test-server-only-loader\.mjs/);
 assert.match(runner, /const testOnlyLoader = '\.\/scripts\/register-test-server-only-loader\.mjs';/);
-assert.match(runner, /const tsxCli = '\.\/node_modules\/tsx\/dist\/cli\.mjs';/);
+assert.match(runner, /const tsxRegister = 'tsx';/);
 assert.match(registerLoader, /register\(new URL\('\.\/server-only-empty-loader\.mjs', import\.meta\.url\)/);
 assert.match(resolveLoader, /specifier === 'server-only'/);
 assert.match(resolveLoader, /shortCircuit: true/);
