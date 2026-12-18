@@ -11,7 +11,12 @@ try {
   delete process.env.VERCEL_ENV;
   delete process.env.VERCEL_GIT_COMMIT_REF;
   const betaRobots = robots();
-  assert.ok(JSON.stringify(betaRobots.rules).includes('"disallow":"/"'));
+  const betaRule = betaRobots.rules.find((rule) => rule.userAgent === '*');
+  const betaDisallow = betaRule?.disallow;
+  assert.ok(
+    betaDisallow === '/' || (Array.isArray(betaDisallow) && betaDisallow.includes('/')),
+    'Beta robots.txt must disallow all crawlers regardless of Next.js string/array representation.',
+  );
   assert.deepEqual(await sitemap(), []);
 
   process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'false';

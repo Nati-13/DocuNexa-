@@ -20,6 +20,7 @@ All license identifiers below were verified directly against `package.json`, `no
 | `@supabase/ssr` | `0.12.7` | `MIT` | Verified (`LICENSE` present) | Server/SSR Supabase auth & cookies |
 | `@supabase/supabase-js` | `2.117.2` | `MIT` | Verified (`LICENSE` present) | Supabase auth & database client |
 | `@types/qrcode` | `1.5.6` | `MIT` | Verified (`LICENSE` present) | TypeScript definitions for `qrcode` |
+| `three` | `0.187.0` | `MIT` | Verified (`package-lock.json`; package metadata declares MIT) | 3D globe and visual analytics rendering |
 | `d3-geo` | `3.1.2` | `ISC` | Verified (`package-lock.json`; package metadata declares ISC) | Spherical-coordinate and geographic projection calculations |
 | `docx` | `9.7.1` | `MIT` | Verified (`LICENSE` present) | Client-side DOCX generation |
 | `jszip` | `3.10.2` | `(MIT OR GPL-3.0-or-later)` | Verified (`LICENSE.markdown` present; MIT elected) | Client-side ZIP archive bundling |
