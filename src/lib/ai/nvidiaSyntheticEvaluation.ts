@@ -66,7 +66,7 @@ export async function runNvidiaSyntheticEvaluation(
     throw new NvidiaSyntheticEvaluationError('NVIDIA_API_KEY is not configured in this Preview environment.', 503);
   }
 
-  const baseUrl = env.NVIDIA_API_BASE_URL?.trim().replace(/\\/+$/, '');
+  const baseUrl = env.NVIDIA_API_BASE_URL?.trim();
   if (baseUrl !== NVIDIA_SYNTHETIC_EVAL_BASE_URL) {
     throw new NvidiaSyntheticEvaluationError('The NVIDIA synthetic check requires the approved NVIDIA API Catalog trial endpoint.', 503);
   }
