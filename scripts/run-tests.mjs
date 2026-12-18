@@ -240,6 +240,8 @@ function runTests() {
     process.stdout.write(`⏳ ${progress} Running ${suiteName}... `);
 
     const result = spawnSync(process.execPath, [
+      '--require',
+      './scripts/server-only-empty-loader.cjs',
       '--import',
       testOnlyLoader,
       tsxCli,

@@ -9,6 +9,7 @@ const resolveLoader = readFileSync(resolve(process.cwd(), 'scripts/server-only-e
 const serverModule = readFileSync(resolve(process.cwd(), 'src/lib/supabase/server.ts'), 'utf8');
 const testRequire = createRequire(resolve(process.cwd(), 'test/server-only-test-loader.test.ts'));
 
+assert.match(runner, /--require[\s\S]*server-only-empty-loader\.cjs/);
 assert.match(runner, /--import[\s\S]*register-test-server-only-loader\.mjs/);
 assert.match(runner, /const testOnlyLoader = '\.\/scripts\/register-test-server-only-loader\.mjs';/);
 assert.match(runner, /const tsxCli = '\.\/node_modules\/tsx\/dist\/cli\.mjs';/);
@@ -17,6 +18,7 @@ assert.match(resolveLoader, /specifier === 'server-only'/);
 assert.match(resolveLoader, /shortCircuit: true/);
 assert.match(registerLoader, /Module\._resolveFilename/);
 assert.match(registerLoader, /server-only-empty-loader\.cjs/);
+assert.match(readFileSync(resolve(process.cwd(), 'scripts/server-only-empty-loader.cjs'), 'utf8'), /Module\._resolveFilename/);
 assert.match(readFileSync(resolve(process.cwd(), 'scripts/server-only-empty-loader.cjs'), 'utf8'), /module\.exports = \{\}/);
 assert.deepEqual(testRequire('server-only'), {});
 assert.doesNotMatch(runner, /process\.exit\(/);
