@@ -119,6 +119,7 @@ export const TEST_SUITES = [
   'test/grade10-hierarchy-correction.test.ts',
   'test/grade10-information-acceptance.test.ts',
   'test/ai-model-routing.test.ts',
+  'test/nvidia-synthetic-evaluation.test.ts',
   'test/ai-gateway.test.ts',
   'test/website-support-chat-api.test.ts',
   'test/support-offline-guide.test.ts',
