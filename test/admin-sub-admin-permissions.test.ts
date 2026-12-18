@@ -61,6 +61,7 @@ assert.match(migration, /grant select, insert, update, delete on table public\.a
 assert.match(nvidiaSyntheticRoute, /await requireOwner\(\)/);
 assert.match(nvidiaSyntheticRoute, /maxRequests: 1/);
 assert.match(nvidiaSyntheticRoute, /content-length/);
+assert.match(nvidiaSyntheticRoute, /req\.body !== null/);
 assert.match(nvidiaSyntheticHelper, /env\.VERCEL_ENV === 'preview'/);
 assert.match(nvidiaSyntheticHelper, /env\.VERCEL_GIT_COMMIT_REF === EVALUATION_BRANCH/);
 assert.match(nvidiaSyntheticHelper, /NVIDIA_SYNTHETIC_EVAL_MARKER/);
