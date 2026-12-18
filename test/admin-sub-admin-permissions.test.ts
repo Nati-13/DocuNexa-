@@ -38,6 +38,10 @@ const auth = readFileSync(resolve(process.cwd(), 'src/lib/admin/auth.ts'), 'utf8
 const managementApi = readFileSync(resolve(process.cwd(), 'src/app/api/admin/sub-admins/route.ts'), 'utf8');
 const ownerPage = readFileSync(resolve(process.cwd(), 'src/app/admin/sub-admins/page.tsx'), 'utf8');
 const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261217155222_owner_managed_sub_admins.sql'), 'utf8');
+const nvidiaSyntheticRoute = readFileSync(resolve(process.cwd(), 'src/app/api/admin/ai/nvidia-synthetic-eval/route.ts'), 'utf8');
+const nvidiaSyntheticHelper = readFileSync(resolve(process.cwd(), 'src/lib/ai/nvidiaSyntheticEvaluation.ts'), 'utf8');
+const settingsPage = readFileSync(resolve(process.cwd(), 'src/app/admin/settings/page.tsx'), 'utf8');
+const settingsLayout = readFileSync(resolve(process.cwd(), 'src/app/admin/settings/layout.tsx'), 'utf8');
 
 assert.match(auth, /export async function requireOwner/);
 assert.match(auth, /export async function requireAdminPermission/);
@@ -53,6 +57,16 @@ assert.match(migration, /role text not null default 'owner'/);
 assert.match(migration, /permissions jsonb not null default/);
 assert.match(migration, /revoke all on table public\.admin_users from anon, authenticated/i);
 assert.match(migration, /grant select, insert, update, delete on table public\.admin_users to service_role/i);
+
+assert.match(nvidiaSyntheticRoute, /await requireOwner\(\)/);
+assert.match(nvidiaSyntheticRoute, /maxRequests: 1/);
+assert.match(nvidiaSyntheticRoute, /content-length/);
+assert.match(nvidiaSyntheticHelper, /env\.VERCEL_ENV === 'preview'/);
+assert.match(nvidiaSyntheticHelper, /env\.VERCEL_GIT_COMMIT_REF === EVALUATION_BRANCH/);
+assert.match(nvidiaSyntheticHelper, /NVIDIA_SYNTHETIC_EVAL_MARKER/);
+assert.match(settingsPage, /environmentName === 'preview'/);
+assert.match(settingsPage, /api\/admin\/ai\/nvidia-synthetic-eval/);
+assert.match(settingsLayout, /AdminPermissionGate permission="settings\.environment\.view"/);
 
 console.log('PASS: Owners retain all permissions; Sub-admin permissions are least-privilege and grantable only from the safe catalog.');
 console.log('PASS: Owner-only actions cannot be assigned, inactive memberships are denied, and Sub-admin lifecycle routes are Owner-protected.');
