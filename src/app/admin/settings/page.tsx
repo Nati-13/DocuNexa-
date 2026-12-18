@@ -5,6 +5,7 @@ import {
   Settings,
   ShieldCheck,
   Server,
+  Sparkles,
   Key,
   CreditCard,
   Tv,
@@ -28,6 +29,14 @@ type EnvironmentCheck = {
   security: string;
 };
 
+type NvidiaSyntheticEvaluationView = {
+  provider: string;
+  model: string;
+  markerConfirmed: true;
+  latencyMs: number;
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+};
+
 export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [environmentChecks, setEnvironmentChecks] = useState<EnvironmentCheck[]>([]);
@@ -35,6 +44,9 @@ export default function AdminSettingsPage() {
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [environmentError, setEnvironmentError] = useState<string | null>(null);
   const [publicPrivilegedKeys, setPublicPrivilegedKeys] = useState<string[]>([]);
+  const [nvidiaEvalLoading, setNvidiaEvalLoading] = useState(false);
+  const [nvidiaEvalResult, setNvidiaEvalResult] = useState<NvidiaSyntheticEvaluationView | null>(null);
+  const [nvidiaEvalError, setNvidiaEvalError] = useState<string | null>(null);
 
   // Password Rotation State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -69,6 +81,28 @@ export default function AdminSettingsPage() {
   useEffect(() => {
     fetchSettings();
   }, []);
+
+  const runNvidiaSyntheticCheck = async () => {
+    setNvidiaEvalLoading(true);
+    setNvidiaEvalError(null);
+    setNvidiaEvalResult(null);
+    try {
+      // No body is sent. The server owns the fixed synthetic prompt.
+      const res = await fetch('/api/admin/ai/nvidia-synthetic-eval', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.success !== true || !data?.evaluation) {
+        throw new Error(data?.error || 'NVIDIA synthetic evaluation is unavailable.');
+      }
+      setNvidiaEvalResult(data.evaluation as NvidiaSyntheticEvaluationView);
+    } catch (error: any) {
+      setNvidiaEvalError(error?.message || 'NVIDIA synthetic evaluation could not be completed.');
+    } finally {
+      setNvidiaEvalLoading(false);
+    }
+  };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -341,6 +375,46 @@ export default function AdminSettingsPage() {
           </table>
         </div>
       </div>
+
+      {environmentName === 'preview' && (
+        <section className="p-6 sm:p-8 rounded-md bg-surface border border-border shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+                <Sparkles size={18} className="text-brand" />
+                NVIDIA API Catalog — Synthetic Preview Check
+              </h2>
+              <p className="text-xs text-muted max-w-2xl">
+                Owner-only connectivity test. It sends one fixed synthetic marker to NVIDIA, never visitor messages or documents, and does not enable website support or document AI.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={runNvidiaSyntheticCheck}
+              disabled={nvidiaEvalLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-brand-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+            >
+              {nvidiaEvalLoading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {nvidiaEvalLoading ? 'Testing NVIDIA…' : 'Run synthetic check'}
+            </button>
+          </div>
+          <p className="text-[11px] text-muted">
+            Runs only on this release Preview branch, requires a separate Sensitive Preview key and explicit test switches, and is limited to one attempt per 15 minutes.
+          </p>
+          {nvidiaEvalError && (
+            <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+              {nvidiaEvalError}
+            </div>
+          )}
+          {nvidiaEvalResult && (
+            <div role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 space-y-1">
+              <div className="font-bold flex items-center gap-2"><CheckCircle2 size={14} /> NVIDIA synthetic response confirmed</div>
+              <div>Model: <span className="font-mono">{nvidiaEvalResult.model}</span></div>
+              <div>Latency: {nvidiaEvalResult.latencyMs} ms · Tokens: {nvidiaEvalResult.usage.totalTokens} ({nvidiaEvalResult.usage.promptTokens} in / {nvidiaEvalResult.usage.completionTokens} out)</div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Operational Constants */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
