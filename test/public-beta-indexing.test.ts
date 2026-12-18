@@ -17,14 +17,14 @@ try {
     betaDisallow === '/' || (Array.isArray(betaDisallow) && betaDisallow.includes('/')),
     'Beta robots.txt must disallow all crawlers regardless of Next.js string/array representation.',
   );
-  assert.deepEqual(await sitemap(), []);
+  assert.deepEqual(sitemap(), []);
 
   process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'false';
   process.env.VERCEL_ENV = 'production';
   process.env.VERCEL_GIT_COMMIT_REF = 'main';
   const productionRobots = robots();
   assert.ok(JSON.stringify(productionRobots.rules).includes('"/tools"'));
-  assert.ok((await sitemap()).length > 0);
+  assert.ok(sitemap().length > 0);
 } finally {
   if (previousBeta === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
   else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBeta;

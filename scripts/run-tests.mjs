@@ -293,12 +293,10 @@ function runTests() {
     // Keep the complete suite list readable in hosted build logs. Full raw
     // stdout/stderr is intentionally omitted here to avoid the provider log
     // truncating later failures and the final audit status.
-    console.error(`FAILED_TEST_SUMMARY=${JSON.stringify({
-      total: suitesToRun.length,
-      passed: passedCount,
-      failed: failedCount,
-      failures: failureReport,
-    })}`);
+    console.error('FAILED_TEST_SUMMARY ' + passedCount + '/' + suitesToRun.length + ' passed; ' + failedCount + ' failed');
+    for (const failure of failureReport) {
+      console.error('FAILED_TEST_SUITE ' + failure.suite + ' :: ' + failure.diagnostics.slice(0, 520));
+    }
     process.exitCode = 1;
     return;
   } else {
