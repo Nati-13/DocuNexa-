@@ -327,7 +327,7 @@ for (const malformed of ['', '1-', '2-1', '0-2', '1-6', '1,,3', 'abc']) {
     `Split PDF must reject invalid/out-of-document range: ${malformed}`,
   );
 }
-const splitProcessValidation = universalProcessSource.indexOf('const disabledReason = getDisabledReason()');
+const splitProcessValidation = universalProcessSource.indexOf('if (getDisabledReason()) return;');
 const splitQuotaCheck = universalProcessSource.indexOf('assertToolExecutionAccess(');
 assert.ok(
   splitProcessValidation >= 0 && splitQuotaCheck > splitProcessValidation,
