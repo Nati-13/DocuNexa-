@@ -29,7 +29,7 @@ assert.doesNotMatch(create, /const \{ data: existingCoupon \} = await admin/);
 assert.doesNotMatch(item, /if \(fetchErr \|\| !existingCoupon\)/);
 
 assert.match(create, /parseOptionalIsoDate\(body\?\.startsAt\)/);
-assert.match(create, /typeof body\?\.active !== 'boolean'/);
+assert.match(create, /typeof body\.active !== 'boolean'/);
 assert.match(create, /parsePositiveIntegerOrNull\(body\?\.maxRedemptions\)/);
 assert.doesNotMatch(create, /Boolean\(body\.active\)/);
 assert.doesNotMatch(create, /parseInt\(body\.maxRedemptionsPerUser, 10\)/);

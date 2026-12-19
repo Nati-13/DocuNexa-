@@ -1276,7 +1276,7 @@ function createTestMockServerClient(options: {
     assert.equal(okRes.success, true);
 
     const persistedManifest = deletionRequests[0]?.cleanup_manifest;
-    assert.ok(isTrustworthyCleanupManifest(persistedManifest, 'usr_mock_123'));
+    assert.ok(isTrustworthyCleanupManifest(persistedManifest, 'usr_mock_123'), 'Persisted cleanup manifest must be complete and target the deleting user: ' + JSON.stringify(persistedManifest));
     assert.deepEqual(persistedManifest.ticketIds, ['tkt_a_1']);
     assert.deepEqual(persistedManifest.directConversationIds, ['conv_direct_a']);
     assert.deepEqual(persistedManifest.ticketConversationIds, ['conv_ticket_only_a']);

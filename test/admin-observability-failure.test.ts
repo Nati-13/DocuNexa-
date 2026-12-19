@@ -29,16 +29,18 @@ async function run() {
   } as any);
 
   try {
-    const summary = await getAnalyticsSummary(7);
-    assert.ok(summary && typeof summary.totalPageViews === 'number',
-      'The documented temporary memory fallback must still return a valid summary');
+    await assert.rejects(
+      () => getAnalyticsSummary(7),
+      /Persistent analytics data is temporarily unavailable/,
+      'A failed persistent analytics read must not be presented as a successful memory summary',
+    );
     assert.equal(rpcCalls.length, 1,
       'A returned Supabase query error must create an Admin monitoring event');
     assert.equal(rpcCalls[0].name, 'record_system_error_event');
     assert.equal(rpcCalls[0].args.p_error_code, 'ANALYTICS_SUMMARY_QUERY_FAILED');
     assert.equal(rpcCalls[0].args.p_route, '/api/admin/analytics');
     assert.equal(rpcCalls[0].args.p_message,
-      'The persistent analytics summary query failed; the temporary in-memory fallback was used.');
+      'The persistent analytics summary query failed; analytics were not reported as a valid empty result.');
     assert.equal(JSON.stringify(rpcCalls[0].args).includes('private database error detail'), false,
       'Raw database error text must not be stored in the analytics failure event');
   } finally {
@@ -205,7 +207,7 @@ async function run() {
     assert.doesNotMatch(source, /updatedBy:\\s*adminProfile\\.email/, label + ' must not duplicate administrator email');
   }
 
-  console.log('PASS: Supabase analytics query errors are recorded before the in-memory fallback is used.');
+  console.log('PASS: Supabase analytics query errors are recorded and fail closed instead of returning fabricated zeroed analytics.');
   console.log('PASS: Admin analytics, audit, monitoring, receipt and account-deletion failures are observable.');
   console.log('PASS: Receipt lookup remains constrained by the authenticated owner ID.');
 }

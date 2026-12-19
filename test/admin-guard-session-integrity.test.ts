@@ -29,7 +29,7 @@ assert.doesNotMatch(auth, /\n\s*\}\s*\n\s*\}\s*else\s*\{/);
 assert.doesNotMatch(layout, /\n\s*\}\s*\n\s*\}\s*else\s*\{/);
 assert.doesNotMatch(layout, /<a href="\//);
 assert.match(layout, /<Link href="\/admin"/);
-assert.match(layout, /<Link href="\/">/);
+assert.match(layout, /<Link href="\/"(?:\s|>)/);
 assert.doesNotMatch(layout, /if \(!profile\) \{\s*redirect\('\/login\?redirect=\/admin'\)/);
 
 console.log('PASS: Admin API guard distinguishes a genuine guest from profile/session service outages.');

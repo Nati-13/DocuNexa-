@@ -8,6 +8,7 @@ import { getAdminMembership } from '@/lib/admin/auth';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  let authenticatedUserId: string | null = null;
   const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-check-access',
@@ -49,6 +50,7 @@ export async function GET(req: Request) {
       return secureJsonResponse({ isAdmin: false, authenticated: false }, { status: 200 }, requestId);
     }
 
+    authenticatedUserId = user.id;
     const appMeta = user.app_metadata || {};
     if (appMeta.consent_persistence_failed === true || appMeta.registration_failed === true) {
       return secureJsonResponse({ isAdmin: false, authenticated: true }, { status: 200 }, requestId);
@@ -90,7 +92,7 @@ export async function GET(req: Request) {
       permissions: membership.permissions,
     }, { status: 200 }, requestId);
   } catch (error: any) {
-    const status = error?.statusCode === 401 || error?.statusCode === 403 ? error.statusCode : 500;
+    const status = [401, 403, 503].includes(error?.statusCode) ? error.statusCode : 500;
     if (status === 500) {
       await recordSystemError({
         source: 'api',
@@ -105,7 +107,7 @@ export async function GET(req: Request) {
     return secureJsonResponse(
       {
         isAdmin: false,
-        authenticated: false,
+        authenticated: Boolean(authenticatedUserId),
         error: status === 500 ? 'Unable to verify administrator permissions.' : (error.message || 'Access denied.'),
       },
       { status },

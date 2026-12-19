@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nextConfig from '../next.config';
 import { PLAN_CATALOG } from '../src/lib/planCatalog';
-import { ALL_LEGAL_LINKS } from '../src/components/legal/LegalPageLayout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -92,11 +91,16 @@ console.log('Test 4: Zero legacy internal links across src/');
 // Test 5: Legal Navigation Hub includes all 4 canonical policies
 console.log('Test 5: LegalPageLayout navigation hub');
 {
-  const hrefs = ALL_LEGAL_LINKS.map(l => l.href);
-  assert.ok(hrefs.includes('/privacy-policy'), 'ALL_LEGAL_LINKS must include /privacy-policy');
-  assert.ok(hrefs.includes('/terms-of-service'), 'ALL_LEGAL_LINKS must include /terms-of-service');
-  assert.ok(hrefs.includes('/refund-policy'), 'ALL_LEGAL_LINKS must include /refund-policy');
-  assert.ok(hrefs.includes('/cookie-policy'), 'ALL_LEGAL_LINKS must include /cookie-policy');
+  const legalLayoutSource = fs.readFileSync(
+    path.join(ROOT, 'src/components/legal/LegalPageLayout.tsx'),
+    'utf8',
+  );
+  for (const canonicalPath of ['/privacy-policy', '/terms-of-service', '/refund-policy', '/cookie-policy']) {
+    assert.ok(
+      legalLayoutSource.includes(`href: '${canonicalPath}'`),
+      `ALL_LEGAL_LINKS must include ${canonicalPath}`,
+    );
+  }
   console.log('✓ Test 5 Passed: LegalPageLayout links verified.');
 }
 

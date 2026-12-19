@@ -89,7 +89,7 @@ assert.ok(page.includes('aria-pressed={range === r}'));
 assert.ok(page.includes('Globe visualization unavailable'));
 assert.equal(page.includes('originkit'), false);
 assert.equal(page.includes('GlobeVisualization'), false);
-assert.ok(api.includes('await requireAdmin()'));
+assert.ok(api.includes("await requireAdminPermission('analytics.view')"));
 assert.ok(api.includes('getAnalyticsSummary(rangeDays)'));
 assert.ok(api.includes("rateLimitAction: 'admin-analytics'"));
 assert.ok(adminLayout.includes('getAdminMembership(profile!.id)'));

@@ -312,9 +312,26 @@ assert.ok(disabledReasonStart >= 0 && disabledReasonEnd > disabledReasonStart,
 const disabledReasonSource = universalToolSource.slice(disabledReasonStart, disabledReasonEnd);
 assert.ok(
   disabledReasonSource.includes("tool.id === 'split-pdf' && splitMode === 'ranges'") &&
-  disabledReasonSource.includes('parts.some((part) => part.length === 0)') &&
-  disabledReasonSource.includes('end > totalPages'),
-  'Split PDF must reject malformed or out-of-document ranges before quota is charged'
+  disabledReasonSource.includes('parsePdfPageRanges(rangeInput, totalPages)') &&
+  disabledReasonSource.includes('if (!parsedRanges.valid) return parsedRanges.error;'),
+  'Split PDF must use the shared page-range parser in its preflight validator'
+);
+assert.deepEqual(parsePdfPageRanges('1-3, 5', 5), {
+  valid: true,
+  ranges: [{ start: 1, end: 3 }, { start: 5, end: 5 }],
+});
+for (const malformed of ['', '1-', '2-1', '0-2', '1-6', '1,,3', 'abc']) {
+  assert.equal(
+    parsePdfPageRanges(malformed, 5).valid,
+    false,
+    `Split PDF must reject invalid/out-of-document range: ${malformed}`,
+  );
+}
+const splitProcessValidation = universalProcessSource.indexOf('const disabledReason = getDisabledReason()');
+const splitQuotaCheck = universalProcessSource.indexOf('assertToolExecutionAccess(');
+assert.ok(
+  splitProcessValidation >= 0 && splitQuotaCheck > splitProcessValidation,
+  'Split PDF preflight must finish before daily quota authorization is requested'
 );
 assert.ok(
   disabledReasonSource.includes("tool.id === 'organize-pdf'") &&

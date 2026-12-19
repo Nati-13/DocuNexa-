@@ -100,7 +100,7 @@ async function run() {
   assert.match(adminSupportRoute, /status: 409/);
   assert.match(adminSupportRoute, /\.select\('id, metadata'\)/);
   assert.match(adminSupportRoute, /Unable to persist the support ticket update/);
-  assert.match(adminSupportRoute, /status: persistenceFailed \? 503 : 404/);
+  assert.match(adminSupportRoute, /result.statusCode === 503 && !result.legacyFallbackEligible/);
   assert.match(adminSupportRoute, /adminNotesChanged: adminNotes !== undefined/);
   assert.doesNotMatch(adminSupportRoute, /adminEmail: adminProfile\.email/);
   assert.doesNotMatch(adminSupportRoute, /\n\s+adminNotes,\n/);

@@ -106,7 +106,7 @@ async function runTests() {
     const prompt = buildSupportChatSystemPrompt();
     assert.ok(prompt.includes('STRICT BEHAVIORAL INVARIANTS'));
     assert.ok(prompt.includes('PRICING & BILLING RESTRICTIONS'));
-    assert.ok(prompt.includes('Core PDF tools are completely free'));
+    assert.ok(prompt.includes('DocuNexa has a Free tier'));
     assert.ok(prompt.includes('/pricing'));
     assert.ok(prompt.includes('WebAssembly'));
     assert.ok(prompt.includes('<user_inquiry>'));

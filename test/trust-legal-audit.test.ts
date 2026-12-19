@@ -5,13 +5,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
-import { metadata as aboutMeta } from '../src/app/about/page';
-import { metadata as privacyPolicyMeta } from '../src/app/privacy-policy/page';
-import { metadata as termsOfServiceMeta } from '../src/app/terms-of-service/page';
-import { metadata as contactMeta } from '../src/app/contact/page';
-import { metadata as securityMeta } from '../src/app/security/page';
-import { metadata as legacyPrivacyMeta } from '../src/app/privacy/page';
-import { metadata as legacyTermsMeta } from '../src/app/terms/page';
 
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
@@ -39,12 +32,32 @@ async function runTrustLegalAudit() {
   // --------------------------------------------------
   console.log('--- 1. PUBLIC TRUST PAGES METADATA INTEGRITY ---');
 
+  function readPageMetadata(slug: string) {
+    const source = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'app', slug, 'page.tsx'),
+      'utf8',
+    );
+    const match = source.match(/export const metadata(?:\\s*:\\s*Metadata)?\\s*=\\s*\\{([\\s\\S]*?)\\n\\};/);
+    if (!match) return null;
+    const block = match[1];
+    const title = block.match(/title:\\s*(['"])(.*?)\\1/)?.[2];
+    const description = block.match(/description:\\s*(['"])([\\s\\S]*?)\\1\\s*,/)?.[2]?.trim();
+    const canonical = block.match(/canonical:\\s*(['"])(.*?)\\1/)?.[2];
+    const isNoindex = /robots:\\s*\\{[\\s\\S]*?index:\\s*false/.test(block);
+    return {
+      title,
+      description,
+      alternates: { canonical },
+      robots: isNoindex ? { index: false } : undefined,
+    };
+  }
+
   const trustPages = [
-    { name: 'About', slug: 'about', meta: aboutMeta },
-    { name: 'Privacy Policy', slug: 'privacy-policy', meta: privacyPolicyMeta },
-    { name: 'Terms of Service', slug: 'terms-of-service', meta: termsOfServiceMeta },
-    { name: 'Contact Us', slug: 'contact', meta: contactMeta },
-    { name: 'Security & Architecture', slug: 'security', meta: securityMeta },
+    { name: 'About', slug: 'about', meta: readPageMetadata('about') },
+    { name: 'Privacy Policy', slug: 'privacy-policy', meta: readPageMetadata('privacy-policy') },
+    { name: 'Terms of Service', slug: 'terms-of-service', meta: readPageMetadata('terms-of-service') },
+    { name: 'Contact Us', slug: 'contact', meta: readPageMetadata('contact') },
+    { name: 'Security & Architecture', slug: 'security', meta: readPageMetadata('security') },
   ];
 
   const titles = new Set<string>();
@@ -95,15 +108,17 @@ async function runTrustLegalAudit() {
     );
   });
 
-  // Verify legacy routes re-export canonical metadata
+  // Verify legacy routes re-export canonical metadata without importing page bundles.
+  const legacyPrivacySource = fs.readFileSync(path.join(__dirname, '..', 'src/app/privacy/page.tsx'), 'utf8');
+  const legacyTermsSource = fs.readFileSync(path.join(__dirname, '..', 'src/app/terms/page.tsx'), 'utf8');
   assert(
     '/privacy re-exports canonical metadata',
-    Boolean(legacyPrivacyMeta && (legacyPrivacyMeta.alternates as any)?.canonical === `${CANONICAL_BASE}/privacy-policy`),
+    /export\\s+\\{\\s*metadata\\s*\\}\\s+from ['"]\\.\\.\\/privacy-policy\\/page['"]/.test(legacyPrivacySource),
     'Legacy /privacy route points to canonical /privacy-policy'
   );
   assert(
     '/terms re-exports canonical metadata',
-    Boolean(legacyTermsMeta && (legacyTermsMeta.alternates as any)?.canonical === `${CANONICAL_BASE}/terms-of-service`),
+    /export\\s+\\{\\s*metadata\\s*\\}\\s+from ['"]\\.\\.\\/terms-of-service\\/page['"]/.test(legacyTermsSource),
     'Legacy /terms route points to canonical /terms-of-service'
   );
 
