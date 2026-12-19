@@ -264,6 +264,9 @@ function runTests() {
         suite,
         stdout: result.stdout,
         stderr: result.stderr,
+        exitCode: result.status,
+        signal: result.signal,
+        spawnError: result.error?.message || null,
       });
     }
   }
@@ -282,11 +285,16 @@ function runTests() {
         /AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:/i.test(line)
       ).slice(0, 12);
       const orderedDiagnostics = [...stackFrames, ...diagnosticLines];
+      const tail = lines.slice(-30).join(' | ');
       return {
         suite: fail.suite,
+        exitCode: fail.exitCode,
+        signal: fail.signal,
+        spawnError: fail.spawnError,
         diagnostics: orderedDiagnostics.length > 0
           ? orderedDiagnostics.join(' | ').slice(0, 1800)
           : combined.slice(0, 1800).replace(/\\s+/g, ' '),
+        tail: tail.slice(0, 2200),
       };
     });
 
@@ -295,7 +303,8 @@ function runTests() {
     // truncating later failures and the final audit status.
     console.error('FAILED_TEST_SUMMARY ' + passedCount + '/' + suitesToRun.length + ' passed; ' + failedCount + ' failed');
     for (const failure of failureReport) {
-      console.error('FAILED_TEST_SUITE ' + failure.suite + ' :: ' + failure.diagnostics.slice(0, 1800));
+      console.error('FAILED_TEST_SUITE ' + failure.suite + ' :: exit=' + failure.exitCode + ' signal=' + (failure.signal || 'none') + ' spawn=' + (failure.spawnError || 'none') + ' :: ' + failure.diagnostics.slice(0, 900));
+      console.error('FAILED_TEST_TAIL ' + failure.suite + ' :: ' + failure.tail);
     }
     process.exitCode = 1;
     return;
