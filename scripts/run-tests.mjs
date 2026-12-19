@@ -279,7 +279,9 @@ function runTests() {
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter((line) =>
-          /✗ \\[FAIL\\]|AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:|at .*test\\//i.test(line)
+          line.includes('✗ [FAIL]') ||
+          /AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:/i.test(line) ||
+          line.includes(' at ')
         )
         .slice(0, 12);
       return {
