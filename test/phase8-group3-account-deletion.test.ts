@@ -1379,9 +1379,11 @@ function createTestMockServerClient(options: {
       { id: 'tkt_other_1', user_id: otherUid, email: 'control@example.com', name: 'Control User', status: 'open' },
     ];
     const conversations = [
-      { id: 'conv_direct_1', user_id: targetUid, ticket_id: null },
-      { id: 'conv_ticket_1', user_id: null, ticket_id: 'tkt_nulled_1' },
-      { id: 'conv_other_1', user_id: otherUid, ticket_id: 'tkt_other_1' },
+      // The live schema requires every conversation to reference a support ticket.
+      // Keep the direct user link and the ticket-only link as separate ownership paths.
+      { id: 'conv_direct_1', user_id: targetUid, ticket_id: 'tkt_nulled_1', channel: 'web', session_id: 'recovery-direct-session', telegram_chat_id: null },
+      { id: 'conv_ticket_1', user_id: null, ticket_id: 'tkt_nulled_1', channel: 'web', session_id: 'recovery-ticket-session', telegram_chat_id: null },
+      { id: 'conv_other_1', user_id: otherUid, ticket_id: 'tkt_other_1', channel: 'web', session_id: 'control-session', telegram_chat_id: null },
     ];
     const chatMessages = [
       { id: 'mc1', conversation_id: 'conv_direct_1', sender_role: 'customer', message_text: 'Victim direct message' },
@@ -1394,7 +1396,7 @@ function createTestMockServerClient(options: {
       targetUserId: targetUid,
       ticketIds: ['tkt_nulled_1'],
       directConversationIds: ['conv_direct_1'],
-      ticketConversationIds: ['conv_ticket_1'],
+      ticketConversationIds: ['conv_direct_1', 'conv_ticket_1'],
     });
     const reqs = [
       {
