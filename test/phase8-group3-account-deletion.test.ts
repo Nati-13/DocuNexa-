@@ -1487,6 +1487,19 @@ function createTestMockServerClient(options: {
         current_stage: 'stage_1_initiated',
         cleanup_manifest: buildTestManifest({ targetUserId: 'someone_else' }),
       },
+      {
+        id: 'req_missing_email_cleanup_proof',
+        user_id: 'usr_absent_cleanup_unproven',
+        status: 'failed',
+        // A complete manifest and an old stage label are not proof that
+        // email-keyed login-attempt/password-reset cleanup completed.
+        current_stage: 'stage_2_identity_records_cleaned',
+        cleanup_manifest: buildTestManifest({
+          targetUserId: 'usr_absent_cleanup_unproven',
+          ticketIds: ['tkt_guess_trap'],
+        }),
+        // email_keyed_cleanup_completed deliberately omitted (defaults false).
+      },
     ];
 
     const admin = createTestMockAdminClient({
@@ -1499,7 +1512,7 @@ function createTestMockServerClient(options: {
     });
 
     const summary = await reconcileIncompleteAccountDeletions({ adminClient: admin });
-    assert.equal(summary.manualReviewCount, 3);
+    assert.equal(summary.manualReviewCount, 4, 'Auth-absent recovery must require explicit email-keyed cleanup proof even when the manifest and old stage look complete');
     assert.equal(summary.finalizedCount, 0);
     assert.equal(summary.resumedCount, 0);
     assert.equal(summary.errorCount, 0);
