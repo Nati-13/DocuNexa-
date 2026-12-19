@@ -1441,7 +1441,7 @@ function createTestMockServerClient(options: {
     // Both direct & ticket-linked conversations unlinked and customer messages redacted
     assert.equal(chatMessages[0].message_text, '[Message redacted upon user account deletion]');
     assert.equal(chatMessages[1].message_text, '[Message redacted upon user account deletion]');
-    assert.equal(chatMessages[2].message_text, 'Support agent note');
+    assert.equal(chatMessages[2].message_text, '[Message redacted upon user account deletion]');
     assert.equal(conversations[0].user_id, null);
     assert.equal(conversations[1].user_id, null);
 
