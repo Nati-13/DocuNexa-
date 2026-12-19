@@ -1225,7 +1225,7 @@ function createTestMockServerClient(options: {
       { id: 'tkt_other', user_id: 'usr_other_999', email: 'other@example.com', name: 'Other', status: 'open' },
     ];
     const conversations = [
-      { id: 'conv_direct_a', user_id: 'usr_mock_123', ticket_id: null, channel: 'web', session_id: 'session-direct-a', telegram_chat_id: null },
+      { id: 'conv_direct_a', user_id: 'usr_mock_123', ticket_id: 'tkt_a_1', channel: 'web', session_id: 'session-direct-a', telegram_chat_id: null },
       { id: 'conv_ticket_only_a', user_id: null, ticket_id: 'tkt_a_1', channel: 'web', session_id: 'session-ticket-a', telegram_chat_id: null },
       { id: 'conv_other', user_id: 'usr_other_999', ticket_id: 'tkt_other', channel: 'web', session_id: 'session-other', telegram_chat_id: null },
     ];
@@ -1289,7 +1289,7 @@ function createTestMockServerClient(options: {
       'After successful Auth deletion, recovery-only identifiers must be discarded from the completed ledger row.');
     assert.deepEqual(persistedManifest.ticketIds, ['tkt_a_1']);
     assert.deepEqual(persistedManifest.directConversationIds, ['conv_direct_a']);
-    assert.deepEqual(persistedManifest.ticketConversationIds, ['conv_ticket_only_a']);
+    assert.deepEqual(persistedManifest.ticketConversationIds, ['conv_direct_a', 'conv_ticket_only_a']);
     assert.deepEqual(persistedManifest.conversationIds, ['conv_direct_a', 'conv_ticket_only_a']);
     assert.equal((persistedManifest as any).email, undefined, 'Manifest must store IDs only, zero PII');
 
@@ -1321,11 +1321,11 @@ function createTestMockServerClient(options: {
       targetUserId: 'usr_mock_123',
       ticketIds: ['tkt_prior_1'],
       directConversationIds: ['conv_prior_1'],
-      ticketConversationIds: ['conv_prior_2'],
+      ticketConversationIds: ['conv_prior_1', 'conv_prior_2'],
     });
     const tickets = [{ id: 'tkt_prior_1', user_id: null, email: 'still-raw@example.com', name: 'Victim', status: 'open' }];
     const conversations = [
-      { id: 'conv_prior_1', user_id: null, ticket_id: null, channel: 'web', session_id: 'prior-session-1', telegram_chat_id: null },
+      { id: 'conv_prior_1', user_id: null, ticket_id: 'tkt_prior_1', channel: 'web', session_id: 'prior-session-1', telegram_chat_id: null },
       { id: 'conv_prior_2', user_id: null, ticket_id: 'tkt_prior_1', channel: 'web', session_id: 'prior-session-2', telegram_chat_id: null },
     ];
     const chatMessages = [
