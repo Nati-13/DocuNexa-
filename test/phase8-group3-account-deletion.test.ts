@@ -1401,7 +1401,10 @@ function createTestMockServerClient(options: {
         id: 'req_case_a_fk_nulled',
         user_id: targetUid,
         status: 'processing',
-        current_stage: 'stage_1_initiated',
+        // The explicit persisted email-keyed-cleanup flag is mandatory when Auth
+        // is already absent; without it recovery must remain manual-review-only.
+        current_stage: 'stage_2_identity_records_cleaned',
+        email_keyed_cleanup_completed: true,
         cleanup_manifest: persistedManifest,
         updated_at: new Date().toISOString(),
       },
@@ -1423,7 +1426,7 @@ function createTestMockServerClient(options: {
       adminClient: admin,
     });
 
-    assert.equal(summary.finalizedCount, 1);
+    assert.equal(summary.finalizedCount, 1, 'Test 22 may auto-finalize an Auth-absent user only after verified email-keyed cleanup: ' + JSON.stringify(summary.items));
     assert.equal(summary.errorCount, 0);
     assert.equal(summary.manualReviewCount, 0);
 
