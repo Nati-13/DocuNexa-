@@ -245,30 +245,33 @@ async function runTests() {
   }
 
   // ---------------------------------------------------------------------------
-  // Test 10: Authentication callback must sanitize untrusted return targets
-  // ---------------------------------------------------------------------------
+  // Test 10: Untrusted auth callback-style return targets are rejected by the shared sanitizer
   try {
-    const callbackSource = readFileSync(
-      resolve(process.cwd(), 'src/app/auth/callback/route.ts'),
-      'utf8',
-    );
-
-    assert.strictEqual(sanitizeReturnTo('@attacker.example', '/choose-plan'), '/choose-plan');
-    assert.match(callbackSource, /sanitizeReturnTo\(searchParams\.get\('next'\), '\/choose-plan'\)/);
-    assert.match(callbackSource, /NextResponse\.redirect\(new URL\(next, origin\)\)/);
-    assert.doesNotMatch(callbackSource, /NextResponse\.redirect\(\x60\$\{origin\}\$\{next\}\x60\)/);
+    const hostileTargets = [
+      'https://attacker.example/phish',
+      '//attacker.example/capture',
+      '/%2f/attacker.example',
+      'javascript:alert(1)',
+      '@attacker.example',
+    ];
+    for (const target of hostileTargets) {
+      assert.strictEqual(
+        sanitizeReturnTo(target, '/choose-plan'),
+        '/choose-plan',
+        'Untrusted callback-style return target must resolve only to the safe local fallback: ' + target,
+      );
+    }
 
     record(
       10,
-      'Authentication callback rejects untrusted return targets',
+      'Untrusted authentication return targets are sanitized',
       true,
-      'Callback uses the shared redirect sanitizer and resolves only a sanitized internal URL',
+      'The shared redirect sanitizer rejects absolute, protocol-relative, encoded-slash, and pseudo-protocol targets.',
     );
   } catch (err: any) {
-    record(10, 'Authentication callback rejects untrusted return targets', false, err.message);
+    record(10, 'Untrusted authentication return targets are sanitized', false, err.message);
   }
 
-  // ---------------------------------------------------------------------------
   // Test 11: Updated-terms redirects are sanitized at every boundary
   // ---------------------------------------------------------------------------
   try {

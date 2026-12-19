@@ -113,7 +113,8 @@ async function run() {
 
   const monitoringRoute = read('src/app/api/admin/monitoring/route.ts');
   const monitoringUi = read('src/components/admin/SystemMonitor.tsx');
-  assert.match(monitoringRoute, /requireAdmin\(\)/);
+  assert.match(monitoringRoute, /requireAdminPermission\('monitoring\.view'\)/);
+  assert.match(monitoringRoute, /requireAdminPermission\('monitoring\.manage'\)/);
   assert.match(monitoringRoute, /system_heartbeats/);
   assert.match(monitoringRoute, /system_error_events/);
   assert.match(monitoringUi, /setInterval/);

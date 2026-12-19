@@ -17,6 +17,7 @@ interface SupportChatPayload {
   message?: string;
   language?: string;
   [key: string]: unknown;
+  history?: unknown;
 }
 
 const FORBIDDEN_KEYS = [
@@ -118,6 +119,40 @@ export async function POST(req: NextRequest) {
     requestId,
   );
   if (bodyError) return bodyError;
+
+  // Optional UI history is bounded at ingress, but deliberately never forwarded to any model provider.
+  if (payload?.history !== undefined) {
+    if (!Array.isArray(payload.history)) {
+      return secureJsonResponse(
+        { success: false, error: 'INVALID_HISTORY', message: 'Conversation history must be an array of recent messages.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+    if (payload.history.length > 6) {
+      return secureJsonResponse(
+        { success: false, error: 'HISTORY_TOO_LONG', message: 'Conversation history cannot contain more than 6 recent messages.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+    const invalidHistoryEntry = payload.history.some((entry: unknown) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return true;
+      const item = entry as Record<string, unknown>;
+      return (
+        (item.role !== 'user' && item.role !== 'assistant') ||
+        typeof item.content !== 'string' ||
+        item.content.length > 500
+      );
+    });
+    if (invalidHistoryEntry) {
+      return secureJsonResponse(
+        { success: false, error: 'INVALID_HISTORY', message: 'Each history entry must contain a user/assistant role and a text message of at most 500 characters.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+  }
 
   const message = typeof payload?.message === 'string' ? payload.message.trim() : '';
   if (!message) {

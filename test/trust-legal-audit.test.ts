@@ -37,18 +37,43 @@ async function runTrustLegalAudit() {
       path.join(__dirname, '..', 'src', 'app', slug, 'page.tsx'),
       'utf8',
     );
-    const match = source.match(/export const metadata(?:\\s*:\\s*Metadata)?\\s*=\\s*\\{([\\s\\S]*?)\\n\\};/);
-    if (!match) return null;
-    const block = match[1];
-    const title = block.match(/title:\\s*(['"])(.*?)\\1/)?.[2];
-    const description = block.match(/description:\\s*(['"])([\\s\\S]*?)\\1\\s*,/)?.[2]?.trim();
-    const canonical = block.match(/canonical:\\s*(['"])(.*?)\\1/)?.[2];
-    const isNoindex = /robots:\\s*\\{[\\s\\S]*?index:\\s*false/.test(block);
+    const metadataStart = source.indexOf('export const metadata');
+    const objectStart = metadataStart >= 0 ? source.indexOf('{', metadataStart) : -1;
+    const objectEnd = objectStart >= 0 ? source.indexOf('\n};', objectStart) : -1;
+    if (metadataStart < 0 || objectStart < 0 || objectEnd < 0) return null;
+
+    const block = source.slice(objectStart, objectEnd);
+    const readQuotedValue = (key: string): string | undefined => {
+      const keyIndex = block.indexOf(key + ':');
+      if (keyIndex < 0) return undefined;
+      let cursor = keyIndex + key.length + 1;
+      while (cursor < block.length && /\s/.test(block[cursor])) cursor++;
+      const quote = block[cursor];
+      if (quote !== "'" && quote !== '"') return undefined;
+      cursor++;
+      let value = '';
+      let escaped = false;
+      while (cursor < block.length) {
+        const character = block[cursor++];
+        if (escaped) {
+          value += character;
+          escaped = false;
+        } else if (character === '\\') {
+          escaped = true;
+        } else if (character === quote) {
+          return value;
+        } else {
+          value += character;
+        }
+      }
+      return undefined;
+    };
+
     return {
-      title,
-      description,
-      alternates: { canonical },
-      robots: isNoindex ? { index: false } : undefined,
+      title: readQuotedValue('title'),
+      description: readQuotedValue('description'),
+      alternates: { canonical: readQuotedValue('canonical') },
+      robots: block.includes('index: false') ? { index: false } : undefined,
     };
   }
 
@@ -113,12 +138,12 @@ async function runTrustLegalAudit() {
   const legacyTermsSource = fs.readFileSync(path.join(__dirname, '..', 'src/app/terms/page.tsx'), 'utf8');
   assert(
     '/privacy re-exports canonical metadata',
-    /export\\s+\\{\\s*metadata\\s*\\}\\s+from ['"]\\.\\.\\/privacy-policy\\/page['"]/.test(legacyPrivacySource),
+    legacyPrivacySource.includes("export { metadata } from '../privacy-policy/page';"),
     'Legacy /privacy route points to canonical /privacy-policy'
   );
   assert(
     '/terms re-exports canonical metadata',
-    /export\\s+\\{\\s*metadata\\s*\\}\\s+from ['"]\\.\\.\\/terms-of-service\\/page['"]/.test(legacyTermsSource),
+    legacyTermsSource.includes("export { metadata } from '../terms-of-service/page';"),
     'Legacy /terms route points to canonical /terms-of-service'
   );
 

@@ -1275,8 +1275,17 @@ function createTestMockServerClient(options: {
     });
     assert.equal(okRes.success, true);
 
-    const persistedManifest = deletionRequests[0]?.cleanup_manifest;
-    assert.ok(isTrustworthyCleanupManifest(persistedManifest, 'usr_mock_123'), 'Persisted cleanup manifest must be complete and target the deleting user: ' + JSON.stringify(persistedManifest));
+    const originalPersistedRequest = insertedTables['account_deletion_requests']?.[0];
+    const persistedManifest = originalPersistedRequest?.cleanup_manifest;
+    assert.ok(
+      isTrustworthyCleanupManifest(persistedManifest, 'usr_mock_123'),
+      'The originally persisted cleanup manifest must be complete and target the deleting user: ' + JSON.stringify(persistedManifest),
+    );
+    assert.equal(deletionRequests[0]?.status, 'completed');
+    assert.equal(deletionRequests[0]?.user_id, null,
+      'After successful Auth deletion, the audit ledger must no longer retain the deleted user UUID.');
+    assert.equal(deletionRequests[0]?.cleanup_manifest, null,
+      'After successful Auth deletion, recovery-only identifiers must be discarded from the completed ledger row.');
     assert.deepEqual(persistedManifest.ticketIds, ['tkt_a_1']);
     assert.deepEqual(persistedManifest.directConversationIds, ['conv_direct_a']);
     assert.deepEqual(persistedManifest.ticketConversationIds, ['conv_ticket_only_a']);

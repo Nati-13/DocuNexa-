@@ -132,6 +132,10 @@ async function runTests() {
                 data: { id: mockAdminId, email: 'admin@docunexa.com' },
                 error: null,
               }),
+              maybeSingle: async () => ({
+                data: { id: mockAdminId, email: 'admin@docunexa.com' },
+                error: null,
+              }),
             }),
           }),
         };

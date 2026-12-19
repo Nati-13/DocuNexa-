@@ -367,8 +367,12 @@ async function runLockoutTests() {
       path.resolve(process.cwd(), 'src/app/api/admin/security/locked-accounts/route.ts'),
       'utf8',
     );
-    assert('Admin locked-account endpoint returns HTTP 503 for unavailable security data',
-      /status === 503[\\s\\S]*status/.test(lockedRouteSource) && lockedRouteSource.includes('Locked-account security data is unavailable'));
+    assert(
+      'Admin locked-account endpoint returns HTTP 503 for unavailable security data',
+      lockedRouteSource.includes('const status = err.statusCode || 500;') &&
+        lockedRouteSource.includes("status === 503 ? 'Locked-account security data is unavailable.") &&
+        lockedRouteSource.includes('{ status }'),
+    );
 
     const invalidEmailUnlock = await adminUnlockAccount('', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
     assert('adminUnlockAccount rejects empty email', invalidEmailUnlock.success === false);
