@@ -278,33 +278,27 @@ function runTests() {
   if (failedCount > 0) {
     const failureReport = failedSuites.map((fail) => {
       const combined = [fail.stdout, fail.stderr].filter(Boolean).join('\n').trim();
-      const lines = combined.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
-      const stackFrames = lines.filter((line) => /^at\\s/.test(line)).slice(0, 4);
-      const diagnosticLines = lines.filter((line) =>
+      const lines = combined.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const stackFrames = lines.filter((line) => /^at\s/.test(line)).slice(0, 4);
+      const errorLines = lines.filter((line) =>
         line.includes('✗ [FAIL]') ||
         /AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:/i.test(line)
       ).slice(0, 12);
-      const orderedDiagnostics = [...stackFrames, ...diagnosticLines];
-      const tail = lines.slice(-30).join(' | ');
       return {
         suite: fail.suite,
         exitCode: fail.exitCode,
         signal: fail.signal,
         spawnError: fail.spawnError,
-        diagnostics: orderedDiagnostics.length > 0
-          ? orderedDiagnostics.join(' | ').slice(0, 1800)
-          : combined.slice(0, 1800).replace(/\\s+/g, ' '),
-        tail: tail.slice(0, 2200),
+        traceLines: [...stackFrames, ...errorLines, ...lines.slice(-24)].slice(0, 32),
       };
     });
 
-    // Keep the complete suite list readable in hosted build logs. Full raw
-    // stdout/stderr is intentionally omitted here to avoid the provider log
-    // truncating later failures and the final audit status.
     console.error('FAILED_TEST_SUMMARY ' + passedCount + '/' + suitesToRun.length + ' passed; ' + failedCount + ' failed');
     for (const failure of failureReport) {
-      console.error('FAILED_TEST_SUITE ' + failure.suite + ' :: exit=' + failure.exitCode + ' signal=' + (failure.signal || 'none') + ' spawn=' + (failure.spawnError || 'none') + ' :: ' + failure.diagnostics.slice(0, 900));
-      console.error('FAILED_TEST_TAIL ' + failure.suite + ' :: ' + failure.tail);
+      console.error('FAILED_TEST_SUITE ' + failure.suite + ' exit=' + failure.exitCode + ' signal=' + (failure.signal || 'none') + ' spawn=' + (failure.spawnError || 'none'));
+      for (const line of failure.traceLines) {
+        console.error('FAILED_TEST_TRACE ' + failure.suite + ' :: ' + line.slice(0, 1500));
+      }
     }
     process.exitCode = 1;
     return;
