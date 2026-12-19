@@ -91,30 +91,32 @@ async function runTrustLegalAudit() {
 
   trustPages.forEach((page) => {
     // Page metadata exists
+    const meta = page.meta;
     assert(
       `/${page.slug} metadata exists`,
-      Boolean(page.meta && page.meta.title && page.meta.description),
+      Boolean(meta && meta.title && meta.description),
       `Title and description defined for /${page.slug}`
     );
+    if (!meta) return;
 
     // Uniqueness
     assert(
       `/${page.slug} has unique title`,
-      !titles.has(page.meta.title as string),
-      `Title: "${page.meta.title}"`
+      !titles.has(meta.title as string),
+      `Title: "${meta.title}"`
     );
-    titles.add(page.meta.title as string);
+    titles.add(meta.title as string);
 
     assert(
       `/${page.slug} has unique description`,
-      !descriptions.has(page.meta.description as string),
-      `Description: "${(page.meta.description as string).slice(0, 70)}..."`
+      !descriptions.has(meta.description as string),
+      `Description: "${(meta.description as string).slice(0, 70)}..."`
     );
-    descriptions.add(page.meta.description as string);
+    descriptions.add(meta.description as string);
 
     // Canonical format
     const expectedCanonical = `${CANONICAL_BASE}/${page.slug}`;
-    const actualCanonical = (page.meta.alternates as any)?.canonical;
+    const actualCanonical = (meta.alternates as any)?.canonical;
     assert(
       `/${page.slug} canonical URL`,
       actualCanonical === expectedCanonical,
@@ -124,8 +126,8 @@ async function runTrustLegalAudit() {
 
     // No accidental noindex
     const isNoindex =
-      (page.meta as any)?.robots?.index === false ||
-      (page.meta as any)?.robots === 'noindex';
+      (meta as any)?.robots?.index === false ||
+      (meta as any)?.robots === 'noindex';
     assert(
       `/${page.slug} is indexable (no accidental noindex)`,
       !isNoindex,

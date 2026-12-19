@@ -31,8 +31,10 @@ const normalized = normalizeAdminPermissions([
   42,
 ]);
 assert.deepEqual(normalized, ['users.view']);
-assert.ok(ownerOnly.every((permission) => !grantable.includes(permission.key)));
-assert.ok(grantable.every((key) => !ownerOnly.some((permission) => permission.key === key)));
+const grantableSet = new Set<string>(grantable);
+const ownerOnlySet = new Set<string>(ownerOnly.map((permission) => permission.key));
+assert.ok(ownerOnly.every((permission) => !grantableSet.has(permission.key)));
+assert.ok(grantable.every((key) => !ownerOnlySet.has(key)));
 
 const auth = readFileSync(resolve(process.cwd(), 'src/lib/admin/auth.ts'), 'utf8');
 const managementApi = readFileSync(resolve(process.cwd(), 'src/app/api/admin/sub-admins/route.ts'), 'utf8');

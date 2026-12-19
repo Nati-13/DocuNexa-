@@ -552,8 +552,8 @@ const redactHandlerStart = redactWorkspaceSource.indexOf('const handleRedactPdf 
 const redactHandlerEnd = redactWorkspaceSource.indexOf('\n  };', redactHandlerStart);
 const redactHandlerSource = redactWorkspaceSource.slice(redactHandlerStart, redactHandlerEnd);
 assert.ok(
-  redactHandlerSource.includes('trueRedactPdfPages(\n        fileBuffer.slice(0),') &&
-  !redactHandlerSource.includes('.arrayBuffer()'),
+  /trueRedactPdfPages\(\s*fileBuffer\.slice\(0\),/.test(redactHandlerSource) &&
+  !/\.arrayBuffer\s*\(/.test(redactHandlerSource),
   'Redact PDF must execute against the same normalized source bytes used by its preview and preflight'
 );
 

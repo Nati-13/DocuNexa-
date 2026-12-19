@@ -11,7 +11,8 @@ try {
   delete process.env.VERCEL_ENV;
   delete process.env.VERCEL_GIT_COMMIT_REF;
   const betaRobots = robots();
-  const betaRule = betaRobots.rules.find((rule) => rule.userAgent === '*');
+  const betaRules = Array.isArray(betaRobots.rules) ? betaRobots.rules : [betaRobots.rules];
+  const betaRule = betaRules.find((rule) => rule.userAgent === '*');
   const betaDisallow = betaRule?.disallow;
   assert.ok(
     betaDisallow === '/' || (Array.isArray(betaDisallow) && betaDisallow.includes('/')),

@@ -21,16 +21,14 @@ async function run() {
       Object.assign(new Error('PRIVATE_EXCEPTION_MESSAGE_SENTINEL'), {
         digest: 'safe-framework-digest-123',
       }),
-      new Request(
-        'https://docunexa.invalid/api/customers/customer-123?private=query-secret',
-        {
-          method: 'POST',
-          headers: {
-            cookie: 'session=PRIVATE_COOKIE_SENTINEL',
-            authorization: 'Bearer PRIVATE_AUTH_SENTINEL',
-          },
+      {
+        path: '/api/customers/customer-123?private=query-secret',
+        method: 'POST',
+        headers: {
+          cookie: 'session=PRIVATE_COOKIE_SENTINEL',
+          authorization: 'Bearer PRIVATE_AUTH_SENTINEL',
         },
-      ),
+      },
       {
         routerKind: 'App Router',
         routePath: '/api/customers/[id]',
@@ -71,7 +69,7 @@ async function run() {
     process.env.NEXT_RUNTIME = 'edge';
     await onRequestError(
       new Error('EDGE_PRIVATE_EXCEPTION'),
-      new Request('https://docunexa.invalid/api/edge-private'),
+      { path: '/api/edge-private', method: 'GET', headers: {} },
       {
         routerKind: 'App Router',
         routePath: '/api/edge-private',

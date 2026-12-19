@@ -1230,10 +1230,10 @@ function createTestMockServerClient(options: {
       { id: 'conv_other', user_id: 'usr_other_999', ticket_id: 'tkt_other', channel: 'web', session_id: 'session-other', telegram_chat_id: null },
     ];
     const chatMessages = [
-      { id: 'm1', conversation_id: 'conv_direct_a', sender_role: 'customer', message_text: 'direct secret' },
-      { id: 'm2', conversation_id: 'conv_ticket_only_a', sender_role: 'customer', message_text: 'ticket-linked secret' },
-      { id: 'm3', conversation_id: 'conv_ticket_only_a', sender_role: 'agent', message_text: 'staff reply preserved' },
-      { id: 'm4', conversation_id: 'conv_other', sender_role: 'customer', message_text: 'other user intact' },
+      { id: 'm1', conversation_id: 'conv_direct_a', sender_role: 'customer', message_text: 'direct secret', source_identifier: 'synthetic-source' },
+      { id: 'm2', conversation_id: 'conv_ticket_only_a', sender_role: 'customer', message_text: 'ticket-linked secret', source_identifier: 'synthetic-source' },
+      { id: 'm3', conversation_id: 'conv_ticket_only_a', sender_role: 'agent', message_text: 'staff reply preserved', source_identifier: 'synthetic-source' },
+      { id: 'm4', conversation_id: 'conv_other', sender_role: 'customer', message_text: 'other user intact', source_identifier: 'synthetic-source' },
     ];
 
     // 20a: Persistence failure aborts BEFORE Auth deletion
