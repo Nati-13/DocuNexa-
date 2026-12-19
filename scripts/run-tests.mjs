@@ -275,20 +275,18 @@ function runTests() {
   if (failedCount > 0) {
     const failureReport = failedSuites.map((fail) => {
       const combined = [fail.stdout, fail.stderr].filter(Boolean).join('\n').trim();
-      const diagnosticLines = combined
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) =>
-          line.includes('✗ [FAIL]') ||
-          /AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:/i.test(line) ||
-          line.includes(' at ')
-        )
-        .slice(0, 12);
+      const lines = combined.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+      const stackFrames = lines.filter((line) => /^at\\s/.test(line)).slice(0, 4);
+      const diagnosticLines = lines.filter((line) =>
+        line.includes('✗ [FAIL]') ||
+        /AssertionError|Error:|TypeError:|ReferenceError:|actual:|expected:|operator:/i.test(line)
+      ).slice(0, 12);
+      const orderedDiagnostics = [...stackFrames, ...diagnosticLines];
       return {
         suite: fail.suite,
-        diagnostics: diagnosticLines.length > 0
-          ? diagnosticLines.join(' | ').slice(0, 1800)
-          : combined.slice(0, 1800).replace(/\s+/g, ' '),
+        diagnostics: orderedDiagnostics.length > 0
+          ? orderedDiagnostics.join(' | ').slice(0, 1800)
+          : combined.slice(0, 1800).replace(/\\s+/g, ' '),
       };
     });
 
@@ -297,7 +295,7 @@ function runTests() {
     // truncating later failures and the final audit status.
     console.error('FAILED_TEST_SUMMARY ' + passedCount + '/' + suitesToRun.length + ' passed; ' + failedCount + ' failed');
     for (const failure of failureReport) {
-      console.error('FAILED_TEST_SUITE ' + failure.suite + ' :: ' + failure.diagnostics.slice(0, 520));
+      console.error('FAILED_TEST_SUITE ' + failure.suite + ' :: ' + failure.diagnostics.slice(0, 1800));
     }
     process.exitCode = 1;
     return;
