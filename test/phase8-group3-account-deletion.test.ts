@@ -1012,20 +1012,20 @@ function createTestMockServerClient(options: {
     });
 
     assert.equal(recovery.success, true);
-    assert.equal(recovery.finalizedCount, 1);
+    assert.equal(recovery.finalizedCount, 1, 'Test 16 recovery result: ' + JSON.stringify(recovery.items) + '; operations: ' + JSON.stringify(operationLog));
     assert.equal(recovery.errorCount, 0);
     assert.equal(recovery.items[0].actionTaken, 'finalized');
     assert.equal(recovery.items[0].authStatus, 'absent');
 
     // Verify customer support chat redaction & Telegram cleanup happened
     const chatUpdates = updatedTables['support_chat_messages'] || [];
-    assert.equal(chatUpdates.length, 1);
+    assert.equal(chatUpdates.length, 1, 'Test 16 support-chat redaction count; manifest: ' + JSON.stringify(absentReq.cleanup_manifest) + '; operations: ' + JSON.stringify(operationLog));
     assert.equal(chatUpdates[0].update.message_text, '[Message redacted upon user account deletion]');
     assert.equal(chatUpdates[0].filter.sender_role, undefined);
     assert.equal(chatUpdates[0].update.source_identifier, null);
 
     const tgUpdates = updatedTables['telegram_support_tickets'] || [];
-    assert.equal(tgUpdates.length, 1);
+    assert.equal(tgUpdates.length, 1, 'Test 16 Telegram ticket redaction count; manifest: ' + JSON.stringify(absentReq.cleanup_manifest) + '; operations: ' + JSON.stringify(operationLog));
     assert.equal(tgUpdates[0].update.customer_name, 'Deleted User');
 
     // Verify conversation unlinking occurred STRICTLY AFTER customer message redaction
@@ -1039,19 +1039,20 @@ function createTestMockServerClient(options: {
 
     // Verify support_tickets anonymization uses actual name & email columns
     const ticketUpdates = updatedTables['support_tickets'] || [];
+    assert.ok(ticketUpdates.length > 0, 'Test 16 ticket anonymization must be recorded; operations: ' + JSON.stringify(operationLog));
     assert.equal(ticketUpdates[0].update.user_id, null);
     assert.equal(ticketUpdates[0].update.email, 'deleted-user@anonymized.docunexa.local');
     assert.equal(ticketUpdates[0].update.name, 'Deleted User');
     assert.equal(ticketUpdates[0].update.status, 'closed');
 
     // Verify financial, legal, AI telemetry unlinking and profile deletion
-    assert.ok((updatedTables['payment_orders'] || []).length > 0);
-    assert.ok((updatedTables['legal_acceptances'] || []).length > 0);
+    assert.ok((updatedTables['payment_orders'] || []).length > 0, 'Test 16 payment rows must be unlinked; operations: ' + JSON.stringify(operationLog));
+    assert.ok((updatedTables['legal_acceptances'] || []).length > 0, 'Test 16 legal acceptance rows must be unlinked; operations: ' + JSON.stringify(operationLog));
     assert.ok(
       aiUsageRpcCalls.some((call) => call.name === 'unlink_account_ai_usage_v2' && call.args.p_user_id === 'usr_absent_early_123'),
       'Recovery must invoke the durable v2 AI usage unlink RPC for the deleting user'
     );
-    assert.ok((deletedTables['profiles'] || []).some((p) => p.id === 'usr_absent_early_123'));
+    assert.ok((deletedTables['profiles'] || []).some((p) => p.id === 'usr_absent_early_123'), 'Test 16 profile deletion must be recorded; operations: ' + JSON.stringify(operationLog));
 
     // Verify final completion state
     assert.equal(absentReq.status, 'completed');
