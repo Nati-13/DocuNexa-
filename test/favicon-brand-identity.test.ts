@@ -30,10 +30,20 @@ assert.match(
 
 const brand = pngSize('public/images/docunexa-brandmark.png');
 assert.deepEqual(brand, { width: 512, height: 512 }, 'Brandmark PNG must remain square and 512px');
+assert.deepEqual(pngSize('public/favicon-48x48.png'), { width: 48, height: 48 }, 'Search favicon must include the recommended 48px square');
+assert.deepEqual(pngSize('public/favicon-96x96.png'), { width: 96, height: 96 }, 'Search favicon must include a larger 96px square');
 const appleIcon = pngSize('public/apple-icon.png');
 assert.deepEqual(appleIcon, { width: 180, height: 180 }, 'Existing Apple touch icon must remain square and 180px');
 
 const manifestIcons = manifest.icons as Array<{ src: string; sizes: string; type: string }>;
+assert.ok(
+  manifestIcons.some((icon) => icon.src === '/favicon-48x48.png' && icon.sizes === '48x48'),
+  'PWA manifest must expose the 48px search favicon',
+);
+assert.ok(
+  manifestIcons.some((icon) => icon.src === '/favicon-96x96.png' && icon.sizes === '96x96'),
+  'PWA manifest must expose the 96px search favicon',
+);
 assert.ok(
   manifestIcons.some((icon) => icon.src === '/images/docunexa-brandmark.png' && icon.sizes === '512x512'),
   'PWA manifest must reuse the square DocuNexa logo',
