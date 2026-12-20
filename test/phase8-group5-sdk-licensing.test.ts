@@ -81,7 +81,7 @@ assert.ok(
     subprocessors.includes("does not forward the visitor's original message or chat history"),
   'Subprocessors page must describe the separate support rewrite provider boundary'
 );
-const nvidiaNoticeRow = notices.split('\\n').find((line) => line.includes('NVIDIA API Catalog')) || '';
+const nvidiaNoticeRow = notices.split(/\r?\n/).find((line) => line.includes('NVIDIA API Catalog')) || '';
 assert.ok(
   nvidiaNoticeRow.includes('/api/ai/tool-planner') &&
     nvidiaNoticeRow.includes('/api/ai/instruction-parser') &&
