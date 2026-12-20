@@ -143,75 +143,83 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
           </span>
           <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
             <ShieldCheck size={14} />
-            <span>Zero Cloud Uploads</span>
+            <span>Document processed locally</span>
           </p>
         </div>
       </div>
 
-      {/* 5. Frequently Asked Questions & Helpful Tips */}
-      <div className="space-y-6 pt-4">
-        <div className="flex items-center gap-2.5 text-brand">
-          <HelpCircle size={20} className="shrink-0" />
-          <h3 className="font-bold text-xl text-ink">
-            Frequently Asked Questions
-          </h3>
-        </div>
+      {/* 5. Tool-specific FAQs: answers are grounded in this tool's SEO record. */}
+      {(() => {
+        const faqItems = [
+          {
+            question: `What does ${tool.name} do?`,
+            answer: seo.whatItDoes,
+          },
+          {
+            question: `What file types does ${tool.name} accept and create?`,
+            answer: `Supported input: ${seo.inputFormat}. Generated output: ${seo.outputFormat}.`,
+          },
+          {
+            question: `How do I use ${tool.name}?`,
+            answer: seo.howToSteps.map((step, index) => `Step ${index + 1}: ${step}`).join(' '),
+          },
+          {
+            question: `What are the limitations of ${tool.name}?`,
+            answer: seo.limitations.join(' '),
+          },
+          {
+            question: `Is ${tool.name} free, and are there daily limits?`,
+            answer: `DocuNexa offers a free, ad-supported tier, with a separate daily run allowance for each tool based on its workload. Allowances reset at 00:00 UTC. Paid Standard and Pro plans provide higher per-tool allowances and an ad-free workspace. The current allowance for this tool is shown above its workspace when available. ${tool.category === 'intelligence' ? 'PDF Intelligence workspaces currently require Pro or Admin test access.' : ''} See the pricing page for current plan details.`,
+          },
+          {
+            question: `Are my documents uploaded when I use ${tool.name}?`,
+            answer: `The document-processing operation for this tool runs in your browser. DocuNexa may check account access and daily usage, but the selected document itself is not uploaded to DocuNexa for this processing workflow.`,
+          },
+        ];
+        const faqJsonLd = {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: faqItems.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: item.answer,
+            },
+          })),
+        };
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-5 rounded-md bg-surface border border-border space-y-2">
-            <h4 className="font-bold text-sm text-ink">
-              Are my documents uploaded to any remote server?
-            </h4>
-            <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              No. DocuNexa executes all operations entirely in your web browser memory via client-side WebAssembly and JavaScript engines. No files or document contents ever leave your device.
-            </p>
-          </div>
-
-          <div className="p-5 rounded-md bg-surface border border-border space-y-2">
-            <h4 className="font-bold text-sm text-ink">
-              Is there a file size limit or cost to use {tool.name}?
-            </h4>
-            <p className="text-xs sm:text-sm text-muted leading-relaxed">
-              {tool.name} is completely free with zero subscription paywalls, watermarks, or artificial limits. Processing capacity is determined solely by your device&apos;s available memory.
-            </p>
-          </div>
-
-          {tool.slug === 'pdf-unit-cutter' ? (
-            <div className="p-5 rounded-md bg-surface border border-border space-y-2 md:col-span-2">
-              <h4 className="font-bold text-sm text-ink">
-                How can I split a scanned textbook or syllabus with no digital text layer?
-              </h4>
-              <p className="text-xs sm:text-sm text-muted leading-relaxed">
-                If your document contains scanned pages without a text layer, first run it through our{' '}
-                <Link href="/tools/ocr-pdf" className="text-brand font-semibold hover:underline">
-                  OCR PDF
-                </Link>{' '}
-                tool to generate searchable text and headings. After splitting, you can reduce chapter file sizes using{' '}
-                <Link href="/tools/compress-pdf" className="text-brand font-semibold hover:underline">
-                  Compress PDF
-                </Link>{' '}
-                or re-combine sections with{' '}
-                <Link href="/tools/merge-pdf" className="text-brand font-semibold hover:underline">
-                  Merge PDF
-                </Link>.
-              </p>
+        return (
+          <div className="space-y-6 pt-4">
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+            />
+            <div className="flex items-center gap-2.5 text-brand">
+              <HelpCircle size={20} className="shrink-0" />
+              <h3 className="font-bold text-xl text-ink">
+                Frequently Asked Questions about {tool.name}
+              </h3>
             </div>
-          ) : (
-            <div className="p-5 rounded-md bg-surface border border-border space-y-2 md:col-span-2">
-              <h4 className="font-bold text-sm text-ink">
-                Need to split textbooks or long course documents into structured chapters?
-              </h4>
-              <p className="text-xs sm:text-sm text-muted leading-relaxed">
-                Try DocuNexa&apos;s flagship{' '}
-                <Link href="/tools/pdf-unit-cutter" className="text-brand font-semibold hover:underline">
-                  PDF Unit Cutter
-                </Link>{' '}
-                for automated outline detection, Table of Contents parsing with offset calibration, visual boundary preview, and one-click ZIP chapter export.
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {faqItems.map((item, index) => (
+                <details
+                  key={item.question}
+                  open={index === 0}
+                  className="p-5 rounded-md bg-surface border border-border space-y-2"
+                >
+                  <summary className="font-bold text-sm text-ink cursor-pointer">
+                    {item.question}
+                  </summary>
+                  <p className="pt-2 text-xs sm:text-sm text-muted leading-relaxed">
+                    {item.answer}
+                  </p>
+                </details>
+              ))}
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        );
+      })()}
     </section>
   );
 };
