@@ -48,6 +48,16 @@ assert.match(textbookGuide, /PDF Unit Cutter/);
 assert.match(textbookGuide, /Split PDF/);
 assert.match(textbookGuide, /Crop PDF/);
 
+const toolsDirectoryLayout = read('src/app/tools/layout.tsx');
+assert.match(toolsDirectoryLayout, /PUBLIC_TOOL_COUNT/);
+assert.match(toolsDirectoryLayout, /PDF Tools Online/);
+assert.doesNotMatch(toolsDirectoryLayout, /All 43 PDF Tools|Free & Private In-Browser/);
+
+const sharedToolLayout = read('src/components/tools/ToolLayout.tsx');
+assert.match(sharedToolLayout, /publicToolCount/);
+assert.match(sharedToolLayout, /status !== 'hidden'/);
+assert.doesNotMatch(sharedToolLayout, /View all 43 tools|100% Free Option/);
+
 const toolsDynamicLayout = read('src/app/tools/[slug]/layout.tsx');
 assert.match(toolsDynamicLayout, /IntelligenceToolPublicLanding/);
 assert.match(toolsDynamicLayout, /requiresProTestAccess\(tool\.category\)/);
