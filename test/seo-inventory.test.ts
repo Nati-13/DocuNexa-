@@ -474,6 +474,25 @@ async function runSeoInventoryAudit() {
     'PDF Unit Cutter honestly presents structure detection without false AI claims'
   );
 
+  // Homepage privacy, output-quality, and offline claims must stay within documented tool behavior.
+  const homepageSource = readFileSync(resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
+  const homepagePrivacyFaq = homepageSource.match(/q: 'Are my uploaded files and PDFs kept private\?',\\s*a: '([^']+)'/s)?.[1] ?? '';
+  assert(
+    'Homepage privacy copy avoids blanket local-processing promises',
+    !/zero uploads? to external servers|your files never touch an external server|core PDF tools run entirely client-side|everything is parsed.*locally/i.test(homepageSource) &&
+      homepagePrivacyFaq.includes('Many supported PDF transformations run locally') &&
+      homepagePrivacyFaq.includes('use network services'),
+    'Homepage FAQ distinguishes supported browser-local transformations from network-backed website features'
+  );
+  assert(
+    'Homepage output and offline claims disclose format and browser limits',
+    homepageSource.includes('Some conversions create image-based output') &&
+      homepageSource.includes('browsers that support the File System Access API') &&
+      homepageSource.includes('Some local tools may work offline after required assets load') &&
+      !/Works offline once loaded|No rasterization to low-resolution JPGs/i.test(homepageSource),
+    'Homepage avoids universal vector-preservation, folder API, and offline claims'
+  );
+
   // Homepage privacy copy must distinguish browser-local workflows from network-backed features.
   const homepageSource = readFileSync(resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
   assert(
