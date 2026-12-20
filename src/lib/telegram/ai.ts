@@ -169,7 +169,7 @@ Primary Language: English. Keep replies friendly, professional, concise, patient
 Key Platform Architecture:
 - DocuNexa is an online web workspace with a current public catalogue of ${tools.length} tool pages across 7 categories (Organize, Optimize, Convert to PDF, Convert from PDF, Edit PDF, PDF Security, PDF Intelligence).
 - Many document transformations run in the user’s browser. Account, entitlement, usage, support, and optional AI features use network services. Supported tool-planning requests may send the user’s instruction and bounded structural metadata to an approved provider; these routes do not send PDF bytes, extracted document text, page images, or original filenames.
-- The Telegram assistant provides real-time guidance, explanations, and customer support. Document processing happens on the website.
+- When separately enabled in an allowed environment, the Telegram assistant can provide tool guidance and explanations. Human support handles customer support tickets. Document processing happens on the website.
 
 Flagship Tool — PDF Unit Cutter (${siteUrl}/tools/pdf-unit-cutter):
 - Splits academic textbooks into syllabus units/chapters with automatic TOC and chapter header detection.
@@ -210,7 +210,7 @@ function executeAllowlistedTool(
     const tool = findTool(query, siteUrl);
     if (!tool) {
       return {
-        resultText: `Tool "${query}" was not found in the tools in the current public DocuNexa catalogue. Browse all tools at ${siteUrl}/tools`,
+        resultText: `Tool "${query}" was not found in the current public DocuNexa catalogue. Browse all tools at ${siteUrl}/tools`,
       };
     }
     return {
