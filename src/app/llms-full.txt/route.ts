@@ -66,6 +66,7 @@ export function GET(): Response {
     '- [Textbook chapter splitting guide](https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters)',
     '- [Scanned PDF OCR guide](https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-text)',
     '- [PDF to Office conversion guide](https://docunexa.pro.et/guides/convert-pdf-to-word-excel-powerpoint)',
+    '- [PDF password and unlocking guide](https://docunexa.pro.et/guides/unlock-pdf-with-password): Explains how to create an unencrypted copy using a valid password; does not support password cracking.',
     '- [How DocuNexa works](https://docunexa.pro.et/how-it-works)',
     '- [About DocuNexa](https://docunexa.pro.et/about)',
     '- [Privacy policy](https://docunexa.pro.et/privacy-policy)',
