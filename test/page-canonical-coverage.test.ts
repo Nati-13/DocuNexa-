@@ -10,6 +10,7 @@ const base = 'https://docunexa.pro.et';
 const canonicalOwners: Array<{ path: string; source: string }> = [
   { path: '/', source: 'src/app/layout.tsx' },
   { path: '/tools', source: 'src/app/tools/layout.tsx' },
+  { path: '/guides/split-textbook-pdf-into-chapters', source: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx' },
   { path: '/how-it-works', source: 'src/app/how-it-works/page.tsx' },
   { path: '/about', source: 'src/app/about/page.tsx' },
   { path: '/contact', source: 'src/app/contact/page.tsx' },
@@ -39,6 +40,13 @@ const canonicalUrls = canonicalOwners.map(({ path, source }) => {
   );
   return canonical;
 });
+
+const textbookGuide = read('src/app/guides/split-textbook-pdf-into-chapters/page.tsx');
+assert.match(textbookGuide, /HowTo/);
+assert.match(textbookGuide, /FAQPage/);
+assert.match(textbookGuide, /PDF Unit Cutter/);
+assert.match(textbookGuide, /Split PDF/);
+assert.match(textbookGuide, /Crop PDF/);
 
 const toolsDynamicLayout = read('src/app/tools/[slug]/layout.tsx');
 const unitCutterLayout = read('src/app/tools/pdf-unit-cutter/layout.tsx');
