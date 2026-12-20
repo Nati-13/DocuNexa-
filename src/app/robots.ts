@@ -9,8 +9,15 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
+        // OpenAI uses OAI-SearchBot to discover public pages for ChatGPT Search.
+        // Keep public tool and guide content crawlable while protecting private routes.
+        userAgent: 'OAI-SearchBot',
+        allow: ['/'],
+        disallow: ['/account', '/choose-plan', '/login', '/signup', '/api/', '/admin', '/admin/'],
+      },
+      {
         userAgent: '*',
-        allow: ['/', '/tools', '/tools/'],
+        allow: ['/', '/tools', '/tools/', '/guides/'],
         disallow: ['/account', '/choose-plan', '/login', '/signup', '/api/', '/admin', '/admin/'],
       },
     ],
