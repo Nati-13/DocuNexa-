@@ -123,7 +123,7 @@ export default function SplitTextbookPdfGuidePage() {
         <nav aria-label="Breadcrumb" className="text-sm text-muted">
           <Link href="/" className="hover:text-brand hover:underline">Home</Link>
           <span aria-hidden="true"> / </span>
-          <Link href="/guides" className="hover:text-brand hover:underline">Guides</Link>
+          <Link href="/tools" className="hover:text-brand hover:underline">Tools</Link>
           <span aria-hidden="true"> / </span>
           <span aria-current="page">Split a textbook PDF into chapters</span>
         </nav>
