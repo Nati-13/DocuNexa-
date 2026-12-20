@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getCurrentProfile, createServerSupabaseClient } from '@/lib/supabase/server';
 import { isUserAdmin, isAuthSessionMissingError } from '@/lib/admin/auth';
 import Link from 'next/link';
@@ -135,10 +135,8 @@ export default async function ToolSlugLayout({
   }
 
   if (requiresProTestAccess(tool.category)) {
-    const returnPath = `/tools/${encodeURIComponent(slug)}`;
-
-    // Verify the session independently. A genuine signed-out visitor is sent
-    // to login; Auth/profile/Admin lookup outages never masquerade as guests.
+    // Public tool documentation remains available to visitors and crawlers.
+    // The interactive workspace is rendered only after a successful Pro/Admin check.
     let sessionUser: any = null;
     try {
       const sessionClient = await createServerSupabaseClient();
@@ -169,7 +167,7 @@ export default async function ToolSlugLayout({
     try {
       isAdmin = await isUserAdmin(profile.id);
     } catch (error: any) {
-      if (error?.statusCode === 503) return <IntelligenceAccessUnavailable />;
+      if (error?.statusCode === 503) return <IntelligenceToolPublicLanding tool={tool} notice="DocuNexa could not verify account access just now. No Pro workspace access has been granted; please retry after account services recover." />;
       throw error;
     }
 
