@@ -120,7 +120,7 @@ async function runSeoInventoryAudit() {
   const ocrTool = getToolBySlug('ocr-pdf');
   const ocrSeo = getToolSeoData('ocr-pdf');
   const ocrFormatClaimsMatch =
-    Boolean(ocrTool) &&
+    ocrTool !== undefined &&
     ['.pdf', '.jpg', '.png', '.webp'].every((extension) => ocrTool.supportedInputTypes.includes(extension)) &&
     ocrSeo.inputFormat.includes('.webp') &&
     ocrSeo.outputFormat.includes('.pdf') &&
