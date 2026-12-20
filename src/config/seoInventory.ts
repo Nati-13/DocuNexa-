@@ -30,7 +30,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     isFlagship: true,
     title: 'PDF Unit Cutter — Split Textbooks into Chapters | DocuNexa',
     description:
-      'Split textbook PDFs into chapters, units, and sections. Detect outlines and tables of contents, calibrate printed page numbers, review boundaries, and export PDFs.',
+      'Split textbook PDFs into chapters and units. Detect outlines and tables of contents, correct printed-page offsets, review boundaries, and export PDFs.',
     h1: 'PDF Unit Cutter',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-unit-cutter`,
     inputFormat: 'PDF (.pdf)',
@@ -276,7 +276,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'optimize',
     title: 'Compress PDF Online — Reduce PDF File Size Privately | DocuNexa',
     description:
-      'Optimize PDF structure with standard or object-stream reserialization. Two parsers check the output and the measured file-size change is shown; some files may become larger.',
+      'Re-serialize PDF objects to optimize structure; compare parser checks and output size. Some files may become larger rather than smaller.',
     h1: 'Compress PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/compress-pdf`,
     inputFormat: 'PDF (.pdf)',
