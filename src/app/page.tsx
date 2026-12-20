@@ -53,9 +53,6 @@ export default function HomePage() {
   const heroFilePickerRef = useRef<HTMLInputElement>(null);
   const maxQuickUploadBytes = 250 * 1024 * 1024;
 
-  // FAQ Accordion State
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
-
   // Load favorites
   useEffect(() => {
     try {
@@ -119,6 +116,7 @@ export default function HomePage() {
   const { available: filteredTools } = filterToolDiscovery(ALL_TOOLS, [], searchQuery, activeCategory);
 
   const popularTools = getPopularTools();
+  const availableToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
 
   const faqs = [
     {
@@ -127,7 +125,7 @@ export default function HomePage() {
     },
     {
       q: 'Is DocuNexa really 100% free?',
-      a: 'Yes. Every core tool is completely free with zero subscription requirements or daily page limits. Users who wish to remove advertising can choose flexible Weekly ($1), Monthly ($3), or Yearly ($27) Ad-Free plans.',
+      a: 'DocuNexa has a free, ad-supported tier with a separate daily run allowance for each tool. The free allowance depends on workload: 15 light, 5 standard, 3 conversion, or 1 resource-intensive run per tool per day. Weekly and Monthly plans remove ads and increase allowances; Pro plans provide higher limits and early access to supported beta features. See Pricing for current offers.',
     },
     {
       q: 'What is the PDF Unit Cutter tool?',
@@ -135,11 +133,11 @@ export default function HomePage() {
     },
     {
       q: 'What file size limits apply to DocuNexa tools?',
-      a: 'Client-side processing supports documents up to 250 MB depending on available device memory. Because processing happens locally, operations are fast and bandwidth-free.',
+      a: 'File-size and page limits vary by tool, and browser memory also affects large documents. Check the Supported Input and Technical Limitations shown on the individual tool page before processing.',
     },
     {
       q: 'Does DocuNexa work offline?',
-      a: 'Once the application is loaded in your browser, client-side tools like PDF Unit Cutter, Split, Merge, Rotate, and Protect continue to function even without an active internet connection.',
+      a: 'Document processing for supported tools runs in your browser, but sign-in, usage checks, and some required assets may need an internet connection. Do not assume every workflow is fully offline.',
     },
   ];
 
@@ -180,7 +178,7 @@ export default function HomePage() {
             href="#all-tools"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-surface hover:bg-paper border border-border text-ink font-semibold text-sm transition-colors cursor-pointer"
           >
-            <span>Explore All 43 Tools</span>
+            <span>{`Explore all ${availableToolCount} tools`}</span>
           </a>
         </div>
 
@@ -190,11 +188,11 @@ export default function HomePage() {
             Client-Side Document Privacy
           </span>
           <span>•</span>
-          <span>Zero Document Uploads</span>
+          <span>Local processing for supported tools</span>
           <span>•</span>
-          <span>Lossless Vector Quality</span>
+          <span>PDF and document workflows</span>
           <span>•</span>
-          <span>Completely Free</span>
+          <span>Free tier available</span>
         </div>
       </Reveal>
 
@@ -813,8 +811,8 @@ export default function HomePage() {
               icon: FolderDown,
             },
             {
-              title: 'Free & Uncapped',
-              desc: 'No arbitrary limits on daily files, page counts, or export sizes. Built for teachers and students.',
+              title: 'Clear Daily Allowances',
+              desc: 'The Free tier has a per-tool daily run allowance. Paid plans provide higher limits; file and page caps vary by workflow.',
               icon: CheckCircle2,
             },
           ].map((item, idx) => (
@@ -853,7 +851,7 @@ export default function HomePage() {
             {
               num: '1',
               title: 'Choose a Tool',
-              desc: 'Select from 34 specialized tools or use the search bar to find what you need.',
+              desc: `Select from ${availableToolCount} public tools or use the search bar to find the right workflow.`,
             },
             {
               num: '2',
@@ -886,13 +884,13 @@ export default function HomePage() {
       <Reveal as="section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="text-center max-w-3xl mx-auto space-y-2.5">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-paper border border-border text-brand text-xs font-semibold uppercase tracking-wider">
-            <Check size={14} /> 100% Free Document Toolkit
+            <Check size={14} /> Free Tier Available
           </span>
           <h2 className="text-3xl sm:text-4xl font-serif font-bold text-ink">
             DocuNexa is a free PDF toolkit built to make document work easier for everyone.
           </h2>
           <p className="text-sm text-muted">
-            No subscription required. All core PDF tools are free with zero paywalls. An optional one-time Ad-Free upgrade or flexible subscriptions (Weekly, Monthly, Yearly) are available for users who prefer an ad-free workspace. Built for students, teachers, researchers, and professionals worldwide.
+            Start with the free, ad-supported tier. Each tool has its own daily run allowance based on workload; paid Weekly, Monthly, and Pro plans provide higher allowances and an ad-free workspace. Built for students, teachers, researchers, and professionals worldwide.
           </p>
         </div>
 
@@ -905,16 +903,16 @@ export default function HomePage() {
               </div>
               <h3 className="font-semibold text-base text-ink">For Students & Education</h3>
               <p className="text-xs text-muted leading-relaxed">
-                Split textbooks with PDF Unit Cutter, merge class notes, extract exam chapters, and convert study materials without hidden fees or daily quotas.
+                Split textbooks with PDF Unit Cutter, merge class notes, extract exam chapters, and convert study materials with clear per-tool daily allowances.
               </p>
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Unlimited chapters & parts
+                  Review and edit chapter boundaries
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  No sign-up or student email required
+                  Download chapters as PDFs or a ZIP
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
@@ -934,33 +932,33 @@ export default function HomePage() {
           <div className="p-6 rounded-md bg-surface border-2 border-brand flex flex-col justify-between space-y-5 relative">
             <div className="absolute -top-3 right-4">
               <span className="px-2.5 py-0.5 rounded bg-brand text-brand-fg font-bold text-[10px] uppercase tracking-wider">
-                Always $0
+                Free tier
               </span>
             </div>
             <div className="space-y-3.5">
               <div className="w-10 h-10 rounded-md bg-paper border border-border text-brand flex items-center justify-center">
                 <Gift size={20} />
               </div>
-              <h3 className="font-semibold text-base text-ink">Completely Free Workspace</h3>
+              <h3 className="font-semibold text-base text-ink">Free Workspace</h3>
               <div className="flex items-baseline gap-1">
                 <span className="text-3xl font-serif font-bold text-ink">$0</span>
                 <span className="text-xs text-muted">/ forever free</span>
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                DocuNexa is a completely free document toolkit. Every tool is unlocked for everyone without paywalls or subscriptions.
+                Start without a subscription. Free-tier access is subject to per-tool daily run allowances; some advanced PDF Intelligence workspaces require Pro or Admin access.
               </p>
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  All 34 PDF & Document Tools
+                  43 public tool pages
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Standard AES-256 PDF Security
+                  Browser-based processing on supported tools
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Fast ZIP & batch downloads
+                  PDF and ZIP exports where supported
                 </li>
               </ul>
             </div>
