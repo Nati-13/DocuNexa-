@@ -205,6 +205,10 @@ async function runSeoInventoryAudit() {
       path: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx',
       expected: 'Convert PDF to Word, Excel, or PowerPoint: Which Tool?',
     },
+    {
+      path: 'src/app/guides/unlock-pdf-with-password/page.tsx',
+      expected: 'How to Remove a PDF Password and Save an Unlocked PDF',
+    },
   ];
   const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
     const source = readFileSync(resolve(process.cwd(), path), 'utf8');
@@ -214,7 +218,7 @@ async function runSeoInventoryAudit() {
   assert(
     'Guide titles use the global DocuNexa suffix exactly once',
     guideTitlesWithDuplicateBrand.length === 0,
-    guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All three guide titles leave brand suffixing to the root metadata template'
+    guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All four guide titles leave brand suffixing to the root metadata template'
   );
 
   const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
@@ -240,9 +244,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 66 Public URLs',
-    sitemapItems.length === 66,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 guides directory + 3 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly 67 Public URLs',
+    sitemapItems.length === 67,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
