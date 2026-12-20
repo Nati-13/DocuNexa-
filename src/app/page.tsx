@@ -121,7 +121,7 @@ export default function HomePage() {
   const faqs = [
     {
       q: 'Are my uploaded files and PDFs kept private?',
-      a: 'Yes. Core PDF tools run entirely client-side using JavaScript WebAssembly in your browser memory. Your files are not uploaded, cached, or saved on remote servers.',
+      a: 'Many supported PDF transformations run locally in your browser and do not intentionally upload document bytes to DocuNexa. Account sign-in, usage checks, support, analytics, payments, advertising, and some required assets use network services. Processing depends on the tool; read its details and our Privacy Policy before uploading sensitive files.',
     },
     {
       q: 'Does DocuNexa have a free plan, and what are the limits?',
@@ -801,13 +801,13 @@ export default function HomePage() {
               icon: ShieldCheck,
             },
             {
-              title: 'Lossless Vector Quality',
-              desc: 'No rasterization to low-resolution JPGs. Vectors, text, formulas, and fonts remain crisp and vector-precise.',
+              title: 'Format-Aware Output Quality',
+              desc: 'Vector content is preserved where the source and output formats support it. Some conversions create image-based output; check each tool’s limitations.',
               icon: Zap,
             },
             {
               title: 'Direct Folder Saving',
-              desc: 'Save sliced units directly into your computer directory using the modern File System Access API.',
+              desc: 'Save sliced units directly to a folder in browsers that support the File System Access API.',
               icon: FolderDown,
             },
             {
@@ -856,7 +856,7 @@ export default function HomePage() {
             {
               num: '2',
               title: 'Add Your Document',
-              desc: 'Drag and drop your file into the workspace. It loads locally in milliseconds.',
+              desc: 'Choose or drag a document into the workspace; the browser reads it locally.',
             },
             {
               num: '3',
@@ -978,20 +978,20 @@ export default function HomePage() {
               </div>
               <h3 className="font-semibold text-base text-ink">Privacy First</h3>
               <p className="text-xs text-muted leading-relaxed">
-                Your files never touch an external server for core operations. Everything is parsed, encrypted, decrypted, and sliced locally in your browser.
+                Many supported document transformations run locally in your browser. Account, usage, support, analytics, payments, advertising, and some required assets may use network services; see the Privacy Policy for details.
               </p>
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Zero server file retention
+                  No intentional document upload for supported local transformations
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Passwords never stored or transmitted
+                  Plaintext passwords are not stored
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Works offline once loaded
+                  Some local tools may work offline after required assets load
                 </li>
               </ul>
             </div>
