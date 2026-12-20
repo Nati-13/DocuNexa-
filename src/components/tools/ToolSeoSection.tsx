@@ -52,6 +52,16 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
         </p>
       )}
 
+      {tool.slug === 'unlock-pdf' && (
+        <p className="max-w-4xl text-sm leading-relaxed text-muted">
+          Need to understand how to create an unencrypted PDF copy? Read our{' '}
+          <Link href="/guides/unlock-pdf-with-password" className="font-semibold text-brand hover:underline">
+            guide to removing a PDF password when you know it
+          </Link>
+          {' '}for the correct-password workflow, verification steps, and the limits of PDF unlocking.
+        </p>
+      )}
+
       {/* 1. What the Tool Does & Overview */}
       <div className="space-y-4 max-w-4xl">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-semibold">
