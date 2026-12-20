@@ -20,7 +20,9 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const pathname = usePathname();
   const { user, loading: authLoading } = useAuth();
   const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
-  const [requiresPro, setRequiresPro] = useState(false);
+  // The server uses the `intelligence` category as its Pro/Admin test gate.
+  // Keep that category gated while the access API is loading or unavailable.
+  const [requiresPro, setRequiresPro] = useState(tool.category.toLowerCase() === 'intelligence');
   const [serverAccessAllowed, setServerAccessAllowed] = useState<boolean | null>(null);
   const [serverAccessError, setServerAccessError] = useState('');
   const [checkingAccess, setCheckingAccess] = useState(true);
@@ -31,7 +33,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
     // Do not show the previous route's quota while a different tool is loading.
     setDailyQuota(null);
     setAccessMode('public');
-    setRequiresPro(false);
+    setRequiresPro(tool.category.toLowerCase() === 'intelligence');
     setServerAccessAllowed(null);
     setServerAccessError('');
     setCheckingAccess(true);
@@ -41,7 +43,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
         const data = await res.json();
         if (isMounted && res.ok) {
           if (data.accessMode) setAccessMode(data.accessMode);
-          setRequiresPro(data.requiresPro === true);
+          setRequiresPro(data.requiresPro === true || tool.category.toLowerCase() === 'intelligence');
           setServerAccessAllowed(typeof data.allowed === 'boolean' ? data.allowed : null);
           setServerAccessError(typeof data.error === 'string' ? data.error : '');
           if (data.dailyQuota) setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
@@ -72,11 +74,11 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const isProtected = accessMode === 'signup_required' || requiresPro;
   const showAuthPrompt =
     !user &&
-    (accessMode === 'signup_required' || (requiresPro && serverAccessAllowed === false)) &&
+    (accessMode === 'signup_required' || (requiresPro && serverAccessAllowed !== true)) &&
     !authLoading &&
     !checkingAccess;
   const showProPrompt =
-    Boolean(user) && requiresPro && serverAccessAllowed === false && !authLoading && !checkingAccess;
+    Boolean(user) && requiresPro && serverAccessAllowed !== true && !authLoading && !checkingAccess;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink transition-colors">
@@ -214,7 +216,9 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 </span>
                 <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">{tool.name} is part of PDF Intelligence</h2>
                 <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
-                  {serverAccessError || 'An active Pro subscription or administrator entitlement is required to use this PDF Intelligence beta.'}
+                  {serverAccessError || (serverAccessAllowed === false
+                    ? 'An active Pro subscription or administrator entitlement is required to use this PDF Intelligence beta.'
+                    : 'We could not verify your Pro/Admin entitlement. The workspace stays locked until the access service can confirm your account. Please retry or contact support.')}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
