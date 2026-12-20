@@ -14,7 +14,19 @@ assert.ok(
 );
 assert.ok(seo.keywords.length >= 7, 'Unlock PDF must retain diverse task-specific search phrases');
 
+const registry = readFileSync('src/config/tools.ts', 'utf8');
+assert.match(
+  registry,
+  /Unlock password-protected PDFs when you know the correct document password/,
+  'Tool-directory description must disclose the correct-password requirement',
+);
+
 const tool = readFileSync('src/components/tools/UnlockPdfTool.tsx', 'utf8');
+assert.match(
+  tool,
+  /subtitle="Upload an encrypted PDF and enter its correct document password to create an unencrypted copy"/,
+  'Visible upload subtitle must disclose the correct-password requirement',
+);
 assert.match(tool, /password\.trim\(\)\.length > 0/, 'Unlock operation must require a non-empty password');
 assert.match(tool, /decryptPdfFile\(fileBuffer\.slice\(0\), password\)/, 'The provided password must be used for decryption');
 assert.match(tool, /Incorrect password or unable to unlock this PDF\./, 'Invalid passwords must fail closed');
