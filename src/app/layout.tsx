@@ -91,8 +91,10 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      // Use the full-resolution brand mark for search engines and browsers
-      // that select a larger PNG favicon surface.
+      // Declare conventional crawler-friendly square favicon sizes, plus the
+      // full-resolution brand mark for platforms that choose larger PNG icons.
+      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
       { url: '/images/docunexa-brandmark.png', sizes: '512x512', type: 'image/png' },
       { url: '/icon.svg', type: 'image/svg+xml' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
