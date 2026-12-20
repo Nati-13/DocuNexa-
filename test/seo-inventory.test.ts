@@ -87,6 +87,18 @@ async function runSeoInventoryAudit() {
     `Incomplete records: ${incompleteAnswerRecords.map((record) => record.slug).join(', ') || 'none'}; unique tool explanations: ${uniqueToolExplanations.size}`
   );
 
+  const weakSearchIntentRecords = SEO_TOOL_RECORDS.filter((record) => {
+    const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
+    if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
+    const normalized = record.keywords.map((keyword) => keyword.trim().toLowerCase());
+    return normalized.length < 7 || new Set(normalized).size !== normalized.length;
+  });
+  assert(
+    'Every public tool covers multiple distinct task-search phrases',
+    weakSearchIntentRecords.length === 0,
+    weakSearchIntentRecords.map((record) => record.slug).join(', ') || 'All public tool records have at least seven distinct task-specific search phrases'
+  );
+
   const absolutePrivacyClaims = SEO_TOOL_RECORDS.filter((record) => {
     const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
     if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
