@@ -95,7 +95,9 @@ assert.match(sharedToolLayout, /publicToolCount/);
 assert.match(sharedToolLayout, /status !== 'hidden'/);
 assert.doesNotMatch(sharedToolLayout, /View all 43 tools|100% Free Option/);
 
+assert.match(toolsDirectoryLayout, /keywords: seo\.keywords/);
 const toolsDynamicLayout = read('src/app/tools/[slug]/layout.tsx');
+assert.match(toolsDynamicLayout, /keywords: seo\.keywords/);
 assert.match(toolsDynamicLayout, /IntelligenceToolPublicLanding/);
 assert.match(toolsDynamicLayout, /requiresProTestAccess\(tool\.category\)/);
 const metadataBlock = toolsDynamicLayout.slice(
@@ -130,6 +132,7 @@ assert.match(homePage, /availableToolCount/);
 assert.doesNotMatch(homePage, /no daily page limits|without daily quotas|All 34 PDF/);
 
 const unitCutterLayout = read('src/app/tools/pdf-unit-cutter/layout.tsx');
+assert.match(unitCutterLayout, /keywords: seo\.keywords/);
 const seoInventory = read('src/config/seoInventory.ts');
 assert.match(toolsDynamicLayout, /canonical:\s*seo\.canonicalUrl/);
 assert.match(unitCutterLayout, /canonical:\s*seo\.canonicalUrl/);
