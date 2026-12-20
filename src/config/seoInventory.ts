@@ -30,13 +30,13 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     isFlagship: true,
     title: 'PDF Unit Cutter — Split Textbooks into Chapters | DocuNexa',
     description:
-      'Split textbook PDFs into chapters and units. Detect outlines and tables of contents, correct printed-page offsets, review boundaries, and export PDFs.',
+      'Split textbook PDFs into chapter and unit files. Detect bookmarks, tables of contents, and headings; review boundaries and export PDFs or ZIP.',
     h1: 'PDF Unit Cutter',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-unit-cutter`,
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'PDF (.pdf), ZIP bundle (.zip), Project (.json)',
     whatItDoes:
-      'PDF Unit Cutter analyzes multi-unit textbooks, syllabi, and long course documents to detect structural boundaries and split them into separate, cleanly organized chapter PDFs.',
+      'PDF Unit Cutter is a PDF chapter and unit splitter for textbooks, syllabi, and course packs. It reads bookmarks, table-of-contents entries, and headings to suggest boundaries you can review and edit before exporting individual PDFs or a ZIP.',
     capabilities: [
       'Multi-engine structure detection: embedded PDF outline/bookmarks, Table of Contents parsing, and heading heuristics',
       'Automatic printed-page to PDF page offset calibration for accurate section boundaries',
@@ -60,12 +60,19 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     keywords: [
       'PDF Unit Cutter',
+      'PDF chapter splitter',
+      'PDF unit splitter',
       'split textbook PDF',
+      'split a textbook PDF into chapters',
       'split PDF by chapters',
-      'split textbook into units',
+      'split PDF by table of contents',
+      'split textbook PDF into separate files',
+      'split PDF textbook into units',
+      'split course PDF into lessons',
       'extract chapters from PDF',
+      'PDF book chapter extractor',
       'textbook splitter',
-      'syllabus divider',
+      'syllabus PDF splitter',
     ],
   },
 
