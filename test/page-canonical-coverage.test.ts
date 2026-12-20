@@ -14,6 +14,7 @@ const canonicalOwners: Array<{ path: string; source: string }> = [
   { path: '/guides', source: 'src/app/guides/page.tsx' },
   { path: '/guides/ocr-scanned-pdf-extract-text', source: 'src/app/guides/ocr-scanned-pdf-extract-text/page.tsx' },
   { path: '/guides/convert-pdf-to-word-excel-powerpoint', source: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx' },
+  { path: '/guides/unlock-pdf-with-password', source: 'src/app/guides/unlock-pdf-with-password/page.tsx' },
   { path: '/how-it-works', source: 'src/app/how-it-works/page.tsx' },
   { path: '/about', source: 'src/app/about/page.tsx' },
   { path: '/contact', source: 'src/app/contact/page.tsx' },
@@ -60,6 +61,7 @@ assert.match(guideIndex, /CollectionPage/);
 assert.match(guideIndex, /split-textbook-pdf-into-chapters/);
 assert.match(guideIndex, /ocr-scanned-pdf-extract-text/);
 assert.match(guideIndex, /convert-pdf-to-word-excel-powerpoint/);
+assert.match(guideIndex, /unlock-pdf-with-password/);
 
 const ocrGuide = read('src/app/guides/ocr-scanned-pdf-extract-text/page.tsx');
 assert.match(ocrGuide, /'@type': 'HowTo'/);
@@ -77,6 +79,15 @@ assert.match(officeGuide, /PDF to Excel/);
 assert.match(officeGuide, /PDF to PowerPoint/);
 assert.match(officeGuide, /200 selected pages/);
 assert.match(officeGuide, /75 slides/);
+
+const unlockGuide = read('src/app/guides/unlock-pdf-with-password/page.tsx');
+assert.match(unlockGuide, /'@type': 'Article'/);
+assert.match(unlockGuide, /'@type': 'HowTo'/);
+assert.match(unlockGuide, /'@type': 'FAQPage'/);
+assert.match(unlockGuide, /correct document password/i);
+assert.match(unlockGuide, /does not recover, guess, brute-force, or crack unknown passwords/i);
+assert.match(unlockGuide, /unencrypted PDF/i);
+assert.match(unlockGuide, /\/tools\/unlock-pdf/);
 
 
 const toolsDirectoryLayout = read('src/app/tools/layout.tsx');
