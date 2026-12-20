@@ -123,7 +123,7 @@ export default function AboutPage() {
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 size={16} className="text-brand shrink-0 mt-0.5" />
                 <span>
-                  <strong>Device Memory Limits:</strong> Extremely large documents (e.g. multi-gigabyte files) depend on your device&apos;s available RAM. Modern desktop browsers handle 500MB+ documents with ease, but mobile devices with limited RAM may experience memory constraints.
+                  <strong>Device Memory Limits:</strong> Practical file-size and page limits vary by tool, PDF complexity, and device memory. Large files can exceed browser memory budgets even on desktop, so check each tool&apos;s published limits and split large documents into smaller ranges when needed.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
