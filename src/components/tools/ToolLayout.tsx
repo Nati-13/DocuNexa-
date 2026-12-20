@@ -63,7 +63,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
       isMounted = false;
       window.removeEventListener('docunexa-tool-usage-updated', refresh);
     };
-  }, [tool.id]);
+  }, [tool.id, tool.category]);
 
   const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
   const publicToolCount = ALL_TOOLS.filter((item) => !item.isHidden && item.status !== 'hidden').length;
