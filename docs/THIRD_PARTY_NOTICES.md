@@ -84,12 +84,13 @@ All license identifiers below were verified directly against `package.json`, `no
 
 ---
 
-## 5. `npm audit` Vulnerability Snapshot (After Round 2 Remediation)
+## 5. `npm audit` Vulnerability Snapshot (December 20, 2026)
 
-`next` was updated to `15.5.29` (resolving `sharp` to `0.35.5`), `nodemailer` was updated to `10.6.1`, and `source-map-js` was updated to `1.2.4`, eliminating all critical advisories as well as `sharp`, `nodemailer`, and `source-map-js` findings:
+The GitHub Actions full and production dependency audits on release-candidate commit `05fb13ffa77a4e094c5c12180fdd2cc52cbf1dc4` completed successfully on December 20, 2026. The audit workflow reported:
 
-- **Production dependencies (`npm audit --omit=dev`):** `4` vulnerabilities (`1` moderate, `3` high, `0` critical):
-  - `image-size` (`0.6.3 - 2.0.2`, high) via `pptxgenjs@4.0.1` (`pptxgenjs` advisory high; fix requires breaking `pptxgenjs@4.0.0`)
-  - `postcss` (`<=8.5.22`, high) nested inside `next@15.5.29` (propagates moderate `next` advisory; fix requires breaking `next@16.4.6`)
-- **Full dependency tree (`npm audit`, including devDependencies):** `11` vulnerabilities (`8` moderate, `3` high, `0` critical), adding dev-only advisories in `minimatch` (via `@typescript-eslint/*`) and `postcss-selector-parser`.
-- **Remediation status:** All safely patchable production vulnerabilities (`next`, `sharp`, `nodemailer`, `source-map-js`) resolved; remaining `image-size`/`pptxgenjs` and nested `postcss` findings documented with technical reachability assessment.
+- **Full dependency tree (`npm audit`, including development dependencies):** 0 reported vulnerabilities.
+- **Production dependency tree (`npm audit --omit=dev`):** 0 reported vulnerabilities.
+
+This is a time-bounded npm advisory result for the dependency lockfile at that commit. It does **not** certify that the application has no code-level, configuration, secret-management, supply-chain, or operational security issues. It does not replace ongoing dependency monitoring, source review, authenticated security testing, or a complete scan of every historical repository commit. Re-run both audits after dependency changes and before each release.
+
+The earlier November 25, 2026 vulnerability counts below have been superseded by this CI result; they are not the current lockfile status.
