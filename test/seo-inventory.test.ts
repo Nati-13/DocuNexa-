@@ -168,9 +168,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 63 Public URLs',
-    sitemapItems.length === 63,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 practical guide + 5 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly 66 Public URLs',
+    sitemapItems.length === 66,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 guides directory + 3 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
@@ -195,6 +195,22 @@ async function runSeoInventoryAudit() {
     'Sitemap Includes Textbook PDF Chapter Guide',
     sitemapUrlSet.has(`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`),
     'Found the practical textbook chapter-splitting guide'
+  );
+
+  assert(
+    'Sitemap Includes Guides Directory',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides`),
+    'Found the practical PDF guide directory'
+  );
+  assert(
+    'Sitemap Includes Scanned PDF OCR Guide',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`),
+    'Found the scanned PDF OCR guide'
+  );
+  assert(
+    'Sitemap Includes PDF to Office Comparison Guide',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides/convert-pdf-to-word-excel-powerpoint`),
+    'Found the PDF to Office comparison guide'
   );
 
   const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact', 'pricing'];
