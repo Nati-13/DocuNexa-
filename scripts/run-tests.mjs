@@ -80,6 +80,7 @@ export const TEST_SUITES = [
   'test/ai-search-crawler-policy.test.ts',
   'test/favicon-brand-identity.test.ts',
   'test/llms-full-index.test.ts',
+  'test/unlock-pdf-search-accuracy.test.ts',
   'test/tool-howto-schema.test.ts',
   'test/page-canonical-coverage.test.ts',
   'test/weak-tools-remediation.test.ts',
