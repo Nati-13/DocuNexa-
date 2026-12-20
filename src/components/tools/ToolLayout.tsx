@@ -20,6 +20,9 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const pathname = usePathname();
   const { user, loading: authLoading } = useAuth();
   const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
+  const [requiresPro, setRequiresPro] = useState(false);
+  const [serverAccessAllowed, setServerAccessAllowed] = useState<boolean | null>(null);
+  const [serverAccessError, setServerAccessError] = useState('');
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [dailyQuota, setDailyQuota] = useState<ToolDailyQuotaView | null>(null);
 
@@ -28,6 +31,9 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
     // Do not show the previous route's quota while a different tool is loading.
     setDailyQuota(null);
     setAccessMode('public');
+    setRequiresPro(false);
+    setServerAccessAllowed(null);
+    setServerAccessError('');
     setCheckingAccess(true);
     async function loadAccess() {
       try {
@@ -35,6 +41,9 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
         const data = await res.json();
         if (isMounted && res.ok) {
           if (data.accessMode) setAccessMode(data.accessMode);
+          setRequiresPro(data.requiresPro === true);
+          setServerAccessAllowed(typeof data.allowed === 'boolean' ? data.allowed : null);
+          setServerAccessError(typeof data.error === 'string' ? data.error : '');
           if (data.dailyQuota) setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
         } else if (isMounted && data.code === 'TOOL_QUOTA_NOT_CONFIGURED') {
           setDailyQuota(null);
@@ -60,8 +69,14 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
     (item) => item.id !== tool.id && item.category === tool.category && !item.isHidden && item.status !== 'hidden',
   ).slice(0, 3);
   const currentUrl = pathname || `/tools/${tool.slug}`;
-  const isProtected = accessMode === 'signup_required';
-  const showAuthPrompt = isProtected && !user && !authLoading && !checkingAccess;
+  const isProtected = accessMode === 'signup_required' || requiresPro;
+  const showAuthPrompt =
+    !user &&
+    (accessMode === 'signup_required' || (requiresPro && serverAccessAllowed === false)) &&
+    !authLoading &&
+    !checkingAccess;
+  const showProPrompt =
+    Boolean(user) && requiresPro && serverAccessAllowed === false && !authLoading && !checkingAccess;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink transition-colors">
@@ -103,7 +118,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             )}
             {isProtected && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
-                <Lock size={10} /> Sign-in Required
+                <Lock size={10} /> {requiresPro ? 'Pro/Admin Access' : 'Sign-in Required'}
               </span>
             )}
           </div>
@@ -140,7 +155,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
           )}
         </div>
 
-        {/* Primary Interactive Workspace Area or Protected Sign-in Required Prompt */}
+        {/* Workspace is shown only after the server-provided access policy is resolved. */}
         <div className="w-full mb-16">
           {showAuthPrompt ? (
             <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in">
@@ -153,10 +168,12 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                   Account Required
                 </span>
                 <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">
-                  Sign in to use {tool.name}
+                  {requiresPro ? `Sign in for ${tool.name}` : `Sign in to use ${tool.name}`}
                 </h2>
                 <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
-                  This tool requires an account to process documents. Sign in with your existing account or create a free account to continue immediately.
+                  {requiresPro
+                    ? 'PDF Intelligence is restricted to active Pro subscribers and administrators during the beta. Sign in with an eligible account or review the available plans.'
+                    : 'This tool requires an account to process documents. Sign in with your existing account or create a free account to continue.'}
                 </p>
               </div>
 
@@ -173,18 +190,40 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:bg-slate-100 dark:hover:bg-surface transition-colors"
                 >
                   <UserPlus size={14} />
-                  <span>Create Free Account</span>
+                  <span>{requiresPro ? 'Create Account' : 'Create Free Account'}</span>
                 </Link>
               </div>
 
               <div className="pt-4 border-t border-border flex items-center justify-center gap-4 text-[11px] text-muted">
                 <span className="flex items-center gap-1">
-                  <ShieldCheck size={12} className="text-brand" /> Free tier available (daily limits apply)
+                  <ShieldCheck size={12} className="text-brand" />
+                  {requiresPro ? 'Active Pro subscription or administrator access required' : 'Free tier available (daily limits apply)'}
                 </span>
                 <span>•</span>
-                <span>Local In-Browser Processing</span>
-                <span>•</span>
-                <span>Document files processed locally</span>
+                <span>Document files are processed locally where supported</span>
+              </div>
+            </div>
+          ) : showProPrompt ? (
+            <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in" role="status">
+              <div className="w-14 h-14 mx-auto rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                <Lock size={26} />
+              </div>
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
+                  Pro/Admin Access Required
+                </span>
+                <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">{tool.name} is part of PDF Intelligence</h2>
+                <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
+                  {serverAccessError || 'An active Pro subscription or administrator entitlement is required to use this PDF Intelligence beta.'}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <Link href="/pricing" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-brand text-white font-semibold text-xs hover:bg-brand/90 transition-all shadow-xs">
+                  View Pro plans <ArrowRight size={14} />
+                </Link>
+                <Link href="/support" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:border-brand/40 transition-colors">
+                  Contact support
+                </Link>
               </div>
             </div>
           ) : (
