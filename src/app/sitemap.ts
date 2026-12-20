@@ -140,7 +140,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden).map((tool) => ({
+  const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').map((tool) => ({
     url: `${CANONICAL_BASE}/tools/${tool.slug}`,
     lastModified: TOOL_CONTENT_LAST_MODIFIED,
     changeFrequency: 'weekly',
