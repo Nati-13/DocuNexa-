@@ -265,6 +265,110 @@ async function runTests() {
     assert.throws(() => nonFreeAdapter.getPricing());
   });
 
+  // --- 2B. WEBSITE SUPPORT PROVIDER & OFFLINE FALLBACK CONTRACT ---
+  console.log('\n--- 2B. WEBSITE SUPPORT PROVIDER & OFFLINE FALLBACK CONTRACT ---');
+
+  await test('Enabled support API returns a safe fallback contract when no provider credentials/pricing are configured', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.81' },
+        body: JSON.stringify({ message: 'How do I split a PDF?', language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+
+      assert.strictEqual(res.status, 503);
+      assert.strictEqual(data.success, false);
+      assert.strictEqual(data.error, 'AI_SUPPORT_API_NOT_CONFIGURED');
+      assert.ok(data.fallback.humanSupportUrl === '/support');
+      assert.ok(data.fallback.toolsCatalogUrl === '/tools');
+      assert.doesNotMatch(JSON.stringify(data), /api[_-]?key|secret|password/i);
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Account/payment and non-English inquiries stay on verified offline support without provider access', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+      const paymentReq = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.82' },
+        body: JSON.stringify({ message: 'I have a payment problem with my account.', language: 'en' }),
+      });
+      const paymentRes = await supportChatRoute(paymentReq);
+      const paymentData = await paymentRes.json();
+      assert.strictEqual(paymentRes.status, 200);
+      assert.strictEqual(paymentData.success, true);
+      assert.strictEqual(paymentData.source, 'verified_knowledge_base');
+      assert.strictEqual(paymentData.suggestsHumanHandoff, true);
+      assert.match(paymentData.reply, /open a ticket at \/support/i);
+
+      const languageReq = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.83' },
+        body: JSON.stringify({ message: 'Please help me with this tool.', language: 'am' }),
+      });
+      const languageRes = await supportChatRoute(languageReq);
+      const languageData = await languageRes.json();
+      assert.strictEqual(languageRes.status, 200);
+      assert.strictEqual(languageData.success, true);
+      assert.strictEqual(languageData.source, 'verified_knowledge_base');
+      assert.strictEqual(languageData.suggestsHumanHandoff, true);
+      assert.match(languageData.reply, /currently available in English/i);
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   // --- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---
   console.log('\n--- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---');
 
