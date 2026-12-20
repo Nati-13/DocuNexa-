@@ -30,7 +30,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     isFlagship: true,
     title: 'PDF Unit Cutter — Split Textbooks into Chapters | DocuNexa',
     description:
-      'Extract chapters, units, and sections from PDF textbooks. Features outline detection, TOC parsing with printed-page offset calibration, visual preview, and PDF export.',
+      'Split textbook PDFs into chapters, units, and sections. Detect outlines and tables of contents, calibrate printed page numbers, review boundaries, and export PDFs.',
     h1: 'PDF Unit Cutter',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-unit-cutter`,
     inputFormat: 'PDF (.pdf)',
@@ -276,7 +276,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'optimize',
     title: 'Compress PDF Online — Reduce PDF File Size Privately | DocuNexa',
     description:
-      'Losslessly re-serialize PDF structures using standard or object-stream serialization, verify output with two parsers, and show the measured byte delta—even when the file becomes larger.',
+      'Optimize PDF structure with standard or object-stream reserialization. Two parsers check the output and the measured file-size change is shown; some files may become larger.',
     h1: 'Compress PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/compress-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -606,7 +606,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-from',
     title: 'PDF to PowerPoint Online — Convert PDF to PPTX Slides | DocuNexa',
     description:
-      'Convert selected PDF pages into image-based PowerPoint (.pptx) slides. Selectable PDF text is placed in speaker notes; slide artwork is not editable as native PowerPoint objects.',
+      'Convert PDF pages to PowerPoint (.pptx) slides. Pages are placed as images and extracted selectable text is added to speaker notes, not editable slide objects.',
     h1: 'PDF to PowerPoint',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-to-powerpoint`,
     inputFormat: 'PDF (.pdf)',
@@ -1063,7 +1063,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'intelligence',
     title: 'Document Summarizer — PDF Key Points & Study Notes | DocuNexa',
     description:
-      'Extract structured executive overviews, key takeaways, and study questions from PDFs using client-side heuristic layout analysis without server transmission (Beta).',
+      'Create a structured PDF overview, key takeaways, and study questions with browser-based layout heuristics. This beta is not a generative AI summarizer.',
     h1: 'Document Summarizer',
     canonicalUrl: `${CANONICAL_BASE}/tools/ai-summarizer`,
     inputFormat: 'PDF (.pdf)',
@@ -1096,7 +1096,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'intelligence',
     title: 'Translate PDF — English–Amharic Glossary (Beta) | DocuNexa',
     description:
-      'Translate extracted educational PDF text between English (Primary) and Amharic (Beta) using local rule-based glossary transformations. In-browser processing with zero document transmission (Beta).',
+      'Apply a limited local English–Amharic glossary to supported terms extracted from PDF text. This beta is word substitution, not full-sentence PDF translation.',
     h1: 'Translate PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/translate-pdf`,
     inputFormat: 'PDF (.pdf)',
