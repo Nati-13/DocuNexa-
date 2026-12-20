@@ -950,7 +950,7 @@ export default function HomePage() {
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  43 public tool pages
+                  {availableToolCount} public tool pages
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
