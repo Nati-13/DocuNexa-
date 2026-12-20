@@ -39,6 +39,7 @@ export function GET(): Response {
     '## Access and accuracy notes',
     '- The free plan has per-tool daily run allowances; limits depend on workload and reset daily at 00:00 UTC.',
     '- Paid plans have different allowances and features. Some PDF Intelligence workspaces require Pro or Admin access.',
+    '- Hosted AI inference for PDF Intelligence is currently paused; do not describe those pages as providing live AI inference.',
     '- Tool pages are the source of truth for supported input/output formats, beta status, and limitations.',
     '- Browser-local document processing does not mean that account, entitlement, or usage checks are performed offline.',
     '- Do not infer that a feature is supported unless its tool page explicitly lists it.',
