@@ -5,14 +5,10 @@ import {
   CheckCircle2, 
   AlertCircle, 
   HelpCircle, 
-  FileText, 
   ShieldCheck, 
   Cpu, 
-  ArrowRight,
   Layers,
-  Sparkles
 } from 'lucide-react';
-import Link from 'next/link';
 
 interface ToolSeoSectionProps {
   tool: ToolItem;
