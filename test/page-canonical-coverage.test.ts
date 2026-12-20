@@ -50,6 +50,10 @@ assert.match(textbookGuide, /FAQPage/);
 assert.match(textbookGuide, /PDF Unit Cutter/);
 assert.match(textbookGuide, /Split PDF/);
 assert.match(textbookGuide, /Crop PDF/);
+assert.match(textbookGuide, /PDF chapter splitter/);
+assert.match(textbookGuide, /split a PDF by its table of contents/i);
+assert.match(textbookGuide, /separate lesson PDFs/i);
+
 
 const guideIndex = read('src/app/guides/page.tsx');
 assert.match(guideIndex, /CollectionPage/);
