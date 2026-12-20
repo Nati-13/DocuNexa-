@@ -552,7 +552,7 @@ export default function HomePage() {
             Explore the DocuNexa Toolbox
           </h2>
           <p className="text-xs sm:text-sm text-muted">
-            Explore live PDF tools and open-beta workspaces. Every listed tool opens a working workflow; beta tools clearly disclose their limits.
+            Browse PDF tools and open-beta workspaces. Each tool page explains its workflow, access requirements, supported formats, and known limits.
           </p>
 
           {/* Search Input */}
