@@ -558,7 +558,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'High-resolution raster rendering using PDF.js canvas pipeline',
       'Download individual page images or all pages in a single ZIP bundle',
       'Preserves fonts, vector drawings, and embedded diagrams visually',
-      'Fast client-side image generation with zero server uploads',
+      'Browser-based PDF page rendering and image generation with adjustable output settings',
     ],
     limitations: [
       'Generates raster pixel graphics; text in output images is no longer selectable unless OCR is applied',
@@ -875,7 +875,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'edit',
     title: 'Fill PDF Forms Online — Complete Interactive AcroForms | DocuNexa',
     description:
-      'Detect and fill interactive AcroForm fields, text boxes, and checkboxes directly in your browser. Export completed forms with complete privacy.',
+      'Detect and fill interactive PDF AcroForm fields, text boxes, and checkboxes in the browser. Export the completed form while keeping account and usage checks separate.',
     h1: 'PDF Forms',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-forms`,
     inputFormat: 'PDF (.pdf with AcroForm fields)',
