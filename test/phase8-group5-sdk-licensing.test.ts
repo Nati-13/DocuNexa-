@@ -61,18 +61,33 @@ assert.ok(
   subprocessors.includes('Nodemailer') && subprocessors.includes('Resend is not active'),
   'subprocessors/page.tsx must accurately document Gmail SMTP via Nodemailer and note Resend is not active'
 );
+const nvidiaDisclosureStart = subprocessors.indexOf('Gated NVIDIA integration');
 assert.ok(
-  subprocessors.includes('NVIDIA') &&
+  nvidiaDisclosureStart >= 0 &&
+    subprocessors.includes('NVIDIA API Catalog') &&
     subprocessors.includes('/api/ai/tool-planner') &&
     subprocessors.includes('/api/ai/instruction-parser') &&
-    subprocessors.includes('Telegram'),
-  'subprocessors/page.tsx must disclose NVIDIA support chat AND tool-planner/instruction-parser user instructions + Telegram integrations'
+    subprocessors.includes('Telegram AI'),
+  'Subprocessors page must disclose the gated NVIDIA tool-planner/instruction-parser and Telegram AI integrations'
+);
+const nvidiaDisclosureEnd = subprocessors.indexOf('</li>', nvidiaDisclosureStart);
+const nvidiaDisclosure = subprocessors.slice(nvidiaDisclosureStart, nvidiaDisclosureEnd);
+assert.ok(
+  !nvidiaDisclosure.includes('/api/ai/support-chat'),
+  'Website support rewrite must not be incorrectly attributed to NVIDIA'
 );
 assert.ok(
-  notices.includes('/api/ai/tool-planner') &&
-    notices.includes('/api/ai/instruction-parser') &&
-    notices.includes('commercial agreement'),
-  'THIRD_PARTY_NOTICES.md must disclose tool-planner/instruction-parser user instructions and commercial agreement requirement'
+  subprocessors.includes('/api/ai/support-chat') &&
+    subprocessors.includes("does not forward the visitor's original message or chat history"),
+  'Subprocessors page must describe the separate support rewrite provider boundary'
+);
+const nvidiaNoticeRow = notices.split('\\n').find((line) => line.includes('NVIDIA API Catalog')) || '';
+assert.ok(
+  nvidiaNoticeRow.includes('/api/ai/tool-planner') &&
+    nvidiaNoticeRow.includes('/api/ai/instruction-parser') &&
+    nvidiaNoticeRow.includes('commercial agreement') &&
+    !nvidiaNoticeRow.includes('/api/ai/support-chat'),
+  'THIRD_PARTY_NOTICES.md must accurately disclose NVIDIA routes and commercial agreement without assigning website support to NVIDIA'
 );
 assert.ok(
   subprocessors.includes('al5sm.com') && subprocessors.includes('quge5.com'),
