@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getCurrentProfile, createServerSupabaseClient } from '@/lib/supabase/server';
 import { isUserAdmin, isAuthSessionMissingError } from '@/lib/admin/auth';
 import Link from 'next/link';
@@ -153,9 +153,10 @@ export default async function ToolSlugLayout({
       return <IntelligenceToolPublicLanding tool={tool} notice="DocuNexa could not verify account access just now. No Pro workspace access has been granted; please retry after account services recover." />;
     }
 
+    const returnPath = `/tools/${encodeURIComponent(slug)}`;
     const accountMeta = sessionUser.app_metadata || {};
     if (accountMeta.consent_persistence_failed === true || accountMeta.registration_failed === true) {
-      return <IntelligenceToolPublicLanding tool={tool} />;
+      redirect(`/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`);
     }
 
     const profile = await getCurrentProfile();
