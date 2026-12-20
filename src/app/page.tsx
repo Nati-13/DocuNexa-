@@ -966,7 +966,7 @@ export default function HomePage() {
               href="/tools"
               className="w-full py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-xs text-center transition-colors"
             >
-              Explore All 43 Tools
+              {`Explore all ${availableToolCount} tools`}
             </Link>
           </div>
 
@@ -1022,37 +1022,20 @@ export default function HomePage() {
         </div>
 
         <div className="space-y-2.5">
-          {faqs.map((faq, idx) => {
-            const isOpen = openFaqIndex === idx;
-            return (
-              <div
-                key={idx}
-                className="rounded-md bg-surface border border-border overflow-hidden transition-colors"
-              >
-                <button
-                  type="button"
-                  id={`faq-trigger-${idx}`}
-                  aria-expanded={isOpen}
-                  aria-controls={`faq-answer-${idx}`}
-                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                  className="w-full p-4 text-left flex items-center justify-between gap-4 font-semibold text-sm text-ink hover:text-brand transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden"
-                >
-                  <span>{faq.q}</span>
-                  <span className="text-muted shrink-0 text-base font-mono leading-none" aria-hidden="true">{isOpen ? '−' : '+'}</span>
-                </button>
-                {isOpen && (
-                  <div
-                    id={`faq-answer-${idx}`}
-                    role="region"
-                    aria-labelledby={`faq-trigger-${idx}`}
-                    className="px-4 pb-4 text-xs text-muted leading-relaxed border-t border-border pt-3 animate-in fade-in duration-150"
-                  >
-                    {faq.a}
-                  </div>
-                )}
+          {faqs.map((faq, idx) => (
+            <details
+              key={faq.q}
+              open={idx === 0}
+              className="rounded-md bg-surface border border-border overflow-hidden transition-colors"
+            >
+              <summary className="w-full p-4 text-left font-semibold text-sm text-ink hover:text-brand transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden">
+                {faq.q}
+              </summary>
+              <div className="px-4 pb-4 text-xs text-muted leading-relaxed border-t border-border pt-3">
+                {faq.a}
               </div>
-            );
-          })}
+            </details>
+          ))}
         </div>
       </Reveal>
     </main>
