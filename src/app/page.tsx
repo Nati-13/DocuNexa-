@@ -928,7 +928,7 @@ export default function HomePage() {
             </Link>
           </div>
 
-          {/* Pillar 2: 100% Free Forever */}
+          {/* Pillar 2: Free tier with daily limits */}
           <div className="p-6 rounded-md bg-surface border-2 border-brand flex flex-col justify-between space-y-5 relative">
             <div className="absolute -top-3 right-4">
               <span className="px-2.5 py-0.5 rounded bg-brand text-brand-fg font-bold text-[10px] uppercase tracking-wider">
@@ -942,7 +942,7 @@ export default function HomePage() {
               <h3 className="font-semibold text-base text-ink">Free Workspace</h3>
               <div className="flex items-baseline gap-1">
                 <span className="text-3xl font-serif font-bold text-ink">$0</span>
-                <span className="text-xs text-muted">/ forever free</span>
+                <span className="text-xs text-muted">/ per-tool daily limits</span>
               </div>
               <p className="text-xs text-muted leading-relaxed">
                 Start without a subscription. Free-tier access is subject to per-tool daily run allowances; some advanced PDF Intelligence workspaces require Pro or Admin access.
