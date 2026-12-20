@@ -161,12 +161,20 @@ try {
   ];
 
   const proRestrictedBetaIds = new Set([
+    'ai-summarizer',
+    'translate-pdf',
+    'pdf-to-markdown',
     'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
     'pdf-accessibility-checker',
   ]);
+  // A real Pro/Admin session is optional in hosted CI. Supply a dedicated,
+  // short-lived test-account Playwright storage-state file to exercise these
+  // protected workspaces; never mock the server-side entitlement decision.
+  const proStorageStatePath = process.env.DOCUNEXA_PHASE5_PRO_STORAGE_STATE || '';
+  const hasProBrowserSession = Boolean(proStorageStatePath);
 
   const exerciseDiscovery = async (path, searchSelector) => {
     const context = await browser.newContext({
@@ -265,90 +273,69 @@ try {
   }
   assert.deepEqual(failedRoutes, [], 'Every published live-tool route must return HTTP 200');
 
-  // Every public Beta route exposes its workspace. PDF Intelligence Beta routes
-  // must first show the server-enforced Pro/Admin gate to guests; only an allowed
-  // server entitlement response should reveal their file/text workspace.
-  for (const id of openBetaIds) {
+  // Public Beta routes expose documentation. Intelligence-category tools
+  // render a server-side Pro/Admin landing page to guests and do not mount the
+  // interactive workspace. Other Beta tools mount their public workspace.
+  const workspaceSelector =
+    '[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea';
+  const routeGateIds = [...new Set([...openBetaIds, ...proRestrictedBetaIds])];
+
+  for (const id of routeGateIds) {
     const page = await browser.newPage();
     const isProRestricted = proRestrictedBetaIds.has(id);
-    let mockedAccess = {
-      accessMode: 'public',
-      requiresPro: isProRestricted,
-      requiresAuth: isProRestricted,
-      isAuthenticated: false,
-      allowed: !isProRestricted,
-      error: isProRestricted
-        ? 'PDF Intelligence is restricted to active Pro subscribers and administrators during the beta.'
-        : null,
-    };
     const accessPath = `/api/tools/${id}/access`;
     let accessRequestCount = 0;
-    await page.route((url) => url.pathname === accessPath, async (route) => {
-      accessRequestCount += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(mockedAccess),
-      });
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === accessPath) accessRequestCount += 1;
     });
 
-    const accessResponsePromise = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === accessPath,
-      { timeout: 10000 },
-    );
+    if (!isProRestricted) {
+      await page.route((url) => url.pathname === accessPath, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            accessMode: 'public',
+            requiresPro: false,
+            requiresAuth: false,
+            isAuthenticated: false,
+            allowed: true,
+            error: null,
+          }),
+        });
+      });
+    }
+
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
 
-    let accessResponse;
-    try {
-      accessResponse = await accessResponsePromise;
-    } catch (error) {
-      const diagnostic = {
-        url: page.url(),
-        title: await page.title(),
-        body: (await page.locator('body').innerText()).slice(0, 1800),
-        accessRequestCount,
-      };
-      throw new Error(
-        id + ' did not resolve its mocked access endpoint: ' + JSON.stringify(diagnostic) + '; ' + String(error)
-      );
-    }
-    assert.equal(accessResponse.status(), 200, id + ' access endpoint should use the deterministic mock');
-    assert.ok(accessRequestCount > 0, id + ' must hit the mocked access endpoint');
-
-    const workspaceControl = page.locator(
-      '[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea'
-    ).first();
-
+    const workspaceControl = page.locator(workspaceSelector).first();
     if (isProRestricted) {
-      await page.getByText(/PDF Intelligence is restricted to active Pro subscribers and administrators/i).waitFor({
-        state: 'visible',
-        timeout: 10000,
-      });
-      assert.equal(await workspaceControl.count(), 0, id + ' must not expose its workspace to a guest');
-      mockedAccess = {
-        accessMode: 'public',
-        requiresPro: true,
-        requiresAuth: false,
-        isAuthenticated: true,
-        allowed: true,
-        error: null,
-      };
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByText(
+        /Launching the interactive workspace requires a Pro plan or Admin test access/i,
+      ).waitFor({ state: 'visible', timeout: 10000 });
+      await page.getByRole('link', { name: 'Sign in' }).waitFor({ state: 'visible' });
+      await page.getByRole('link', { name: 'Explore Pro access' }).waitFor({ state: 'visible' });
+      assert.equal(
+        await workspaceControl.count(),
+        0,
+        id + ' must keep its interactive workspace out of the guest-rendered page',
+      );
+      assert.equal(
+        accessRequestCount,
+        0,
+        id + ' must be gated by the server layout before the client access endpoint is mounted',
+      );
+    } else {
+      await page.waitForResponse(
+        (apiResponse) => new URL(apiResponse.url()).pathname === accessPath && apiResponse.status() === 200,
+        { timeout: 10000 },
+      );
+      assert.ok(accessRequestCount > 0, id + ' should resolve its public access policy');
+      await workspaceControl.waitFor({ state: 'visible', timeout: 10000 });
     }
 
-    try {
-      await workspaceControl.waitFor({ state: 'visible', timeout: 10000 });
-    } catch {
-      const diagnostic = {
-        url: page.url(),
-        title: await page.title(),
-        body: (await page.locator('body').innerText()).slice(0, 1600),
-      };
-      throw new Error(
-        id + ' did not render an authorized visible workspace control: ' + JSON.stringify(diagnostic)
-      );
-    }
     await page.close();
   }
 
@@ -382,10 +369,16 @@ try {
   };
 
   const runOpenBeta = async (id) => {
-    const page = await browser.newPage();
     const isProRestricted = proRestrictedBetaIds.has(id);
-    // Functional processing smoke tests use an explicit authorized response.
-    // Guest denial is covered separately above for every Pro/Admin-gated Beta route.
+    assert.ok(
+      !isProRestricted || proStorageStatePath,
+      id + ' requires a dedicated authenticated Pro/Admin storage state; client API mocks cannot bypass the server-side gate.',
+    );
+    const page = await browser.newPage(
+      isProRestricted && proStorageStatePath ? { storageState: proStorageStatePath } : {},
+    );
+    // Public tools use a deterministic access response. Pro/Admin tools still
+    // require a real server-recognized test session from the supplied storage state.
     await page.route('**/api/tools/*/access', async (route) => {
       await route.fulfill({
         status: 200,
@@ -633,6 +626,7 @@ try {
     await page.close();
   }
 
+  if (hasProBrowserSession) {
   // 3. Accessibility checker: the downloaded report must classify an untagged PDF for review.
   {
     const page = await runOpenBeta('pdf-accessibility-checker');
@@ -652,6 +646,10 @@ try {
     assert.match(report, /not a PDF\/UA or WCAG conformance certification/i);
     assert.match(report, /REVIEW — Tagged structure: 0 of 1 pages exposed a structure tree/);
     await page.close();
+  }
+
+  } else {
+    console.log('SKIP: PDF Accessibility Checker functional browser test requires a dedicated Pro/Admin storage state.');
   }
 
   // 4. Extract Images: embed a genuine raster object and inspect the resulting PNG ZIP.
@@ -706,6 +704,7 @@ try {
     await textOnlyPage.close();
   }
 
+  if (hasProBrowserSession) {
   // 5. Search Inside PDF: find a page-two passage and reject unrelated/stopword-only queries.
   {
     const page = await runOpenBeta('chat-with-pdf');
@@ -741,6 +740,11 @@ try {
     await page.close();
   }
 
+  } else {
+    console.log('SKIP: Search Inside PDF functional browser test requires a dedicated Pro/Admin storage state.');
+  }
+
+  if (hasProBrowserSession) {
   // 6. Glossary translator: validate occurrence/page counts and the downloadable TXT result.
   {
     const page = await runOpenBeta('ai-pdf-translator');
@@ -771,6 +775,11 @@ try {
     await page.close();
   }
 
+  } else {
+    console.log('SKIP: English–Amharic Glossary Translator functional browser test requires a dedicated Pro/Admin storage state.');
+  }
+
+  if (hasProBrowserSession) {
   // 7. Text Clarity Improver: verify multiple edits and capitalization preservation.
   {
     const page = await runOpenBeta('ai-humanizer');
@@ -786,6 +795,11 @@ try {
     await page.close();
   }
 
+  } else {
+    console.log('SKIP: Text Clarity Improver functional browser test requires a dedicated Pro/Admin storage state.');
+  }
+
+  if (hasProBrowserSession) {
   // 8. Writing Pattern Analyzer: enforce minimum input and inspect actual statistics.
   {
     const page = await runOpenBeta('ai-writing-detector');
@@ -799,6 +813,10 @@ try {
     await page.getByText(/Sentence count: 48/).waitFor();
     await page.getByText(/No reliable AI-authorship verdict can be inferred/).waitFor();
     await page.close();
+  }
+
+  } else {
+    console.log('SKIP: Writing Pattern Analyzer functional browser test requires a dedicated Pro/Admin storage state.');
   }
 
   // 9. Secure redaction: prove the masked text is absent and unmarked text survives.
@@ -937,6 +955,7 @@ try {
     await page.close();
   }
 
+  if (hasProBrowserSession) {
   // 11. Document Summarizer: verify the route surfaces blank/failed page coverage.
   {
     const page = await runOpenBeta('ai-summarizer');
@@ -964,6 +983,11 @@ try {
     await page.close();
   }
 
+  } else {
+    console.log('SKIP: Document Summarizer functional browser test requires a dedicated Pro/Admin storage state.');
+  }
+
+  if (hasProBrowserSession) {
   // 12. Generic Translate PDF: confirm terminology substitutions and untouched text are explicit.
   {
     const page = await runOpenBeta('translate-pdf');
@@ -995,6 +1019,11 @@ try {
     await page.close();
   }
 
+  } else {
+    console.log('SKIP: Translate PDF functional browser test requires a dedicated Pro/Admin storage state.');
+  }
+
+  if (hasProBrowserSession) {
   // Generic Translate PDF: a no-match result must keep the source text visible and downloadable.
   {
     const page = await runOpenBeta('translate-pdf');
@@ -1017,6 +1046,10 @@ try {
     const downloadedText = await readFile(await download.path(), 'utf8');
     assert.match(downloadedText, /Cobalt artifact phrase remains exactly as written/);
     await page.close();
+  }
+
+  } else {
+    console.log('SKIP: Translate PDF no-match browser test requires a dedicated Pro/Admin storage state.');
   }
 
   // 13. Word to PDF: run the published route and inspect the downloaded PDF text.
@@ -1230,6 +1263,7 @@ try {
     await page.close();
   }
 
+  if (hasProBrowserSession) {
   // Daily quota indicator: actual workspace view reflects the server's allowance
   // and refreshes after an execution guard consumes one run.
   {
@@ -1272,7 +1306,16 @@ try {
     await page.close();
   }
 
-  console.log('PASS: 43 published tools; 9 open-beta workflows plus Repair PDF, Summarizer, Translate PDF, PDF-to-PPTX browser rendering, DOCX/PPTX/XLSX, page-specific Edit PDF and OCR page-limit route checks plus PDF/A failure-path verification; metadata values; AcroForm flattening; accessibility report contents; embedded image extraction; page-aware PDF retrieval; glossary counts and TXT export; clarity edits; writing metrics; redaction content removal; batch compression, split and merge output verification; routes, discovery and mobile layout.'); 
+  } else {
+    console.log('SKIP: AI Humanizer daily quota browser test requires a dedicated Pro/Admin storage state.');
+  }
+
+  console.log('PASS: 43-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
+  if (hasProBrowserSession) {
+    console.log('PASS: Authenticated Pro/Admin browser workflows ran with the supplied dedicated storage state.');
+  } else {
+    console.log('SKIP: Authenticated Pro/Admin processing workflows were not run; hosted CI has no dedicated test-account session. Server-side entitlement rules and guest-denial behavior remain covered separately.');
+  } 
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
