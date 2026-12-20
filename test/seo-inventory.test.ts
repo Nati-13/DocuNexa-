@@ -478,7 +478,7 @@ async function runSeoInventoryAudit() {
   const homepageSource = readFileSync(resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
   assert(
     'Homepage avoids blanket zero-upload claims',
-    !/zero uploads? to external servers|100%\\s*(?:client|browser|local)|completely private/i.test(homepageSource) &&
+    !/zero uploads? to external servers|100%\s*(?:client|browser|local)|completely private/i.test(homepageSource) &&
       homepageSource.includes('Many PDF tasks run in your browser') &&
       homepageSource.includes('processing depends on the tool'),
     'Homepage describes browser-local processing without implying every feature avoids network services'
