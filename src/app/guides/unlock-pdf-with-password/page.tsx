@@ -204,7 +204,7 @@ export default function UnlockPdfGuidePage() {
             and check the page count and important content before relying on it.
           </p>
           <p className="leading-relaxed text-muted">
-            The unlock operation performs password verification and decryption in your browser's
+            The unlock operation performs password verification and decryption in your browser&apos;s
             memory. Account access and daily-usage checks are separate DocuNexa services that may
             require a network connection. Read the <Link href="/privacy-policy" className="font-semibold text-brand hover:underline">Privacy Policy</Link>
             before processing sensitive material.
