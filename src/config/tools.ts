@@ -403,7 +403,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Unlock PDF',
     slug: 'unlock-pdf',
     category: 'security',
-    description: 'Remove password restrictions from protected PDFs when authorized.',
+    description: 'Unlock password-protected PDFs when you know the correct document password and are authorized to create an unencrypted copy.',
     iconName: 'Unlock',
     clientSide: true,
     supportedInputTypes: ['.pdf'],
