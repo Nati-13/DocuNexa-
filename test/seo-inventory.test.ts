@@ -87,6 +87,24 @@ async function runSeoInventoryAudit() {
     `Incomplete records: ${incompleteAnswerRecords.map((record) => record.slug).join(', ') || 'none'}; unique tool explanations: ${uniqueToolExplanations.size}`
   );
 
+  const absolutePrivacyClaims = SEO_TOOL_RECORDS.filter((record) => {
+    const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
+    if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
+    const searchableCopy = [
+      record.description,
+      record.whatItDoes,
+      ...record.capabilities,
+      ...record.limitations,
+      ...record.howToSteps,
+    ].join(' ');
+    return /unlimited|zero (?:file|document|server|cloud)? ?uploads?|100%\s*(?:client|browser|local)|completely free|never uploaded|complete privacy|completely private|without upload/i.test(searchableCopy);
+  });
+  assert(
+    'Public tool SEO copy avoids absolute privacy and unlimited-use claims',
+    absolutePrivacyClaims.length === 0,
+    absolutePrivacyClaims.map((record) => record.slug).join(', ') || 'No blanket zero-upload, all-local, or unlimited-use claims in public tool records'
+  );
+
   const ocrTool = getToolBySlug('ocr-pdf');
   const ocrSeo = getToolSeoData('ocr-pdf');
   const ocrFormatClaimsMatch =
