@@ -281,7 +281,10 @@ try {
         ? 'PDF Intelligence is restricted to active Pro subscribers and administrators during the beta.'
         : null,
     };
-    await page.route('**/api/tools/*/access', async (route) => {
+    const accessPath = `/api/tools/${id}/access`;
+    let accessRequestCount = 0;
+    await page.route((url) => url.pathname === accessPath, async (route) => {
+      accessRequestCount += 1;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -289,8 +292,29 @@ try {
       });
     });
 
+    const accessResponsePromise = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === accessPath,
+      { timeout: 10000 },
+    );
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
+
+    let accessResponse;
+    try {
+      accessResponse = await accessResponsePromise;
+    } catch (error) {
+      const diagnostic = {
+        url: page.url(),
+        title: await page.title(),
+        body: (await page.locator('body').innerText()).slice(0, 1800),
+        accessRequestCount,
+      };
+      throw new Error(
+        id + ' did not resolve its mocked access endpoint: ' + JSON.stringify(diagnostic) + '; ' + String(error)
+      );
+    }
+    assert.equal(accessResponse.status(), 200, id + ' access endpoint should use the deterministic mock');
+    assert.ok(accessRequestCount > 0, id + ' must hit the mocked access endpoint');
 
     const workspaceControl = page.locator(
       '[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea'
