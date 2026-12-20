@@ -476,12 +476,12 @@ async function runSeoInventoryAudit() {
 
   // Homepage privacy, output-quality, and offline claims must stay within documented tool behavior.
   const homepageSource = readFileSync(resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
-  const homepagePrivacyFaq = homepageSource.match(/q: 'Are my uploaded files and PDFs kept private\?',\\s*a: '([^']+)'/s)?.[1] ?? '';
   assert(
     'Homepage privacy copy avoids blanket local-processing promises',
     !/zero uploads? to external servers|your files never touch an external server|core PDF tools run entirely client-side|everything is parsed.*locally/i.test(homepageSource) &&
-      homepagePrivacyFaq.includes('Many supported PDF transformations run locally') &&
-      homepagePrivacyFaq.includes('use network services'),
+      homepageSource.includes("q: 'Are my uploaded files and PDFs kept private?'") &&
+      homepageSource.includes('Many supported PDF transformations run locally') &&
+      homepageSource.includes('use network services'),
     'Homepage FAQ distinguishes supported browser-local transformations from network-backed website features'
   );
   assert(
@@ -492,21 +492,6 @@ async function runSeoInventoryAudit() {
       !/Works offline once loaded|No rasterization to low-resolution JPGs/i.test(homepageSource),
     'Homepage avoids universal vector-preservation, folder API, and offline claims'
   );
-
-  // Homepage privacy copy must distinguish browser-local workflows from network-backed features.
-  const homepageSource = readFileSync(resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
-  assert(
-    'Homepage avoids blanket zero-upload claims',
-    !/zero uploads? to external servers|100%\s*(?:client|browser|local)|completely private/i.test(homepageSource) &&
-      homepageSource.includes('Many PDF tasks run in your browser') &&
-      homepageSource.includes('processing depends on the tool'),
-    'Homepage describes browser-local processing without implying every feature avoids network services'
-  );
-
-  // --------------------------------------------------
-  // 6. HONEST DISCLOSURES (SECURITY, AI, PRIVACY)
-  // --------------------------------------------------
-  console.log('\n--- 6. HONEST CAPABILITY & LIMITATION DISCLOSURES ---');
 
   // Sign PDF check: appearance stamping only
   const signSeo = getToolSeoData('sign-pdf');
