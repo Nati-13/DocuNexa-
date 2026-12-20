@@ -1,6 +1,7 @@
 import React from 'react';
 import { ToolItem } from '@/types';
 import { getToolSeoData } from '@/config/seoInventory';
+import Link from 'next/link';
 import { 
   CheckCircle2, 
   AlertCircle, 
@@ -22,6 +23,16 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
       aria-label={`${tool.name} Specifications and Documentation`}
       className="mt-16 pt-12 border-t border-border text-left space-y-12"
     >
+      {tool.slug === 'pdf-unit-cutter' && (
+        <p className="max-w-4xl text-sm leading-relaxed text-muted">
+          Need help choosing a textbook splitting method? Read our{' '}
+          <Link href="/guides/split-textbook-pdf-into-chapters" className="font-semibold text-brand hover:underline">
+            guide to splitting textbook PDFs into chapters and units
+          </Link>
+          {' '}for a clear comparison of chapter detection, page-range splitting, and cropping.
+        </p>
+      )}
+
       {/* 1. What the Tool Does & Overview */}
       <div className="space-y-4 max-w-4xl">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-semibold">
