@@ -41,6 +41,19 @@ function IntelligenceToolPublicLanding({
       operatingSystem: 'Any (Modern Web Browser)',
       url: seo.canonicalUrl,
       description: seo.description,
+      featureList: seo.capabilities,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'HowTo',
+      name: `How to use ${tool.name}`,
+      description: seo.description,
+      step: seo.howToSteps.map((step, index) => ({
+        '@type': 'HowToStep',
+        position: index + 1,
+        name: `Step ${index + 1}`,
+        text: step,
+      })),
     },
   ];
 
@@ -244,6 +257,7 @@ export default async function ToolSlugLayout({
       operatingSystem: 'Any (Modern Web Browser)',
       url: seo.canonicalUrl,
       description: seo.description,
+      featureList: seo.capabilities,
       ...(requiresProTestAccess(tool.category)
         ? {}
         : {
@@ -251,8 +265,21 @@ export default async function ToolSlugLayout({
               '@type': 'Offer',
               price: '0',
               priceCurrency: 'USD',
+              description: 'Free plan with per-tool daily allowances; see current pricing and tool limits.',
             },
           }),
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'HowTo',
+      name: `How to use ${tool.name}`,
+      description: seo.description,
+      step: seo.howToSteps.map((step, index) => ({
+        '@type': 'HowToStep',
+        position: index + 1,
+        name: `Step ${index + 1}`,
+        text: step,
+      })),
     },
   ];
 
