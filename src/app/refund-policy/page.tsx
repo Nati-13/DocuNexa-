@@ -3,11 +3,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
 import { RotateCcw, AlertCircle, CheckCircle2, CreditCard, ShieldCheck } from 'lucide-react';
+import { ALL_TOOLS } from '@/config/tools';
 
 export const metadata: Metadata = {
   title: 'Refund & Cancellation Policy — DocuNexa',
   description:
-    'Clear consumer policy regarding free tools, subscription plans, grandfathered lifetime access, cryptocurrency payment exceptions, and refund resolution procedures.',
+    'Refund and cancellation terms for DocuNexa free-tier daily allowances, paid subscriptions, cryptocurrency payments, and payment exceptions.',
   alternates: {
     canonical: 'https://docunexa.pro.et/refund-policy',
   },
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 const TOC = [
   { id: 'overview', title: '1. Policy Scope & Core Principles' },
   { id: 'free-services', title: '2. Free Platform Services' },
-  { id: 'one-time-nature', title: '3. One-Time Payment Structure (No Recurring Fees)' },
+  { id: 'one-time-nature', title: '3. Manual Subscription Renewal (No Automatic Rebills)' },
   { id: 'crypto-nature', title: '4. Cryptocurrency Transaction Finality' },
   { id: 'payment-exceptions', title: '5. Specific Payment Exceptions & Resolutions' },
   { id: 'duplicate-payments', title: '5.1 Duplicate Transactions' },
@@ -31,13 +32,14 @@ const TOC = [
 ];
 
 export default function RefundPolicyPage() {
-  const lastUpdated = 'November 24, 2026';
-  const version = '2026.11-rev2';
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
+  const lastUpdated = 'December 20, 2026';
+  const version = '2026.12-rev1';
 
   return (
     <LegalPageLayout
       title="Refund & Cancellation Policy"
-      subtitle="Transparent explanation of our digital payment terms, blockchain settlement finality, exception resolutions, and international consumer rights."
+      subtitle="Transparent explanation of free-tier allowances, paid-plan renewals, blockchain settlement, payment exceptions, and consumer rights."
       badge="Consumer Protection"
       badgeIcon={RotateCcw}
       lastUpdated={lastUpdated}
@@ -69,16 +71,17 @@ export default function RefundPolicyPage() {
           2. Free Platform Services
         </h2>
         <p>
-          All 34 standard document tools on DocuNexa (including PDF Unit Cutter, Merge, Split, Compress, Convert, Edit, and Security utilities)
-          are completely free to use. Users can process documents, download converted files, and explore capabilities without paying any fees,
-          submitting credit cards, or registering accounts.
+          DocuNexa offers a free, ad-supported tier covering the public tool catalogue ({publicToolCount} public tool pages).
+          Each tool has its own daily run allowance based on its workload class. Free-tier use does not require a paid purchase,
+          but some advanced features or account-linked workflows may require sign-in or a paid plan. Current allowances and plan
+          details are shown on the <Link href="/pricing" className="text-brand hover:underline">Pricing page</Link> and individual tool pages.
         </p>
       </section>
 
       {/* 3. Manual Renewal Structure */}
       <section id="one-time-nature" className="space-y-4">
         <h2 className="text-xl sm:text-2xl font-bold text-ink">
-          3. Manual Renewal Structure (No Automatic Recurring Rebills)
+          3. Manual Subscription Renewal (No Automatic Rebills)
         </h2>
         <div className="p-4 rounded-md bg-brand-50/60 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/60 text-xs sm:text-sm text-ink space-y-2">
           <p className="font-bold text-brand-800 dark:text-brand-300">
