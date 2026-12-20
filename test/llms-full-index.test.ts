@@ -9,7 +9,7 @@ const originalEnv = {
 };
 
 async function run() {
-  let response: Response;
+  let response: Response | undefined;
   try {
     delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
     delete process.env.VERCEL_ENV;
@@ -24,10 +24,11 @@ async function run() {
     else process.env.VERCEL_GIT_COMMIT_REF = originalEnv.vercelBranch;
   }
 
-  assert.equal(response!.status, 200, 'Full AI reference must be served in Production mode');
-  assert.match(response!.headers.get('content-type') || '', /text\/plain/, 'AI reference must be plain text');
+  assert.ok(response, 'Production response should be created');
+  assert.equal(response.status, 200, 'Full AI reference must be served in Production mode');
+  assert.match(response.headers.get('content-type') || '', /text\/plain/, 'AI reference must be plain text');
 
-  const body = await response!.text();
+  const body = await response.text();
   const publicTools = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden');
 
   for (const tool of publicTools) {
