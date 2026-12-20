@@ -238,13 +238,17 @@ async function runSeoInventoryAudit() {
   );
 
   const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
-  process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'true';
-  const betaAiIndexResponse = getAiToolIndex();
-  if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
-  else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  let betaAiIndexStatus = 0;
+  try {
+    process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'true';
+    betaAiIndexStatus = getAiToolIndex().status;
+  } finally {
+    if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+    else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  }
   assert(
     'AI Tool Index Is Disabled In Public Beta Preview',
-    betaAiIndexResponse.status === 404,
+    betaAiIndexStatus === 404,
     'The noindex Preview does not expose the public AI catalogue'
   );
 
