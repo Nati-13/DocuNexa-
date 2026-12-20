@@ -91,9 +91,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      // Use the full-resolution brand mark for search engines and browsers
+      // that select a larger PNG favicon surface.
+      { url: '/images/docunexa-brandmark.png', sizes: '512x512', type: 'image/png' },
       { url: '/icon.svg', type: 'image/svg+xml' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/favicon.ico', sizes: '32x32' },
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
     ],
     apple: [
       { url: '/apple-icon.png', sizes: '180x180', type: 'image/png' },
@@ -138,7 +141,12 @@ export default async function RootLayout({
         '@id': 'https://docunexa.pro.et/#organization',
         name: 'DocuNexa',
         url: 'https://docunexa.pro.et/',
-        logo: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
+        logo: {
+          '@type': 'ImageObject',
+          url: 'https://docunexa.pro.et/images/docunexa-business-logo.svg',
+          width: 1024,
+          height: 1024,
+        },
       },
     ],
   };
