@@ -1,7 +1,7 @@
 {
   "name": "DocuNexa — Private In-Browser PDF Workspace",
   "short_name": "DocuNexa",
-  "description": "Every PDF tool. One simple workspace. Free, private client-side PDF tools with zero file uploads.",
+  "description": "Browser-based PDF tools. Many supported transformations run locally; account, usage, and some features use network services. Free tier with per-tool daily limits.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
