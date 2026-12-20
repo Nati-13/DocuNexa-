@@ -11,6 +11,8 @@ const PRIVATE_PATHS = [
   '/admin/',
 ];
 
+const PUBLIC_PATHS = ['/', '/tools', '/tools/', '/guides/'];
+
 const SEARCH_CRAWLERS = [
   'OAI-SearchBot',
   'Googlebot',
@@ -44,14 +46,14 @@ export default function robots(): MetadataRoute.Robots {
       // FAQ, pricing, and trust pages. Private account/admin/API routes stay closed.
       ...SEARCH_CRAWLERS.map((userAgent) => ({
         userAgent,
-        allow: ['/'],
+        allow: PUBLIC_PATHS,
         disallow: PRIVATE_PATHS,
       })),
       // Training-only crawlers are separate from search crawlers. Their access is
       // denied without blocking the independent search/index agents above.
       ...TRAINING_CRAWLERS.map((userAgent) => ({
         userAgent,
-        disallow: '/',
+        disallow: PUBLIC_PATHS,
       })),
       // Other conventional search engines can crawl public content.
       {
