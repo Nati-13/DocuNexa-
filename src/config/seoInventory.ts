@@ -1095,9 +1095,9 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'pdf-forms',
     name: 'PDF Forms',
     category: 'edit',
-    title: 'Fill PDF Forms Online — Complete Interactive AcroForms | DocuNexa',
+    title: 'Fill PDF Forms Online | DocuNexa',
     description:
-      'Detect and fill interactive PDF AcroForm fields, text boxes, and checkboxes in the browser. Export the completed form while keeping account and usage checks separate.',
+      'Fill interactive PDF AcroForm text boxes and checkboxes in your browser. Export completed forms; account and usage checks remain separate.',
     h1: 'PDF Forms',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-forms`,
     inputFormat: 'PDF (.pdf with AcroForm fields)',
