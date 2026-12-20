@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     template: '%s | DocuNexa',
   },
   description:
-    'Use DocuNexa online PDF tools to split files, extract textbook chapters, merge, compress, convert, edit, protect, and organize documents in your browser. Free tier available; per-tool limits apply.',
+    'DocuNexa offers browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with per-tool daily limits.',
   alternates: {
     canonical: 'https://docunexa.pro.et/',
   },
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Use DocuNexa online PDF tools to split files, extract textbook chapters, merge, compress, convert, edit, protect, and organize documents in your browser. Free tier available; per-tool limits apply.',
+      'DocuNexa offers browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with per-tool daily limits.',
     siteName: 'DocuNexa',
     locale: 'en_US',
     type: 'website',
@@ -86,7 +86,7 @@ export const metadata: Metadata = {
     card: 'summary',
     title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Use DocuNexa online PDF tools to split files, extract textbook chapters, merge, compress, convert, edit, protect, and organize documents in your browser. Free tier available; per-tool limits apply.',
+      'DocuNexa offers browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with per-tool daily limits.',
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
   icons: {
@@ -127,7 +127,8 @@ export default async function RootLayout({
         url: 'https://docunexa.pro.et/',
         name: 'DocuNexa',
         alternateName: 'DocuNexa PDF Tools',
-        description: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
+        description: 'Browser-based PDF tools for splitting, merging, converting, and editing documents, including textbook chapter extraction.',
+        inLanguage: 'en',
         publisher: {
           '@id': 'https://docunexa.pro.et/#organization',
         },
