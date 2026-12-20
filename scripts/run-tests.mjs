@@ -78,6 +78,7 @@ export const TEST_SUITES = [
   'test/true-pdf-redaction.test.ts',
   'test/seo-inventory.test.ts',
   'test/ai-search-crawler-policy.test.ts',
+  'test/llms-full-index.test.ts',
   'test/page-canonical-coverage.test.ts',
   'test/weak-tools-remediation.test.ts',
   'test/all-34-tools-execution-access.test.ts',
