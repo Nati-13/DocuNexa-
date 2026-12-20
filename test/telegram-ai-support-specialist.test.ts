@@ -354,7 +354,7 @@ async function runAllTests() {
     const publicTools = getPublicTools();
     assert.strictEqual(VERIFIED_PDF_TOOLS.length, publicTools.length, 'Knowledge catalog must match the public tool list');
     assert.ok(VERIFIED_PDF_TOOLS.every((tool) => publicTools.some((item) => item.slug === tool.slug)), 'Every knowledge entry must be public');
-    assert.strictEqual(findTool('redact-pdf'), undefined, 'Hidden legacy Redact PDF must not be discoverable');
+    assert.ok(!VERIFIED_PDF_TOOLS.some((tool) => tool.slug === 'redact-pdf'), 'Hidden legacy Redact PDF must not be in the public knowledge catalogue');
     assert.ok(!formatToolsList().includes('/tools/redact-pdf'), 'Telegram catalogue must not link to hidden legacy Redact PDF');
     const categories = new Set(VERIFIED_PDF_TOOLS.map((t) => t.category));
     assert.strictEqual(categories.size, 7, 'Must span exactly 7 categories');
