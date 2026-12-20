@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ALL_TOOLS } from '@/config/tools';
 import {
   ShieldCheck,
   Lock,
@@ -16,24 +17,25 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Security & Privacy Architecture — DocuNexa',
+  title: 'PDF Security & Browser Processing Architecture | DocuNexa',
   description:
-    'Explore DocuNexa browser-based security architecture, in-memory PDF processing, AES-256 encryption, and verifiable technical boundaries.',
+    'Learn how supported DocuNexa PDF workflows process files in the browser, how PDF password protection works, and which account and network services remain separate.',
   alternates: {
     canonical: 'https://docunexa.pro.et/security',
   },
 };
 
 export default function SecurityPage() {
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
   const securityPillars = [
     {
       title: 'In-Memory Volatile Processing',
-      desc: 'Files are read into local browser RAM (ArrayBuffer/Uint8Array) via standard Web APIs. No temporary files or caches are created on remote servers.',
+      desc: 'For supported browser-local workflows, selected files are processed in browser memory. Authentication, entitlements, daily-usage checks, payments, and support use separate network services.',
       icon: Cpu,
     },
     {
       title: 'Standard AES-256 PDF Encryption',
-      desc: 'Password protection implements standard AES-256 and AES-128 algorithms via WebAssembly (@pdfsmaller/pdf-encrypt). Passwords are never sent over the network.',
+      desc: 'PDF password protection uses the listed AES-256 and AES-128 algorithms through the browser encryption engine. The document password is supplied to the local PDF protection workflow, not to the account or quota service.',
       icon: Key,
     },
     {
@@ -170,7 +172,7 @@ export default function SecurityPage() {
             <div className="p-4 rounded-md bg-paper border border-border dark:border-slate-700/60 space-y-1">
               <p className="font-bold text-ink">A. Document Processing (Local Only):</p>
               <p>
-                Document bytes remain entirely in browser memory (ArrayBuffer/Uint8Array). All operations—including parsing, unit detection, page extraction, password encryption, and optical character analysis—execute locally inside your browser or Web Worker. Your documents are never uploaded to remote servers for processing.
+                For supported browser-local document transformations, selected file bytes are handled in browser memory (ArrayBuffer/Uint8Array) and processed in the browser or a Web Worker rather than uploaded to DocuNexa for that transformation. Do not assume every operation or website feature is offline: sign-in, entitlement checks, daily-usage accounting, payments, support, and some provider or public-asset requests use network services.
               </p>
             </div>
             <div className="p-4 rounded-md bg-paper border border-border dark:border-slate-700/60 space-y-1">
@@ -191,6 +193,11 @@ export default function SecurityPage() {
               </ul>
             </div>
           </div>
+          <p className="text-xs sm:text-sm text-muted">
+            Review the <Link href="/privacy-policy" className="font-semibold text-brand hover:underline">Privacy Policy</Link>
+            {' '}for the complete data-flow disclosure, and browse the <Link href="/guides" className="font-semibold text-brand hover:underline">PDF guides</Link>
+            {' '}for tool-specific formats, workflows, and limitations.
+          </p>
         </div>
 
         {/* Security Best Practices */}
@@ -231,7 +238,7 @@ export default function SecurityPage() {
             href="/tools"
             className="inline-flex items-center gap-1.5 text-brand hover:underline"
           >
-            <span>Explore All 34 PDF Tools</span>
+            <span>{`Explore all ${publicToolCount} PDF & Document Tools`}</span>
             <ArrowRight size={14} />
           </Link>
         </div>
