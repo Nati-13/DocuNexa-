@@ -1,11 +1,13 @@
 /**
  * DocuNexa 2.0 — Server-Side AI Usage Ledger & Quota Control Engine
  *
- * Implements process-local token quota and spend reservations for offline tests
- * and explicitly approved synthetic Preview evaluation. This Map-backed ledger
- * is NOT durable or shared across serverless instances and is not production-safe.
- * Production AI is hard-blocked by isAiEnabled() until a persistent ledger exists.
- * Controls within one process include:
+ * Uses a persistent Supabase RPC ledger in Vercel Preview and Production runtimes,
+ * and an in-memory Map only for isolated local development and offline tests.
+ * Vercel Production AI remains hard-blocked by isAiEnabled(); Preview requires the
+ * dedicated staging database, configured quotas/spend ceilings, and synthetic-only
+ * provider approval before any model request can run.
+ * The local Map ledger is not shared across serverless instances and is not
+ * production-safe. Controls include:
  * 1. Daily per-user token quotas by subscription tier (Free, Standard, Pro, Lifetime).
  * 2. Monthly global platform spending ceiling (USD).
  * 3. Atomic 2-phase usage reservation and settlement.
@@ -55,7 +57,7 @@ export interface PlatformMonthlySpendSummary {
 export class AiUsageLedger {
   private static instance: AiUsageLedger | null = null;
 
-  // In-memory ledger storage (synchronous atomic tracking + offline safety)
+  // In-memory ledger storage for non-persistent local test/development runtimes only.
   private reservations = new Map<string, UsageReservation>();
   private settledByRequestId = new Map<string, UsageReservation>();
   private userDailyConsumed = new Map<string, number>(); // key: `${userId}:${dateKey}` -> tokens
