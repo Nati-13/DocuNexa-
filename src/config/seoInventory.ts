@@ -83,7 +83,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'organize',
     title: 'Split PDF Online — Divide PDF by Custom Page Ranges | DocuNexa',
     description:
-      'Split PDF files into custom page ranges or separate equal page intervals directly in your browser. Fast, free, and private client-side processing.',
+      'Split PDF files into custom page ranges or equal page intervals. Review page numbers before exporting separate PDF files; free-tier daily allowances apply.',
     h1: 'Split PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/split-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -116,7 +116,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'organize',
     title: 'Merge PDF Online — Combine Multiple PDFs into One | DocuNexa',
     description:
-      'Combine multiple PDF documents into a single organized file in your desired order. 100% client-side with zero file uploads for complete privacy.',
+      'Combine multiple PDF documents into one file in your chosen order. Arrange the source files before exporting the merged PDF.',
     h1: 'Merge PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/merge-pdf`,
     inputFormat: 'PDF (.pdf, 2 or more files)',
@@ -124,7 +124,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     whatItDoes:
       'Merge PDF joins two or more separate PDF files into a single, cohesive document arranged in the order you specify.',
     capabilities: [
-      'Combine unlimited PDF documents in custom sequence',
+      'Combine multiple PDF documents in a custom sequence, subject to browser memory and workload limits',
       'Interactive file list with move-up, move-down, and removal controls',
       'Preserves original page orientations, vector graphics, and embedded fonts',
       'Fast client-side assembly using pdf-lib',
@@ -150,7 +150,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'organize',
     title: 'Remove Pages from PDF Online — Delete Unwanted Pages | DocuNexa',
     description:
-      'Select and delete unwanted, blank, or duplicate pages from your PDF document in seconds. Completely client-side in-browser document editing.',
+      'Remove selected, blank, or duplicate pages from a PDF, then export a new document with the remaining pages in order.',
     h1: 'Remove Pages',
     canonicalUrl: `${CANONICAL_BASE}/tools/remove-pages`,
     inputFormat: 'PDF (.pdf)',
@@ -183,7 +183,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'organize',
     title: 'Extract Pages from PDF Online — Save Specific Pages | DocuNexa',
     description:
-      'Select specific pages from a PDF to generate a new standalone document. Private, browser-based extraction with zero file uploads.',
+      'Extract selected PDF pages or page ranges into a separate PDF file. Choose the page numbers, review the selection, and export.',
     h1: 'Extract Pages',
     canonicalUrl: `${CANONICAL_BASE}/tools/extract-pages`,
     inputFormat: 'PDF (.pdf)',
@@ -216,7 +216,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'organize',
     title: 'Organize PDF Online — Reorder and Arrange Pages | DocuNexa',
     description:
-      'Rearrange and reorder PDF pages visually in your browser. Drag and sort page sequences with complete privacy and zero server uploads.',
+      'Rearrange PDF pages using a visual thumbnail workspace. Drag pages into the order you need, then export the reorganized PDF.',
     h1: 'Organize PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/organize-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -226,7 +226,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     capabilities: [
       'Visual thumbnail grid displaying all document pages in sequence',
       'Rearrange and compile pages into an updated order',
-      'Lossless client-side re-indexing using pdf-lib',
+      'Re-indexing and page-order updates using pdf-lib without rasterizing page artwork',
       'Instant preview and quick document export',
     ],
     limitations: [
@@ -416,7 +416,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-to',
     title: 'Word to PDF Online — Convert DOCX to PDF Privately | DocuNexa',
     description:
-      'Convert Microsoft Word documents (.docx) into clean, printable PDF files directly in your browser. Fast, free, and zero server uploads.',
+      'Convert Microsoft Word (.docx) documents into printable PDF files. Review page layout and fonts in the generated PDF before sharing.',
     h1: 'Word to PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/word-to-pdf`,
     inputFormat: 'Microsoft Word (.docx, .doc)',
@@ -449,7 +449,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-to',
     title: 'PowerPoint to PDF Online — Convert PPTX Slides to PDF | DocuNexa',
     description:
-      'Transform PowerPoint presentation slides (.pptx) into printable landscape PDF files in your browser. Client-side conversion without file uploads.',
+      'Convert PowerPoint (.pptx) presentations into landscape PDF pages. Review slide scaling and page orientation in the exported PDF.',
     h1: 'PowerPoint to PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/powerpoint-to-pdf`,
     inputFormat: 'PowerPoint (.pptx, .ppt)',
@@ -482,7 +482,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-to',
     title: 'Excel to PDF Online — Convert Spreadsheets to PDF Tables | DocuNexa',
     description:
-      'Transform Excel spreadsheets (.xlsx, .csv) into clean, neatly paginated PDF grid tables directly in your browser with zero document uploads.',
+      'Convert Excel (.xlsx) and CSV spreadsheets into paginated PDF tables. Review sheet layout, page scaling, and printed columns before export.',
     h1: 'Excel to PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/excel-to-pdf`,
     inputFormat: 'Excel (.xlsx, .xls, .csv)',
@@ -547,7 +547,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-from',
     title: 'PDF to JPG Online — Extract PDF Pages as Images | DocuNexa',
     description:
-      'Convert PDF pages into high-resolution JPG images. Download single sheets or packaged multi-page ZIP archives privately in your browser.',
+      'Convert PDF pages into JPG images. Download selected page images individually or package multiple images into a ZIP archive.',
     h1: 'PDF to JPG',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-to-jpg`,
     inputFormat: 'PDF (.pdf)',
@@ -778,7 +778,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'edit',
     title: 'Add Watermark to PDF — Text Watermark Tool | DocuNexa',
     description:
-      'Overlay custom text watermarks onto PDF pages with adjustable opacity, angle, and position. Client-side processing with zero document uploads.',
+      'Add text watermarks to PDF pages with adjustable opacity, angle, and position. Preview the placement and export the watermarked PDF.',
     h1: 'Add Watermark',
     canonicalUrl: `${CANONICAL_BASE}/tools/add-watermark`,
     inputFormat: 'PDF (.pdf)',
@@ -908,7 +908,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'security',
     title: 'Protect PDF Online — Encrypt PDF with Password | DocuNexa',
     description:
-      'Encrypt your PDF documents with strong user passwords client-side. Restrict unauthorized viewing with WebAssembly encryption and zero server uploads.',
+      'Password-protect PDF files with supported AES encryption. Set a user password, choose the available protection options, and export the encrypted PDF.',
     h1: 'Protect PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/protect-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -918,7 +918,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     capabilities: [
       'Client-side PDF encryption using @pdfsmaller/pdf-encrypt WebAssembly',
       'Password protection restricting unauthorized document viewing',
-      'Zero server upload: cryptographic keys and document data are processed locally in your browser memory',
+      'The PDF encryption operation uses browser-side processing for the selected document; sign-in and daily-usage checks are separate network requests',
       'Compatible with standard PDF readers requiring password entry',
     ],
     limitations: [
@@ -941,7 +941,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'security',
     title: 'Unlock PDF Online — Remove Password Restrictions | DocuNexa',
     description:
-      'Remove password protection from encrypted PDFs when you know the password. Fast, private client-side decryption with zero server uploads.',
+      'Remove password protection from a PDF when you already know the document password. Enter the password to create an unlocked copy.',
     h1: 'Unlock PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/unlock-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -952,7 +952,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Client-side decryption using @pdfsmaller/pdf-decrypt',
       'Removes viewing passwords and editing restrictions when valid password is provided',
       'Produces standard unencrypted PDF readable in any viewer without prompts',
-      'Completely private: password and decrypted data remain inside your browser',
+      'The PDF password and decrypted bytes are used by the browser-side unlock operation; account and usage checks remain separate',
     ],
     limitations: [
       'Requires entering the correct password; does not brute-force or crack unknown high-entropy passwords',
@@ -1113,7 +1113,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     capabilities: [
       'Rule-based educational glossary transformation between English and Amharic (amh)',
       'Extracts page text streams client-side using PDF.js',
-      '100% local processing with zero data transmission to external translation APIs',
+      'Supported glossary substitutions run in the browser and do not use external translation APIs; account and usage checks may still require the network',
       'Exports translated text file with language metadata headers',
     ],
     limitations: [
