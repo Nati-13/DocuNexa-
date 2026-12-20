@@ -574,7 +574,7 @@ const signHandlerEnd = signWorkspaceSource.indexOf('\n  const handleReset', sign
 const signHandlerSource = signWorkspaceSource.slice(signHandlerStart, signHandlerEnd);
 assert.ok(
   signHandlerSource.includes('PDFDocument.load(fileBuffer.slice(0))') &&
-  signHandlerSource.includes('applySignatureToPdf(\n        fileBuffer,') &&
+  /applySignatureToPdf\(\s*fileBuffer,/.test(signHandlerSource) &&
   !signHandlerSource.includes('.arrayBuffer()'),
   'Sign PDF preview and signing must use the same normalized source buffer'
 );
