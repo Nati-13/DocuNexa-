@@ -106,7 +106,18 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Enter the target page ranges or interval.',
       'Click "Process Document" to generate and download the split PDF parts.',
     ],
-    keywords: ['split pdf', 'cut pdf', 'separate pdf pages', 'divide pdf', 'pdf page range splitter'],
+    keywords: [
+      'split pdf',
+      'cut pdf',
+      'separate pdf pages',
+      'divide pdf',
+      'pdf page range splitter',
+      'split PDF by page numbers',
+      'split one PDF into multiple files',
+      'split PDF every N pages',
+      'divide a PDF into smaller parts',
+      'extract PDF page ranges',
+    ],
   },
 
   // 3. Merge PDF
@@ -140,7 +151,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Merge PDF" to compile documents into a single unified file.',
       'Download your merged PDF immediately.',
     ],
-    keywords: ['merge pdf', 'combine pdf files', 'join pdf', 'concatenate pdf', 'put pdfs together'],
+    keywords: [
+      'merge pdf',
+      'combine pdf files',
+      'join pdf',
+      'concatenate pdf',
+      'put pdfs together',
+      'combine PDF documents online',
+      'join multiple PDFs into one file',
+      'merge PDFs in a chosen order',
+      'combine PDF pages into one document',
+    ],
   },
 
   // 4. Remove Pages
@@ -173,7 +194,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review your selection and click "Remove Pages".',
       'Download the trimmed PDF document.',
     ],
-    keywords: ['remove pages from pdf', 'delete pdf pages', 'cut pages out of pdf', 'remove blank pages pdf'],
+    keywords: [
+      'remove pages from pdf',
+      'delete pdf pages',
+      'cut pages out of pdf',
+      'remove blank pages pdf',
+      'delete pages from PDF',
+      'remove blank pages from PDF',
+      'delete selected PDF pages',
+      'remove unwanted PDF pages',
+    ],
   },
 
   // 5. Extract Pages
@@ -206,7 +236,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Extract Pages" to compile the chosen sheets.',
       'Download your extracted PDF.',
     ],
-    keywords: ['extract pages from pdf', 'save specific pdf pages', 'pull pages from pdf', 'isolate pdf pages'],
+    keywords: [
+      'extract pages from pdf',
+      'save specific pdf pages',
+      'pull pages from pdf',
+      'isolate pdf pages',
+      'extract selected pages from PDF',
+      'save chosen PDF pages as a new file',
+      'extract a PDF page range',
+      'download selected PDF pages',
+    ],
   },
 
   // 6. Organize PDF
@@ -238,7 +277,15 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Process Document" to compile the restructured file.',
       'Download your organized PDF.',
     ],
-    keywords: ['organize pdf', 'reorder pdf pages', 'rearrange pdf pages', 'sort pdf pages'],
+    keywords: [
+      'organize pdf',
+      'reorder pdf pages',
+      'rearrange pdf pages',
+      'sort pdf pages',
+      'rearrange pages in a PDF',
+      'move PDF pages into a new order',
+      'organize PDF page thumbnails',
+    ],
   },
 
   // 7. Scan to PDF
@@ -273,7 +320,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Compile Scanned PDF" to generate and verify the merged document.',
       'Download your newly scanned PDF.',
     ],
-    keywords: ['scan to pdf', 'camera to pdf', 'photo to pdf scanner', 'convert scan to pdf'],
+    keywords: [
+      'scan to pdf',
+      'camera to pdf',
+      'photo to pdf scanner',
+      'convert scan to pdf',
+      'scan documents to PDF',
+      'combine photos into one PDF',
+      'convert scanned images to PDF',
+      'make a PDF from multiple pictures',
+    ],
   },
 
   // 8. Compress PDF
@@ -306,7 +362,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Compress Document" to optimize streams and dictionaries.',
       'Inspect the authentic size reduction report and download the optimized PDF.',
     ],
-    keywords: ['compress pdf', 'reduce pdf size', 'shrink pdf', 'optimize pdf', 'make pdf smaller'],
+    keywords: [
+      'compress pdf',
+      'reduce pdf size',
+      'shrink pdf',
+      'optimize pdf',
+      'make pdf smaller',
+      'reduce PDF file size',
+      'shrink a large PDF',
+      'optimize PDF object structure',
+      'check whether PDF compression reduced file size',
+    ],
   },
 
   // 9. Repair PDF
@@ -339,7 +405,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review the diagnostic state and parser results.',
       'Download a normalized PDF when the diagnostic confirms a supported repair; otherwise review the diagnostic report.',
     ],
-    keywords: ['repair pdf', 'fix corrupt pdf', 'recover damaged pdf', 'restore unreadable pdf'],
+    keywords: [
+      'repair pdf',
+      'fix corrupt pdf',
+      'recover damaged pdf',
+      'restore unreadable pdf',
+      'diagnose a damaged PDF',
+      'normalize an unreadable PDF',
+      'fix a PDF end-of-file marker',
+      'check whether a PDF can be reopened',
+    ],
   },
 
   // 10. OCR PDF
@@ -373,7 +448,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Start Optical Character Recognition" to process pages in the browser.',
       'Review the UTF-8 transcript and inspect the OCR PDF to confirm which recognized text is searchable.',
     ],
-    keywords: ['ocr pdf', 'searchable pdf', 'extract text from scan', 'amharic ocr', 'tesseract pdf ocr'],
+    keywords: [
+      'ocr pdf',
+      'searchable pdf',
+      'extract text from scan',
+      'amharic ocr',
+      'tesseract pdf ocr',
+      'OCR a scanned PDF',
+      'extract text from PDF scans',
+      'convert scanned PDF pages to text',
+      'OCR JPG PNG and WebP images',
+    ],
   },
 
   // 11. JPG to PDF
@@ -406,7 +491,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to PDF" to package the images into a document.',
       'Download your combined PDF file.',
     ],
-    keywords: ['jpg to pdf', 'image to pdf', 'png to pdf', 'convert photos to pdf', 'pictures to pdf'],
+    keywords: [
+      'jpg to pdf',
+      'image to pdf',
+      'png to pdf',
+      'convert photos to pdf',
+      'pictures to pdf',
+      'convert JPG photos to PDF',
+      'convert PNG images to PDF',
+      'combine pictures into a PDF',
+      'make a PDF from image files',
+    ],
   },
 
   // 12. Word to PDF
@@ -439,7 +534,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to PDF" to render headings and paragraphs into PDF format.',
       'Download the resulting PDF file.',
     ],
-    keywords: ['word to pdf', 'docx to pdf', 'convert word document to pdf', 'word to pdf converter'],
+    keywords: [
+      'word to pdf',
+      'docx to pdf',
+      'convert word document to pdf',
+      'word to pdf converter',
+      'convert DOCX to PDF',
+      'save a Word document as PDF',
+      'turn Word files into printable PDF pages',
+      'convert DOCX documents online',
+    ],
   },
 
   // 13. PowerPoint to PDF
@@ -472,7 +576,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to PDF" to generate landscape document pages.',
       'Download the compiled PDF presentation.',
     ],
-    keywords: ['powerpoint to pdf', 'pptx to pdf', 'convert slides to pdf', 'presentation to pdf'],
+    keywords: [
+      'powerpoint to pdf',
+      'pptx to pdf',
+      'convert slides to pdf',
+      'presentation to pdf',
+      'convert PPTX to PDF',
+      'save PowerPoint slides as PDF',
+      'export a presentation to PDF',
+      'convert PowerPoint files online',
+    ],
   },
 
   // 14. Excel to PDF
@@ -505,7 +618,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to PDF" to build paginated table grids.',
       'Download your formatted PDF document.',
     ],
-    keywords: ['excel to pdf', 'xlsx to pdf', 'spreadsheet to pdf', 'csv to pdf table'],
+    keywords: [
+      'excel to pdf',
+      'xlsx to pdf',
+      'spreadsheet to pdf',
+      'csv to pdf table',
+      'convert XLSX to PDF',
+      'convert CSV spreadsheets to PDF',
+      'print an Excel sheet to PDF',
+      'export spreadsheet tables as PDF',
+    ],
   },
 
   // 15. HTML to PDF
@@ -537,7 +659,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to PDF" to generate the wrapped text pages.',
       'Download your clean PDF file.',
     ],
-    keywords: ['html to pdf', 'webpage to pdf', 'convert html to pdf', 'code to pdf'],
+    keywords: [
+      'html to pdf',
+      'webpage to pdf',
+      'convert html to pdf',
+      'code to pdf',
+      'convert HTML files to PDF',
+      'extract HTML text into PDF pages',
+      'save HTML content as PDF text',
+      'convert HTML source files to PDF',
+    ],
   },
 
   // 16. PDF to JPG
@@ -570,7 +701,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to JPG" to render pages as high-resolution images.',
       'Download individual images or the complete ZIP archive.',
     ],
-    keywords: ['pdf to jpg', 'pdf to image', 'convert pdf to photos', 'extract images from pdf'],
+    keywords: [
+      'pdf to jpg',
+      'pdf to image',
+      'convert pdf to photos',
+      'extract images from pdf',
+      'convert PDF pages to JPG',
+      'save each PDF page as an image',
+      'export PDF pages as JPEG files',
+      'download PDF page images in a ZIP',
+    ],
   },
 
   // 17. PDF to Word
@@ -603,7 +743,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to Word" to extract text and construct OpenXML paragraphs.',
       'Download the editable Microsoft Word (.docx) document.',
     ],
-    keywords: ['pdf to word', 'pdf to docx', 'convert pdf to editable word', 'pdf to docx converter'],
+    keywords: [
+      'pdf to word',
+      'pdf to docx',
+      'convert pdf to editable word',
+      'pdf to docx converter',
+      'convert PDF to editable DOCX',
+      'extract PDF text into Word',
+      'turn a PDF into a Word document',
+      'convert PDF paragraphs to DOCX',
+    ],
   },
 
   // 18. PDF to PowerPoint
@@ -637,7 +786,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Convert to PowerPoint" to build the PPTX presentation.',
       'Download the image-based PowerPoint deck and review extracted text in the speaker notes.',
     ],
-    keywords: ['pdf to powerpoint', 'pdf to ppt', 'pdf to pptx', 'convert pdf to slides'],
+    keywords: [
+      'pdf to powerpoint',
+      'pdf to ppt',
+      'pdf to pptx',
+      'convert pdf to slides',
+      'convert PDF to PPTX',
+      'turn PDF pages into PowerPoint slides',
+      'export PDF pages as presentation slides',
+      'create a PowerPoint from a PDF',
+    ],
   },
 
   // 19. PDF to Excel
@@ -670,7 +828,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Inspect the table preview, confidence score, and extracted rows.',
       'Download your structured Microsoft Excel (.xlsx) workbook.',
     ],
-    keywords: ['pdf to excel', 'pdf to xlsx', 'extract tables from pdf', 'pdf table to spreadsheet'],
+    keywords: [
+      'pdf to excel',
+      'pdf to xlsx',
+      'extract tables from pdf',
+      'pdf table to spreadsheet',
+      'convert PDF tables to Excel',
+      'extract rows and columns from PDF',
+      'export PDF table data to XLSX',
+      'turn PDF data into a spreadsheet',
+    ],
   },
 
   // 20. PDF to PDF/A
@@ -703,7 +870,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Prepare PDF/A Metadata" to inject ISO archiving schemas.',
       'Download the archival-prepared PDF document.',
     ],
-    keywords: ['pdf to pdfa', 'pdf archive', 'iso 19005', 'pdf long term archiving', 'pdfa converter'],
+    keywords: [
+      'pdf to pdfa',
+      'pdf archive',
+      'iso 19005',
+      'pdf long term archiving',
+      'pdfa converter',
+      'prepare a PDF for long-term archiving',
+      'convert PDF to PDF/A-2b',
+      'create an archival PDF copy',
+      'check PDF/A metadata and profile preparation',
+    ],
   },
 
   // 21. Rotate PDF
@@ -735,7 +912,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Rotate PDF" to apply the updated orientations permanently.',
       'Download the corrected PDF file.',
     ],
-    keywords: ['rotate pdf', 'turn pdf pages', 'fix upside down pdf', 'pdf orientation change'],
+    keywords: [
+      'rotate pdf',
+      'turn pdf pages',
+      'fix upside down pdf',
+      'pdf orientation change',
+      'rotate PDF pages online',
+      'turn PDF pages sideways',
+      'change PDF page orientation',
+      'rotate selected pages in a PDF',
+    ],
   },
 
   // 22. Add Page Numbers
@@ -768,7 +954,14 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Apply Page Numbers" to stamp pagination across all sheets.',
       'Download your numbered PDF document.',
     ],
-    keywords: ['add page numbers to pdf', 'paginate pdf', 'number pdf pages', 'insert page numbers pdf'],
+    keywords: [
+      'add page numbers to pdf',
+      'paginate pdf',
+      'number pdf pages',
+      'insert page numbers pdf',
+      'insert page numbering into a PDF',
+      'stamp page numbers on a document',
+    ],
   },
 
   // 23. Add Watermark
@@ -800,7 +993,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Preview the watermark overlay on your document pages.',
       'Click "Stamp Watermark" and download the protected PDF.',
     ],
-    keywords: ['add watermark to pdf', 'watermark pdf online', 'stamp draft on pdf', 'confidential watermark pdf'],
+    keywords: [
+      'add watermark to pdf',
+      'watermark pdf online',
+      'stamp draft on pdf',
+      'confidential watermark pdf',
+      'add a text watermark to PDF',
+      'stamp draft or confidential text on PDF',
+      'change PDF watermark opacity and angle',
+      'place a watermark on PDF pages',
+    ],
   },
 
   // 24. Crop PDF
@@ -832,7 +1034,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Preview the cropped page layout.',
       'Click "Apply Crop" and download your trimmed PDF file.',
     ],
-    keywords: ['crop pdf', 'trim pdf margins', 'cut pdf whitespace', 'resize pdf pages'],
+    keywords: [
+      'crop pdf',
+      'trim pdf margins',
+      'cut pdf whitespace',
+      'resize pdf pages',
+      'crop PDF pages',
+      'trim white margins from PDF',
+      'change PDF page crop area',
+      'remove extra margins from PDF pages',
+    ],
   },
 
   // 25. Edit PDF
@@ -865,7 +1076,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Position text on desired page or choose page scope (current or all pages).',
       'Click "Apply Text to PDF" to stamp and download the updated file.',
     ],
-    keywords: ['text annotation stamp', 'stamp pdf', 'add text overlay pdf', 'annotate pdf text', 'pdf text stamper'],
+    keywords: [
+      'text annotation stamp',
+      'stamp pdf',
+      'add text overlay pdf',
+      'annotate pdf text',
+      'pdf text stamper',
+      'add text to PDF',
+      'annotate PDF pages',
+      'insert a text stamp in PDF',
+      'write notes on PDF pages',
+    ],
   },
 
   // 26. PDF Forms
@@ -898,7 +1119,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Complete field values using the structured form inputs.',
       'Click "Save & Export Form" to download your filled PDF document.',
     ],
-    keywords: ['pdf forms', 'fill pdf form', 'fillable pdf', 'acroform filler', 'complete pdf forms online'],
+    keywords: [
+      'pdf forms',
+      'fill pdf form',
+      'fillable pdf',
+      'acroform filler',
+      'complete pdf forms online',
+      'fill out a PDF form online',
+      'complete interactive PDF AcroForm fields',
+      'type into PDF checkboxes and text fields',
+      'save a filled PDF form',
+    ],
   },
 
   // 27. Protect PDF
@@ -931,7 +1162,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Encrypt PDF" to apply password protection locally.',
       'Download your password-protected PDF.',
     ],
-    keywords: ['protect pdf', 'password protect pdf', 'encrypt pdf', 'lock pdf', 'secure pdf file'],
+    keywords: [
+      'protect pdf',
+      'password protect pdf',
+      'encrypt pdf',
+      'lock pdf',
+      'secure pdf file',
+      'password protect a PDF',
+      'encrypt a PDF with AES password protection',
+      'secure a PDF against unauthorized opening',
+      'add a user password to PDF',
+    ],
   },
 
   // 28. Unlock PDF
@@ -963,7 +1204,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Unlock PDF" to decrypt the byte stream in browser memory.',
       'Download your unencrypted, open PDF file.',
     ],
-    keywords: ['unlock pdf', 'remove pdf password', 'decrypt pdf', 'remove pdf restrictions'],
+    keywords: [
+      'unlock pdf',
+      'remove pdf password',
+      'decrypt pdf',
+      'remove pdf restrictions',
+      'unlock a PDF with its password',
+      'remove known password from PDF',
+      'decrypt a password-protected PDF when authorized',
+      'save an unlocked PDF copy',
+    ],
   },
 
   // 29. Sign PDF
@@ -995,7 +1245,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Drag and place the signature box onto the designated signature line.',
       'Click "Sign & Download" to burn the signature appearance into the PDF.',
     ],
-    keywords: ['sign pdf', 'draw signature on pdf', 'electronic signature pdf', 'stamp signature pdf'],
+    keywords: [
+      'sign pdf',
+      'draw signature on pdf',
+      'electronic signature pdf',
+      'stamp signature pdf',
+      'add a visible signature to PDF',
+      'draw a signature on a PDF page',
+      'place a signature image on PDF',
+      'stamp a contract with a signature appearance',
+    ],
   },
 
   // 30. Redact PDF
@@ -1027,7 +1286,15 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review all blackout placements.',
       'Click "Apply Redactions" and download the redacted PDF.',
     ],
-    keywords: ['redact pdf', 'black out text in pdf', 'hide sensitive info pdf', 'censor pdf'],
+    keywords: [
+      'redact pdf',
+      'black out text in pdf',
+      'hide sensitive info pdf',
+      'censor pdf',
+      'legacy PDF redaction route not publicly available',
+      'DocuNexa Redact PDF beta status',
+      'public PDF redaction tool availability',
+    ],
   },
 
   // 31. Compare PDF
@@ -1060,7 +1327,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review added/removed text tokens and any page dimension or rotation changes.',
       'Download the comparison Markdown summary.',
     ],
-    keywords: ['compare pdf', 'pdf diff', 'compare two pdf files', 'pdf revision comparison'],
+    keywords: [
+      'compare pdf',
+      'pdf diff',
+      'compare two pdf files',
+      'pdf revision comparison',
+      'compare two PDF versions',
+      'find text changes between PDFs',
+      'check differences across PDF pages',
+      'compare PDF page size and rotation',
+    ],
   },
 
   // 32. Document Summarizer (ai-summarizer)
@@ -1093,7 +1369,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review generated executive summary, key points, and study questions.',
       'Copy notes to clipboard or download as Markdown/Text.',
     ],
-    keywords: ['document summarizer', 'pdf summary', 'extract key points pdf', 'pdf study questions', 'summarize pdf privately'],
+    keywords: [
+      'document summarizer',
+      'pdf summary',
+      'extract key points pdf',
+      'pdf study questions',
+      'summarize pdf privately',
+      'summarize a PDF into study notes',
+      'extract key points from a PDF',
+      'create a PDF overview and study questions',
+      'analyze PDF headings and key sentences',
+    ],
   },
 
   // 33. Translate PDF
@@ -1126,7 +1412,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Click "Translate Document Text" to run local glossary transformation.',
       'Review and download the translated text output.',
     ],
-    keywords: ['translate pdf', 'english to amharic pdf', 'amharic translation pdf', 'local pdf translation'],
+    keywords: [
+      'translate pdf',
+      'english to amharic pdf',
+      'amharic translation pdf',
+      'local pdf translation',
+      'replace English PDF terms with Amharic glossary entries',
+      'English to Amharic PDF glossary tool',
+      'translate supported PDF vocabulary',
+      'Amharic glossary substitution for PDF text',
+    ],
   },
 
   // 34. PDF to Markdown
@@ -1159,7 +1454,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Inspect the Markdown preview and copy or download the file.',
       'Import the clean .md file directly into Obsidian, Notion, or your notes app.',
     ],
-    keywords: ['pdf to markdown', 'pdf to md', 'convert pdf to obsidian', 'pdf to notion', 'markdown converter'],
+    keywords: [
+      'pdf to markdown',
+      'pdf to md',
+      'convert pdf to obsidian',
+      'pdf to notion',
+      'markdown converter',
+      'convert PDF to Markdown',
+      'extract PDF headings into Markdown',
+      'export PDF structure as MD',
+      'turn a PDF into Markdown notes',
+    ],
   },
 
   // 35. Batch PDF Processing
@@ -1191,7 +1496,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Configure the split page-group size when using the split operation',
       'Run processing and download individual results or the ZIP bundle',
     ],
-    keywords: ['batch pdf', 'bulk pdf processing', 'batch merge pdf', 'batch split pdf', 'compress multiple pdfs'],
+    keywords: [
+      'batch pdf',
+      'bulk pdf processing',
+      'batch merge pdf',
+      'batch split pdf',
+      'compress multiple pdfs',
+      'batch process multiple PDF files',
+      'merge several PDFs in one batch',
+      'split multiple PDFs into page groups',
+      'compress multiple PDF files together',
+    ],
   },
 
   // 36. English–Amharic Glossary Translator (Open Beta)
@@ -1223,7 +1538,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review the matched terms and page-coverage counts',
       'Download the text output and verify the Amharic terminology before reuse',
     ],
-    keywords: ['English Amharic glossary', 'Amharic glossary PDF', 'local terminology replacement', 'translate PDF terms'],
+    keywords: [
+      'English Amharic glossary',
+      'Amharic glossary PDF',
+      'local terminology replacement',
+      'translate PDF terms',
+      'English to Amharic PDF glossary substitution',
+      'replace supported terms in PDF text',
+      'PDF vocabulary translation helper',
+      'Amharic glossary for English PDF terms',
+    ],
   },
 
   // 37. Text Clarity Improver (Open Beta)
@@ -1254,7 +1578,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review the revised wording and capitalization',
       'Copy the edited text after confirming the meaning is unchanged',
     ],
-    keywords: ['text clarity improver', 'simplify writing', 'rewrite verbose phrases', 'rule based editor'],
+    keywords: [
+      'text clarity improver',
+      'simplify writing',
+      'rewrite verbose phrases',
+      'rule based editor',
+      'simplify wordy text phrases',
+      'improve clarity of written sentences',
+      'rewrite selected phrases more simply',
+      'reduce wordiness in text',
+    ],
   },
 
   // 38. Writing Pattern Analyzer (Open Beta)
@@ -1286,7 +1619,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review sentence and vocabulary statistics as readability indicators',
       'Do not use the report as sole evidence of authorship or misconduct',
     ],
-    keywords: ['writing pattern analyzer', 'writing statistics', 'sentence length analysis', 'vocabulary diversity'],
+    keywords: [
+      'writing pattern analyzer',
+      'writing statistics',
+      'sentence length analysis',
+      'vocabulary diversity',
+      'analyze sentence length and vocabulary',
+      'check writing repetition and transitions',
+      'review text statistics and word counts',
+      'analyze writing patterns without authorship claims',
+    ],
   },
 
   // 39. Search Inside PDF (Open Beta)
@@ -1318,7 +1660,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Search with a specific document term, subject, or phrase',
       'Review each matching passage and its source page',
     ],
-    keywords: ['search inside PDF', 'search PDF text', 'find a passage in PDF', 'PDF page references'],
+    keywords: [
+      'search inside PDF',
+      'search PDF text',
+      'find a passage in PDF',
+      'PDF page references',
+      'search text inside a PDF',
+      'find relevant passages in a PDF',
+      'retrieve PDF passages by keyword',
+      'locate information in searchable PDF pages',
+    ],
   },
 
   // 40. Secure PDF Redaction (Open Beta)
@@ -1351,7 +1702,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Check every configured region and apply permanent redaction',
       'Download the rebuilt PDF and independently verify the output before distribution',
     ],
-    keywords: ['secure PDF redaction', 'permanent PDF redaction', 'remove sensitive PDF content', 'redact PDF'],
+    keywords: [
+      'secure PDF redaction',
+      'permanent PDF redaction',
+      'remove sensitive PDF content',
+      'redact PDF',
+      'rasterize selected PDF regions for redaction',
+      'cover selected content in PDF pages',
+      'remove visible underlying page content beneath selected regions',
+      'review rasterized PDF redaction output',
+    ],
   },
 
   // 41. PDF Metadata Editor (Open Beta)
@@ -1382,7 +1742,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Edit the values or choose to clear the supported fields',
       'Save and inspect the new PDF properties before sharing',
     ],
-    keywords: ['PDF metadata editor', 'edit PDF properties', 'remove PDF author', 'document metadata'],
+    keywords: [
+      'PDF metadata editor',
+      'edit PDF properties',
+      'remove PDF author',
+      'document metadata',
+      'edit PDF metadata',
+      'change PDF title and author',
+      'remove standard PDF document properties',
+      'edit PDF subject and keywords',
+    ],
   },
 
   // 42. Flatten PDF (Open Beta)
@@ -1413,7 +1782,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Run the flattening operation',
       'Download and inspect the PDF; flattened fields are no longer editable',
     ],
-    keywords: ['flatten PDF', 'flatten PDF forms', 'AcroForm flatten', 'make PDF fields non editable'],
+    keywords: [
+      'flatten PDF',
+      'flatten PDF forms',
+      'AcroForm flatten',
+      'make PDF fields non editable',
+      'flatten PDF form fields',
+      'flatten AcroForm fields into page content',
+      'make PDF form fields non-interactive',
+      'create a flattened PDF copy',
+    ],
   },
 
   // 43. PDF Accessibility Checker (Open Beta)
@@ -1445,7 +1823,17 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review pass, review, and unknown findings',
       'Download the advisory report and perform manual accessibility testing',
     ],
-    keywords: ['PDF accessibility checker', 'PDF tags', 'PDF/UA', 'WCAG PDF review', 'alt text'],
+    keywords: [
+      'PDF accessibility checker',
+      'PDF tags',
+      'PDF/UA',
+      'WCAG PDF review',
+      'alt text',
+      'check PDF tags and headings',
+      'review PDF accessibility structure',
+      'inspect PDF figure alt text',
+      'create an advisory PDF accessibility report',
+    ],
   },
 
   // 44. Extract Images from PDF (Open Beta)
@@ -1477,7 +1865,16 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Review the extracted/skipped object summary',
       'Download the ZIP and inspect the PNG files',
     ],
-    keywords: ['extract embedded images from PDF', 'PDF image XObject extraction', 'embedded raster images', 'PDF images to PNG'],
+    keywords: [
+      'extract embedded images from PDF',
+      'PDF image XObject extraction',
+      'embedded raster images',
+      'PDF images to PNG',
+      'extract images embedded in PDF',
+      'export PDF images as PNG',
+      'save PDF images in a ZIP file',
+      'extract raster pictures from PDF pages',
+    ],
   },
 
 ];
