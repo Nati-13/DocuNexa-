@@ -139,9 +139,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 62 Public URLs',
-    sitemapItems.length === 62,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 5 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly 63 Public URLs',
+    sitemapItems.length === 63,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 practical guide + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
@@ -160,6 +160,12 @@ async function runSeoInventoryAudit() {
     'Sitemap Includes Tools Directory',
     sitemapUrlSet.has(`${CANONICAL_BASE}/tools`),
     `Found tools directory: ${CANONICAL_BASE}/tools`
+  );
+
+  assert(
+    'Sitemap Includes Textbook PDF Chapter Guide',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`),
+    'Found the practical textbook chapter-splitting guide'
   );
 
   const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact', 'pricing'];
