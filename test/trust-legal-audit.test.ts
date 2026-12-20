@@ -378,6 +378,18 @@ async function runTrustLegalAudit() {
     'Security page aligns with the current tool registry and separates local processing from network services'
   );
 
+  const subprocessorsPath = path.join(__dirname, '..', 'src', 'app', 'subprocessors', 'page.tsx');
+  const subprocessorsContent = fs.readFileSync(subprocessorsPath, 'utf8');
+  assert(
+    'Subprocessor directory matches current service boundaries',
+    subprocessorsContent.includes('Hosted generative AI inference is disabled') &&
+      subprocessorsContent.includes('daily-usage accounting') &&
+      !subprocessorsContent.includes('all 34 PDF utilities') &&
+      !subprocessorsContent.includes('When remote AI assistance is enabled') &&
+      !subprocessorsContent.includes('TRON Grid'),
+    'Subprocessor disclosures exclude stale 34-tool, enabled-hosted-AI, and disabled TRON claims'
+  );
+
   // Verify OCR and external resource disclosures across /about, /privacy-policy, /security
   const aboutPath = path.join(__dirname, '..', 'src', 'app', 'about', 'page.tsx');
   const aboutContent = fs.readFileSync(aboutPath, 'utf8');
