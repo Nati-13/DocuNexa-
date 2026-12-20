@@ -124,12 +124,12 @@ export default function HomePage() {
       a: 'Yes. Core PDF tools run entirely client-side using JavaScript WebAssembly in your browser memory. Your files are not uploaded, cached, or saved on remote servers.',
     },
     {
-      q: 'Is DocuNexa really 100% free?',
+      q: 'Does DocuNexa have a free plan, and what are the limits?',
       a: 'DocuNexa has a free, ad-supported tier with a separate daily run allowance for each tool. The free allowance depends on workload: 15 light, 5 standard, 3 conversion, or 1 resource-intensive run per tool per day. Weekly and Monthly plans remove ads and increase allowances; Pro plans provide higher limits and early access to supported beta features. See Pricing for current offers.',
     },
     {
       q: 'What is the PDF Unit Cutter tool?',
-      a: 'PDF Unit Cutter is our flagship tool built for educators and students. It automatically scans textbooks for unit, chapter, or module headings and splits the book into organized, labeled PDF files.',
+      a: 'PDF Unit Cutter suggests textbook chapter and unit boundaries using PDF bookmarks, table-of-contents text, and heading patterns. You review and can adjust the page boundaries before exporting separate PDFs or a ZIP. Use Split PDF when you already know the page numbers; Crop PDF trims page margins rather than creating chapter files.',
     },
     {
       q: 'What file size limits apply to DocuNexa tools?',
@@ -1021,6 +1021,20 @@ export default function HomePage() {
           </p>
         </div>
 
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'FAQPage',
+              mainEntity: faqs.map((faq) => ({
+                '@type': 'Question',
+                name: faq.q,
+                acceptedAnswer: { '@type': 'Answer', text: faq.a },
+              })),
+            }),
+          }}
+        />
         <div className="space-y-2.5">
           {faqs.map((faq, idx) => (
             <details
