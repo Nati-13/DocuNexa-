@@ -716,7 +716,7 @@ export default function HomePage() {
                 Understand your documents locally
               </h2>
               <p className="text-xs sm:text-sm text-muted leading-relaxed">
-                Extract structured outlines, generate study guides, translate text locally, and export clean Markdown.
+                Extract structured outlines, generate study guides, apply limited English-to-Amharic glossary substitutions, and export clean Markdown or text.
               </p>
             </div>
 
@@ -738,8 +738,8 @@ export default function HomePage() {
                 icon: Sparkles,
               },
               {
-                title: 'Multilingual Translator',
-                desc: 'Translate educational chapters and documents between English, Amharic, and other languages.',
+                title: 'Translate PDF (Beta)',
+                desc: 'Extract selectable English PDF text, apply limited English-to-Amharic glossary substitutions, and export a .txt file. This is not full-sentence translation or a translated PDF; other languages are experimental or unsupported.',
                 slug: 'translate-pdf',
                 icon: Sparkles,
               },
