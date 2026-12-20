@@ -52,6 +52,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.85,
     },
     {
+      url: `${CANONICAL_BASE}/guides/unlock-pdf-with-password`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
       url: `${CANONICAL_BASE}/how-it-works`,
       lastModified,
       changeFrequency: 'monthly',
