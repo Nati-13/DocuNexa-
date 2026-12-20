@@ -80,6 +80,12 @@ assert.match(toolsDirectoryLayout, /PUBLIC_TOOL_COUNT/);
 assert.match(toolsDirectoryLayout, /PDF Tools Online/);
 assert.doesNotMatch(toolsDirectoryLayout, /All 43 PDF Tools|Free & Private In-Browser/);
 
+const footer = read('src/components/layout/Footer.tsx');
+assert.match(footer, /PUBLIC_TOOL_COUNT|publicToolCount/);
+assert.match(footer, /PDF Guides & Tutorials/);
+assert.doesNotMatch(footer, /All 34 PDF Tools/);
+assert.match(footer, /account, entitlement, usage/);
+
 const sharedToolLayout = read('src/components/tools/ToolLayout.tsx');
 assert.match(sharedToolLayout, /publicToolCount/);
 assert.match(sharedToolLayout, /status !== 'hidden'/);
