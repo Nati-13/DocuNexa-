@@ -292,6 +292,17 @@ async function runSeoInventoryAudit() {
       .every((tool) => aiIndexText.includes(`/tools/${tool.slug}`)),
     `The AI index contains all ${ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length} public tool URLs`
   );
+
+  assert(
+    'AI Tool Index Lists All PDF Guides',
+    [
+      '/guides',
+      '/guides/split-textbook-pdf-into-chapters',
+      '/guides/ocr-scanned-pdf-extract-text',
+      '/guides/convert-pdf-to-word-excel-powerpoint',
+    ].every((path) => aiIndexText.includes(path)),
+    'The AI index contains the guide directory and all three specialist guides'
+  );
   assert(
     'AI Tool Index Excludes Hidden Redaction Tool',
     !aiIndexText.includes('/tools/redact-pdf'),
