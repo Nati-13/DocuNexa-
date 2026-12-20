@@ -65,6 +65,21 @@ const faqItems = [
       'A scanned PDF may contain page images rather than selectable text. Run OCR PDF first if you need a text layer for heading or table-of-contents detection. OCR accuracy depends on scan quality; Amharic/Ethiopic text may be available in the UTF-8 transcript without a fully searchable PDF text layer.',
   },
   {
+    question: 'Can I split a PDF by its table of contents?',
+    answer:
+      'Yes, when the PDF contains readable table-of-contents entries or bookmarks. PDF Unit Cutter parses those entries, checks their page references, and suggests section boundaries. Review the detected ranges because printed page numbers can differ from PDF page positions.',
+  },
+  {
+    question: 'Can I turn a long course pack into separate lesson PDFs?',
+    answer:
+      'Yes. Use PDF Unit Cutter to review chapter or unit boundaries and export the sections as individual PDF files or a ZIP. If you already know each lesson page range, Split PDF is the simpler page-range workflow.',
+  },
+  {
+    question: 'Does PDF Unit Cutter split every scanned textbook automatically?',
+    answer:
+      'No. Image-only scans need OCR first so heading and table-of-contents text can be recognized. OCR output must be checked, and unusual layouts may still require manual section boundaries.',
+  },
+  {
     question: 'Can I correct a chapter boundary before downloading?',
     answer:
       'Yes. PDF Unit Cutter provides a visual structure workspace where you can review, edit, split, merge, or manually create sections before processing.',
