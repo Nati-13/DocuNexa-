@@ -6,23 +6,61 @@ import Link from 'next/link';
 import { hasProTestAccess, requiresProTestAccess } from '@/lib/tools/featureEntitlements';
 import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from '@/config/tools';
 import { getToolSeoData } from '@/config/seoInventory';
+import { ToolSeoSection } from '@/components/tools/ToolSeoSection';
+import type { ToolItem } from '@/types';
 
 export const dynamicParams = false;
 export const dynamic = 'force-dynamic';
 
-function IntelligenceAccessUnavailable() {
+function IntelligenceToolPublicLanding({
+  tool,
+  notice,
+}: {
+  tool: ToolItem;
+  notice?: string;
+}) {
+  const seo = getToolSeoData(tool.slug);
+  const returnPath = `/tools/${encodeURIComponent(tool.slug)}`;
+  const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}`;
+  const planUrl = `/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`;
+
   return (
-    <div className="min-h-[50vh] flex items-center justify-center px-4 py-12">
-      <div role="alert" className="max-w-lg rounded-lg border border-amber-300 dark:border-amber-900 bg-surface p-6 space-y-3 text-center">
-        <h1 className="text-lg font-bold text-ink">PDF Intelligence access check temporarily unavailable</h1>
-        <p className="text-sm text-muted">
-          DocuNexa could not verify the signed-in account&apos;s Pro/Admin entitlement. No access has been granted. Retry after account services recover.
-        </p>
-        <Link href="/tools" className="inline-flex items-center rounded-md border border-border px-3 py-2 text-xs font-semibold text-ink hover:bg-paper">
-          Return to Tools
-        </Link>
+    <main className="min-h-screen bg-paper text-ink">
+      <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+        <nav aria-label="Breadcrumb" className="text-xs text-muted">
+          <Link href="/" className="hover:text-brand hover:underline">Home</Link>
+          <span aria-hidden="true"> / </span>
+          <Link href="/tools" className="hover:text-brand hover:underline">Tools</Link>
+          <span aria-hidden="true"> / </span>
+          <span aria-current="page">{tool.name}</span>
+        </nav>
+        <header className="mx-auto max-w-3xl space-y-4 text-center">
+          <p className="text-xs font-bold uppercase tracking-wider text-brand">DocuNexa PDF Intelligence</p>
+          <h1 className="text-3xl font-serif font-bold tracking-tight sm:text-5xl">{tool.name}</h1>
+          <p className="text-base leading-relaxed text-muted">{seo.description}</p>
+          <p className="text-sm text-muted">
+            This page explains the tool and its current capabilities. Launching the interactive workspace requires a Pro plan or Admin test access.
+          </p>
+          {notice && (
+            <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              {notice}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link href={loginUrl} className="rounded-md border border-border bg-surface px-5 py-3 text-sm font-semibold text-ink hover:border-brand">
+              Sign in
+            </Link>
+            <Link href={planUrl} className="rounded-md bg-brand px-5 py-3 text-sm font-semibold text-brand-fg hover:opacity-90">
+              Explore Pro access
+            </Link>
+            <Link href="/pricing" className="rounded-md border border-border px-5 py-3 text-sm font-semibold text-ink hover:border-brand">
+              Compare plans
+            </Link>
+          </div>
+        </header>
+        <ToolSeoSection tool={tool} />
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -55,7 +93,6 @@ export async function generateMetadata({
   return {
     title: seo.title,
     description: seo.description,
-    ...(requiresProTestAccess(tool.category) ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical: seo.canonicalUrl,
     },
@@ -107,25 +144,25 @@ export default async function ToolSlugLayout({
       const sessionClient = await createServerSupabaseClient();
       const { data, error } = await sessionClient.auth.getUser();
       if (error && isAuthSessionMissingError(error) && !data?.user) {
-        redirect(`/login?redirect=${encodeURIComponent(returnPath)}`);
+        return <IntelligenceToolPublicLanding tool={tool} />;
       }
       if (error || !data?.user) {
-        return <IntelligenceAccessUnavailable />;
+        return <IntelligenceToolPublicLanding tool={tool} notice="DocuNexa could not verify account access just now. No Pro workspace access has been granted; please retry after account services recover." />;
       }
       sessionUser = data.user;
     } catch (error: any) {
       if (error?.digest?.startsWith?.('NEXT_REDIRECT')) throw error;
-      return <IntelligenceAccessUnavailable />;
+      return <IntelligenceToolPublicLanding tool={tool} notice="DocuNexa could not verify account access just now. No Pro workspace access has been granted; please retry after account services recover." />;
     }
 
     const accountMeta = sessionUser.app_metadata || {};
     if (accountMeta.consent_persistence_failed === true || accountMeta.registration_failed === true) {
-      redirect(`/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`);
+      return <IntelligenceToolPublicLanding tool={tool} />;
     }
 
     const profile = await getCurrentProfile();
     if (!profile) {
-      return <IntelligenceAccessUnavailable />;
+      return <IntelligenceToolPublicLanding tool={tool} notice="DocuNexa could not verify account access just now. No Pro workspace access has been granted; please retry after account services recover." />;
     }
 
     let isAdmin = false;
@@ -137,7 +174,7 @@ export default async function ToolSlugLayout({
     }
 
     if (!hasProTestAccess(profile, isAdmin)) {
-      redirect(`/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`);
+      return <IntelligenceToolPublicLanding tool={tool} />;
     }
   }
 
@@ -183,11 +220,15 @@ export default async function ToolSlugLayout({
       operatingSystem: 'Any (Modern Web Browser)',
       url: seo.canonicalUrl,
       description: seo.description,
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'USD',
-      },
+      ...(requiresProTestAccess(tool.category)
+        ? {}
+        : {
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+            },
+          }),
     },
   ];
 
