@@ -224,6 +224,18 @@ async function runSeoInventoryAudit() {
     `Allowed paths include tool directories without accidental blocking`
   );
 
+  const robotRuleList = Array.isArray(robotsConfig.rules) ? robotsConfig.rules : [robotsConfig.rules];
+  const openAiSearchRule = robotRuleList.find((rule) =>
+    Array.isArray(rule.userAgent)
+      ? rule.userAgent.includes('OAI-SearchBot')
+      : rule.userAgent === 'OAI-SearchBot'
+  );
+  assert(
+    'OAI-SearchBot Can Crawl Public Pages',
+    Boolean(openAiSearchRule) && (Array.isArray(openAiSearchRule?.allow) ? openAiSearchRule.allow.includes('/') : openAiSearchRule?.allow === '/'),
+    'OAI-SearchBot has an explicit allow rule for public pages'
+  );
+
   assert(
     'Robots Specifies Sitemap URL',
     robotsConfig.sitemap === `${CANONICAL_BASE}/sitemap.xml`,
