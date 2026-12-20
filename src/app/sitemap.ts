@@ -34,6 +34,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.85,
     },
     {
+      url: `${CANONICAL_BASE}/guides`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides/convert-pdf-to-word-excel-powerpoint`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
       url: `${CANONICAL_BASE}/how-it-works`,
       lastModified,
       changeFrequency: 'monthly',
