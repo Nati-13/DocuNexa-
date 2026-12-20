@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ALL_TOOLS } from '@/config/tools';
 import {
   ShieldCheck,
   Lock,
@@ -17,19 +18,20 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'About DocuNexa — Free Client-Side PDF Tools',
+  title: 'About DocuNexa — Online PDF & Document Tools',
   description:
-    'Learn about the DocuNexa mission, client-side browser architecture, educational textbook tools, and our commitment to accessible, free document utilities.',
+    'Learn about DocuNexa PDF tools, textbook chapter workflows, browser-based document processing, free-tier allowances, and paid plans.',
   alternates: {
     canonical: 'https://docunexa.pro.et/about',
   },
 };
 
 export default function AboutPage() {
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
   const values = [
     {
-      title: 'Client-Side Processing',
-      desc: 'All 34 document tools execute directly in your browser memory using WebAssembly and Web Workers. Your files are not uploaded to remote servers for processing.',
+      title: 'Browser-Based Document Processing',
+      desc: 'Supported document workflows run in your browser using JavaScript, WebAssembly, and Web Workers. Sign-in, entitlement, and daily-usage checks may still communicate with DocuNexa services.',
       icon: Lock,
     },
     {
@@ -38,13 +40,13 @@ export default function AboutPage() {
       icon: BookOpen,
     },
     {
-      title: 'Lossless Vector Precision',
-      desc: 'Our slicing and PDF manipulation engines preserve embedded fonts, vector illustrations, and print resolutions without rasterizing to degraded images.',
+      title: 'Workflow-Specific PDF Output',
+      desc: 'Output behavior depends on the tool: some workflows preserve PDF page objects, while OCR and presentation conversion may create image-based pages or text layers. Each tool page documents its limits.',
       icon: Zap,
     },
     {
-      title: '100% Free & Open Access',
-      desc: 'Essential document productivity tools should be universally accessible to everyone worldwide without paywalls, subscriptions, or artificial daily quotas.',
+      title: 'Free Tier and Paid Plans',
+      desc: 'Start with a free, ad-supported tier that has a separate daily run allowance for each tool. Paid plans provide higher allowances and ad-free access.',
       icon: Heart,
     },
   ];
@@ -58,10 +60,10 @@ export default function AboutPage() {
             <span>Our Mission & Technology</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
-            Every PDF tool. One simple, private workspace.
+            PDF and document tools for practical everyday workflows.
           </h1>
           <p className="text-ink text-base sm:text-lg leading-relaxed">
-            DocuNexa is a completely free online document workspace designed to deliver fast, private, and reliable PDF utilities directly inside modern web browsers.
+            DocuNexa is an online PDF and document workspace with a free, ad-supported tier and paid plans. Supported document-processing workflows run locally in modern browsers, with clear access requirements and per-tool limits.
           </p>
         </div>
 
@@ -72,10 +74,10 @@ export default function AboutPage() {
           </h2>
           <div className="space-y-4 text-sm sm:text-base text-ink leading-relaxed">
             <p>
-              DocuNexa provides a comprehensive suite of 34 PDF and document tools categorized into Organize, Optimize, Convert to PDF, Convert from PDF, Edit PDF, PDF Security, and Document Intelligence. Its flagship feature, <strong>PDF Unit Cutter</strong>, solves a common academic frustration by automatically analyzing educational textbook structures (including outlines and Tables of Contents) to slice multi-hundred-page textbooks into neatly structured chapter units.
+              DocuNexa provides {publicToolCount} public PDF and document tool pages across organization, optimization, conversion, editing, PDF security, and document intelligence. Its flagship feature, <strong>PDF Unit Cutter</strong>, solves a common academic frustration by automatically analyzing educational textbook structures (including outlines and Tables of Contents) to slice multi-hundred-page textbooks into neatly structured chapter units.
             </p>
             <p>
-              Unlike traditional online PDF services that upload your files to remote cloud servers for conversion, DocuNexa was architected to run document transformations locally in client-side browser memory.
+              For supported browser-local workflows, document transformations run in client-side browser memory rather than uploading the selected file to DocuNexa for processing. Check each tool page for workflow-specific behavior and limitations.
             </p>
           </div>
         </div>
@@ -109,7 +111,7 @@ export default function AboutPage() {
               When you use a tool on DocuNexa, your PDF or document is loaded into your web browser&apos;s local memory using standardized JavaScript APIs (such as <code>ArrayBuffer</code> and <code>Uint8Array</code>). Operations like page merging, splitting, watermarking, password encryption, and rotation are executed locally on your device using WebAssembly and Web Worker threads.
             </p>
             <p>
-              Because processing occurs locally, your documents are never uploaded to a DocuNexa server. Once you close your browser tab or clear the workspace, the loaded document data is cleared from memory.
+              For browser-local processing, the selected document remains in browser memory and is cleared when the workspace is closed or reset. Account, entitlement, usage, and some service checks may still use the network.
             </p>
           </div>
 
@@ -133,7 +135,7 @@ export default function AboutPage() {
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 size={16} className="text-brand shrink-0 mt-0.5" />
                 <span>
-                  <strong>Visual Blackouts vs. Low-Level Sanitization:</strong> The Redact PDF tool draws permanent opaque blackout vector overlays over chosen areas. For high-security redaction where underlying text streams must be scrubbed, desktop sanitization tools should be used.
+                  <strong>Visual Blackouts vs. Low-Level Sanitization:</strong> The Redact PDF beta rasterizes affected pages into a new PDF output to remove the underlying page content beneath selected regions. Inspect every page and the exported file before sharing; this is not a forensic certification.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -156,9 +158,9 @@ export default function AboutPage() {
           </p>
           <div className="space-y-3 text-xs sm:text-sm text-muted">
             <div className="p-4 rounded-md bg-paper border border-border dark:border-slate-700/60 space-y-1">
-              <p className="font-bold text-ink">A. Document Processing (Local Only):</p>
+              <p className="font-bold text-ink">A. Browser-Local Document Processing (Supported Workflows):</p>
               <p>
-                Document bytes remain entirely in browser memory (ArrayBuffer/Uint8Array). All operations—including parsing, unit detection, page extraction, password encryption, and optical character analysis—execute locally inside your browser or Web Worker. Your documents are never uploaded to remote servers for processing.
+                For supported browser-local workflows, document bytes are handled in browser memory (ArrayBuffer/Uint8Array) and processed by the browser or a Web Worker. Account sign-in, entitlement checks, quota accounting, and other service features may make network requests. Consult the individual tool page for its exact data flow.
               </p>
             </div>
             <div className="p-4 rounded-md bg-paper border border-border dark:border-slate-700/60 space-y-1">
@@ -184,10 +186,10 @@ export default function AboutPage() {
         {/* Free Model & Future Advertising */}
         <div className="p-8 sm:p-10 rounded-md bg-slate-900 text-white space-y-4 shadow-subtle">
           <h2 className="text-xl font-bold">
-            Why DocuNexa is Free & How It Is Maintained
+            How DocuNexa Is Supported
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            DocuNexa is maintained as an accessible document toolkit where all 34 core PDF tools remain completely free without subscriptions, paywalls, or feature limits. To sustain hosting and continuous development, the platform is supported by non-intrusive advertising, alongside flexible Weekly ($1) and Monthly ($3) Ad-Free and Pro subscription plans (with provisional Yearly options) for visitors who prefer a distraction-free workspace. All document processing executes 100% client-side without compromising document privacy.
+            DocuNexa offers a free, ad-supported tier with a separate daily run allowance for each tool; the allowance depends on the tool's workload. Paid Weekly, Monthly, Standard, and Pro options provide higher allowances and/or an ad-free workspace according to the selected plan. Advertising and subscriptions help support hosting and ongoing development. Supported browser-local document workflows keep file processing on the user's device, while account and usage checks may still use the network.
           </p>
           <div className="pt-2 flex flex-wrap gap-4 text-xs font-semibold">
             <Link href="/privacy-policy" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
@@ -212,7 +214,7 @@ export default function AboutPage() {
             href="/tools"
             className="inline-flex items-center gap-2 px-8 py-3.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-subtle shadow-brand-500/25 transition-all hover:scale-[1.02]"
           >
-            <span>Explore All 34 PDF Tools</span>
+            <span>{`Explore all ${publicToolCount} PDF & Document Tools`}</span>
             <ArrowRight size={16} />
           </Link>
         </div>
