@@ -6,16 +6,16 @@ const PUBLIC_TOOL_COUNT = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.stat
 const CANONICAL_URL = 'https://docunexa.pro.et/tools';
 
 export const metadata: Metadata = {
-  title: `All ${PUBLIC_TOOL_COUNT} Online PDF Tools — Split, Merge & Convert | DocuNexa`,
+  title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
   description:
-    `Browse ${PUBLIC_TOOL_COUNT} public PDF and document tools in DocuNexa. Split textbooks, merge, compress, convert, edit, inspect, and secure files in your browser. Free tier with per-tool daily limits.`,
+    `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
   alternates: {
     canonical: CANONICAL_URL,
   },
   openGraph: {
-    title: `All ${PUBLIC_TOOL_COUNT} Online PDF Tools — Split, Merge & Convert | DocuNexa`,
+    title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      `Browse ${PUBLIC_TOOL_COUNT} public PDF and document tools in DocuNexa. Split textbooks, merge, compress, convert, edit, inspect, and secure files in your browser. Free tier with per-tool daily limits.`,
+      `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
     url: CANONICAL_URL,
     siteName: 'DocuNexa',
     type: 'website',
@@ -30,9 +30,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: `All ${PUBLIC_TOOL_COUNT} Online PDF Tools — Split, Merge & Convert | DocuNexa`,
+    title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      `Browse ${PUBLIC_TOOL_COUNT} public PDF and document tools in DocuNexa. Split textbooks, merge, compress, convert, edit, inspect, and secure files in your browser. Free tier with per-tool daily limits.`,
+      `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
 };
