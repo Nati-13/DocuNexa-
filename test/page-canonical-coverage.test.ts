@@ -11,6 +11,9 @@ const canonicalOwners: Array<{ path: string; source: string }> = [
   { path: '/', source: 'src/app/layout.tsx' },
   { path: '/tools', source: 'src/app/tools/layout.tsx' },
   { path: '/guides/split-textbook-pdf-into-chapters', source: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx' },
+  { path: '/guides', source: 'src/app/guides/page.tsx' },
+  { path: '/guides/ocr-scanned-pdf-extract-text', source: 'src/app/guides/ocr-scanned-pdf-extract-text/page.tsx' },
+  { path: '/guides/convert-pdf-to-word-excel-powerpoint', source: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx' },
   { path: '/how-it-works', source: 'src/app/how-it-works/page.tsx' },
   { path: '/about', source: 'src/app/about/page.tsx' },
   { path: '/contact', source: 'src/app/contact/page.tsx' },
@@ -48,6 +51,30 @@ assert.match(textbookGuide, /PDF Unit Cutter/);
 assert.match(textbookGuide, /Split PDF/);
 assert.match(textbookGuide, /Crop PDF/);
 
+const guideIndex = read('src/app/guides/page.tsx');
+assert.match(guideIndex, /CollectionPage/);
+assert.match(guideIndex, /split-textbook-pdf-into-chapters/);
+assert.match(guideIndex, /ocr-scanned-pdf-extract-text/);
+assert.match(guideIndex, /convert-pdf-to-word-excel-powerpoint/);
+
+const ocrGuide = read('src/app/guides/ocr-scanned-pdf-extract-text/page.tsx');
+assert.match(ocrGuide, /'@type': 'HowTo'/);
+assert.match(ocrGuide, /'@type': 'FAQPage'/);
+assert.match(ocrGuide, /UTF-8/);
+assert.match(ocrGuide, /Amharic/);
+assert.match(ocrGuide, /80 PDF pages/);
+assert.match(ocrGuide, /20-million-pixel/);
+
+const officeGuide = read('src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx');
+assert.match(officeGuide, /'@type': 'HowTo'/);
+assert.match(officeGuide, /'@type': 'FAQPage'/);
+assert.match(officeGuide, /PDF to Word/);
+assert.match(officeGuide, /PDF to Excel/);
+assert.match(officeGuide, /PDF to PowerPoint/);
+assert.match(officeGuide, /200 selected pages/);
+assert.match(officeGuide, /75 slides/);
+
+
 const toolsDirectoryLayout = read('src/app/tools/layout.tsx');
 assert.match(toolsDirectoryLayout, /PUBLIC_TOOL_COUNT/);
 assert.match(toolsDirectoryLayout, /PDF Tools Online/);
@@ -75,6 +102,9 @@ assert.match(toolSeoSection, /seo\.outputFormat/);
 assert.match(toolSeoSection, /seo\.howToSteps/);
 assert.match(toolSeoSection, /seo\.limitations/);
 assert.match(toolSeoSection, /daily run allowance/);
+assert.match(toolSeoSection, /ocr-scanned-pdf-extract-text/);
+assert.match(toolSeoSection, /convert-pdf-to-word-excel-powerpoint/);
+
 assert.doesNotMatch(toolSeoSection, /artificial limits|zero subscription paywalls/);
 
 const homePage = read('src/app/page.tsx');
