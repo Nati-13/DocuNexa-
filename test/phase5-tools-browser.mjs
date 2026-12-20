@@ -1267,7 +1267,7 @@ try {
   // Daily quota indicator: actual workspace view reflects the server's allowance
   // and refreshes after an execution guard consumes one run.
   {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ storageState: proStorageStatePath });
     let used = 2;
     const quotaPayload = () => ({
       available: true,
