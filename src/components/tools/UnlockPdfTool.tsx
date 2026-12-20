@@ -169,7 +169,7 @@ export function UnlockPdfTool() {
               accept=".pdf,application/pdf"
               multiple={false}
               title="Select password-protected PDF"
-              subtitle="Upload an encrypted PDF file to remove its password and restrictions"
+              subtitle="Upload an encrypted PDF and enter its correct document password to create an unencrypted copy"
             />
           ) : (
             <div className="space-y-6">
