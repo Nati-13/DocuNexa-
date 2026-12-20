@@ -796,8 +796,8 @@ export default function HomePage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
-              title: 'In-Browser Processing',
-              desc: 'Your files are parsed and manipulated in your device memory. Zero uploads to external servers.',
+              title: 'Processing Transparency',
+              desc: 'Many PDF tasks run in your browser. Other features may use network services; processing depends on the tool. Review its details and our Privacy Policy before uploading sensitive files.',
               icon: ShieldCheck,
             },
             {
