@@ -6,6 +6,8 @@ const CANONICAL_BASE = 'https://docunexa.pro.et';
 
 // Stable release timestamp reflecting authentic content updates (Google Search Central best practice)
 const RELEASE_DATE = new Date('2026-12-04T00:00:00.000Z');
+const HOMEPAGE_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
+const TOOL_CONTENT_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   if (isDocuNexaPublicBetaMode()) return [];
@@ -15,7 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const corePages: MetadataRoute.Sitemap = [
     {
       url: CANONICAL_BASE,
-      lastModified,
+      lastModified: HOMEPAGE_LAST_MODIFIED,
       changeFrequency: 'weekly',
       priority: 1.0,
     },
@@ -140,7 +142,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden).map((tool) => ({
     url: `${CANONICAL_BASE}/tools/${tool.slug}`,
-    lastModified,
+    lastModified: TOOL_CONTENT_LAST_MODIFIED,
     changeFrequency: 'weekly',
     priority: tool.slug === 'pdf-unit-cutter' ? 0.95 : 0.8,
   }));
