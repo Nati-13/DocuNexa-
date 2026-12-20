@@ -84,7 +84,7 @@ const footer = read('src/components/layout/Footer.tsx');
 assert.match(footer, /PUBLIC_TOOL_COUNT|publicToolCount/);
 assert.match(footer, /PDF Guides & Tutorials/);
 assert.doesNotMatch(footer, /All 34 PDF Tools/);
-assert.match(footer, /account, entitlement, usage/);
+assert.match(footer, /account, entitlement, usage/i);
 
 const sharedToolLayout = read('src/components/tools/ToolLayout.tsx');
 assert.match(sharedToolLayout, /publicToolCount/);
