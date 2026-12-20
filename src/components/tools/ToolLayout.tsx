@@ -179,7 +179,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
 
               <div className="pt-4 border-t border-border flex items-center justify-center gap-4 text-[11px] text-muted">
                 <span className="flex items-center gap-1">
-                  <ShieldCheck size={12} className="text-brand" /> 100% Free Option
+                  <ShieldCheck size={12} className="text-brand" /> Free tier available (daily limits apply)
                 </span>
                 <span>•</span>
                 <span>Local In-Browser Processing</span>
