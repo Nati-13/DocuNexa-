@@ -3,11 +3,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
 import { Scale, FileText, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { ALL_TOOLS } from '@/config/tools';
 
 export const metadata: Metadata = {
   title: 'Terms of Service — DocuNexa',
   description:
-    'Comprehensive international Terms of Service governing the use of DocuNexa client-side PDF tools, user document ownership, payment rules, and platform limitations.',
+    'Terms for DocuNexa PDF and document tools, including browser-local workflows, per-tool daily allowances, account access, paid plans, payments, and service limitations.',
   alternates: {
     canonical: 'https://docunexa.pro.et/terms-of-service',
   },
@@ -22,7 +23,7 @@ const TOC = [
   { id: 'document-ownership', title: '6. Document Ownership & Intellectual Property' },
   { id: 'processing-authorization', title: '7. Authorization to Process Local Files' },
   { id: 'technical-limitations', title: '8. Technical Limitations & Output Verification' },
-  { id: 'pricing-and-plans', title: '9. Free Plan, Ad-Free Upgrade & Pricing' },
+  { id: 'pricing-and-plans', title: '9. Free Plan, Paid Subscriptions & Pricing' },
   { id: 'payment-terms', title: '10. Payment Terms & Cryptocurrency Rails' },
   { id: 'taxes-and-fees', title: '11. International Taxes, Currencies & Gas Fees' },
   { id: 'termination', title: '12. Cancellation, Account Deletion & Termination' },
@@ -39,13 +40,14 @@ const TOC = [
 ];
 
 export default function TermsOfServicePage() {
-  const lastUpdated = 'November 24, 2026';
-  const version = '2026.11-rev2';
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
+  const lastUpdated = 'December 20, 2026';
+  const version = '2026.12-rev1';
 
   return (
     <LegalPageLayout
       title="Terms of Service"
-      subtitle="International user agreement setting out your rights, platform boundaries, client-side data protections, and payment rules."
+      subtitle="User agreement for DocuNexa PDF and document workflows, account access, free-tier allowances, paid plans, and payment rules."
       badge="User Agreement"
       badgeIcon={Scale}
       lastUpdated={lastUpdated}
@@ -85,20 +87,16 @@ export default function TermsOfServicePage() {
           2. Definition & Scope of Services
         </h2>
         <p>
-          DocuNexa operates a specialized suite of 34 browser-executed PDF utilities grouped into 7 functional categories:
+          DocuNexa currently publishes {publicToolCount} public PDF and document tool routes across seven user-facing categories. The catalogue changes as tools are added, retired, or moved between beta and general availability.
         </p>
-        <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
-          <li><strong>Organize PDF:</strong> PDF Unit Cutter (flagship textbook splitter), Merge, Split, Remove Pages, Extract Pages, Organize Pages, and Scan to PDF.</li>
-          <li><strong>Optimize PDF:</strong> Compress PDF, Repair PDF, and Optical Character Recognition (OCR).</li>
-          <li><strong>Convert to PDF:</strong> JPG/PNG to PDF, Word (.docx) to PDF, PowerPoint (.pptx) to PDF, Excel (.xlsx) to PDF, and HTML to PDF.</li>
-          <li><strong>Convert from PDF:</strong> PDF to JPG/PNG, PDF to Word (.docx), PDF to PowerPoint (.pptx), PDF to Excel (.xlsx), and PDF to PDF/A.</li>
-          <li><strong>Edit PDF:</strong> Rotate, Add Page Numbers, Add Watermark, Crop Margins, Visual Edit, and Interactive AcroForm filling.</li>
-          <li><strong>PDF Security:</strong> Protect with AES-256 password encryption, Unlock/Decrypt, Sign with visual signature stamps, Redact with visual blackout vector boxes, and Document Comparison diffing.</li>
-          <li><strong>PDF Intelligence:</strong> Heuristic Document Summarizer, Multilingual Translation, and PDF to Markdown.</li>
-        </ul>
         <p>
-          Unlike legacy cloud converters, DocuNexa prioritizes client-side architecture: core document parsing, rendering, and synthesis
-          run locally inside your web browser via WebAssembly (Wasm) and JavaScript without transmitting your file bytes to our servers.
+          Categories cover document organization, optimization, conversion to and from PDF, editing, PDF security, and document intelligence. Examples include the PDF Unit Cutter textbook chapter splitter, Split PDF page-range tool, OCR PDF, PDF-to-Office converters, and browser-based editing and protection workflows.
+        </p>
+        <p>
+          The <Link href="/tools" className="text-brand hover:underline">public Tools directory</Link> and each individual tool page are the authoritative references for current features, beta status, supported file formats, access requirements, and technical limits. Do not assume every listed workflow has identical limits or is available on every plan.
+        </p>
+        <p>
+          Supported document transformations are designed to run in the browser where the individual tool identifies a browser-local workflow. Account authentication, entitlement and daily-usage checks, payments, support, analytics, public static assets, and other service features may still use network connections.
         </p>
       </section>
 
@@ -226,7 +224,7 @@ export default function TermsOfServicePage() {
         </ul>
       </section>
 
-      {/* 9. Free Plan, Ad-Free Upgrade & Pricing */}
+      {/* 9. Free Plan, Paid Subscriptions & Pricing */}
       <section id="pricing-and-plans" className="space-y-4">
         <h2 className="text-xl sm:text-2xl font-bold text-ink">
           9. Free Plan, Ad-Free Upgrade & Pricing
@@ -238,13 +236,13 @@ export default function TermsOfServicePage() {
           <div className="p-5 rounded-md bg-surface border border-border space-y-2">
             <span className="font-bold text-ink text-base">FREE Plan ($0)</span>
             <p className="text-muted">
-              Access to core PDF utilities. No credit card or registration required. Supported by non-intrusive third-party advertisements (such as Monetag).
+              Access to the public tool catalogue, subject to a separate daily run allowance for each tool and its workload class. No paid purchase is required for eligible free-tier use; account or additional plan access may be required for certain features. Advertising may be shown according to consent and account settings.
             </p>
           </div>
           <div className="p-5 rounded-md bg-brand-50/60 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/60 space-y-2">
             <span className="font-bold text-brand-700 dark:text-brand-300 text-base">AD-FREE Subscription Plans</span>
             <p className="text-muted">
-              Standard plans (Weekly $1, Monthly $3) and Pro tiers (Weekly Pro $2, Monthly Pro $6) for full ad removal and early access. Yearly plans ($27 standard, $54 Pro) are provisional options. Manual cryptocurrency settlement with zero recurring card rebills. Grandfathered one-time purchasers retain permanent lifetime access.
+              Standard plans (Weekly $1, Monthly $3) and Pro tiers (Weekly Pro $2, Monthly Pro $6) provide ad-free access and higher per-tool allowances; Pro adds the listed Pro entitlements. Yearly options ($27 standard, $54 Pro) are provisional and are not available unless shown as active at checkout. Current plan features and prices are shown in the plan catalogue. Payments are manually initiated; DocuNexa does not automatically rebill cards. Grandfathered one-time purchasers retain the access terms attached to their original purchase.
             </p>
           </div>
         </div>
@@ -295,7 +293,7 @@ export default function TermsOfServicePage() {
           </a>.
         </p>
         <p>
-          Upon account deletion, your profile record in Supabase is permanently purged. Because the Ad-Free upgrade is a one-time non-recurring purchase, deleting your account forfeits existing ad-free privileges without generating a cash refund.
+          Upon account deletion, account-linked profile and entitlement records are handled according to the Privacy Policy and applicable retention requirements. Deletion may end account-linked paid access and does not itself trigger an automatic refund; see the Refund & Cancellation Policy for payment review and statutory consumer-rights information.
         </p>
       </section>
 
