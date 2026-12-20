@@ -24,11 +24,15 @@ const SEARCH_CRAWLERS = [
   'meta-webindexer',
 ];
 
+// Google-Extended is a product-use control token, not a crawler. It can
+// permit Gemini/Vertex grounding outside Google Search, so keep it independent
+// from Googlebot and the training-only crawler exclusions below.
+const GOOGLE_AI_GROUNDING = ['Google-Extended'];
+
 const TRAINING_CRAWLERS = [
   'GPTBot',
   'ClaudeBot',
   'Applebot-Extended',
-  'Google-Extended',
   'MistralAI-Training',
   'meta-externalagent',
   'Amazonbot',
@@ -49,11 +53,18 @@ export default function robots(): MetadataRoute.Robots {
         allow: PUBLIC_PATHS,
         disallow: PRIVATE_PATHS,
       })),
+      // Allow Gemini/Vertex AI product grounding on public content. Google
+      // Search and Search AI features have independent controls in Search Console.
+      ...GOOGLE_AI_GROUNDING.map((userAgent) => ({
+        userAgent,
+        allow: PUBLIC_PATHS,
+        disallow: PRIVATE_PATHS,
+      })),
       // Training-only crawlers are separate from search crawlers. Their access is
       // denied without blocking the independent search/index agents above.
       ...TRAINING_CRAWLERS.map((userAgent) => ({
         userAgent,
-        disallow: PUBLIC_PATHS,
+        disallow: '/',
       })),
       // Other conventional search engines can crawl public content.
       {
