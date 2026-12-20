@@ -160,6 +160,14 @@ try {
     'extract-images-from-pdf',
   ];
 
+  const proRestrictedBetaIds = new Set([
+    'ai-pdf-translator',
+    'ai-humanizer',
+    'ai-writing-detector',
+    'chat-with-pdf',
+    'pdf-accessibility-checker',
+  ]);
+
   const exerciseDiscovery = async (path, searchSelector) => {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
@@ -257,28 +265,68 @@ try {
   }
   assert.deepEqual(failedRoutes, [], 'Every published live-tool route must return HTTP 200');
 
-  // Every open-beta route must expose a real input/workspace control, not a placeholder page.
+  // Every public Beta route exposes its workspace. PDF Intelligence Beta routes
+  // must first show the server-enforced Pro/Admin gate to guests; only an allowed
+  // server entitlement response should reveal their file/text workspace.
   for (const id of openBetaIds) {
     const page = await browser.newPage();
-    // The workspace visibility check should not depend on the live account/access API.
-    // Exercise the tool itself with the documented public-workspace response.
+    const isProRestricted = proRestrictedBetaIds.has(id);
+    let mockedAccess = {
+      accessMode: 'public',
+      requiresPro: isProRestricted,
+      requiresAuth: isProRestricted,
+      isAuthenticated: false,
+      allowed: !isProRestricted,
+      error: isProRestricted
+        ? 'PDF Intelligence is restricted to active Pro subscribers and administrators during the beta.'
+        : null,
+    };
     await page.route('**/api/tools/*/access', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ accessMode: 'public' }),
+        body: JSON.stringify(mockedAccess),
       });
     });
+
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
+
+    const workspaceControl = page.locator(
+      '[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea'
+    ).first();
+
+    if (isProRestricted) {
+      await page.getByText(/PDF Intelligence is restricted to active Pro subscribers and administrators/i).waitFor({
+        state: 'visible',
+        timeout: 10000,
+      });
+      assert.equal(await workspaceControl.count(), 0, id + ' must not expose its workspace to a guest');
+      mockedAccess = {
+        accessMode: 'public',
+        requiresPro: true,
+        requiresAuth: false,
+        isAuthenticated: true,
+        allowed: true,
+        error: null,
+      };
+      await page.reload({ waitUntil: 'domcontentloaded' });
+    }
+
     try {
-      await page.locator('[role="button"][aria-label*="Choose"], [role="button"][aria-label*="Select"], [role="button"][aria-label*="Drop"], textarea').first().waitFor({ state: 'visible', timeout: 10000 });
+      await workspaceControl.waitFor({ state: 'visible', timeout: 10000 });
     } catch {
-      throw new Error(id + ' did not render a visible file-picker or text input workspace control');
+      const diagnostic = {
+        url: page.url(),
+        title: await page.title(),
+        body: (await page.locator('body').innerText()).slice(0, 1600),
+      };
+      throw new Error(
+        id + ' did not render an authorized visible workspace control: ' + JSON.stringify(diagnostic)
+      );
     }
     await page.close();
   }
-
 
   // Functional open-beta smoke tests: each route must process a representative input.
   const makePdf = async (text, options = {}) => {
