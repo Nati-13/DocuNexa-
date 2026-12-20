@@ -444,7 +444,7 @@ async function runTests() {
       assert.strictEqual(providerCallCount, 1);
       assert.ok(outboundMessages.some((item) =>
         item.role === 'user' &&
-        item.content === 'Rewrite the verified answer clearly without adding any new information.'
+        item.content === 'Rewrite the verified retrieved support answer clearly without adding any new information.'
       ));
       assert.doesNotMatch(serializedOutbound, /RAW_PRIVATE_MESSAGE_SENTINEL/);
       assert.doesNotMatch(serializedOutbound, /Can you help me split a PDF/i);
