@@ -46,6 +46,13 @@ const guides = [
       'Compare editable DOCX paragraphs, XLSX table extraction, and image-based PPTX slides before choosing a PDF converter.',
     topics: ['PDF to Word', 'PDF to Excel', 'PDF to PowerPoint'],
   },
+  {
+    href: '/guides/unlock-pdf-with-password',
+    title: 'How to Remove a PDF Password and Save an Unlocked PDF',
+    description:
+      'Create an unencrypted PDF copy when you know the correct document password. Learn what an unlock tool can and cannot do.',
+    topics: ['Unlock PDF', 'Remove known PDF password', 'Unencrypted PDF'],
+  },
 ];
 
 const collectionData = {
