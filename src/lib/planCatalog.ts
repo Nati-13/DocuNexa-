@@ -69,11 +69,11 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     durationDays: 0,
     priceUsd: 0,
     formattedPrice: '$0',
-    periodLabel: 'Free forever',
+    periodLabel: 'Free plan',
     isPro: false,
     isAdFree: false,
     features: [
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('free'),
       'Automatic unit and chapter detection',
       'Supported by non-intrusive advertising',
@@ -94,7 +94,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     features: [
       '100% ad-free experience across all tools',
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('standard'),
       'Instant client-side unit splitting',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -117,7 +117,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     features: [
       '100% ad-free experience across all tools',
       'Early access to new tools and beta features',
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to published tools, including Pro-gated PDF Intelligence after active Pro entitlement verification; per-tool daily run limits apply',
       getDailyRunLimitSummary('pro'),
       'Manual renewal via USDT, USDC, or Bybit UID',
       '7 days active entitlement',
@@ -140,7 +140,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     popular: true,
     features: [
       '100% ad-free experience across all tools',
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('standard'),
       '25% savings compared to weekly rate',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -164,7 +164,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     features: [
       '100% ad-free experience across all tools',
       'Early access to new tools and beta features',
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to published tools, including Pro-gated PDF Intelligence after active Pro entitlement verification; per-tool daily run limits apply',
       getDailyRunLimitSummary('pro'),
       '25% savings compared to weekly rate',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -187,7 +187,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     features: [
       '100% ad-free experience across all tools',
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('standard'),
       'Provisional price (awaiting final authorization)',
       'Equivalent to 25% off 12 monthly payments',
@@ -214,7 +214,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     features: [
       '100% ad-free experience across all tools',
       'Early access to new tools and beta features',
-      'Access to all 43 public tools, subject to per-tool daily run limits',
+      'Access to published tools, including Pro-gated PDF Intelligence after active Pro entitlement verification; per-tool daily run limits apply',
       getDailyRunLimitSummary('pro'),
       'Provisional price (awaiting final authorization)',
       'Equivalent to 25% off 12 monthly payments',
