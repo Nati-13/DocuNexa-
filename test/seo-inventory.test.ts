@@ -228,6 +228,18 @@ async function runSeoInventoryAudit() {
     'Found the PDF to Office comparison guide'
   );
 
+  const guideRoutesAreCanonical = [
+    '/guides',
+    '/guides/split-textbook-pdf-into-chapters',
+    '/guides/ocr-scanned-pdf-extract-text',
+    '/guides/convert-pdf-to-word-excel-powerpoint',
+  ].every((path) => sitemapUrlSet.has(`${CANONICAL_BASE}${path}`));
+  assert(
+    'All PDF Guide Routes Are Indexed in Sitemap',
+    guideRoutesAreCanonical,
+    'The guide index and all three specialist guides are submitted in the production sitemap'
+  );
+
   const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact', 'pricing'];
   trustPages.forEach((slug) => {
     assert(
