@@ -27,9 +27,11 @@ import {
 import { validateSupportTicketInput, persistSupportTicket } from '../src/lib/support';
 import {
   setMockAdminSupabaseClient,
+  setMockServerSupabaseClient,
   createMockAdminSupabaseClient,
 } from '../src/lib/supabase/server';
 import { AiGateway } from '../src/lib/ai/gateway';
+import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
@@ -362,6 +364,96 @@ async function runTests() {
       assert.strictEqual(languageData.suggestsHumanHandoff, true);
       assert.match(languageData.reply, /currently available in English/i);
     } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Support provider receives only the verified knowledge-base answer, never the raw visitor message', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+      'AI_MONTHLY_SPEND_LIMIT_USD',
+      'AI_DAILY_TOKEN_LIMIT_FREE',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const previousFetch = globalThis.fetch;
+    const ledger = AiUsageLedger.getInstance();
+    let outboundMessages: Array<{ role: string; content: string }> = [];
+    let providerCallCount = 0;
+
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+      process.env.WEBSITE_SUPPORT_API_KEY = 'test-website-support-key';
+      process.env.WEBSITE_SUPPORT_API_BASE_URL = 'http://127.0.0.1:7888/v1';
+      process.env.WEBSITE_SUPPORT_API_MODEL = 'test-support-model';
+      process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION = '1';
+      process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION = '1';
+      process.env.AI_MONTHLY_SPEND_LIMIT_USD = '1000';
+      process.env.AI_DAILY_TOKEN_LIMIT_FREE = '50000';
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
+
+      setMockServerSupabaseClient({
+        auth: {
+          getUser: async () => ({ data: { user: null }, error: null }),
+        },
+      });
+
+      globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        providerCallCount += 1;
+        const body = JSON.parse(String(init?.body || '{}'));
+        outboundMessages = Array.isArray(body.messages) ? body.messages : [];
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: 'Use the verified /tools/split-pdf workflow.' } }],
+          usage: { prompt_tokens: 120, completion_tokens: 12, total_tokens: 132 },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const rawVisitorMessage = 'Can you help me split a PDF? RAW_PRIVATE_MESSAGE_SENTINEL';
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.84' },
+        body: JSON.stringify({ message: rawVisitorMessage, language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+      const serializedOutbound = JSON.stringify(outboundMessages);
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(data.success, true);
+      assert.strictEqual(providerCallCount, 1);
+      assert.ok(outboundMessages.some((item) =>
+        item.role === 'user' &&
+        item.content === 'Rewrite the verified answer clearly without adding any new information.'
+      ));
+      assert.doesNotMatch(serializedOutbound, /RAW_PRIVATE_MESSAGE_SENTINEL/);
+      assert.doesNotMatch(serializedOutbound, /Can you help me split a PDF/i);
+      assert.match(serializedOutbound, /\/tools\/split-pdf/);
+    } finally {
+      globalThis.fetch = previousFetch;
+      setMockServerSupabaseClient(null);
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
       for (const [key, value] of previous) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
