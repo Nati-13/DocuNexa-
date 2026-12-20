@@ -493,6 +493,11 @@ async function runSeoInventoryAudit() {
     'Homepage avoids universal vector-preservation, folder API, and offline claims'
   );
 
+  // --------------------------------------------------
+  // 6. HONEST DISCLOSURES (SECURITY, AI, PRIVACY)
+  // --------------------------------------------------
+  console.log('\n--- 6. HONEST CAPABILITY & LIMITATION DISCLOSURES ---');
+
   // Sign PDF check: appearance stamping only
   const signSeo = getToolSeoData('sign-pdf');
   assert(
