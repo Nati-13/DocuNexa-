@@ -112,7 +112,7 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
             How to Use {tool.name}
           </h3>
           <p className="text-xs sm:text-sm text-muted mt-1">
-            Follow these straightforward steps to process your documents locally:
+            Follow these steps using the workflow and limitations listed for this tool:
           </p>
         </div>
 
@@ -159,7 +159,7 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
           </span>
           <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
             <Cpu size={14} />
-            <span>Local In-Browser</span>
+            <span>Browser-based where supported</span>
           </p>
         </div>
 
@@ -169,7 +169,7 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
           </span>
           <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
             <ShieldCheck size={14} />
-            <span>Document processed locally</span>
+            <span>Review tool data-flow notes</span>
           </p>
         </div>
       </div>
@@ -198,8 +198,8 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
             answer: `DocuNexa offers a free, ad-supported tier, with a separate daily run allowance for each tool based on its workload. Allowances reset at 00:00 UTC. Paid Standard and Pro plans provide higher per-tool allowances and an ad-free workspace. The current allowance for this tool is shown above its workspace when available. ${tool.category === 'intelligence' ? 'PDF Intelligence workspaces currently require Pro or Admin test access.' : ''} See the pricing page for current plan details.`,
           },
           {
-            question: `Are my documents uploaded when I use ${tool.name}?`,
-            answer: `The document-processing operation for this tool runs in your browser. DocuNexa may check account access and daily usage, but the selected document itself is not uploaded to DocuNexa for this processing workflow.`,
+            question: `Can I use ${tool.name} completely offline?`,
+            answer: `Do not assume the entire workflow is offline. Supported document transformations may run in your browser, but sign-in, entitlement checks, daily-usage accounting, first-use OCR or model downloads, and some provider or account services can require an internet connection. Keep the network available where the tool requests account or usage verification, and review any tool-specific data-flow notices before processing sensitive files.`,
           },
         ];
         const faqJsonLd = {
