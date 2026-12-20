@@ -145,6 +145,19 @@ async function runSeoInventoryAudit() {
     `All H1s match the corresponding registered tool name exactly`
   );
 
+  const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
+    record.title.length > 70 ||
+    record.description.length < 80 ||
+    record.description.length > 165
+  );
+  assert(
+    'Search titles and descriptions stay concise',
+    metadataLengthIssues.length === 0,
+    metadataLengthIssues.length === 0
+      ? 'All tool titles are at most 70 characters and descriptions are 80–165 characters'
+      : metadataLengthIssues.map((record) => `${record.slug} (title ${record.title.length}, description ${record.description.length})`).join('; ')
+  );
+
   // --------------------------------------------------
   // 3. SITEMAP AUDIT
   // --------------------------------------------------
@@ -222,6 +235,17 @@ async function runSeoInventoryAudit() {
     'AI Tool Index Excludes Hidden Redaction Tool',
     !aiIndexText.includes('/tools/redact-pdf'),
     'Hidden Redact PDF is not advertised in the public AI index'
+  );
+
+  const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'true';
+  const betaAiIndexResponse = getAiToolIndex();
+  if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  assert(
+    'AI Tool Index Is Disabled In Public Beta Preview',
+    betaAiIndexResponse.status === 404,
+    'The noindex Preview does not expose the public AI catalogue'
   );
 
   assert(
