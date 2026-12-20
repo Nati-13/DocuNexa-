@@ -28,6 +28,7 @@ export function GET(): Response {
     '## Main pages',
     '- [Homepage](https://docunexa.pro.et/): Product overview and public tool directory.',
     '- [All tools](https://docunexa.pro.et/tools): Browse and search the public tool catalogue.',
+    '- [Full AI-readable tool reference](https://docunexa.pro.et/llms-full.txt): Detailed descriptions, formats, capabilities, limits, and steps for every public tool.',
     '- [Pricing](https://docunexa.pro.et/pricing): Current free and paid plan information.',
     '- [Textbook PDF chapter guide](https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters): Compare automatic chapter detection, custom page-range splitting, and page cropping.',
     '- [PDF guides](https://docunexa.pro.et/guides): Browse all practical PDF workflow guides.',
