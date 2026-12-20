@@ -7,7 +7,7 @@ import { Server, ShieldCheck, CheckCircle2, ExternalLink, Globe } from 'lucide-r
 export const metadata: Metadata = {
   title: 'DocuNexa Subprocessors & Data Processing Directory',
   description:
-    'See which infrastructure, authentication, email, payment, advertising, OCR CDN, and support providers process operational data for DocuNexa.'
+    'See which infrastructure, authentication, email, payment, advertising, OCR CDN, and support providers process operational data for DocuNexa.',
   alternates: {
     canonical: 'https://docunexa.pro.et/subprocessors',
   },
@@ -149,6 +149,8 @@ export default function SubprocessorsPage() {
               <li><strong>OCR language data:</strong> Tesseract.js may download public <code>.traineddata.gz</code> model weights from jsDelivr on first use. This is a public model download, not a document upload.</li>
               <li><strong>Advertising and fonts:</strong> Consented advertising tags and public font assets can make third-party requests. Review the Privacy Policy for data categories and consent controls.</li>
               <li><strong>Hosted document AI:</strong> Hosted generative AI inference is disabled for the current public release. Local heuristic and glossary workflows do not send PDF files or extracted document text to a hosted LLM. Any future remote AI provider must be disclosed before the feature is enabled.</li>
+              <li><strong>Gated NVIDIA integration:</strong> NVIDIA API Catalog integration code exists for <code>/api/ai/tool-planner</code>, <code>/api/ai/instruction-parser</code>, and optional Telegram AI. These paths require separate feature flags and fail closed; global AI is hard-disabled on Vercel Production, and Telegram AI is disabled by default. The NVIDIA API Catalog trial endpoint accepts synthetic evaluation content only and rejects real customer instructions, Telegram chat text, document content, and personal data. Customer traffic requires a separately approved commercial endpoint and agreement before activation. The presence of these routes does not mean customer inference is active.</li>
+              <li><strong>Separate website support rewrite API:</strong> <code>/api/ai/support-chat</code> is not the NVIDIA tool-planner or instruction-parser integration. When its dedicated feature flag and an external OpenAI-compatible provider credential are configured outside Production, it sends a verified knowledge-base answer and a fixed rewrite instruction; it does not forward the visitor's original message or chat history. If the provider is not configured, the route uses the offline guide/human-support fallback. Vercel Production is hard-disabled.</li>
             </ul>
           </div>
         </div>
