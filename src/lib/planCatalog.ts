@@ -73,7 +73,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isPro: false,
     isAdFree: false,
     features: [
-      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
+      'Access to eligible free-tier tools; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('free'),
       'Automatic unit and chapter detection',
       'Supported by non-intrusive advertising',
@@ -93,8 +93,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isPro: false,
     isAdFree: true,
     features: [
-      '100% ad-free experience across all tools',
-      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
+      'Ad-free DocuNexa workspace',
+      'Access to eligible Standard-tier tools; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('standard'),
       'Instant client-side unit splitting',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -115,7 +115,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isPro: true,
     isAdFree: true,
     features: [
-      '100% ad-free experience across all tools',
+      'Ad-free DocuNexa workspace',
       'Early access to new tools and beta features',
       'Access to published tools, including Pro-gated PDF Intelligence after active Pro entitlement verification; per-tool daily run limits apply',
       getDailyRunLimitSummary('pro'),
@@ -139,8 +139,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     popular: true,
     features: [
-      '100% ad-free experience across all tools',
-      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
+      'Ad-free DocuNexa workspace',
+      'Access to eligible Standard-tier tools; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('standard'),
       '25% savings compared to weekly rate',
       'Manual renewal via USDT, USDC, or Bybit UID',
@@ -162,7 +162,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isPro: true,
     isAdFree: true,
     features: [
-      '100% ad-free experience across all tools',
+      'Ad-free DocuNexa workspace',
       'Early access to new tools and beta features',
       'Access to published tools, including Pro-gated PDF Intelligence after active Pro entitlement verification; per-tool daily run limits apply',
       getDailyRunLimitSummary('pro'),
@@ -186,8 +186,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isPro: false,
     isAdFree: true,
     features: [
-      '100% ad-free experience across all tools',
-      'Access to tools included in the Standard tier; Pro-gated PDF Intelligence requires Pro or Admin access',
+      'Ad-free DocuNexa workspace',
+      'Access to eligible Standard-tier tools; Pro-gated PDF Intelligence requires Pro or Admin access',
       getDailyRunLimitSummary('standard'),
       'Provisional price (awaiting final authorization)',
       'Equivalent to 25% off 12 monthly payments',
@@ -212,7 +212,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     isAdFree: true,
     popular: false,
     features: [
-      '100% ad-free experience across all tools',
+      'Ad-free DocuNexa workspace',
       'Early access to new tools and beta features',
       'Access to published tools, including Pro-gated PDF Intelligence after active Pro entitlement verification; per-tool daily run limits apply',
       getDailyRunLimitSummary('pro'),
