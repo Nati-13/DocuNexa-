@@ -71,6 +71,21 @@ async function runSeoInventoryAudit() {
     `Missing in SEO: ${missingInSeo}, Nonexistent in registry: ${nonexistentInRegistry}`
   );
 
+  const incompleteAnswerRecords = SEO_TOOL_RECORDS.filter((record) =>
+    !record.whatItDoes?.trim() ||
+    !record.inputFormat?.trim() ||
+    !record.outputFormat?.trim() ||
+    record.capabilities.length < 2 ||
+    record.limitations.length < 1 ||
+    record.howToSteps.length < 3
+  );
+  const uniqueToolExplanations = new Set(SEO_TOOL_RECORDS.map((record) => record.whatItDoes));
+  assert(
+    'Every tool has substantive answer content',
+    incompleteAnswerRecords.length === 0 && uniqueToolExplanations.size === SEO_TOOL_RECORDS.length,
+    `Incomplete records: ${incompleteAnswerRecords.map((record) => record.slug).join(', ') || 'none'}; unique tool explanations: ${uniqueToolExplanations.size}`
+  );
+
   // --------------------------------------------------
   // 2. METADATA UNIQUENESS & INTEGRITY
   // --------------------------------------------------
