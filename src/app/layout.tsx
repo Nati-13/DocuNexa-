@@ -40,11 +40,11 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://docunexa.pro.et'
   ),
   title: {
-    default: 'DocuNexa — Every PDF tool. One simple workspace.',
+    default: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     template: '%s | DocuNexa',
   },
   description:
-    'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
+    'Use DocuNexa online PDF tools to split files, extract textbook chapters, merge, compress, convert, edit, protect, and organize documents in your browser. Free tier available; per-tool limits apply.',
   alternates: {
     canonical: 'https://docunexa.pro.et/',
   },
@@ -67,9 +67,9 @@ export const metadata: Metadata = {
   authors: [{ name: 'DocuNexa' }],
   creator: 'DocuNexa',
   openGraph: {
-    title: 'DocuNexa — Every PDF tool. One simple workspace.',
+    title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
+      'Use DocuNexa online PDF tools to split files, extract textbook chapters, merge, compress, convert, edit, protect, and organize documents in your browser. Free tier available; per-tool limits apply.',
     siteName: 'DocuNexa',
     locale: 'en_US',
     type: 'website',
@@ -78,15 +78,15 @@ export const metadata: Metadata = {
         url: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
         width: 512,
         height: 512,
-        alt: 'DocuNexa — Every PDF tool. One simple workspace.',
+        alt: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
       },
     ],
   },
   twitter: {
     card: 'summary',
-    title: 'DocuNexa — Every PDF tool. One simple workspace.',
+    title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
+      'Use DocuNexa online PDF tools to split files, extract textbook chapters, merge, compress, convert, edit, protect, and organize documents in your browser. Free tier available; per-tool limits apply.',
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
   icons: {
@@ -127,7 +127,7 @@ export default async function RootLayout({
         url: 'https://docunexa.pro.et/',
         name: 'DocuNexa',
         alternateName: 'DocuNexa PDF Tools',
-        description: 'DocuNexa — Every PDF tool. One simple workspace.',
+        description: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
         publisher: {
           '@id': 'https://docunexa.pro.et/#organization',
         },
