@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
+import { ALL_TOOLS } from '../src/config/tools';
 
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
@@ -306,9 +307,9 @@ async function runTrustLegalAudit() {
   const privacyPath = path.join(__dirname, '..', 'src', 'app', 'privacy-policy', 'page.tsx');
   const privacyContent = fs.readFileSync(privacyPath, 'utf8');
   assert(
-    'Privacy Policy contains current updated date "November 24, 2026"',
-    privacyContent.includes('November 24, 2026') ||
-      (privacyContent.includes('lastUpdated') && privacyContent.includes("'November 24, 2026'")),
+    'Privacy Policy contains current updated date "December 20, 2026"',
+    privacyContent.includes('December 20, 2026') ||
+      (privacyContent.includes('lastUpdated') && privacyContent.includes("'December 20, 2026'")),
     'Privacy policy date verified at top of page'
   );
 
@@ -316,10 +317,53 @@ async function runTrustLegalAudit() {
   const termsPath = path.join(__dirname, '..', 'src', 'app', 'terms-of-service', 'page.tsx');
   const termsContent = fs.readFileSync(termsPath, 'utf8');
   assert(
-    'Terms of Service contains current updated date "November 24, 2026"',
-    termsContent.includes('November 24, 2026') ||
-      (termsContent.includes('lastUpdated') && termsContent.includes("'November 24, 2026'")),
+    'Terms of Service contains current updated date "December 20, 2026"',
+    termsContent.includes('December 20, 2026') ||
+      (termsContent.includes('lastUpdated') && termsContent.includes("'December 20, 2026'")),
     'Terms date verified at top of page'
+  );
+
+  const refundPath = path.join(__dirname, '..', 'src', 'app', 'refund-policy', 'page.tsx');
+  const refundContent = fs.readFileSync(refundPath, 'utf8');
+  const howItWorksContent = fs.readFileSync(howItWorksPath, 'utf8');
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
+
+  assert(
+    'Privacy policy distinguishes browser-local workflows from network services',
+    privacyContent.includes('Browser-Local Processing for Supported Workflows') &&
+      privacyContent.includes('daily-usage accounting') &&
+      privacyContent.includes('consented advertising') &&
+      !privacyContent.includes('Zero Document Uploads to Cloud Servers'),
+    'The policy explains local document processing without claiming the whole site is offline'
+  );
+  assert(
+    'Privacy policy describes current public tool catalogue without stale 34-tool count',
+    privacyContent.includes('public PDF and document tool pages') &&
+      !/all 34 tools|33 of 34 Tools/i.test(privacyContent),
+    `Privacy taxonomy is count-neutral for ${publicToolCount} current public tools`
+  );
+  assert(
+    'Terms of Service explains current public tools and per-tool free limits',
+    termsContent.includes('public PDF and document tool routes') &&
+      termsContent.includes('daily run allowance for each tool') &&
+      !termsContent.includes('suite of 34 browser-executed PDF utilities'),
+    'Terms align with the current tool directory and free-tier access rules'
+  );
+  assert(
+    'Refund policy explains free-tier allowances rather than unlimited access',
+    refundContent.includes('free, ad-supported tier') &&
+      refundContent.includes('daily run allowance') &&
+      !refundContent.includes('All 34 standard document tools') &&
+      !refundContent.includes('completely free to use'),
+    'Refund policy describes free use within each tool allowance'
+  );
+  assert(
+    'How It Works explains current catalogue, limits, and textbook splitter intent',
+    howItWorksContent.includes('publicToolCount') &&
+      howItWorksContent.includes('/guides/split-textbook-pdf-into-chapters') &&
+      !howItWorksContent.includes('files never touch the internet') &&
+      !howItWorksContent.includes('unlimited parts'),
+    'Workflow guide uses current counts and realistic browser/network boundaries'
   );
 
   // Verify OCR and external resource disclosures across /about, /privacy-policy, /security
@@ -410,7 +454,7 @@ async function runTrustLegalAudit() {
   assert(
     'Sitemap includes all core, legal, and tool URLs',
     sitemapItems.length >= 42,
-    `Current sitemap count: ${sitemapItems.length} (core + international legal center + 34 tools)`
+    `Current sitemap count: ${sitemapItems.length} (core, legal, guide, and public tool URLs)`
   );
 
   trustPages.forEach((p) => {
