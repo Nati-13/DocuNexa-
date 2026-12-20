@@ -325,7 +325,7 @@ async function runTrustLegalAudit() {
 
   const refundPath = path.join(__dirname, '..', 'src', 'app', 'refund-policy', 'page.tsx');
   const refundContent = fs.readFileSync(refundPath, 'utf8');
-  const howItWorksContent = fs.readFileSync(howItWorksPath, 'utf8');
+
   const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
 
   assert(
