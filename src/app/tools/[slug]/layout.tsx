@@ -66,7 +66,7 @@ function IntelligenceToolPublicLanding({
 
 export async function generateStaticParams() {
   return ALL_TOOLS
-    .filter((t) => t.slug !== 'pdf-unit-cutter' && !t.isHidden)
+    .filter((t) => t.slug !== 'pdf-unit-cutter' && !t.isHidden && t.status !== 'hidden')
     .map((t) => ({ slug: t.slug }));
 }
 
@@ -78,7 +78,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const tool = getToolBySlug(slug);
 
-  if (!tool || tool.isHidden) {
+  if (!tool || tool.isHidden || tool.status === 'hidden') {
     return {
       title: 'Tool Not Found | DocuNexa',
       description: 'The requested PDF tool was not found in the DocuNexa registry.',
