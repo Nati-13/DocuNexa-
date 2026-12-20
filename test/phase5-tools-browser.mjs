@@ -307,6 +307,12 @@ try {
       });
     }
 
+    const publicAccessResponsePromise = isProRestricted
+      ? null
+      : page.waitForResponse(
+          (apiResponse) => new URL(apiResponse.url()).pathname === accessPath && apiResponse.status() === 200,
+          { timeout: 10000 },
+        );
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
 
@@ -328,10 +334,8 @@ try {
         id + ' must be gated by the server layout before the client access endpoint is mounted',
       );
     } else {
-      await page.waitForResponse(
-        (apiResponse) => new URL(apiResponse.url()).pathname === accessPath && apiResponse.status() === 200,
-        { timeout: 10000 },
-      );
+      assert.ok(publicAccessResponsePromise, id + ' must register an access-response waiter before navigation');
+      await publicAccessResponsePromise;
       assert.ok(accessRequestCount > 0, id + ' should resolve its public access policy');
       await workspaceControl.waitFor({ state: 'visible', timeout: 10000 });
     }
