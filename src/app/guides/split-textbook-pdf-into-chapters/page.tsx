@@ -157,9 +157,10 @@ export default function SplitTextbookPdfGuidePage() {
             How to Split a Textbook PDF into Chapters and Units
           </h1>
           <p className="max-w-3xl text-base leading-relaxed text-muted sm:text-lg">
-            The right method depends on what you mean by “split.” You may want to detect chapter
-            boundaries from a textbook’s table of contents, separate known page ranges, or crop
-            the margins of each page. These are different PDF tasks and need different tools.
+            The PDF Unit Cutter works as a PDF chapter splitter when you need to detect chapter
+            boundaries from a textbook’s table of contents. For known page ranges, use Split PDF;
+            to trim the margins of each page, use Crop PDF. These are different PDF tasks and need
+            different tools.
           </p>
           <Link
             href="/tools/pdf-unit-cutter"
