@@ -4,7 +4,7 @@ import Link from 'next/link';
 const CANONICAL_URL = 'https://docunexa.pro.et/guides';
 
 export const metadata: Metadata = {
-  title: 'PDF Guides — Split, OCR, Convert & Protect Documents | DocuNexa',
+  title: 'PDF Guides — Split, OCR, Convert & Protect Documents',
   description:
     'Practical PDF guides explain how to split textbook chapters, OCR scanned documents, and choose PDF-to-Office conversion tools.',
   alternates: { canonical: CANONICAL_URL },
