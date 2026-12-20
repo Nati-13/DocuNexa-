@@ -4,7 +4,7 @@ import Link from 'next/link';
 const CANONICAL_URL = 'https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-text';
 
 export const metadata: Metadata = {
-  title: 'How to OCR a Scanned PDF and Extract Text | DocuNexa',
+  title: 'How to OCR a Scanned PDF and Extract Text',
   description:
     'Turn scanned PDFs and page images into UTF-8 text with browser OCR. Learn language selection, page limits, searchability, and Amharic caveats.',
   alternates: { canonical: CANONICAL_URL },

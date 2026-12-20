@@ -4,7 +4,7 @@ import Link from 'next/link';
 const CANONICAL_URL = 'https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters';
 
 export const metadata: Metadata = {
-  title: 'How to Split a Textbook PDF into Chapters and Units | DocuNexa',
+  title: 'How to Split a Textbook PDF into Chapters and Units',
   description:
     'Learn how to split a textbook PDF by chapters, units, or page ranges. Choose automatic table-of-contents detection, custom page-range splitting, or PDF cropping.',
   alternates: { canonical: CANONICAL_URL },

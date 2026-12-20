@@ -3,6 +3,8 @@ import { SEO_TOOL_RECORDS, getToolSeoData, CANONICAL_BASE } from '../src/config/
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
 import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
@@ -188,6 +190,31 @@ async function runSeoInventoryAudit() {
     '44 Matching H1 Headings',
     mismatchedH1s === 0 && h1s.size === 44,
     `All H1s match the corresponding registered tool name exactly`
+  );
+
+  const guideMetadataTitleChecks = [
+    {
+      path: 'src/app/guides/ocr-scanned-pdf-extract-text/page.tsx',
+      expected: 'How to OCR a Scanned PDF and Extract Text',
+    },
+    {
+      path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx',
+      expected: 'How to Split a Textbook PDF into Chapters and Units',
+    },
+    {
+      path: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx',
+      expected: 'Convert PDF to Word, Excel, or PowerPoint: Which Tool?',
+    },
+  ];
+  const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
+    const source = readFileSync(resolve(process.cwd(), path), 'utf8');
+    const declaredTitle = source.match(/\btitle:\s*'([^']+)'/)?.[1];
+    return declaredTitle !== expected || declaredTitle.endsWith('| DocuNexa');
+  });
+  assert(
+    'Guide titles use the global DocuNexa suffix exactly once',
+    guideTitlesWithDuplicateBrand.length === 0,
+    guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All three guide titles leave brand suffixing to the root metadata template'
   );
 
   const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
