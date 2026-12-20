@@ -32,11 +32,15 @@ for (const bot of searchBots) {
   assert.ok(!values(group.disallow).includes('/'), `${bot} must not be globally blocked`);
 }
 
+const googleGrounding = groups.find((entry) => values(entry.userAgent).includes('Google-Extended'));
+assert.ok(googleGrounding, 'Google-Extended product-use control must be explicit');
+assert.ok(values(googleGrounding.allow).includes('/'), 'Google-Extended must be allowed for public Gemini/Vertex grounding');
+assert.ok(!values(googleGrounding.disallow).includes('/'), 'Google-Extended must not be globally blocked');
+
 const trainingBots = [
   'GPTBot',
   'ClaudeBot',
   'Applebot-Extended',
-  'Google-Extended',
   'MistralAI-Training',
   'meta-externalagent',
   'Amazonbot',
