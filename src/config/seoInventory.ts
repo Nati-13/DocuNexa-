@@ -345,8 +345,8 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Run browser-based OCR on scanned PDFs and images. Export UTF-8 text; searchable PDF layers depend on script and font support.',
     h1: 'OCR PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/ocr-pdf`,
-    inputFormat: 'PDF (.pdf), Images (.jpg, .png)',
-    outputFormat: 'PDF (.pdf) with text transcript',
+    inputFormat: 'PDF (.pdf), Images (.jpg, .png, .webp)',
+    outputFormat: 'OCR PDF (.pdf) and UTF-8 transcript (.txt)',
     whatItDoes:
       'OCR PDF applies in-browser optical character recognition to supported scanned documents and images. It exports a UTF-8 transcript and an OCR PDF; searchable PDF text depends on script and font support.',
     capabilities: [
