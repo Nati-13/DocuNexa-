@@ -1,9 +1,9 @@
 /**
  * DocuNexa — Telegram AI Assistant Knowledge Base & PDF Specialist Catalog
- * Source of truth: src/config/tools.ts (34 tools across 7 categories)
+ * Source of truth: the public, non-hidden catalogue in src/config/tools.ts
  */
 
-import { ALL_TOOLS, TOOL_CATEGORIES } from '@/config/tools';
+import { getPublicTools, TOOL_CATEGORIES } from '@/config/tools';
 import { getActiveSiteUrl, getActiveTelegramBotHandle } from './constants';
 
 export const SITE_URL = getActiveSiteUrl();
@@ -24,10 +24,10 @@ export interface PDFToolInfo {
 }
 
 /**
- * Dynamically resolves all 34 registered DocuNexa PDF tools using the active site URL
+ * Dynamically resolves the currently published DocuNexa tools using the active site URL
  */
 export function getVerifiedPdfTools(siteUrl = getActiveSiteUrl()): PDFToolInfo[] {
-  return ALL_TOOLS.map((t) => {
+  return getPublicTools().map((t) => {
     const cat = TOOL_CATEGORIES.find((c) => c.id === t.category);
     return {
       id: t.id,
@@ -37,7 +37,7 @@ export function getVerifiedPdfTools(siteUrl = getActiveSiteUrl()): PDFToolInfo[]
       categoryName: cat?.name || t.category,
       description: t.description,
       url: `${siteUrl}/tools/${t.slug}`,
-      clientSide: true,
+      clientSide: t.clientSide === true,
       supportedInputTypes: t.supportedInputTypes,
       keywords: t.keywords,
     };
@@ -123,7 +123,7 @@ export function findTool(query: string, siteUrl = getActiveSiteUrl()): PDFToolIn
  */
 export function formatToolsList(siteUrl = getActiveSiteUrl()): string {
   const tools = getVerifiedPdfTools(siteUrl);
-  let output = `🛠️ <b>DocuNexa PDF Tools (34 Utilities Available)</b>\n\n`;
+  let output = `🛠️ <b>DocuNexa PDF Tools (${tools.length} public utilities)</b>\n\n`;
 
   for (const cat of TOOL_CATEGORIES) {
     const toolsInCat = tools.filter((t) => t.category === cat.id);
@@ -134,7 +134,7 @@ export function formatToolsList(siteUrl = getActiveSiteUrl()): string {
     output += `\n`;
   }
 
-  output += `🌐 <i>All operations execute 100% client-side in your browser.</i>\n`;
+  output += `🌐 <i>Many document transformations run in your browser. Account, access, usage, and optional support/AI services use network connections.</i>\n`;
   output += `🔗 <a href="${siteUrl}/tools">Browse All Tools on Website</a>`;
   return output;
 }
@@ -148,16 +148,17 @@ export function getPrivacyDisclosure(
 ): string {
   return `🔒 <b>DocuNexa Privacy & AI Processing Notice</b>
 
-1. <b>Client-Side Document Architecture:</b>
-DocuNexa PDF utilities (including PDF Unit Cutter, Merge, Split, Compress, and conversions) execute locally inside your web browser using WebAssembly. Your documents are <b>NOT uploaded</b> to DocuNexa servers for processing.
+1. <b>Browser-Local Document Processing:</b>
+Many supported PDF transformations run in your browser. Account sign-in, access checks, daily-usage accounting, support, and optional AI services use network connections. Check each tool page for its processing mode and limits.
 
-2. <b>Telegram Customer Support & AI Processing:</b>
-When you chat with this Telegram bot (${botHandle}), your text inquiries are processed using <b>DocuNexa's AI support assistant</b> to provide answers, tool guides, and troubleshooting.
-• Messages sent to the bot are processed via DocuNexa's AI support assistant.
-• Do not send sensitive personal data, passwords, or financial keys in chat.
-• Support tickets and contact requests are stored securely in DocuNexa's encrypted database for support staff review.
+2. <b>Telegram Support & Optional AI:</b>
+When you contact this Telegram bot (${botHandle}), Telegram processes the message and DocuNexa may record support-ticket details for human support follow-up.
+• Optional Telegram AI is disabled by default and depends on separate feature flags. AI is hard-disabled in Vercel Production.
+• The NVIDIA API Catalog trial endpoint accepts synthetic evaluation content only and rejects real customer chat messages and personal data. Real customer text must not be sent to that trial endpoint.
+• A separately approved commercial AI endpoint could receive Telegram chat text and recent bot conversation context only if the optional AI feature is explicitly enabled outside Production.
+• Do not send passwords, payment credentials, private keys, seed phrases, or confidential document content in chat.
 
-🛡️ <a href="${siteUrl}/privacy-policy">Read Full Privacy Policy</a> | <a href="${siteUrl}/security">Security Architecture</a>`;
+🛡️ <a href='${siteUrl}/privacy-policy'>Read Full Privacy Policy</a> | <a href='${siteUrl}/security'>Security Architecture</a>`;
 }
 
 export const PRIVACY_DISCLOSURE = getPrivacyDisclosure();
