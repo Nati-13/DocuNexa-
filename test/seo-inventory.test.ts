@@ -501,6 +501,17 @@ async function runSeoInventoryAudit() {
     'Homepage avoids universal vector-preservation, folder API, and offline claims'
   );
 
+  assert(
+    'Homepage describes Translate PDF as a limited glossary workflow',
+    homepageSource.includes("title: 'Translate PDF (Beta)'") &&
+      homepageSource.includes('limited English-to-Amharic glossary substitutions') &&
+      homepageSource.includes('export a .txt file') &&
+      homepageSource.includes('not full-sentence translation or a translated PDF') &&
+      !homepageSource.includes("title: 'Multilingual Translator'") &&
+      !homepageSource.includes('between English, Amharic, and other languages'),
+    'Homepage does not advertise unsupported multilingual or full-document translation'
+  );
+
   // --------------------------------------------------
   // 6. HONEST DISCLOSURES (SECURITY, AI, PRIVACY)
   // --------------------------------------------------
