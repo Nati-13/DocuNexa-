@@ -79,6 +79,7 @@ export const TEST_SUITES = [
   'test/seo-inventory.test.ts',
   'test/ai-search-crawler-policy.test.ts',
   'test/llms-full-index.test.ts',
+  'test/tool-howto-schema.test.ts',
   'test/page-canonical-coverage.test.ts',
   'test/weak-tools-remediation.test.ts',
   'test/all-34-tools-execution-access.test.ts',
