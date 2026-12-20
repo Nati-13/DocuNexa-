@@ -18,6 +18,7 @@ const signupForm = readFileSync(resolve(process.cwd(), 'src/app/signup/SignupFor
 const verifyForm = readFileSync(resolve(process.cwd(), 'src/app/verify-email/VerifyEmailForm.tsx'), 'utf8');
 const loginForm = readFileSync(resolve(process.cwd(), 'src/app/login/LoginForm.tsx'), 'utf8');
 const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216164649_email_verification_codes.sql'), 'utf8');
+const nullHashHardeningMigration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261220114500_harden_email_verification_null_hash.sql'), 'utf8');
 const readme = readFileSync(resolve(process.cwd(), 'supabase/templates/README.md'), 'utf8');
 const signupCleanup = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261217043153_expired_unverified_signup_cleanup.sql'), 'utf8');
 assert.equal(existsSync(resolve(process.cwd(), 'src/app/auth/callback/route.ts')), false);
@@ -106,6 +107,10 @@ assert.match(migration, /revoke all on function public\.verify_email_verificatio
 assert.match(migration, /grant execute on function public\.verify_email_verification_code\(text, text\) to service_role/);
 assert.match(migration, /for update/);
 assert.match(migration, /v_attempts \+ 1 >= v_max_attempts/);
+assert.match(nullHashHardeningMigration, /p_code_hash is null[\s\S]*p_code_hash !~/);
+assert.match(nullHashHardeningMigration, /return query select 'invalid'::text, null::uuid/);
+assert.match(nullHashHardeningMigration, /revoke all on function public\.verify_email_verification_code/);
+assert.match(nullHashHardeningMigration, /grant execute on function public\.verify_email_verification_code\(text, text\) to service_role/);
 assert.doesNotMatch(readme, /Resend Free|DOCUNEXA_PREVIEW_SITE_URL|ConfirmationURL/);
 
 console.log('PASS: Codes are cryptographically generated, exactly 8 mixed alphanumeric characters, and exclude ambiguous symbols.');
@@ -114,4 +119,5 @@ console.log('PASS: Signup/resend use existing Gmail SMTP; link-based Auth resend
 console.log('PASS: Supabase confirms the email only after the server verifies the one-time code.');
 console.log('PASS: Verification UI has no clipboard control; verification email shows a selectable code and native copy instructions.');
 console.log('PASS: Expired signup cleanup is scheduled, matches the latest code to the pending email, and excludes verified users and owned storage.');
+console.log('PASS: The database verification RPC explicitly rejects NULL and malformed code hashes before comparing stored hashes.');
 console.log('PASS: Preview SMTP is disabled by default and enabled only by the explicit branch-scoped verification switch; Production remains enabled as before.');
