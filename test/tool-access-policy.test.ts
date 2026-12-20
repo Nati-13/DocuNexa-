@@ -83,27 +83,41 @@ assert.match(
 );
 assert.match(toolSlugLayoutSource, /createServerSupabaseClient\(\)/,
   'The page gate must verify the authenticated session separately from profile lookup.');
-assert.match(toolSlugLayoutSource, /isAuthSessionMissingError\(error\)[\s\S]*redirect\(\`\/login\?/,
-  'Only an explicit missing-session result may redirect to login.');
-assert.match(toolSlugLayoutSource, /IntelligenceAccessUnavailable/,
-  'Authenticated profile/Admin service outages must be visible and must not masquerade as a guest.');
-assert.match(toolSlugLayoutSource, /hasProTestAccess\(profile,\s*isAdmin\)/,
-  'The same Pro/Admin entitlement must remain authoritative after session resolution.');
-
-assert.ok(
-  toolSlugLayoutSource.includes("redirect(`/login?redirect=${encodeURIComponent(returnPath)}`)"),
-  'Visitors without an eligible signed-in profile must be redirected to sign in'
+assert.match(
+  toolSlugLayoutSource,
+  /isAuthSessionMissingError\(error\)[\s\S]*return <IntelligenceToolPublicLanding tool=\{tool\} \/>/,
+  'A verified signed-out visitor must receive the public explanation page, not an auth wall'
+);
+assert.match(
+  toolSlugLayoutSource,
+  /IntelligenceToolPublicLanding/,
+  'Pro-only tools must expose an indexable public landing page'
+);
+assert.match(
+  toolSlugLayoutSource,
+  /notice="DocuNexa could not verify account access just now/,
+  'Profile or Admin verification outages must display a fail-closed notice'
+);
+assert.match(
+  toolSlugLayoutSource,
+  /if \(!hasProTestAccess\(profile, isAdmin\)\)\s*\{\s*return <IntelligenceToolPublicLanding tool=\{tool\} \/>/,
+  'Signed-in Free or expired users must see public documentation but must not reach the Pro workspace'
+);
+assert.match(
+  toolSlugLayoutSource,
+  /loginUrl = `\/login\?redirect=/,
+  'The public landing page must provide a login path to the requested tool'
+);
+assert.match(
+  toolSlugLayoutSource,
+  /planUrl = `\/choose-plan\?required=pro&feature=pdf-intelligence/,
+  'The public landing page must provide a Pro upgrade path'
 );
 assert.match(
   toolSlugLayoutSource,
   /hasProTestAccess\(profile,\s*isAdmin\)/,
-  'The page gate must use the shared Pro/Admin entitlement rule'
+  'The same Pro/Admin entitlement must remain authoritative before rendering the interactive workspace'
 );
-assert.ok(
-  toolSlugLayoutSource.includes("redirect(`/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`)"),
-  'Signed-in non-Pro users must be directed to the Pro plan selection flow'
-);
-
 console.log('PASS: tool access policy defaults only on an absent row and fails closed on lookup errors or invalid values.');
 console.log('PASS: PDF Intelligence page and execution API enforce the shared Pro/Admin entitlement on the server.');
 
