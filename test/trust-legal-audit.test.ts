@@ -366,6 +366,18 @@ async function runTrustLegalAudit() {
     'Workflow guide uses current counts and realistic browser/network boundaries'
   );
 
+  const securityPagePath = path.join(__dirname, '..', 'src', 'app', 'security', 'page.tsx');
+  const securityPageContent = fs.readFileSync(securityPagePath, 'utf8');
+  assert(
+    'Security page uses dynamic public tool count and current privacy boundary',
+    securityPageContent.includes('publicToolCount') &&
+      securityPageContent.includes('daily-usage accounting') &&
+      securityPageContent.includes('/guides') &&
+      !securityPageContent.includes('Explore All 34 PDF Tools') &&
+      !securityPageContent.includes('Your documents are never uploaded to remote servers for processing.'),
+    'Security page aligns with the current tool registry and separates local processing from network services'
+  );
+
   // Verify OCR and external resource disclosures across /about, /privacy-policy, /security
   const aboutPath = path.join(__dirname, '..', 'src', 'app', 'about', 'page.tsx');
   const aboutContent = fs.readFileSync(aboutPath, 'utf8');
