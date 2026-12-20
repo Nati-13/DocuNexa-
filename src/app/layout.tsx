@@ -138,7 +138,7 @@ export default async function RootLayout({
         '@id': 'https://docunexa.pro.et/#organization',
         name: 'DocuNexa',
         url: 'https://docunexa.pro.et/',
-        logo: 'https://docunexa.pro.et/images/docunexa-logo.png',
+        logo: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
       },
     ],
   };
