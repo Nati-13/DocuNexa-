@@ -323,14 +323,14 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Reports when the file remains unreadable instead of claiming to recover missing page content',
     ],
     limitations: [
-      'Repair PDF (Beta): Handles supported structural repair cases (XREF tables, trailers). Completely destroyed byte streams or zero-byte files cannot be reconstructed',
+      'Repair PDF (Beta): Does not rebuild damaged XREF tables or recover missing page streams. Completely destroyed byte streams or zero-byte files cannot be reconstructed',
       'Password-encrypted corrupted files cannot be repaired without the decryption key',
     ],
     howToSteps: [
       'Upload the damaged or unreadable PDF document.',
       'Click "Diagnose & Repair" to run dual-parser stream inspection.',
       'Review the authentic diagnostic findings and page recovery count.',
-      'Download the repaired PDF if salvageable streams were reconstructed.',
+      'Download a normalized PDF when the diagnostic confirms a supported repair; otherwise review the diagnostic report.',
     ],
     keywords: ['repair pdf', 'fix corrupt pdf', 'recover damaged pdf', 'restore unreadable pdf'],
   },
