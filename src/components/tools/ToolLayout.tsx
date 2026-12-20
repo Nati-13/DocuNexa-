@@ -115,7 +115,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
           {/* Privacy & Guarantee Pill */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-surface border border-border text-muted text-xs font-medium">
             <ShieldCheck size={14} className="text-brand shrink-0" />
-            <span>Client-Side Processing: Zero document uploads, processed locally in your browser memory.</span>
+            <span>Document processing runs locally in your browser; account and usage checks may use the network.</span>
           </div>
           {dailyQuota && (
             <div
@@ -184,7 +184,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 <span>•</span>
                 <span>Local In-Browser Processing</span>
                 <span>•</span>
-                <span>Zero Document Retention</span>
+                <span>Document files processed locally</span>
               </div>
             </div>
           ) : (
