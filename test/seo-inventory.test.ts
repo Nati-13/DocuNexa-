@@ -194,7 +194,7 @@ async function runSeoInventoryAudit() {
   });
 
   let missingToolsInSitemap = 0;
-  ALL_TOOLS.filter((t) => !t.isHidden).forEach((tool) => {
+  ALL_TOOLS.filter((t) => !t.isHidden && t.status !== 'hidden').forEach((tool) => {
     const expectedUrl = `${CANONICAL_BASE}/tools/${tool.slug}`;
     if (!sitemapUrlSet.has(expectedUrl)) missingToolsInSitemap++;
   });
