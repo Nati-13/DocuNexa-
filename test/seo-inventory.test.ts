@@ -218,7 +218,25 @@ async function runSeoInventoryAudit() {
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
   );
 
-  const aiIndexResponse = getAiToolIndex();
+  const originalDeploymentEnv = {
+    betaMode: process.env.DOCUNEXA_PUBLIC_BETA_MODE,
+    vercelEnv: process.env.VERCEL_ENV,
+    vercelBranch: process.env.VERCEL_GIT_COMMIT_REF,
+  };
+  let aiIndexResponse: Response;
+  try {
+    delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+    delete process.env.VERCEL_ENV;
+    delete process.env.VERCEL_GIT_COMMIT_REF;
+    aiIndexResponse = getAiToolIndex();
+  } finally {
+    if (originalDeploymentEnv.betaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+    else process.env.DOCUNEXA_PUBLIC_BETA_MODE = originalDeploymentEnv.betaMode;
+    if (originalDeploymentEnv.vercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = originalDeploymentEnv.vercelEnv;
+    if (originalDeploymentEnv.vercelBranch === undefined) delete process.env.VERCEL_GIT_COMMIT_REF;
+    else process.env.VERCEL_GIT_COMMIT_REF = originalDeploymentEnv.vercelBranch;
+  }
   const aiIndexText = await aiIndexResponse.text();
   assert(
     'AI Tool Index Is Public Plain Text',
