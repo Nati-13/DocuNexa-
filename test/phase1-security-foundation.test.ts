@@ -469,7 +469,7 @@ async function runTests() {
   });
 
   await test('Telegram welcome message does not promise an unverified support response time', () => {
-    assert.ok(!/within\\s+24\\s+hours|as soon as possible/i.test(TELEGRAM_WELCOME_MESSAGE));
+    assert.ok(!/within\s+24\s+hours|as soon as possible/i.test(TELEGRAM_WELCOME_MESSAGE));
     assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('submit a support ticket'));
   });
 
