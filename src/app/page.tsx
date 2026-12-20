@@ -414,7 +414,7 @@ export default function HomePage() {
             href="#all-tools"
             className="text-xs sm:text-sm font-semibold text-brand hover:underline inline-flex items-center gap-1"
           >
-            <span>Explore all 43 tools</span>
+            <span>{`Explore all ${availableToolCount} tools`}</span>
             <ArrowRight size={13} />
           </a>
         </div>
