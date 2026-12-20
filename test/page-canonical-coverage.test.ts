@@ -112,6 +112,12 @@ assert.match(toolSeoSection, /seo\.outputFormat/);
 assert.match(toolSeoSection, /seo\.howToSteps/);
 assert.match(toolSeoSection, /seo\.limitations/);
 assert.match(toolSeoSection, /daily run allowance/);
+assert.match(toolSeoSection, /Browser-based where supported/);
+assert.match(toolSeoSection, /Can I use/);
+assert.doesNotMatch(toolSeoSection, /No files or document contents ever leave your device/);
+assert.doesNotMatch(toolSeoSection, /the document-processing operation for this tool runs in your browser/i);
+assert.doesNotMatch(toolSeoSection, /<span>Local In-Browser<\/span>/);
+
 assert.match(toolSeoSection, /ocr-scanned-pdf-extract-text/);
 assert.match(toolSeoSection, /convert-pdf-to-word-excel-powerpoint/);
 
