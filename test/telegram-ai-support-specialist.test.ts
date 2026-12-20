@@ -4,7 +4,7 @@
  * 1. Welcome image (sendPhoto) and inline keyboard buttons
  * 2. Every command (/start, /help, /tools, /unitcutter, /complaint, /support, /ticket, /privacy, /cancel)
  * 3. Ordinary text conversation (NVIDIA AI specialist dispatch)
- * 4. PDF tool guidance (accurate recommendations, verified URLs, 34 tools catalog)
+ * 4. PDF tool guidance (accurate recommendations, verified URLs, public catalogue only)
  * 5. Unit Cutter troubleshooting (TOC auto-detection, page-range syntax, offset calibration)
  * 6. Complaint creation (multi-step interactive wizard flow)
  * 7. Ticket persistence and confirmation across database tiers
@@ -26,6 +26,7 @@ import path from 'path';
 process.env.DOCUNEXA_TEST_ENV = 'true';
 
 import { setMockAdminSupabaseClient } from '../src/lib/supabase/server';
+import { getPublicTools } from '../src/config/tools';
 
 import {
   TELEGRAM_BOT_COMMANDS,
@@ -279,11 +280,11 @@ async function runAllTests() {
   await test('Welcome message contains all 6 required architectural statements', () => {
     const msg = TELEGRAM_WELCOME_MESSAGE;
     assert.ok(msg.includes('online PDF workspace'), 'Must identify as online PDF workspace');
-    assert.ok(msg.includes('34 PDF tools across seven categories'), 'Must mention 34 tools across seven categories');
+    assert.ok(msg.includes('current public tool catalogue across seven categories'), 'Must describe the current public catalogue across seven categories');
     assert.ok(msg.includes('split textbooks into units'), 'Must describe textbook splitting');
     assert.ok(msg.toLowerCase().includes('human support') || msg.toLowerCase().includes('complaints'), 'Must explain complaint/support flow');
-    assert.ok(msg.includes('NVIDIA'), 'Must disclose NVIDIA-hosted AI');
-    assert.ok(msg.includes('client-side inside your browser') || msg.includes('access our website'), 'Must state browser-based PDF processing');
+    assert.ok(msg.includes('Optional AI assistance is disabled by default'), 'Must disclose that optional AI is disabled by default');
+    assert.ok(msg.includes('open the relevant website tool') || msg.includes('access our website'), 'Must direct users to the website for document processing');
   });
 
   await test('Welcome inline keyboard contains all 7 required buttons', () => {
@@ -345,12 +346,16 @@ async function runAllTests() {
   });
 
   // --------------------------------------------------------------------------
-  // TEST 3: 34 REGISTERED PDF TOOLS KNOWLEDGE CATALOG
+  // TEST 3: PUBLIC PDF TOOLS KNOWLEDGE CATALOG
   // --------------------------------------------------------------------------
   console.log('\n--- 3. PDF SPECIALIST KNOWLEDGE BASE ---');
 
-  await test('Verified tool catalog contains exactly 34 tools across 7 categories', () => {
-    assert.strictEqual(VERIFIED_PDF_TOOLS.length, 34, 'Must register exactly 34 PDF tools');
+  await test('Verified tool catalogue mirrors public tools, excludes hidden legacy routes, and spans 7 categories', () => {
+    const publicTools = getPublicTools();
+    assert.strictEqual(VERIFIED_PDF_TOOLS.length, publicTools.length, 'Knowledge catalog must match the public tool list');
+    assert.ok(VERIFIED_PDF_TOOLS.every((tool) => publicTools.some((item) => item.slug === tool.slug)), 'Every knowledge entry must be public');
+    assert.strictEqual(findTool('redact-pdf'), undefined, 'Hidden legacy Redact PDF must not be discoverable');
+    assert.ok(!formatToolsList().includes('/tools/redact-pdf'), 'Telegram catalogue must not link to hidden legacy Redact PDF');
     const categories = new Set(VERIFIED_PDF_TOOLS.map((t) => t.category));
     assert.strictEqual(categories.size, 7, 'Must span exactly 7 categories');
   });
