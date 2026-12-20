@@ -87,6 +87,21 @@ async function runSeoInventoryAudit() {
     `Incomplete records: ${incompleteAnswerRecords.map((record) => record.slug).join(', ') || 'none'}; unique tool explanations: ${uniqueToolExplanations.size}`
   );
 
+  const ocrTool = getToolBySlug('ocr-pdf');
+  const ocrSeo = getToolSeoData('ocr-pdf');
+  const ocrFormatClaimsMatch =
+    Boolean(ocrTool) &&
+    ['.pdf', '.jpg', '.png', '.webp'].every((extension) => ocrTool.supportedInputTypes.includes(extension)) &&
+    ocrSeo.inputFormat.includes('.webp') &&
+    ocrSeo.outputFormat.includes('.pdf') &&
+    ocrSeo.outputFormat.includes('.txt') &&
+    ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi'));
+  assert(
+    'OCR Search Content Matches Implemented Inputs and Outputs',
+    ocrFormatClaimsMatch,
+    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, and the searchable-layer script limitation'
+  );
+
   // --------------------------------------------------
   // 2. METADATA UNIQUENESS & INTEGRITY
   // --------------------------------------------------
