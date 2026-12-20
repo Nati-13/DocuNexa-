@@ -23,6 +23,25 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
       aria-label={`${tool.name} Specifications and Documentation`}
       className="mt-16 pt-12 border-t border-border text-left space-y-12"
     >
+      {tool.slug === 'ocr-pdf' && (
+        <p className="max-w-4xl text-sm leading-relaxed text-muted">
+          Need help recognizing text from a scanned PDF or page image? Read our{' '}
+          <Link href="/guides/ocr-scanned-pdf-extract-text" className="font-semibold text-brand hover:underline">
+            guide to OCR a scanned PDF and extract text
+          </Link>
+          {' '}for supported image formats, language options, text outputs, and searchability limits.
+        </p>
+      )}
+      {['pdf-to-word', 'pdf-to-excel', 'pdf-to-powerpoint'].includes(tool.slug) && (
+        <p className="max-w-4xl text-sm leading-relaxed text-muted">
+          Choosing an Office output? Read our{' '}
+          <Link href="/guides/convert-pdf-to-word-excel-powerpoint" className="font-semibold text-brand hover:underline">
+            guide comparing PDF to Word, Excel, and PowerPoint
+          </Link>
+          {' '}to understand editable text, table extraction, slide images, and page limits.
+        </p>
+      )}
+
       {tool.slug === 'pdf-unit-cutter' && (
         <p className="max-w-4xl text-sm leading-relaxed text-muted">
           Need help choosing a textbook splitting method? Read our{' '}
