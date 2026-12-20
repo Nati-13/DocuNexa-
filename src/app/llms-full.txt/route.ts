@@ -61,7 +61,7 @@ export function GET(): Response {
     '- [Homepage](https://docunexa.pro.et/)',
     '- [Public tool directory](https://docunexa.pro.et/tools)',
     '- [Pricing and plan limits](https://docunexa.pro.et/pricing)',
-    '- [Frequently asked questions](https://docunexa.pro.et/#faq)',
+    '- [Frequently asked questions](https://docunexa.pro.et/): See the visible FAQ section and its FAQPage structured data.',
     '- [PDF guides](https://docunexa.pro.et/guides)',
     '- [Textbook chapter splitting guide](https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters)',
     '- [Scanned PDF OCR guide](https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-text)',
