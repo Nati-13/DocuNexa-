@@ -961,6 +961,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'insert page numbers pdf',
       'insert page numbering into a PDF',
       'stamp page numbers on a document',
+      'number pages in a PDF automatically',
     ],
   },
 
