@@ -2,6 +2,7 @@ import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from '../src/config/tools';
 import { SEO_TOOL_RECORDS, getToolSeoData, CANONICAL_BASE } from '../src/config/seoInventory';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
+import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
@@ -202,6 +203,25 @@ async function runSeoInventoryAudit() {
     'All 43 Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
+  );
+
+  const aiIndexResponse = getAiToolIndex();
+  const aiIndexText = await aiIndexResponse.text();
+  assert(
+    'AI Tool Index Is Public Plain Text',
+    aiIndexResponse.status === 200 && aiIndexResponse.headers.get('content-type')?.includes('text/plain') === true,
+    'The production /llms.txt route serves a plain-text tool index'
+  );
+  assert(
+    'AI Tool Index Lists Every Public Tool',
+    ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden')
+      .every((tool) => aiIndexText.includes(`/tools/${tool.slug}`)),
+    `The AI index contains all ${ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length} public tool URLs`
+  );
+  assert(
+    'AI Tool Index Excludes Hidden Redaction Tool',
+    !aiIndexText.includes('/tools/redact-pdf'),
+    'Hidden Redact PDF is not advertised in the public AI index'
   );
 
   assert(
