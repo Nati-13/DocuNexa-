@@ -49,6 +49,30 @@ assert.match(textbookGuide, /Split PDF/);
 assert.match(textbookGuide, /Crop PDF/);
 
 const toolsDynamicLayout = read('src/app/tools/[slug]/layout.tsx');
+assert.match(toolsDynamicLayout, /IntelligenceToolPublicLanding/);
+assert.match(toolsDynamicLayout, /requiresProTestAccess\(tool\.category\)/);
+const metadataBlock = toolsDynamicLayout.slice(
+  toolsDynamicLayout.indexOf('export async function generateMetadata'),
+  toolsDynamicLayout.indexOf('export default async function ToolSlugLayout'),
+);
+assert.doesNotMatch(metadataBlock, /requiresProTestAccess/);
+
+const toolSeoSection = read('src/components/tools/ToolSeoSection.tsx');
+assert.match(toolSeoSection, /'@type': 'FAQPage'/);
+assert.match(toolSeoSection, /seo\.whatItDoes/);
+assert.match(toolSeoSection, /seo\.inputFormat/);
+assert.match(toolSeoSection, /seo\.outputFormat/);
+assert.match(toolSeoSection, /seo\.howToSteps/);
+assert.match(toolSeoSection, /seo\.limitations/);
+assert.match(toolSeoSection, /daily run allowance/);
+assert.doesNotMatch(toolSeoSection, /artificial limits|zero subscription paywalls/);
+
+const homePage = read('src/app/page.tsx');
+assert.match(homePage, /'@type': 'FAQPage'/);
+assert.match(homePage, /<details/);
+assert.match(homePage, /availableToolCount/);
+assert.doesNotMatch(homePage, /no daily page limits|without daily quotas|All 34 PDF/);
+
 const unitCutterLayout = read('src/app/tools/pdf-unit-cutter/layout.tsx');
 const seoInventory = read('src/config/seoInventory.ts');
 assert.match(toolsDynamicLayout, /canonical:\s*seo\.canonicalUrl/);
