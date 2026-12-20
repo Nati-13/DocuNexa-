@@ -189,7 +189,7 @@ export default function AboutPage() {
             How DocuNexa Is Supported
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            DocuNexa offers a free, ad-supported tier with a separate daily run allowance for each tool; the allowance depends on the tool's workload. Paid Weekly, Monthly, Standard, and Pro options provide higher allowances and/or an ad-free workspace according to the selected plan. Advertising and subscriptions help support hosting and ongoing development. Supported browser-local document workflows keep file processing on the user's device, while account and usage checks may still use the network.
+            DocuNexa offers a free, ad-supported tier with a separate daily run allowance for each tool; the allowance depends on the tool&apos;s workload. Paid Weekly, Monthly, Standard, and Pro options provide higher allowances and/or an ad-free workspace according to the selected plan. Advertising and subscriptions help support hosting and ongoing development. Supported browser-local document workflows keep file processing on the user&apos;s device, while account and usage checks may still use the network.
           </p>
           <div className="pt-2 flex flex-wrap gap-4 text-xs font-semibold">
             <Link href="/privacy-policy" className="text-brand-400 hover:text-brand-300 underline underline-offset-4">
