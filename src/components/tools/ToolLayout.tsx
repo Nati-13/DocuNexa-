@@ -55,7 +55,10 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   }, [tool.id]);
 
   const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
-  const relatedTools = ALL_TOOLS.filter((t) => t.id !== tool.id && t.category === tool.category && !t.isHidden).slice(0, 3);
+  const publicToolCount = ALL_TOOLS.filter((item) => !item.isHidden && item.status !== 'hidden').length;
+  const relatedTools = ALL_TOOLS.filter(
+    (item) => item.id !== tool.id && item.category === tool.category && !item.isHidden && item.status !== 'hidden',
+  ).slice(0, 3);
   const currentUrl = pathname || `/tools/${tool.slug}`;
   const isProtected = accessMode === 'signup_required';
   const showAuthPrompt = isProtected && !user && !authLoading && !checkingAccess;
@@ -203,7 +206,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 href="/tools"
                 className="text-xs font-semibold text-brand hover:underline flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-brand rounded px-1"
               >
-                <span>View all 43 tools</span>
+                <span>{`View all ${publicToolCount} tools`}</span>
                 <ArrowRight size={13} />
               </Link>
             </div>
