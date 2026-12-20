@@ -78,7 +78,7 @@ assert.ok(
 );
 assert.ok(
   subprocessors.includes('/api/ai/support-chat') &&
-    subprocessors.includes("does not forward the visitor's original message or chat history"),
+    subprocessors.includes("does not forward the visitor&apos;s original message or chat history"),
   'Subprocessors page must describe the separate support rewrite provider boundary'
 );
 const nvidiaNoticeRow = notices.split(/\r?\n/).find((line) => line.includes('NVIDIA API Catalog')) || '';
