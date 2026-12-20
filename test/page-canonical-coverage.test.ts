@@ -129,7 +129,7 @@ const homePage = read('src/app/page.tsx');
 assert.match(homePage, /'@type': 'FAQPage'/);
 assert.match(homePage, /<details/);
 assert.match(homePage, /availableToolCount/);
-assert.doesNotMatch(homePage, /no daily page limits|without daily quotas|All 34 PDF/);
+assert.doesNotMatch(homePage, /no daily page limits|without daily quotas|All 34 PDF|100% Free Forever|forever free/i);
 
 const unitCutterLayout = read('src/app/tools/pdf-unit-cutter/layout.tsx');
 assert.match(unitCutterLayout, /keywords: seo\.keywords/);
