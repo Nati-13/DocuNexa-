@@ -209,6 +209,10 @@ async function runSeoInventoryAudit() {
       path: 'src/app/guides/unlock-pdf-with-password/page.tsx',
       expected: 'How to Remove a PDF Password and Save an Unlocked PDF',
     },
+    {
+      path: 'src/app/guides/page.tsx',
+      expected: 'PDF Guides — Split, OCR, Convert & Protect Documents',
+    },
   ];
   const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
     const source = readFileSync(resolve(process.cwd(), path), 'utf8');
@@ -216,9 +220,9 @@ async function runSeoInventoryAudit() {
     return declaredTitle !== expected || declaredTitle.endsWith('| DocuNexa');
   });
   assert(
-    'Guide titles use the global DocuNexa suffix exactly once',
+    'Guide and guide-index titles use the global DocuNexa suffix exactly once',
     guideTitlesWithDuplicateBrand.length === 0,
-    guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All four guide titles leave brand suffixing to the root metadata template'
+    guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All four guide detail pages and the guides index leave brand suffixing to the root metadata template'
   );
 
   const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
