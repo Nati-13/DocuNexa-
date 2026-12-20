@@ -18,7 +18,7 @@ const signupForm = readFileSync(resolve(process.cwd(), 'src/app/signup/SignupFor
 const verifyForm = readFileSync(resolve(process.cwd(), 'src/app/verify-email/VerifyEmailForm.tsx'), 'utf8');
 const loginForm = readFileSync(resolve(process.cwd(), 'src/app/login/LoginForm.tsx'), 'utf8');
 const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261216164649_email_verification_codes.sql'), 'utf8');
-const nullHashHardeningMigration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261220114500_harden_email_verification_null_hash.sql'), 'utf8');
+const nullHashHardeningMigration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261220205703_harden_email_verification_null_hash.sql'), 'utf8');
 const readme = readFileSync(resolve(process.cwd(), 'supabase/templates/README.md'), 'utf8');
 const signupCleanup = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261217043153_expired_unverified_signup_cleanup.sql'), 'utf8');
 assert.equal(existsSync(resolve(process.cwd(), 'src/app/auth/callback/route.ts')), false);
