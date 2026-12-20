@@ -23,9 +23,33 @@ function IntelligenceToolPublicLanding({
   const returnPath = `/tools/${encodeURIComponent(tool.slug)}`;
   const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}`;
   const planUrl = `/choose-plan?required=pro&feature=pdf-intelligence&redirect=${encodeURIComponent(returnPath)}`;
+  const publicPageJsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://docunexa.pro.et/' },
+        { '@type': 'ListItem', position: 2, name: 'Tools', item: 'https://docunexa.pro.et/tools' },
+        { '@type': 'ListItem', position: 3, name: tool.name, item: seo.canonicalUrl },
+      ],
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: tool.name,
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Any (Modern Web Browser)',
+      url: seo.canonicalUrl,
+      description: seo.description,
+    },
+  ];
 
   return (
     <main className="min-h-screen bg-paper text-ink">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(publicPageJsonLd) }}
+      />
       <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
         <nav aria-label="Breadcrumb" className="text-xs text-muted">
           <Link href="/" className="hover:text-brand hover:underline">Home</Link>
