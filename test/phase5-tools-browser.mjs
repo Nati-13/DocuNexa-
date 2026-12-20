@@ -359,11 +359,21 @@ try {
 
   const runOpenBeta = async (id) => {
     const page = await browser.newPage();
+    const isProRestricted = proRestrictedBetaIds.has(id);
+    // Functional processing smoke tests use an explicit authorized response.
+    // Guest denial is covered separately above for every Pro/Admin-gated Beta route.
     await page.route('**/api/tools/*/access', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ accessMode: 'public' }),
+        body: JSON.stringify({
+          accessMode: 'public',
+          requiresPro: isProRestricted,
+          requiresAuth: false,
+          isAuthenticated: true,
+          allowed: true,
+          error: null,
+        }),
       });
     });
     await page.route('**/api/tools/**/verify-access', async (route) => {
