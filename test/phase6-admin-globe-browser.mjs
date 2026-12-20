@@ -11,6 +11,10 @@ const server = spawn(process.execPath, [nextBin.pathname, 'start', '-p', String(
   env: {
     ...process.env,
     NODE_ENV: 'production',
+    // This isolated unauthenticated smoke-test server is not a live deployment.
+    // Enable offline rate limiting so absent staging credentials cannot turn the
+    // expected 401 response into a rate-limit infrastructure 503.
+    DOCUNEXA_TEST_ENV: 'true',
     NEXT_TELEMETRY_DISABLED: '1',
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://geohojaknkovgecxgroa.supabase.co',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'phase6-browser-smoke-anon-placeholder',
