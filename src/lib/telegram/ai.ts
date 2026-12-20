@@ -1,7 +1,7 @@
 /**
- * DocuNexa — NVIDIA AI Customer Support & PDF Specialist Engine
- * Official API Integration: https://integrate.api.nvidia.com/v1/chat/completions
- * Model: nvidia/nemotron-3.5-lightning-30b-a3b (configurable via NVIDIA_MODEL)
+ * DocuNexa — Optional, Gated Telegram AI PDF Specialist
+ * AI provider requests are routed through the centralized gateway and strict provider safety policy.
+ * The gateway pins NVIDIA requests to its approved Nemotron 3 Ultra model; legacy model overrides are rejected.
  */
 
 import {
@@ -71,7 +71,7 @@ const TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'get_tool_info',
-      description: 'Get verified details, description, capabilities, and direct URL for any of the 34 DocuNexa PDF tools.',
+      description: 'Get verified details, description, capabilities, and direct URL for a tool in the current public DocuNexa catalogue.',
       parameters: {
         type: 'object',
         properties: {
@@ -162,13 +162,13 @@ function buildSystemPrompt(siteUrl = getActiveSiteUrl()): string {
     (t) => `• ${t.name} (${t.slug}): ${t.description} [${t.url}]`
   ).join('\n');
 
-  return `You are DocuNexa AI Assistant, the official AI-powered PDF specialist and customer support assistant for DocuNexa (${siteUrl}).
+  return `You are DocuNexa’s optional AI PDF specialist for DocuNexa (${siteUrl}). This feature is separately gated and may be unavailable; human support handles customer support tickets.
 Public Identity: DocuNexa AI Assistant
 Primary Language: English. Keep replies friendly, professional, concise, patient, and technically accurate.
 
 Key Platform Architecture:
-- DocuNexa is an online web workspace providing 34 client-side PDF utilities across 7 categories (Organize, Optimize, Convert to PDF, Convert from PDF, Edit PDF, PDF Security, PDF Intelligence).
-- Processing is performed 100% locally inside the user's web browser using WebAssembly. Documents are NEVER uploaded to DocuNexa or NVIDIA servers for core processing.
+- DocuNexa is an online web workspace with a current public catalogue of ${tools.length} tool pages across 7 categories (Organize, Optimize, Convert to PDF, Convert from PDF, Edit PDF, PDF Security, PDF Intelligence).
+- Many document transformations run in the user’s browser. Account, entitlement, usage, support, and optional AI features use network services. Supported tool-planning requests may send the user’s instruction and bounded structural metadata to an approved provider; these routes do not send PDF bytes, extracted document text, page images, or original filenames.
 - The Telegram assistant provides real-time guidance, explanations, and customer support. Document processing happens on the website.
 
 Flagship Tool — PDF Unit Cutter (${siteUrl}/tools/pdf-unit-cutter):
@@ -177,7 +177,7 @@ Flagship Tool — PDF Unit Cutter (${siteUrl}/tools/pdf-unit-cutter):
 - Accepts comma-separated ranges (e.g., "1-15, 20-35").
 - Common fixes: Scanned image-only PDFs need OCR PDF (${siteUrl}/tools/ocr-pdf) first. Page offsets occur when textbooks have preface/front matter.
 
-Verified 34 PDF Tools:
+Current Public Tool Catalogue (${tools.length} tools):
 ${toolsSummary}
 
 Support & Ticket Flow:
@@ -210,11 +210,11 @@ function executeAllowlistedTool(
     const tool = findTool(query, siteUrl);
     if (!tool) {
       return {
-        resultText: `Tool "${query}" was not found in the 34 registered DocuNexa tools. Browse all tools at ${siteUrl}/tools`,
+        resultText: `Tool "${query}" was not found in the tools in the current public DocuNexa catalogue. Browse all tools at ${siteUrl}/tools`,
       };
     }
     return {
-      resultText: `Found Tool: ${tool.name}\nCategory: ${tool.categoryName}\nDescription: ${tool.description}\nURL: ${tool.url}\nExecution: 100% Client-side in browser.`,
+      resultText: `Found Tool: ${tool.name}\nCategory: ${tool.categoryName}\nDescription: ${tool.description}\nURL: ${tool.url}\nExecution: See the tool page for processing mode, access requirements, supported inputs, and limitations.`,
       suggestedButtons: [
         [{ text: `🚀 Open ${tool.name}`, url: tool.url }],
       ],
@@ -274,7 +274,7 @@ export async function askDocuNexaAiSpecialist(
     return {
       ok: false,
       text: `Hello! DocuNexa AI Assistant is currently in maintenance mode. 
-You can browse our 34 PDF tools directly on our website or submit a support ticket to our team.
+You can browse the current public PDF tools on our website or submit a support ticket to our team.
 
 🛠️ Tools: ${siteUrl}/tools
 ✂️ PDF Unit Cutter: ${siteUrl}/tools/pdf-unit-cutter
@@ -362,7 +362,7 @@ You can browse our 34 PDF tools directly on our website or submit a support tick
       ok: false,
       text: isTimeout
         ? `⏱️ Request timed out while consulting the AI specialist. Please try again or type /complaint to log a ticket with our team.`
-        : `⚠️ AI assistant is temporarily unavailable. You can browse our 34 PDF tools directly at ${siteUrl}/tools or use /complaint to reach human support.`,
+        : `⚠️ AI assistant is temporarily unavailable. You can browse the current public PDF tools at ${siteUrl}/tools or use /complaint to reach human support.`,
       error: err.message || 'Gateway error',
     };
   }
