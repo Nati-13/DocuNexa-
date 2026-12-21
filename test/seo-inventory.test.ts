@@ -329,9 +329,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 67 Public URLs',
-    sitemapItems.length === 67,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly 68 Public URLs',
+    sitemapItems.length === 68,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 user manual + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
@@ -352,6 +352,16 @@ async function runSeoInventoryAudit() {
     `Found tools directory: ${CANONICAL_BASE}/tools`
   );
 
+  assert(
+    'Sitemap Includes User Manual',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/manual`),
+    'The canonical customer manual is included in the production sitemap'
+  );
+  assert(
+    'Sitemap Excludes Manual Download Route',
+    !sitemapUrlSet.has(`${CANONICAL_BASE}/manual/download`),
+    'The downloadable HTML attachment endpoint is not indexed as a separate canonical page'
+  );
   assert(
     'Sitemap Includes Textbook PDF Chapter Guide',
     sitemapUrlSet.has(`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`),
