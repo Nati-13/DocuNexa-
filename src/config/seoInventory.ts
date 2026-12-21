@@ -1183,7 +1183,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'security',
     title: 'Unlock PDF with Password — Save an Unencrypted PDF | DocuNexa',
     description:
-      'Create an unencrypted PDF when you know its password. DocuNexa decrypts supported files in your browser; it cannot crack unknown passwords.',
+      'Create an unencrypted PDF with the correct document password. DocuNexa decrypts supported files in your browser; it cannot crack unknown passwords.',
     h1: 'Unlock PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/unlock-pdf`,
     inputFormat: 'PDF (.pdf)',
