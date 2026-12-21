@@ -351,7 +351,7 @@ export function buildManualCatalog(): ManualToolEntry[] {
           name: tool.name,
           categoryId: category.id,
           categoryName: category.name,
-          status: tool.status === 'beta' ? 'Beta' : 'Available',
+          status: String(tool.status || '').toLowerCase().includes('beta') ? 'Beta' : 'Available',
           badge: tool.badge || '',
           inputFormat: seo.inputFormat,
           outputFormat: seo.outputFormat,
