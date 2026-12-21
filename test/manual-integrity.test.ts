@@ -43,11 +43,12 @@ async function run() {
   assert.deepEqual(quotaCoverage.extra, [], 'Quota mapping contains no hidden or stale tool entries');
 
   const chapterIds = MANUAL_CHAPTERS.map((chapter) => chapter.id);
-  for (const id of ['overview', 'getting-started', 'tool-catalogue', 'unit-cutter', 'accounts', 'plans-quotas', 'privacy-security', 'support', 'troubleshooting', 'service-recovery', 'glossary']) {
+  for (const id of ['overview', 'getting-started', 'tool-catalogue', 'unit-cutter', 'accounts', 'plans-quotas', 'privacy-security', 'support', 'troubleshooting', 'service-recovery', 'glossary', 'revision-history']) {
     assert.ok(chapterIds.includes(id), 'Manual contains required chapter: ' + id);
   }
   assert.ok((MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter')?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
   assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
+  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
       assert.ok(link.href.startsWith('/') && !link.href.startsWith('//'), 'Manual link is a same-site path: ' + link.href);
