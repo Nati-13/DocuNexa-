@@ -34,4 +34,4 @@ The evaluation route is separate from the visitor-facing Support Assistant. Its 
 
 A successful response reports the provider, model, latency, and token-usage metadata. The API response must contain the synthetic marker and valid token usage. It does not return the raw provider payload or any secret.
 
-The Support Assistant API key is configured as a Sensitive Preview variable. The route uses it only for the fixed synthetic test; Vercel never exposes its value in environment listings. Keep both dedicated feature switches closed until the Owner adds a Preview-only Sensitive NVIDIA key and deliberately opens the internal evaluation window.
+The Support Assistant API key is configured as a Sensitive Preview variable. The route uses it only for the fixed synthetic test; Vercel never exposes its value in environment listings. The key is already configured as a Sensitive Preview-only variable. Keep the evaluation switches closed between deliberate Owner-only test windows.
