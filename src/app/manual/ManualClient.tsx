@@ -16,7 +16,7 @@ const tierLabels: Array<{ key: keyof ManualToolEntry['quotas']; label: string }>
   { key: 'pro', label: 'Pro' },
   { key: 'lifetime', label: 'Lifetime' },
 ];
-const printStyles = '@media print { .manual-screen-only{display:none!important} .manual-print-card{break-inside:avoid;box-shadow:none!important} .manual-print-details{display:block!important} .manual-print-details>summary{display:none!important} .manual-print-details>div{display:block!important} a{color:inherit!important;text-decoration:none!important} main{background:white!important} }';
+const printStyles = '@media print { .manual-screen-only{display:none!important} .manual-print-card{break-inside:avoid;box-shadow:none!important} .manual-print-details{display:block!important} .manual-print-details>summary{display:none!important} .manual-print-details>div{display:block!important}.manual-print-details:not([open])>div{display:block!important} a{color:inherit!important;text-decoration:none!important} main{background:white!important} }';
 
 export function ManualClient({ chapters, faq, tools }: ManualClientProps) {
   const [search, setSearch] = useState('');
@@ -78,7 +78,7 @@ export function ManualClient({ chapters, faq, tools }: ManualClientProps) {
             <div className="mt-3 lg:mt-0">
               <h2 className="mb-3 hidden text-sm font-bold text-ink lg:block">Contents</h2>
               <nav aria-label="Manual contents" className="space-y-1">
-                {chapters.map((chapter) => (
+                {chapters.filter((chapter) => chapter.id !== 'tool-catalogue').map((chapter) => (
                   <a key={chapter.id} href={'#' + chapter.id} className="block rounded-md px-2 py-1.5 text-sm text-muted hover:bg-paper hover:text-ink">{chapter.title}</a>
                 ))}
                 <a href="#tool-catalogue" className="block rounded-md px-2 py-1.5 text-sm text-muted hover:bg-paper hover:text-ink">3. Public tool catalogue</a>
