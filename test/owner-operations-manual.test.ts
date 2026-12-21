@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ALL_TOOLS, TOOL_CATEGORIES } from '../src/config/tools';
+import {
+  OWNER_ERROR_GUIDES,
+  OWNER_MANUAL_REVISION,
+  OWNER_OPERATIONS_SECTIONS,
+  buildOwnerToolDiagnostics,
+} from '../src/lib/admin/ownerOperationsManual';
+
+const tools = buildOwnerToolDiagnostics();
+const publicTools = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden');
+
+assert.equal(tools.length, publicTools.length, 'Owner diagnostics cover every public tool');
+assert.equal(tools.length, 43, 'Current published tool count is 43');
+assert.equal(new Set(tools.map((tool) => tool.slug)).size, tools.length, 'Tool slugs are unique');
+assert.deepEqual(
+  [...tools.map((tool) => tool.slug)].sort(),
+  [...publicTools.map((tool) => tool.slug)].sort(),
+  'Owner diagnostics match the published tool registry exactly',
+);
+assert.equal(new Set(tools.map((tool) => tool.categoryId)).size, TOOL_CATEGORIES.length, 'All seven categories are represented');
+for (const tool of tools) {
+  assert.ok(tool.route === '/tools/' + tool.slug, tool.slug + ' has an exact route');
+  assert.ok(tool.diagnosticChecks.length >= 5, tool.slug + ' has owner diagnostic checks');
+  assert.ok(tool.categoryCaution.trim(), tool.slug + ' has a verified category caution');
+  assert.ok(tool.inputFormat.trim() && tool.outputFormat.trim(), tool.slug + ' has format reference data');
+  assert.ok(tool.limitations.length > 0, tool.slug + ' exposes limitations');
+}
+assert.ok(OWNER_OPERATIONS_SECTIONS.length >= 12, 'Owner runbook covers core operational domains');
+const sectionIds = new Set(OWNER_OPERATIONS_SECTIONS.map((section) => section.id));
+for (const id of [
+  'first-response', 'severity', 'http-errors', 'tool-failures', 'page-failures',
+  'auth-signup', 'plans-payments', 'database', 'cron', 'ai-providers',
+  'security', 'deployment', 'seo', 'verification',
+]) {
+  assert.ok(sectionIds.has(id), 'Owner manual includes section ' + id);
+}
+assert.ok(OWNER_ERROR_GUIDES.length >= 10, 'Known Admin/monitoring error codes have guides');
+assert.equal(new Set(OWNER_ERROR_GUIDES.map((item) => item.code)).size, OWNER_ERROR_GUIDES.length, 'Error-code guides are unique');
+for (const guide of OWNER_ERROR_GUIDES) {
+  assert.ok(guide.investigate.length > 0 && guide.safeResponse.length > 0, guide.code + ' has investigation and response instructions');
+}
+
+const pageSource = readFileSync('src/app/admin/owner-manual/page.tsx', 'utf8');
+const gateSource = readFileSync('src/components/admin/AdminOwnerGate.tsx', 'utf8');
+const navSource = readFileSync('src/components/admin/AdminNav.tsx', 'utf8');
+const publicFooter = readFileSync('src/components/layout/Footer.tsx', 'utf8');
+const sitemapSource = readFileSync('src/app/sitemap.ts', 'utf8');
+
+assert.ok(pageSource.includes('AdminOwnerGate'), 'Owner manual page is wrapped in the server-side Owner gate');
+assert.ok(pageSource.includes('index: false') && pageSource.includes('follow: false'), 'Owner manual is explicitly noindex/nofollow');
+assert.ok(gateSource.includes('requireOwner()'), 'Owner gate verifies owner membership server-side');
+assert.ok(navSource.includes("href: '/admin/owner-manual'") && navSource.includes("label: 'Owner Manual'") && navSource.includes('ownerOnly: true'), 'Navigation entry is Owner-only');
+assert.ok(!publicFooter.includes('/admin/owner-manual'), 'Public footer does not link to private owner manual');
+assert.ok(!sitemapSource.includes('/admin/owner-manual'), 'Private owner manual is not added to public sitemap');
+assert.ok(OWNER_MANUAL_REVISION === '2026-12-21', 'Owner manual has a revision date');
+
+console.log('Owner operations manual integrity: 43 published tools, seven categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');

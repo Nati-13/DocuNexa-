@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Globe, CreditCard, Layers, Tag, ScrollText, ShieldAlert, Settings, LifeBuoy, Wrench, Activity, UserCog } from 'lucide-react';
+import { LayoutDashboard, Users, Globe, CreditCard, Layers, Tag, ScrollText, ShieldAlert, Settings, LifeBuoy, Wrench, Activity, UserCog, BookOpen } from 'lucide-react';
 import type { AdminPermission } from '@/lib/admin/permissionCatalog';
 
 const NAV_ITEMS: Array<{ href: string; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; exact?: boolean; permission?: AdminPermission; ownerOnly?: boolean }> = [
@@ -20,6 +20,7 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: React.ComponentType<
   { href: '/admin/monitoring', label: 'Errors & Health', icon: Activity, permission: 'monitoring.view' },
   { href: '/admin/settings', label: 'Settings', icon: Settings, permission: 'settings.environment.view', ownerOnly: true },
   { href: '/admin/sub-admins', label: 'Sub-admins', icon: UserCog, ownerOnly: true },
+  { href: '/admin/owner-manual', label: 'Owner Manual', icon: BookOpen, ownerOnly: true },
 ];
 
 export const AdminNav: React.FC<{ role: 'owner' | 'sub_admin'; permissions: AdminPermission[] }> = ({ role, permissions }) => {
