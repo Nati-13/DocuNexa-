@@ -67,6 +67,15 @@ function getWebsiteSupportProvider(): SecondaryProviderAdapter | null {
     return null;
   }
 
+  // NVIDIA's API Catalog trial endpoint is restricted to internal testing/evaluation.
+  // It must never be reachable from public visitor chat, even if a future
+  // configuration accidentally supplies non-zero token prices. The separate
+  // Owner-only synthetic evaluation route is the only approved trial path.
+  const isNvidiaApiCatalogTrial =
+    parsed.hostname.toLowerCase() === 'integrate.api.nvidia.com' ||
+    parsed.hostname.toLowerCase().endsWith('.integrate.api.nvidia.com');
+  if (isNvidiaApiCatalogTrial) return null;
+
   // OpenRouter's openrouter/free route serves only free models. Zero pricing is
   // allowed only for that exact HTTPS host and free model route/variant.
   const isOpenRouterFreeModel =

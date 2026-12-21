@@ -315,6 +315,68 @@ async function runTests() {
     }
   });
 
+  await test('Public visitor support never calls the NVIDIA API Catalog trial endpoint, even with configured credentials and positive prices', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const previousFetch = globalThis.fetch;
+    let outboundCalls = 0;
+
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.VERCEL_ENV = 'preview';
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+      process.env.WEBSITE_SUPPORT_API_KEY = 'synthetic-nvidia-support-key';
+      process.env.WEBSITE_SUPPORT_API_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+      process.env.WEBSITE_SUPPORT_API_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+      process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION = '1';
+      process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION = '1';
+
+      globalThis.fetch = (async () => {
+        outboundCalls += 1;
+        return new Response('{}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.86' },
+        body: JSON.stringify({ message: 'How do I split a PDF?', language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+
+      assert.strictEqual(res.status, 503);
+      assert.strictEqual(data.success, false);
+      assert.strictEqual(data.error, 'AI_SUPPORT_API_NOT_CONFIGURED');
+      assert.strictEqual(outboundCalls, 0, 'Public support must never send requests to the NVIDIA trial endpoint.');
+      assert.ok(data.fallback.humanSupportUrl === '/support');
+    } finally {
+      globalThis.fetch = previousFetch;
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   await test('Account/payment and non-English inquiries stay on verified offline support without provider access', async () => {
     const envKeys = [
       'VERCEL_ENV',
