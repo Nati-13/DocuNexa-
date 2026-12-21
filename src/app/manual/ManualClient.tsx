@@ -8,6 +8,7 @@ interface ManualClientProps {
   chapters: ManualChapter[];
   faq: ManualFaq[];
   tools: ManualToolEntry[];
+  revision: string;
 }
 
 const tierLabels: Array<{ key: keyof ManualToolEntry['quotas']; label: string }> = [
@@ -18,7 +19,7 @@ const tierLabels: Array<{ key: keyof ManualToolEntry['quotas']; label: string }>
 ];
 const printStyles = '@media print { .manual-screen-only{display:none!important} .manual-print-card{break-inside:avoid;box-shadow:none!important} .manual-print-details{display:block!important} .manual-print-details>summary{display:none!important} .manual-print-details>div{display:block!important}.manual-print-details:not([open])>div{display:block!important} a{color:inherit!important;text-decoration:none!important} main{background:white!important} }';
 
-export function ManualClient({ chapters, faq, tools }: ManualClientProps) {
+export function ManualClient({ chapters, faq, tools, revision }: ManualClientProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
 
@@ -57,7 +58,7 @@ export function ManualClient({ chapters, faq, tools }: ManualClientProps) {
             privacy, support, troubleshooting, and safe recovery steps.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-muted">
-            <span className="rounded-full border border-border px-3 py-1">Revision 21 December 2026</span>
+            <span className="rounded-full border border-border px-3 py-1">Revision {revision}</span>
             <span className="rounded-full border border-border px-3 py-1">{tools.length} public tools</span>
             <span className="rounded-full border border-border px-3 py-1">{categories.length} categories</span>
           </div>
@@ -189,7 +190,7 @@ export function ManualClient({ chapters, faq, tools }: ManualClientProps) {
                 <Link href="/refund-policy" className="text-brand hover:underline">Refunds</Link>
                 <Link href="/accessibility" className="text-brand hover:underline">Accessibility</Link>
               </div>
-              <p className="mt-4 text-xs">DocuNexa User Manual · Revision 21 December 2026 · https://docunexa.pro.et/manual</p>
+              <p className="mt-4 text-xs">DocuNexa User Manual · Revision {revision} · https://docunexa.pro.et/manual</p>
             </section>
           </div>
         </div>
