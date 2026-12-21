@@ -255,7 +255,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
   },
   {
     id: 'glossary',
-    title: '11. Glossary, FAQ, and legal information',
+    title: '11. Glossary and legal information',
     intro: 'A few terms used throughout the site and tool pages.',
     bullets: [
       'AcroForm: the standard interactive PDF form-field model supported by the Fill and Flatten workflows. XFA forms and static scanned forms are not universally supported.',
@@ -273,6 +273,21 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       { label: 'Payment Policy', href: '/payment-policy' },
       { label: 'Cookie Policy', href: '/cookie-policy' },
       { label: 'Accessibility', href: '/accessibility' },
+    ],
+  },
+  {
+    id: 'revision-history',
+    title: '12. Revision history',
+    intro: 'This is the first consolidated customer manual edition. Future revisions should reflect verified changes to the public tool registry, access policy, plan definitions, and customer-facing workflows.',
+    bullets: [
+      '2026-12-21 — Initial release-candidate edition: added the complete 43-tool public catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
+      'The online manual and offline HTML download are generated from the same source records so their public tool lists and quota notes do not drift independently.',
+      'The individual tool pages, Pricing page, Privacy Policy, and current checkout screen take precedence whenever a displayed product rule changes after this revision.',
+    ],
+    links: [
+      { label: 'All tools', href: '/tools' },
+      { label: 'Pricing', href: '/pricing' },
+      { label: 'Support Center', href: '/support' },
     ],
   },
 ];
