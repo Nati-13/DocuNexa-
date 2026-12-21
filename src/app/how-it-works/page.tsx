@@ -74,7 +74,7 @@ export default function HowItWorksPage() {
 
         {/* 3 Core Steps */}
         <h2 className="sr-only">Three core steps</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
           {steps.map((s, idx) => (
             <div
               key={idx}
