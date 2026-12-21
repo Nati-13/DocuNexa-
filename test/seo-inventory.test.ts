@@ -282,10 +282,9 @@ async function runSeoInventoryAudit() {
   const toolMetadataLayout = readFileSync(resolve(process.cwd(), 'src/app/tools/[slug]/layout.tsx'), 'utf8');
   assert(
     'Tool HTML titles use the root brand suffix exactly once',
-    toolMetadataLayout.includes("const htmlTitle = seo.title.endsWith(' | DocuNexa')") &&
-      toolMetadataLayout.includes('title: htmlTitle') &&
+    toolMetadataLayout.includes('title: { absolute: seo.title }') &&
       (toolMetadataLayout.match(/title: seo\.title/g) || []).length === 2,
-    'The HTML title removes the stored suffix before the root template; Open Graph and Twitter retain the branded SEO title'
+    'The HTML title is emitted as the complete branded absolute title; Open Graph and Twitter retain the same branded SEO title'
   );
 
   const publicMetaDescriptionPages = [
