@@ -1,6 +1,6 @@
-# NVIDIA Synthetic Preview Evaluation
+# Support Assistant Synthetic Preview Evaluation
 
-This is an internal connectivity check for the NVIDIA API Catalog trial endpoint. It is not the public Support Assistant and is not a document-processing feature.
+This is an internal connectivity check for the Support Assistant's NVIDIA API Catalog trial endpoint. It is not the public Support Assistant and is not a document-processing feature.
 
 ## Safety boundary
 
@@ -11,7 +11,7 @@ This is an internal connectivity check for the NVIDIA API Catalog trial endpoint
 - The outbound prompt is fixed in server code and contains only the marker `DOCUNEXA_NVIDIA_SYNTHETIC_EVAL_OK`.
 - It sends no customer messages, documents, personal information, uploaded files, or support transcripts.
 - It sends at most one request per 15 minutes per rate-limit key, with a 20-second timeout and a 64-token response cap.
-- It uses the pinned model `nvidia/nemotron-3-ultra-550b-a55b` and exact NVIDIA API Catalog trial endpoint.
+- It uses the pinned model `nvidia/nemotron-3.5-lightning-30b-a3b` and exact NVIDIA API Catalog trial endpoint.
 - It is never a fallback for public support or document AI. Production and other Preview branches fail closed.
 
 NVIDIA's API Catalog trial terms restrict this access to trial purposes and do not authorize production customer traffic. See the [NVIDIA API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf). A separate approved commercial subscription is required before sending real customer traffic to NVIDIA.
@@ -22,18 +22,16 @@ All variables below must be scoped to Preview and the exact Git branch `release/
 
 | Variable | Required value |
 |---|---|
-| `NVIDIA_API_KEY` | Sensitive server-only NVIDIA API Catalog key |
-| `NVIDIA_API_BASE_URL` | `https://integrate.api.nvidia.com/v1` |
-| `NVIDIA_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b` |
-| `NVIDIA_ALLOW_PROTOTYPE_ENDPOINT` | `true` |
-| `NVIDIA_PROTOTYPE_ZERO_COST` | `true`, only while the provider account identifies this trial route as zero-cost |
+| `WEBSITE_SUPPORT_API_KEY` | Sensitive server-only NVIDIA API Catalog key |
+| `WEBSITE_SUPPORT_API_BASE_URL` | `https://integrate.api.nvidia.com/v1` |
+| `WEBSITE_SUPPORT_API_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
 | `DOCUNEXA_NVIDIA_SYNTHETIC_EVAL_ENABLED` | `true` for a deliberate internal test window |
 | `DOCUNEXA_KILL_SWITCH_NVIDIA_SYNTHETIC_EVAL` | `false` during that test window; restore `true` afterward |
 
-The feature flags are disabled by default in `.env.example`. Do not copy the Production NVIDIA secret to Preview. Do not set `DOCUNEXA_AI_ENABLED=true` or turn off the global document-AI kill switch for this check; the synthetic route is isolated from the global AI gateway.
+The evaluation route is separate from the visitor-facing Support Assistant. Its only outbound payload is the fixed synthetic marker; no visitor prompts, documents, messages, or account data are passed to NVIDIA. Keep the public Support Assistant disabled until a production-authorized NVIDIA service and verified accounting/pricing are available. The document-AI model remains pinned to Nemotron Ultra and is unchanged.
 
 ## Result
 
 A successful response reports the provider, model, latency, and token-usage metadata. The API response must contain the synthetic marker and valid token usage. It does not return the raw provider payload or any secret.
 
-The API key is not currently configured for this release Preview. Therefore the route cannot run a real provider check yet. Keep both dedicated feature switches closed until the Owner adds a Preview-only Sensitive NVIDIA key and deliberately opens the internal evaluation window.
+The Support Assistant API key is configured as a Sensitive Preview variable. The route uses it only for the fixed synthetic test; Vercel never exposes its value in environment listings. Keep both dedicated feature switches closed until the Owner adds a Preview-only Sensitive NVIDIA key and deliberately opens the internal evaluation window.
