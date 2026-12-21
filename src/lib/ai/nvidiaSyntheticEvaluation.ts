@@ -1,11 +1,12 @@
 /**
- * Owner-only NVIDIA API Catalog smoke test.
+ * Owner-only DocuNexa Support Assistant provider smoke test.
  *
  * This module deliberately accepts no caller-provided prompt or document.
- * It sends one fixed synthetic string to the NVIDIA trial endpoint.
+ * It sends one fixed synthetic string to the configured NVIDIA trial endpoint
+ * using the Support Assistant's own key, base URL, and pinned Lightning model.
  */
 
-export const NVIDIA_SYNTHETIC_EVAL_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
+export const NVIDIA_SYNTHETIC_EVAL_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 export const NVIDIA_SYNTHETIC_EVAL_BASE_URL = 'https://integrate.api.nvidia.com/v1';
 export const NVIDIA_SYNTHETIC_EVAL_MARKER = 'DOCUNEXA_NVIDIA_SYNTHETIC_EVAL_OK';
 const EVALUATION_BRANCH = 'release/phase8-integration-preview';
@@ -43,9 +44,7 @@ export function isNvidiaSyntheticEvaluationEnabled(
     env.VERCEL_ENV === 'preview' &&
     env.VERCEL_GIT_COMMIT_REF === EVALUATION_BRANCH &&
     env.DOCUNEXA_NVIDIA_SYNTHETIC_EVAL_ENABLED === 'true' &&
-    env.DOCUNEXA_KILL_SWITCH_NVIDIA_SYNTHETIC_EVAL !== 'true' &&
-    env.NVIDIA_ALLOW_PROTOTYPE_ENDPOINT === 'true' &&
-    env.NVIDIA_PROTOTYPE_ZERO_COST === 'true'
+    env.DOCUNEXA_KILL_SWITCH_NVIDIA_SYNTHETIC_EVAL !== 'true'
   );
 }
 
@@ -61,18 +60,18 @@ export async function runNvidiaSyntheticEvaluation(
     throw new NvidiaSyntheticEvaluationError('NVIDIA synthetic evaluation is disabled for this environment.', 404);
   }
 
-  const apiKey = env.NVIDIA_API_KEY?.trim();
+  const apiKey = env.WEBSITE_SUPPORT_API_KEY?.trim();
   if (!apiKey || apiKey.length < 10) {
-    throw new NvidiaSyntheticEvaluationError('NVIDIA_API_KEY is not configured in this Preview environment.', 503);
+    throw new NvidiaSyntheticEvaluationError('WEBSITE_SUPPORT_API_KEY is not configured in this Preview environment.', 503);
   }
 
-  const baseUrl = env.NVIDIA_API_BASE_URL?.trim();
+  const baseUrl = env.WEBSITE_SUPPORT_API_BASE_URL?.trim();
   if (baseUrl !== NVIDIA_SYNTHETIC_EVAL_BASE_URL) {
-    throw new NvidiaSyntheticEvaluationError('The NVIDIA synthetic check requires the approved NVIDIA API Catalog trial endpoint.', 503);
+    throw new NvidiaSyntheticEvaluationError('The Support Assistant synthetic check requires the approved NVIDIA API Catalog trial endpoint.', 503);
   }
 
-  if (env.NVIDIA_MODEL && env.NVIDIA_MODEL.trim() !== NVIDIA_SYNTHETIC_EVAL_MODEL) {
-    throw new NvidiaSyntheticEvaluationError('The NVIDIA model configuration does not match the approved Nemotron model.', 503);
+  if (env.WEBSITE_SUPPORT_API_MODEL?.trim() !== NVIDIA_SYNTHETIC_EVAL_MODEL) {
+    throw new NvidiaSyntheticEvaluationError('The Support Assistant model configuration does not match the approved Nemotron Lightning model.', 503);
   }
 
   const controller = new AbortController();
