@@ -55,7 +55,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Processing capacity depends on the document, browser, device memory, and the selected tool. There is no single global page limit for every tool. Check the limits displayed on the tool page before starting a large job.',
     ],
     bullets: [
-      'The published directory contains 43 public tools across seven categories.',
+      'The published directory contains ' + ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length + ' public tools across ' + TOOL_CATEGORIES.length + ' categories.',
       'Some tools are labelled Beta and may have narrower format support or known limitations.',
       'PDF Intelligence workspaces are currently restricted to users with an active Pro subscription or administrator access during the beta test period.',
       'A file picker or drag-and-drop action selects a document for the chosen tool; it does not mean every website feature works offline.',
@@ -152,8 +152,8 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     intro: 'Usage is measured separately for each tool. The following allowances are the current code-level defaults; a tool page or account screen may show a more specific entitlement or a temporary access restriction.',
     paragraphs: [
       'Free usage is ad-supported. Weekly and Monthly plans remove ads and use the Standard quota tier. Weekly Pro and Monthly Pro provide the Pro tier and early access to eligible beta features. PDF Intelligence currently requires an active Pro entitlement or administrator access even if a Standard plan has unused runs. Grandfathered Lifetime Ad-Free accounts receive the Lifetime quota tier; lifetime ad removal does not mean unlimited processing.',
-      'Yearly and Yearly Pro amounts are marked provisional in the plan catalogue and are pending final rate authorization. Confirm the current Choose Plan screen before treating a yearly option as an available price. The former standalone Ad-Free purchase is retired; Lifetime Ad-Free is retained only for grandfathered accounts.',
-      'The plan catalogue describes manual renewal. Checkout creates a payment order with a limited validity window. Start checkout first, read the order instructions, and send only the exact amount, token, and network shown for that order. Do not send funds to an address copied from an old receipt, message, or offline manual.',
+      'The plan catalogue currently lists Free at $0, Weekly at $1/week, Weekly Pro at $2/week, Monthly at $3/month, and Monthly Pro at $6/month. Yearly ($27/year) and Yearly Pro ($54/year) are marked provisional and pending final rate authorization; confirm the current Choose Plan screen before treating either as an available offer. The former standalone Ad-Free purchase is retired; Lifetime Ad-Free is retained only for grandfathered accounts.',
+      'The plan catalogue describes manual renewal, not automatic card rebilling. Checkout creates a payment order with a 20-minute validity window. Current checkout methods include Polygon USDT, Aptos USDT, TRON USDT, Polygon USDC, and Bybit UID (USDT); an option may be temporarily unavailable if its receiving configuration is not available. Start checkout first, read the new order instructions, and send only the exact amount, token, and network shown for that order. Do not send funds to an address copied from an old receipt, message, or offline manual.',
     ],
     bullets: [
       'Daily allowances reset at 00:00 UTC. Each tool has its own counter; using one tool does not consume another tool’s allowance.',
@@ -424,16 +424,20 @@ function renderToolHtml(tool: ManualToolEntry, baseUrl: string): string {
 export function renderStandaloneManualHtml(): string {
   const baseUrl = 'https://docunexa.pro.et';
   const tools = buildManualCatalog();
-  const chapters = MANUAL_CHAPTERS
-    .filter((chapter) => chapter.id !== 'tool-catalogue')
-    .map((chapter) => renderChapterHtml(chapter, baseUrl))
-    .join('');
   const categories = TOOL_CATEGORIES.map((category) => {
     const cards = tools.filter((tool) => tool.categoryId === category.id)
       .map((tool) => renderToolHtml(tool, baseUrl)).join('');
     return '<section class="chapter" id="category-' + escapeHtml(category.id) + '">' +
       '<h2>' + escapeHtml(category.name) + '</h2>' + cards + '</section>';
   }).join('');
+  const toolCatalogue = '<section class="chapter" id="tool-catalogue">' +
+    '<h2>3. Public tool catalogue</h2>' +
+    '<p class="intro">Search the ' + tools.length + ' published tools. Open a tool card for its exact steps, capabilities, limitations, supported formats, access note, and quota class.</p>' +
+    '<div class="searchbar"><label for="tool-search">Search tools</label><input id="tool-search" type="search" placeholder="Search tool, format, or task..." autocomplete="off"></div>' +
+    categories + '</section>';
+  const chapters = MANUAL_CHAPTERS
+    .map((chapter) => chapter.id === 'tool-catalogue' ? toolCatalogue : renderChapterHtml(chapter, baseUrl))
+    .join('');
   const faqHtml = MANUAL_FAQ.map((item) =>
     '<details class="faq"><summary>' + escapeHtml(item.question) + '</summary><p>' +
     escapeHtml(item.answer) + '</p></details>',
@@ -451,7 +455,7 @@ export function renderStandaloneManualHtml(): string {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>DocuNexa User Manual — PDF Tools, Help and Troubleshooting</title>' +
-    '<meta name="description" content="The DocuNexa user manual: instructions for 43 PDF and document tools, plans, daily limits, privacy, support, and troubleshooting.">' +
+    '<meta name="description" content="The DocuNexa user manual: instructions for ' + tools.length + ' PDF and document tools, plans, daily limits, privacy, support, and troubleshooting.">' +
     '<meta name="author" content="DocuNexa"><meta name="robots" content="noindex,follow">' +
     '<style>' +
     ':root{color-scheme:light;--ink:#18212f;--muted:#586579;--line:#d8dee8;--paper:#f7f8fb;--brand:#1d5f73;--panel:#fff}' +
@@ -470,16 +474,13 @@ export function renderStandaloneManualHtml(): string {
     '</style><script type="application/ld+json">' + JSON.stringify(faqJsonLd).replace(/</g, '\\u003c') + '</script></head><body><div class="wrap">' +
     '<header class="hero"><div class="eyebrow">Customer help and reference</div><h1>DocuNexa User Manual</h1>' +
     '<p>A practical guide to the public PDF and document tools, plans, account access, privacy, support, and safe recovery steps.</p>' +
-    '<p class="small">Documentation revision: ' + MANUAL_REVISION + ' · 43 public tools · Seven categories</p>' +
+    '<p class="small">Documentation revision: ' + MANUAL_REVISION + ' · ' + tools.length + ' public tools · ' + TOOL_CATEGORIES.length + ' categories</p>' +
     '<div class="actions"><a href="https://docunexa.pro.et/manual">Open the online manual</a><a href="https://docunexa.pro.et/support">Contact support</a><button type="button" onclick="window.print()">Print this manual</button></div></header>' +
     '<div class="layout"><aside class="nav" aria-label="Manual contents"><h2>Contents</h2><div class="nav-list">' +
     MANUAL_CHAPTERS.map((chapter) => '<a href="#' + escapeHtml(chapter.id) + '">' + escapeHtml(chapter.title) + '</a>').join('') +
     TOOL_CATEGORIES.map((category) => '<a href="#category-' + escapeHtml(category.id) + '">' + escapeHtml(category.name) + '</a>').join('') +
     '<a href="#faq">Frequently asked questions</a></div></aside><main>' +
     chapters +
-    '<section class="chapter" id="tool-catalogue"><h2>3. Public tool catalogue</h2><p class="intro">Search the 43 published tools. Open a tool card for its exact steps, capabilities, limitations, supported formats, access note, and quota class.</p>' +
-    '<div class="searchbar"><label for="tool-search">Search tools</label><input id="tool-search" type="search" placeholder="Search tool, format, or task..." autocomplete="off"></div>' +
-    categories + '</section>' +
     '<section class="chapter" id="faq"><h2>Frequently asked questions</h2>' + faqHtml + '</section>' +
     '<section class="chapter"><h2>Revision and source links</h2><p>This manual is generated from the current public tool registry, SEO/tool reference records, and daily usage policy. It is a customer guide, not a live service-status page or a substitute for the tool-specific notices.</p>' +
     '<p><a href="https://docunexa.pro.et/terms-of-service">Terms</a> · <a href="https://docunexa.pro.et/privacy-policy">Privacy</a> · <a href="https://docunexa.pro.et/payment-policy">Payments</a> · <a href="https://docunexa.pro.et/refund-policy">Refunds</a> · <a href="https://docunexa.pro.et/accessibility">Accessibility</a></p>' +
