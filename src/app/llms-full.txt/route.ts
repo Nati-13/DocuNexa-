@@ -60,6 +60,7 @@ export function GET(): Response {
     '## Main pages',
     '- [Homepage](https://docunexa.pro.et/)',
     '- [Public tool directory](https://docunexa.pro.et/tools)',
+    '- [User Manual](https://docunexa.pro.et/manual): Full customer guidance for tool usage, accounts, plans, daily allowances, privacy, support, and recovery.',
     '- [Pricing and plan limits](https://docunexa.pro.et/pricing)',
     '- [Frequently asked questions](https://docunexa.pro.et/): See the visible FAQ section and its FAQPage structured data.',
     '- [PDF guides](https://docunexa.pro.et/guides)',
