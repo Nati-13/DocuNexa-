@@ -78,7 +78,7 @@ async function run(): Promise<void> {
         return new Response('{}', { status: 200 });
       }) as typeof fetch,
     ),
-    /\/WEBSITE_SUPPORT_API_KEY is not configured\//,
+    /WEBSITE_SUPPORT_API_KEY is not configured/,
   );
   assert.equal(unauthorizedFetches, 0, 'Missing credentials must fail before any outbound request.');
 
