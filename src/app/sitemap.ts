@@ -28,6 +28,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: `${CANONICAL_BASE}/manual`,
+      lastModified: new Date('2026-12-21T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.75,
+    },
+    {
       url: `${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`,
       lastModified: new Date('2026-12-20T00:00:00.000Z'),
       changeFrequency: 'monthly',
