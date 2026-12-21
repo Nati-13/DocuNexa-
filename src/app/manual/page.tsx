@@ -12,12 +12,12 @@ const CANONICAL_URL = 'https://docunexa.pro.et/manual';
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: 'DocuNexa User Manual — PDF Tools, Plans, Help and Troubleshooting',
-  description: 'The DocuNexa user manual explains 43 PDF tools, supported formats, step-by-step workflows, plans, daily limits, privacy, support, and troubleshooting.',
+  title: 'User Manual — PDF Tools, Plans & Support',
+  description: 'Read the DocuNexa user manual for PDF tool instructions, formats, plans, daily limits, privacy, support, and troubleshooting.',
   alternates: { canonical: CANONICAL_URL },
   openGraph: {
     title: 'DocuNexa User Manual — PDF Tools and Help',
-    description: 'Browse the 43 published DocuNexa tools and learn how to use, troubleshoot, and safely recover document workflows.',
+    description: 'Browse DocuNexa PDF and document tools and learn how to use, troubleshoot, and safely recover document workflows.',
     url: CANONICAL_URL,
     type: 'article',
     siteName: 'DocuNexa',
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary',
     title: 'DocuNexa User Manual',
-    description: 'Instructions for 43 PDF and document tools, plans, daily limits, privacy, support, and troubleshooting.',
+    description: 'Instructions for PDF and document tools, plans, daily limits, privacy, support, and troubleshooting.',
   },
 };
 
