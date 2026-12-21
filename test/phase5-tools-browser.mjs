@@ -342,7 +342,7 @@ try {
       id + ' must render exactly one page-level H1 for search and assistive-technology structure',
     );
     await page.waitForFunction(() => {
-      const titleSuffixCount = (document.title.match(/ \\| DocuNexa/g) || []).length;
+      const titleSuffixCount = document.title.split(' | DocuNexa').length - 1;
       const description = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
       return titleSuffixCount === 1 && description.length >= 80 && description.length <= 155;
     }, null, { timeout: 10000 });
