@@ -53,6 +53,16 @@ async function runSeoInventoryAudit() {
     return levels.length > 0 && levels.every((level, index) => index === 0 || level <= levels[index - 1] + 1);
   }
 
+  const legalLayoutSource = readFileSync(resolve(process.cwd(), 'src/components/legal/LegalPageLayout.tsx'), 'utf8');
+  assert(
+    'Shared legal pages put the page H1 inside the main landmark',
+    /<main[^>]*>[\\s\\S]*<h1\\b/.test(legalLayoutSource) &&
+      legalLayoutSource.includes('<article className="lg:col-span-8 space-y-8">') &&
+      !legalLayoutSource.includes('<main className="lg:col-span-8 space-y-8">') &&
+      hasNoSkippedHeadingLevels(legalLayoutSource),
+    'LegalPageLayout has one main landmark, an article for policy content, and a valid heading hierarchy'
+  );
+
   const publicHeadingAuditPages = [
     { label: 'Homepage', path: 'src/app/page.tsx', parentHeadingLevel: 0 },
     { label: 'How DocuNexa Works', path: 'src/app/how-it-works/page.tsx', parentHeadingLevel: 0 },

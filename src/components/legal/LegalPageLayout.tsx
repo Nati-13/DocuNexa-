@@ -61,7 +61,7 @@ export function LegalPageLayout({
   children,
 }: LegalPageLayoutProps) {
   return (
-    <div className="min-h-screen bg-paper text-ink py-12 md:py-20 transition-colors">
+    <main className="min-h-screen bg-paper text-ink py-12 md:py-20 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         {/* Navigation Breadcrumb */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4 text-xs text-muted">
@@ -131,17 +131,17 @@ export function LegalPageLayout({
         {/* Main Content Layout with Sticky Sidebar */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Main Body Column */}
-          <main className="lg:col-span-8 space-y-8">
+          <article className="lg:col-span-8 space-y-8">
             <div className="bg-surface border border-border rounded-md p-6 sm:p-10 shadow-sm leading-relaxed text-sm sm:text-base space-y-8 [&_p_a]:underline [&_li_a]:underline">
               {children}
             </div>
 
             {/* Inquiries & Legal Contact Card */}
             <div className="p-6 rounded-md bg-slate-100 dark:bg-ink/40 border border-border space-y-3 text-xs sm:text-sm">
-              <h3 className="text-base font-bold text-ink flex items-center gap-2">
+              <h2 className="text-base font-bold text-ink flex items-center gap-2">
                 <Mail size={18} className="text-brand" />
                 Legal, Privacy & Compliance Contact
-              </h3>
+              </h2>
               <p className="text-muted leading-relaxed">
                 For formal inquiries regarding these terms, data protection requests (GDPR/CCPA/UK GDPR),
                 copyright notices, security disclosures, or enterprise agreements, please contact:
@@ -167,16 +167,16 @@ export function LegalPageLayout({
                 </p>
               </div>
             </div>
-          </main>
+          </article>
 
           {/* Sticky Table of Contents & Policy Navigation Sidebar */}
           <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
             {/* Table of Contents for Current Document */}
             {toc && toc.length > 0 && (
               <div className="p-6 rounded-md bg-surface border border-border shadow-sm space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
+                <h2 className="text-sm font-semibold text-ink">
                   On This Page
-                </h4>
+                </h2>
                 <nav className="space-y-1 text-xs">
                   {toc.map((item) => (
                     <a
@@ -193,9 +193,9 @@ export function LegalPageLayout({
 
             {/* Directory of All Policies */}
             <div className="p-6 rounded-md bg-surface border border-border shadow-sm space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
+              <h2 className="text-sm font-semibold text-ink">
                 Legal & Policy Directory
-              </h4>
+              </h2>
               <ul className="space-y-1 text-xs">
                 {ALL_LEGAL_LINKS.map((link) => {
                   const Icon = link.icon;
@@ -221,6 +221,6 @@ export function LegalPageLayout({
           </aside>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
