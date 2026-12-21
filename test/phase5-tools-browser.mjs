@@ -341,6 +341,11 @@ try {
       1,
       id + ' must render exactly one page-level H1 for search and assistive-technology structure',
     );
+    await page.waitForFunction(() => {
+      const titleSuffixCount = (document.title.match(/ \\| DocuNexa/g) || []).length;
+      const description = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
+      return titleSuffixCount === 1 && description.length >= 80 && description.length <= 155;
+    }, null, { timeout: 10000 });
     const renderedToolTitle = await page.title();
     assert.equal((renderedToolTitle.match(/ \| DocuNexa/g) || []).length, 1, id + ' title must contain one DocuNexa suffix');
     assert.ok(renderedToolTitle.length <= 70, id + ' title must be at most 70 characters');
