@@ -127,11 +127,11 @@ export async function generateMetadata({
   }
 
   const seo = getToolSeoData(slug);
-  const htmlTitle = seo.title.endsWith(' | DocuNexa')
-    ? seo.title.slice(0, -' | DocuNexa'.length)
-    : seo.title;
+  // Emit the full SEO title directly. The parent root title template is not
+  // consistently applied to this streamed dynamic layout in production HTML;
+  // an absolute title prevents both a missing and a duplicated brand suffix.
   return {
-    title: htmlTitle,
+    title: { absolute: seo.title },
     description: seo.description,
     keywords: seo.keywords,
     alternates: {
