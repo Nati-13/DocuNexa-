@@ -56,7 +56,7 @@ async function runSeoInventoryAudit() {
   const legalLayoutSource = readFileSync(resolve(process.cwd(), 'src/components/legal/LegalPageLayout.tsx'), 'utf8');
   assert(
     'Shared legal pages put the page H1 inside the main landmark',
-    /<main[^>]*>[\\s\\S]*<h1\\b/.test(legalLayoutSource) &&
+    /<main[^>]*>[\s\S]*<h1\b/.test(legalLayoutSource) &&
       legalLayoutSource.includes('<article className="lg:col-span-8 space-y-8">') &&
       !legalLayoutSource.includes('<main className="lg:col-span-8 space-y-8">') &&
       hasNoSkippedHeadingLevels(legalLayoutSource),
