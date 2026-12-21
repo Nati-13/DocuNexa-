@@ -12,11 +12,9 @@ const enabledEnvironment: Record<string, string | undefined> = {
   VERCEL_GIT_COMMIT_REF: 'release/phase8-integration-preview',
   DOCUNEXA_NVIDIA_SYNTHETIC_EVAL_ENABLED: 'true',
   DOCUNEXA_KILL_SWITCH_NVIDIA_SYNTHETIC_EVAL: 'false',
-  NVIDIA_ALLOW_PROTOTYPE_ENDPOINT: 'true',
-  NVIDIA_PROTOTYPE_ZERO_COST: 'true',
-  NVIDIA_API_KEY: 'synthetic-nvidia-api-key',
-  NVIDIA_API_BASE_URL: NVIDIA_SYNTHETIC_EVAL_BASE_URL,
-  NVIDIA_MODEL: NVIDIA_SYNTHETIC_EVAL_MODEL,
+  WEBSITE_SUPPORT_API_KEY: 'synthetic-website-support-key',
+  WEBSITE_SUPPORT_API_BASE_URL: NVIDIA_SYNTHETIC_EVAL_BASE_URL,
+  WEBSITE_SUPPORT_API_MODEL: NVIDIA_SYNTHETIC_EVAL_MODEL,
 };
 
 async function run(): Promise<void> {
@@ -26,8 +24,6 @@ async function run(): Promise<void> {
   assert.equal(isNvidiaSyntheticEvaluationEnabled({ ...enabledEnvironment, VERCEL_GIT_COMMIT_REF: 'main' }), false);
   assert.equal(isNvidiaSyntheticEvaluationEnabled({ ...enabledEnvironment, DOCUNEXA_NVIDIA_SYNTHETIC_EVAL_ENABLED: 'false' }), false);
   assert.equal(isNvidiaSyntheticEvaluationEnabled({ ...enabledEnvironment, DOCUNEXA_KILL_SWITCH_NVIDIA_SYNTHETIC_EVAL: 'true' }), false);
-  assert.equal(isNvidiaSyntheticEvaluationEnabled({ ...enabledEnvironment, NVIDIA_ALLOW_PROTOTYPE_ENDPOINT: 'false' }), false);
-  assert.equal(isNvidiaSyntheticEvaluationEnabled({ ...enabledEnvironment, NVIDIA_PROTOTYPE_ZERO_COST: 'false' }), false);
 
   let requests = 0;
   let capturedUrl = '';
@@ -76,22 +72,30 @@ async function run(): Promise<void> {
 
   await assert.rejects(
     () => runNvidiaSyntheticEvaluation(
-      { ...enabledEnvironment, NVIDIA_API_KEY: '' },
+      { ...enabledEnvironment, WEBSITE_SUPPORT_API_KEY: '' },
       (async () => {
         unauthorizedFetches += 1;
         return new Response('{}', { status: 200 });
       }) as typeof fetch,
     ),
-    /NVIDIA_API_KEY is not configured/,
+    /\/WEBSITE_SUPPORT_API_KEY is not configured\//,
   );
   assert.equal(unauthorizedFetches, 0, 'Missing credentials must fail before any outbound request.');
 
   await assert.rejects(
     () => runNvidiaSyntheticEvaluation(
-      { ...enabledEnvironment, NVIDIA_API_BASE_URL: 'https://example.com/v1' },
+      { ...enabledEnvironment, WEBSITE_SUPPORT_API_BASE_URL: 'https://example.com/v1' },
       mockFetch,
     ),
     /approved NVIDIA API Catalog trial endpoint/,
+  );
+
+  await assert.rejects(
+    () => runNvidiaSyntheticEvaluation(
+      { ...enabledEnvironment, WEBSITE_SUPPORT_API_MODEL: 'nvidia/nemotron-3-ultra-550b-a55b' },
+      mockFetch,
+    ),
+    /Support Assistant model configuration does not match/,
   );
 
   await assert.rejects(
