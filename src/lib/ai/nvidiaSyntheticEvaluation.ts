@@ -34,8 +34,8 @@ export interface NvidiaSyntheticEvaluationResult {
 }
 
 /**
- * Requires explicit, branch-scoped Preview opt-in and two independent kill
- * switches. Production, local, other Preview branches, and default config fail closed.
+ * Requires explicit, branch-scoped Preview opt-in plus its dedicated kill switch.
+ * Production, local, other Preview branches, and default config fail closed.
  */
 export function isNvidiaSyntheticEvaluationEnabled(
   env: Record<string, string | undefined> = process.env,
@@ -98,9 +98,8 @@ export async function runNvidiaSyntheticEvaluation(
             content: `Synthetic fixture only. Return ${NVIDIA_SYNTHETIC_EVAL_MARKER}.`,
           },
         ],
-        temperature: 0,
+        temperature: 0.1,
         max_tokens: 64,
-        reasoning_effort: 'none',
       }),
       signal: controller.signal,
       cache: 'no-store',
