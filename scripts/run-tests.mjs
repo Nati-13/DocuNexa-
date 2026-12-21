@@ -77,6 +77,7 @@ export const TEST_SUITES = [
   'test/beta-tool-integrity.test.ts',
   'test/true-pdf-redaction.test.ts',
   'test/seo-inventory.test.ts',
+  'test/manual-integrity.test.ts',
   'test/ai-search-crawler-policy.test.ts',
   'test/favicon-brand-identity.test.ts',
   'test/llms-full-index.test.ts',
