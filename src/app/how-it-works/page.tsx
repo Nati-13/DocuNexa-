@@ -17,7 +17,7 @@ import {
 export const metadata = {
   title: 'How DocuNexa PDF Tools Work — Browser Processing & Limits',
   description:
-    'Learn how DocuNexa PDF tools process supported documents in your browser, how daily limits work, and how PDF Unit Cutter suggests textbook chapter boundaries.',
+    'See how DocuNexa processes supported PDFs in your browser, applies daily tool limits, and suggests textbook chapter boundaries.',
   alternates: {
     canonical: 'https://docunexa.pro.et/how-it-works',
   },

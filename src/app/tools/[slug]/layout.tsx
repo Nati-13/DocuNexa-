@@ -117,7 +117,7 @@ export async function generateMetadata({
 
   if (!tool || tool.isHidden || tool.status === 'hidden') {
     return {
-      title: 'Tool Not Found | DocuNexa',
+      title: 'Tool Not Found',
       description: 'The requested PDF tool was not found in the DocuNexa registry.',
       robots: {
         index: false,
@@ -127,8 +127,11 @@ export async function generateMetadata({
   }
 
   const seo = getToolSeoData(slug);
+  const htmlTitle = seo.title.endsWith(' | DocuNexa')
+    ? seo.title.slice(0, -' | DocuNexa'.length)
+    : seo.title;
   return {
-    title: seo.title,
+    title: htmlTitle,
     description: seo.description,
     keywords: seo.keywords,
     alternates: {

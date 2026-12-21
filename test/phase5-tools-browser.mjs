@@ -251,6 +251,8 @@ try {
     assert.equal(response?.status(), 200, path + ' must be publicly crawlable');
     await publicHeadingAuditPage.locator('h1').first().waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await publicHeadingAuditPage.locator('h1').count(), 1, path + ' must render exactly one page-level H1');
+    const description = await publicHeadingAuditPage.locator('meta[name="description"]').getAttribute('content');
+    assert.ok(description && description.length >= 80 && description.length <= 155, path + ' meta description must be 80–155 characters');
     const headingLevels = await publicHeadingAuditPage.locator('h1, h2, h3, h4, h5, h6').evaluateAll((elements) =>
       elements.map((element) => Number(element.tagName.slice(1)))
     );
@@ -339,6 +341,11 @@ try {
       1,
       id + ' must render exactly one page-level H1 for search and assistive-technology structure',
     );
+    const renderedToolTitle = await page.title();
+    assert.equal((renderedToolTitle.match(/ \| DocuNexa/g) || []).length, 1, id + ' title must contain one DocuNexa suffix');
+    assert.ok(renderedToolTitle.length <= 70, id + ' title must be at most 70 characters');
+    const renderedToolDescription = await page.locator('meta[name="description"]').getAttribute('content');
+    assert.ok(renderedToolDescription && renderedToolDescription.length >= 80 && renderedToolDescription.length <= 155, id + ' meta description must be 80–155 characters');
 
     const workspaceControl = page.locator(workspaceSelector).first();
     if (isProRestricted) {

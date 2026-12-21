@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     template: '%s | DocuNexa',
   },
   description:
-    'DocuNexa offers browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with per-tool daily limits.',
+    'Browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with daily per-tool limits.',
   alternates: {
     canonical: 'https://docunexa.pro.et/',
   },
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'DocuNexa offers browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with per-tool daily limits.',
+      'Browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with daily per-tool limits.',
     siteName: 'DocuNexa',
     locale: 'en_US',
     type: 'website',
@@ -86,7 +86,7 @@ export const metadata: Metadata = {
     card: 'summary',
     title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'DocuNexa offers browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with per-tool daily limits.',
+      'Browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with daily per-tool limits.',
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
   icons: {

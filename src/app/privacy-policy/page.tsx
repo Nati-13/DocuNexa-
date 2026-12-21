@@ -8,7 +8,7 @@ import { ALL_TOOLS } from '@/config/tools';
 export const metadata: Metadata = {
   title: 'Privacy Policy — DocuNexa',
   description:
-    'Learn how DocuNexa handles browser-local document processing, account and payment data, usage checks, support communications, analytics, cookies, and consented advertising.',
+    'Learn how DocuNexa handles local document processing, account and payment data, usage checks, support, analytics, cookies, and consented ads.',
   alternates: {
     canonical: 'https://docunexa.pro.et/privacy-policy',
   },

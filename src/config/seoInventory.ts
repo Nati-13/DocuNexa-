@@ -762,7 +762,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-from',
     title: 'PDF to PowerPoint Online — Convert PDF to PPTX Slides | DocuNexa',
     description:
-      'Convert PDF pages to PowerPoint (.pptx) slides. Pages are placed as images and extracted selectable text is added to speaker notes, not editable slide objects.',
+      'Convert PDF pages to PowerPoint slides. Pages are images; extracted text is added to speaker notes, not editable slide objects.',
     h1: 'PDF to PowerPoint',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-to-powerpoint`,
     inputFormat: 'PDF (.pdf)',
@@ -847,7 +847,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'convert-from',
     title: 'PDF to PDF/A (Beta) — Prepare PDF for Long-Term Archiving | DocuNexa',
     description:
-      'Convert PDFs to archive-ready format with embedded sRGB ICC profile and XMP metadata (PDF/A-2b). Conformance is not certified without veraPDF validation (Beta).',
+      'Prepare PDFs for long-term archiving with PDF/A-2b, an sRGB ICC profile, and XMP metadata. Conformance is not certified without veraPDF (Beta).',
     h1: 'PDF to PDF/A',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-to-pdfa`,
     inputFormat: 'PDF (.pdf)',
@@ -1183,7 +1183,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'security',
     title: 'Unlock PDF with Password — Save an Unencrypted PDF | DocuNexa',
     description:
-      'Create an unencrypted PDF copy when you know the correct document password. DocuNexa decrypts supported PDFs in your browser; it cannot crack unknown passwords.',
+      'Create an unencrypted PDF when you know its password. DocuNexa decrypts supported files in your browser; it cannot crack unknown passwords.',
     h1: 'Unlock PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/unlock-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -1394,7 +1394,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     category: 'intelligence',
     title: 'Translate PDF — English–Amharic Glossary (Beta) | DocuNexa',
     description:
-      'Apply a limited local English–Amharic glossary to supported terms extracted from PDF text. This beta is word substitution, not full-sentence PDF translation.',
+      'Apply a limited local English–Amharic glossary to supported PDF text. This beta replaces terms; it does not translate full sentences.',
     h1: 'Translate PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/translate-pdf`,
     inputFormat: 'PDF (.pdf)',
@@ -1642,7 +1642,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     name: 'Search Inside PDF',
     category: 'intelligence',
     title: 'Search Inside PDF (Open Beta) — Local Text Retrieval | DocuNexa',
-    description: 'Find matching passages in a searchable PDF using ranked local keyword retrieval and source page references. No conversational or generative AI model is used.',
+    description: 'Find matching passages in searchable PDFs with local keyword retrieval and page references. No conversational or generative AI model is used.',
     h1: 'Search Inside PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/chat-with-pdf`,
     inputFormat: 'PDF (.pdf), selectable text up to 25 MB',

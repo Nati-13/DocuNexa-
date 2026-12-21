@@ -6,7 +6,7 @@ const CANONICAL_URL = 'https://docunexa.pro.et/guides/split-textbook-pdf-into-ch
 export const metadata: Metadata = {
   title: 'How to Split a Textbook PDF into Chapters and Units',
   description:
-    'Learn how to split a textbook PDF by chapters, units, or page ranges. Choose automatic table-of-contents detection, custom page-range splitting, or PDF cropping.',
+    'Learn to split textbook PDFs by chapter, unit, or page range. Compare automatic table-of-contents detection, custom ranges, and PDF cropping.',
   alternates: { canonical: CANONICAL_URL },
   openGraph: {
     title: 'How to Split a Textbook PDF into Chapters and Units',

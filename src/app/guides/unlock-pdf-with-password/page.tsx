@@ -6,7 +6,7 @@ const CANONICAL_URL = 'https://docunexa.pro.et/guides/unlock-pdf-with-password';
 export const metadata: Metadata = {
   title: 'How to Remove a PDF Password and Save an Unlocked PDF',
   description:
-    'Learn how to remove password protection from a PDF when you know the correct password. Create an unencrypted PDF copy in your browser and understand the limits.',
+    'Learn to unlock a PDF with its correct password, save an unencrypted copy in your browser, and understand tool limitations.',
   alternates: { canonical: CANONICAL_URL },
   openGraph: {
     title: 'How to Remove a PDF Password and Save an Unlocked PDF',

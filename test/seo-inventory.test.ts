@@ -269,16 +269,44 @@ async function runSeoInventoryAudit() {
     guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All four guide detail pages and the guides index leave brand suffixing to the root metadata template'
   );
 
+  const toolMetadataLayout = readFileSync(resolve(process.cwd(), 'src/app/tools/[slug]/layout.tsx'), 'utf8');
+  assert(
+    'Tool HTML titles use the root brand suffix exactly once',
+    toolMetadataLayout.includes("const htmlTitle = seo.title.endsWith(' | DocuNexa')") &&
+      toolMetadataLayout.includes('title: htmlTitle') &&
+      (toolMetadataLayout.match(/title: seo\.title/g) || []).length === 2,
+    'The HTML title removes the stored suffix before the root template; Open Graph and Twitter retain the branded SEO title'
+  );
+
+  const publicMetaDescriptionPages = [
+    { label: 'Homepage', path: 'src/app/layout.tsx' },
+    { label: 'Textbook splitting guide', path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx' },
+    { label: 'PDF password guide', path: 'src/app/guides/unlock-pdf-with-password/page.tsx' },
+    { label: 'How it works', path: 'src/app/how-it-works/page.tsx' },
+    { label: 'Security overview', path: 'src/app/security/page.tsx' },
+    { label: 'Privacy Policy', path: 'src/app/privacy-policy/page.tsx' },
+    { label: 'Security Policy', path: 'src/app/security-policy/page.tsx' },
+  ] as const;
+  for (const page of publicMetaDescriptionPages) {
+    const source = readFileSync(resolve(process.cwd(), page.path), 'utf8');
+    const description = source.match(/^  description:\s*'([^']+)'/m)?.[1] || '';
+    assert(
+      page.label + ' meta description is concise',
+      description.length >= 80 && description.length <= 155,
+      'Meta description length is ' + description.length + ' characters (expected 80–155)'
+    );
+  }
+
   const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
     record.title.length > 70 ||
     record.description.length < 80 ||
-    record.description.length > 165
+    record.description.length > 155
   );
   assert(
     'Search titles and descriptions stay concise',
     metadataLengthIssues.length === 0,
     metadataLengthIssues.length === 0
-      ? 'All tool titles are at most 70 characters and descriptions are 80–165 characters'
+      ? 'All tool titles are at most 70 characters and descriptions are 80–155 characters'
       : metadataLengthIssues.map((record) => `${record.slug} (title ${record.title.length}, description ${record.description.length})`).join('; ')
   );
 

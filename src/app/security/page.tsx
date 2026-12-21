@@ -19,7 +19,7 @@ import {
 export const metadata: Metadata = {
   title: 'PDF Security & Browser Processing Architecture | DocuNexa',
   description:
-    'Learn how supported DocuNexa PDF workflows process files in the browser, how PDF password protection works, and which account and network services remain separate.',
+    'Learn how browser-local PDF tools process files, how password protection works, and which account and network services remain separate.',
   alternates: {
     canonical: 'https://docunexa.pro.et/security',
   },

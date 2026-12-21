@@ -7,7 +7,7 @@ import { Lock, ShieldCheck, Cpu, Key, AlertTriangle, CheckCircle2, Server, EyeOf
 export const metadata: Metadata = {
   title: 'Security & Vulnerability Disclosure — DocuNexa',
   description:
-    'DocuNexa Security Architecture, Responsible Vulnerability Disclosure Policy, Safe Harbor terms for ethical security researchers, and incident response procedures.',
+    'DocuNexa security architecture, vulnerability disclosure, researcher safe-harbor terms, and incident response procedures.',
   alternates: {
     canonical: 'https://docunexa.pro.et/security-policy',
   },
