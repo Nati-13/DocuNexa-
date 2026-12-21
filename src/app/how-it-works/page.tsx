@@ -73,7 +73,8 @@ export default function HowItWorksPage() {
         </div>
 
         {/* 3 Core Steps */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+        <h2 className="sr-only">Three core steps</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto>
           {steps.map((s, idx) => (
             <div
               key={idx}
@@ -99,9 +100,7 @@ export default function HowItWorksPage() {
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Scissors size={20} className="text-brand" />
-                <h3 className="text-2xl font-bold text-ink">
-                  The PDF Unit Cutter Workflow
-                </h3>
+                <h2 className="text-2xl font-bold text-ink">The PDF Unit Cutter Workflow</h2>
               </div>
               <p className="text-xs sm:text-sm text-ink">
                 Use PDF Unit Cutter as a textbook PDF chapter splitter: it reads PDF bookmarks, table-of-contents entries, and headings to suggest unit boundaries you can review and edit.
@@ -132,7 +131,7 @@ export default function HowItWorksPage() {
                   <span className="w-6 h-6 rounded-full bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300 font-bold text-xs flex items-center justify-center">
                     {uc.num}
                   </span>
-                  <h4 className="font-bold text-xs text-ink">{uc.title}</h4>
+                  <h3 className="font-bold text-xs text-ink">{uc.title}</h3>
                   <p className="text-[11px] text-ink leading-relaxed">{uc.desc}</p>
                 </div>
               </div>

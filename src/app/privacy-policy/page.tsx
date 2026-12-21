@@ -123,30 +123,30 @@ export default function PrivacyPolicyPage() {
         </p>
         <div className="space-y-3 text-xs sm:text-sm">
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               Category A: Browser-Local Document-Processing Workflows
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Examples include PDF Unit Cutter, Split PDF, Merge PDF, page organization, supported conversions, compression, editing, protection, signing, and comparison workflows. For these browser-local operations, selected files are processed in browser memory rather than uploaded to DocuNexa for the transformation. Tool availability, output behavior, format support, and page/file caps vary; consult the individual tool page. Account, entitlement, and quota requests are separate network operations.
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-blue-500" />
               Category B: Local WebAssembly with Public Static Model Download (1 Tool: OCR PDF - Beta)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Optical Character Recognition runs locally in a browser Web Worker via Tesseract.js WebAssembly. On first use, the engine downloads public, open-source language dictionary weights (<code>.traineddata.gz</code>) from the public jsDelivr CDN repository into local browser cache. <strong>Crucial Distinction:</strong> This is an inbound download of public static model files. <strong>ZERO user document bytes, canvas pixels, or recognized transcript text are transmitted to jsDelivr or any third-party server.</strong>
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-purple-500" />
               Category C: Natural-Language AI Tool Instruction Assistance (16 Modernized Core Tools)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Sixteen high-volume tools (Split, Extract, Merge, Organize, Remove, Rotate, Add Page Numbers, Watermark, Crop, Compress, JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, and Scan to PDF) feature an optional natural-language instruction bar.
             </p>
@@ -162,20 +162,20 @@ export default function PrivacyPolicyPage() {
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-brand text-brand-fg" />
               Category D: Local Heuristic Intelligence Tools (Document Summarizer &amp; Translate PDF)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Our Document Summarizer and Translate PDF tools operate using 100% deterministic, rule-based heuristics and local dictionary lookup directly in browser memory. <strong>They do NOT transmit document files, extracted text, or prompts to external Large Language Models (LLMs) or third-party cloud AI APIs (such as OpenAI, Anthropic, or Google Gemini).</strong>
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-slate-400" />
               Category E: Server-Side File Storage &amp; Transmission (Zero Tools)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               The standard browser-local document workflows described above do not use a DocuNexa cloud document-storage bucket to retain source files. This does not mean DocuNexa stores no user information: account profiles, entitlement records, payment/order metadata, support messages, and security or operational logs are processed or retained as described in the other sections of this policy. Do not include confidential document contents in support tickets or chat messages.
             </p>

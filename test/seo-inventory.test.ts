@@ -45,6 +45,30 @@ async function runSeoInventoryAudit() {
     );
   }
 
+  // Keep public SEO landing pages on a valid heading progression. Policy pages inherit
+  // their H1 from LegalPageLayout; other pages declare their own H1.
+  function hasNoSkippedHeadingLevels(source: string, parentHeadingLevel = 0): boolean {
+    const levels = (source.match(/<h[1-6]/g) || []).map((tag) => Number(tag[2]));
+    if (parentHeadingLevel > 0) levels.unshift(parentHeadingLevel);
+    return levels.length > 0 && levels.every((level, index) => index === 0 || level <= levels[index - 1] + 1);
+  }
+
+  const publicHeadingAuditPages = [
+    { label: 'Homepage', path: 'src/app/page.tsx', parentHeadingLevel: 0 },
+    { label: 'How DocuNexa Works', path: 'src/app/how-it-works/page.tsx', parentHeadingLevel: 0 },
+    { label: 'Legal & Policies Hub', path: 'src/app/legal/page.tsx', parentHeadingLevel: 0 },
+    { label: 'Privacy Policy', path: 'src/app/privacy-policy/page.tsx', parentHeadingLevel: 1 },
+    { label: 'Security Policy', path: 'src/app/security-policy/page.tsx', parentHeadingLevel: 1 },
+  ] as const;
+  for (const page of publicHeadingAuditPages) {
+    const source = readFileSync(resolve(process.cwd(), page.path), 'utf8');
+    assert(
+      `${page.label} has no skipped heading levels`,
+      hasNoSkippedHeadingLevels(source, page.parentHeadingLevel),
+      'Public page headings progress one level at a time'
+    );
+  }
+
   // --------------------------------------------------
   // 1. TOOL INVENTORY CONSISTENCY
   // --------------------------------------------------

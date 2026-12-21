@@ -245,6 +245,24 @@ try {
   const directoryHrefs = await exerciseDiscovery('/tools', '#tools-directory-search');
   assert.deepEqual(directoryHrefs, homeHrefs);
 
+  const publicHeadingAuditPage = await browser.newPage();
+  for (const path of ['/', '/how-it-works', '/legal', '/privacy-policy', '/security-policy']) {
+    const response = await publicHeadingAuditPage.goto(baseUrl + path, { waitUntil: 'domcontentloaded' });
+    assert.equal(response?.status(), 200, path + ' must be publicly crawlable');
+    await publicHeadingAuditPage.locator('h1').first().waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await publicHeadingAuditPage.locator('h1').count(), 1, path + ' must render exactly one page-level H1');
+    const headingLevels = await publicHeadingAuditPage.locator('h1, h2, h3, h4, h5, h6').evaluateAll((elements) =>
+      elements.map((element) => Number(element.tagName.slice(1)))
+    );
+    const skippedHeadingLevels = headingLevels.flatMap((level, index) =>
+      index > 0 && level > headingLevels[index - 1] + 1
+        ? [{ previous: headingLevels[index - 1], current: level, index }]
+        : []
+    );
+    assert.deepEqual(skippedHeadingLevels, [], path + ' must not skip heading levels');
+  }
+  await publicHeadingAuditPage.close();
+
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
     reducedMotion: 'reduce',

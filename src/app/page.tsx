@@ -251,9 +251,7 @@ export default function HomePage() {
               </div>
 
               <div>
-                <h3 className="text-xl md:text-2xl font-serif font-bold text-ink">
-                  Drop your document here
-                </h3>
+                <h2 className="text-xl md:text-2xl font-serif font-bold text-ink">Drop your document here</h2>
                 <p className="text-xs md:text-sm text-muted mt-1">
                   or click to choose a file from your device
                 </p>
@@ -296,7 +294,7 @@ export default function HomePage() {
                   <FileText size={20} />
                 </div>
                 <div>
-                  <h4 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h4>
+                  <h2 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h2>
                   <p className="text-xs text-muted" role="status" aria-live="polite" aria-atomic="true">
                     {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • Ready to process
                   </p>
@@ -317,9 +315,7 @@ export default function HomePage() {
             </div>
 
             <div className="space-y-2.5">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-muted">
-                What would you like to do with this document?
-              </h5>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">What would you like to do with this document?</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 <Link
@@ -759,7 +755,7 @@ export default function HomePage() {
                   <div className="w-9 h-9 rounded-md bg-surface border border-border text-brand flex items-center justify-center">
                     <ai.icon size={18} />
                   </div>
-                  <h4 className="font-semibold text-sm text-ink">{ai.title}</h4>
+                  <h3 className="font-semibold text-sm text-ink">{ai.title}</h3>
                   <p className="text-xs text-muted leading-relaxed">{ai.desc}</p>
                 </div>
                 <span className="text-xs font-semibold text-brand flex items-center gap-1">

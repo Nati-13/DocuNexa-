@@ -168,9 +168,9 @@ export default function LegalHubPage() {
             <div className="w-10 h-10 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
               <ShieldCheck size={20} />
             </div>
-            <h3 className="text-base font-bold text-ink">
+            <h2 className="text-base font-bold text-ink">
               100% Client-Side Privacy
-            </h3>
+            </h2>
             <p className="text-xs text-muted leading-relaxed">
               Files loaded into DocuNexa are processed in your personal device RAM using WebAssembly and PDF.js.
               Your files never upload to our servers, ensuring absolute confidentiality.
@@ -181,9 +181,9 @@ export default function LegalHubPage() {
             <div className="w-10 h-10 rounded-md bg-brand-50 dark:bg-brand-950/50 text-brand flex items-center justify-center font-bold">
               <Globe size={20} />
             </div>
-            <h3 className="text-base font-bold text-ink">
+            <h2 className="text-base font-bold text-ink">
               International Audience
-            </h3>
+            </h2>
             <p className="text-xs text-muted leading-relaxed">
               DocuNexa serves users worldwide. Our policies respect mandatory international consumer rights,
               GDPR/CCPA privacy standards, and universal fair access principles across borders.
@@ -194,9 +194,9 @@ export default function LegalHubPage() {
             <div className="w-10 h-10 rounded-md bg-brand/10 text-brand flex items-center justify-center font-bold">
               <HeartHandshake size={20} />
             </div>
-            <h3 className="text-base font-bold text-ink">
+            <h2 className="text-base font-bold text-ink">
               User Document Ownership
-            </h3>
+            </h2>
             <p className="text-xs text-muted leading-relaxed">
               You retain full, exclusive copyright and ownership of every document processed. DocuNexa never claims
               licenses, ownership, or training rights over your PDFs or their textual contents.
