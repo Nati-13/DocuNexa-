@@ -58,7 +58,7 @@ async function run() {
 
   const html = renderStandaloneManualHtml();
   assert.ok(html.startsWith('<!doctype html>'), 'Offline download is a complete HTML document');
-  assert.equal((html.match(/data-tool-card/g) || []).length, publicTools.length, 'Offline document contains every public tool once');
+  assert.equal((html.match(/<article class="tool-card" data-tool-card/g) || []).length, publicTools.length, 'Offline document contains every public tool once');
   assert.ok(html.includes('<style>') && html.includes('window.print()'), 'Offline manual includes embedded styles and print support');
   assert.ok(html.includes('tool-search') && html.includes('addEventListener("input"'), 'Offline search filter works without a remote script');
   assert.ok(html.includes('00:00 UTC') && html.includes('10 minutes'), 'Important account and quota timing is documented');
