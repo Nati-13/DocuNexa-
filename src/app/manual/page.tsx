@@ -91,7 +91,7 @@ export default function ManualPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(structuredData) }} />
-      <ManualClient chapters={MANUAL_CHAPTERS} faq={MANUAL_FAQ} tools={tools} />
+      <ManualClient chapters={MANUAL_CHAPTERS} faq={MANUAL_FAQ} tools={tools} revision={MANUAL_REVISION} />
     </>
   );
 }
