@@ -25,6 +25,26 @@ async function runSeoInventoryAudit() {
     }
   }
 
+  // These five workspaces render inside the shared dynamic tool layout, which owns the page H1.
+  // Keep their local workspace headings at H2 so each crawled tool page has one top-level heading.
+  const singleH1WorkspaceFiles = [
+    ['Add Page Numbers', 'src/components/tools/PageNumbersTool.tsx'],
+    ['Add Watermark', 'src/components/tools/WatermarkPdfTool.tsx'],
+    ['Text Annotation Stamp', 'src/components/tools/EditPdfTool.tsx'],
+    ['PDF Forms', 'src/components/tools/PdfFormsTool.tsx'],
+    ['Rotate PDF', 'src/components/tools/RotatePdfTool.tsx'],
+  ] as const;
+  const sharedToolLayout = readFileSync(resolve(process.cwd(), 'src/app/tools/[slug]/layout.tsx'), 'utf8');
+  const sharedPageH1Count = sharedToolLayout.split('<h1').length - 1;
+  for (const [toolName, filePath] of singleH1WorkspaceFiles) {
+    const workspaceSource = readFileSync(resolve(process.cwd(), filePath), 'utf8');
+    assert(
+      `${toolName} workspace avoids a duplicate top-level heading`,
+      sharedPageH1Count === 1 && !workspaceSource.includes('<h1') && workspaceSource.includes('<h2'),
+      'The shared tool-page layout owns the single H1; the workspace heading uses H2'
+    );
+  }
+
   // --------------------------------------------------
   // 1. TOOL INVENTORY CONSISTENCY
   // --------------------------------------------------

@@ -322,9 +322,9 @@ export function PdfFormsTool() {
   return (
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Fill PDF Forms
-        </h1>
+        </h2>
         <p className="text-sm text-muted leading-relaxed">
           Inspect, fill, and export interactive AcroForm PDF documents with real-time field preview and zero data loss.
         </p>

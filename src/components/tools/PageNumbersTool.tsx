@@ -346,9 +346,9 @@ export function PageNumbersTool() {
   return (
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Add Page Numbers to PDF
-        </h1>
+        </h2>
         <p className="text-sm text-muted leading-relaxed">
           Embed custom numbering badges at any position with full typography control and real-time visual alignment.
         </p>
