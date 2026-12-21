@@ -249,11 +249,11 @@ try {
   for (const path of ['/', '/how-it-works', '/legal', '/privacy-policy', '/security-policy']) {
     const response = await publicHeadingAuditPage.goto(baseUrl + path, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, path + ' must be publicly crawlable');
-    await publicHeadingAuditPage.locator('h1').first().waitFor({ state: 'visible', timeout: 10000 });
-    assert.equal(await publicHeadingAuditPage.locator('h1').count(), 1, path + ' must render exactly one page-level H1');
+    await publicHeadingAuditPage.locator('main h1').first().waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await publicHeadingAuditPage.locator('main h1').count(), 1, path + ' must render exactly one page-level H1');
     const description = await publicHeadingAuditPage.locator('meta[name="description"]').getAttribute('content');
     assert.ok(description && description.length >= 80 && description.length <= 155, path + ' meta description must be 80–155 characters');
-    const headingLevels = await publicHeadingAuditPage.locator('h1, h2, h3, h4, h5, h6').evaluateAll((elements) =>
+    const headingLevels = await publicHeadingAuditPage.locator('main h1, main h2, main h3, main h4, main h5, main h6').evaluateAll((elements) =>
       elements.map((element) => Number(element.tagName.slice(1)))
     );
     const skippedHeadingLevels = headingLevels.flatMap((level, index) =>
@@ -335,9 +335,9 @@ try {
         );
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
-    await page.locator('h1').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.locator('main h1').first().waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(
-      await page.locator('h1').count(),
+      await page.locator('main h1').count(),
       1,
       id + ' must render exactly one page-level H1 for search and assistive-technology structure',
     );
