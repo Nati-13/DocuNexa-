@@ -315,6 +315,12 @@ try {
         );
     const response = await page.goto(baseUrl + '/tools/' + id, { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, id + ' route must open');
+    await page.locator('h1').first().waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(
+      await page.locator('h1').count(),
+      1,
+      id + ' must render exactly one page-level H1 for search and assistive-technology structure',
+    );
 
     const workspaceControl = page.locator(workspaceSelector).first();
     if (isProRestricted) {
