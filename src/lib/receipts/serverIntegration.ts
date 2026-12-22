@@ -23,6 +23,31 @@ import type { ReceiptRecordKeyRing } from './recordSigner';
 import type { PdfSigningCertificateConfig } from './pdfSigner';
 import { SupabasePrivateReceiptStorageAdapter, type ReceiptStorageAdapter } from './storage';
 import type { PaymentReceiptRecord, ReceiptIssuanceJobRecord, ReceiptStatus } from './types';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
+
+async function recordReceiptPersistenceError(input: {
+  code: string;
+  message: string;
+  userId?: string | null;
+  databaseCode?: string | null;
+  severity?: 'warning' | 'error' | 'critical';
+}): Promise<void> {
+  await recordSystemError({
+    source: 'database',
+    severity: input.severity || 'critical',
+    code: input.code,
+    message: input.message,
+    route: '/internal/receipt-issuance',
+    userId: input.userId || null,
+    details: input.databaseCode ? { databaseCode: input.databaseCode } : {},
+  });
+}
+
+function receiptDatabaseCode(error: any, fallback: string): string {
+  return typeof error?.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.code)
+    ? error.code
+    : fallback;
+}
 
 export interface ReceiptIssuanceIntegrationDeps {
   repo?: ReceiptRepository;
@@ -38,6 +63,7 @@ export interface TriggerReceiptIssuanceResult {
   created?: boolean;
   receiptNumber?: string;
   queuedForRecovery?: boolean;
+  emailQueued?: boolean;
 }
 
 export function derivePaymentMethodIdentifier(order: Record<string, any>): string {
@@ -179,14 +205,30 @@ export function createSupabaseReceiptRepository(adminSupabase: any): ReceiptRepo
 
       const inserted = data as PaymentReceiptRecord;
       if (events.length > 0) {
-        await adminSupabase.from('payment_receipt_events').insert(
-          events.map((evt) => ({
-            receipt_id: inserted.id,
-            event_type: evt.event_type,
-            actor_type: evt.actor_type,
-            metadata: evt.metadata,
-          }))
-        );
+        try {
+          const { error: eventError } = await adminSupabase.from('payment_receipt_events').insert(
+            events.map((evt) => ({
+              receipt_id: inserted.id,
+              event_type: evt.event_type,
+              actor_type: evt.actor_type,
+              metadata: evt.metadata,
+            }))
+          );
+          if (eventError) {
+            await recordReceiptPersistenceError({
+              code: 'PAYMENT_RECEIPT_EVENT_INSERT_FAILED',
+              message: 'The receipt record was inserted, but its issuance audit events could not be persisted.',
+              userId: record.user_id || null,
+              databaseCode: receiptDatabaseCode(eventError, 'RECEIPT_EVENT_INSERT_FAILED'),
+            });
+          }
+        } catch {
+          await recordReceiptPersistenceError({
+            code: 'PAYMENT_RECEIPT_EVENT_INSERT_EXCEPTION',
+            message: 'The receipt record was inserted, but its issuance audit event write threw an exception.',
+            userId: record.user_id || null,
+          });
+        }
       }
       return inserted;
     },
@@ -219,13 +261,29 @@ export function createSupabaseReceiptRepository(adminSupabase: any): ReceiptRepo
         throw new Error(error?.message || 'RECEIPT_LIFECYCLE_UPDATE_FAILED');
       }
 
-      await adminSupabase.from('payment_receipt_events').insert({
-        receipt_id: receiptId,
-        event_type: newStatus,
-        actor_type: actorType,
-        actor_id: actorId || null,
-        metadata: { reason },
-      });
+      try {
+        const { error: eventError } = await adminSupabase.from('payment_receipt_events').insert({
+          receipt_id: receiptId,
+          event_type: newStatus,
+          actor_type: actorType,
+          actor_id: actorId || null,
+          metadata: { reason },
+        });
+        if (eventError) {
+          await recordReceiptPersistenceError({
+            code: 'PAYMENT_RECEIPT_LIFECYCLE_EVENT_FAILED',
+            message: 'The receipt lifecycle changed, but its audit event could not be persisted.',
+            userId: actorId || null,
+            databaseCode: receiptDatabaseCode(eventError, 'RECEIPT_LIFECYCLE_EVENT_FAILED'),
+          });
+        }
+      } catch {
+        await recordReceiptPersistenceError({
+          code: 'PAYMENT_RECEIPT_LIFECYCLE_EVENT_EXCEPTION',
+          message: 'The receipt lifecycle changed, but its audit event write threw an exception.',
+          userId: actorId || null,
+        });
+      }
 
       return data as PaymentReceiptRecord;
     },
@@ -242,8 +300,13 @@ export function createSupabaseReceiptRepository(adminSupabase: any): ReceiptRepo
 export async function triggerReceiptIssuanceForConfirmedOrder(
   adminSupabase: any,
   orderId: string,
-  deps?: ReceiptIssuanceIntegrationDeps
+  deps?: ReceiptIssuanceIntegrationDeps,
+  currentAttempts?: number,
 ): Promise<TriggerReceiptIssuanceResult> {
+  let orderUserId: string | null = null;
+  const suppliedAttempts = Number(currentAttempts ?? 0);
+  let attemptsForFailure = Number.isFinite(suppliedAttempts) ? Math.max(0, suppliedAttempts) : 0;
+
   try {
     if (!deps?.bypassFeatureFlagForTest && !isReceiptIssuanceEnabled()) {
       return { triggered: false, reason: 'RECEIPT_ISSUANCE_DISABLED' };
@@ -255,12 +318,22 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
       .eq('order_id', orderId)
       .maybeSingle();
 
-    if (orderErr || !order) {
-      return { triggered: false, reason: 'ORDER_NOT_FOUND' };
+    if (orderErr) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_CONFIRMED_ORDER_LOOKUP_FAILED',
+        message: 'The confirmed payment order could not be read for receipt issuance.',
+        databaseCode: receiptDatabaseCode(orderErr, 'RECEIPT_ORDER_LOOKUP_FAILED'),
+      });
+      return { triggered: false, reason: 'RECEIPT_ORDER_LOOKUP_FAILED' };
     }
 
+    if (!order) {
+      return { triggered: false, reason: 'RECEIPT_ORDER_NOT_FOUND' };
+    }
+
+    orderUserId = order.user_id || null;
     if (order.status !== 'confirmed' || !order.confirmed_at) {
-      return { triggered: false, reason: `ORDER_NOT_CONFIRMED:${order.status}` };
+      return { triggered: false, reason: 'RECEIPT_ORDER_NOT_CONFIRMED' };
     }
 
     const paymentMethod = derivePaymentMethodIdentifier(order);
@@ -269,11 +342,11 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
     }
 
     if (!isPaymentMethodEligibleForReceipt(paymentMethod)) {
-      return { triggered: false, reason: `PAYMENT_METHOD_NOT_ELIGIBLE:${paymentMethod}` };
+      return { triggered: false, reason: 'PAYMENT_METHOD_NOT_ELIGIBLE' };
     }
 
-    // 1. Durably enqueue an idempotent recovery job before attempting issuance
-    await adminSupabase
+    // Persist the recovery job before generating a receipt. Do not continue if this fails.
+    const { error: enqueueError } = await adminSupabase
       .from('receipt_issuance_jobs')
       .upsert(
         {
@@ -285,27 +358,70 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
         { onConflict: 'order_id', ignoreDuplicates: true }
       );
 
-    // 2. Resolve customer email if available (server-side only)
+    if (enqueueError) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED',
+        message: 'The durable receipt-issuance recovery job could not be enqueued.',
+        userId: orderUserId,
+        databaseCode: receiptDatabaseCode(enqueueError, 'RECEIPT_JOB_ENQUEUE_FAILED'),
+      });
+      return { triggered: false, reason: 'RECEIPT_ISSUANCE_JOB_ENQUEUE_FAILED' };
+    }
+
+    if (currentAttempts === undefined) {
+      const { data: jobState, error: jobStateError } = await adminSupabase
+        .from('receipt_issuance_jobs')
+        .select('attempts')
+        .eq('order_id', order.order_id)
+        .maybeSingle();
+
+      if (jobStateError || !jobState) {
+        await recordReceiptPersistenceError({
+          code: 'RECEIPT_ISSUANCE_JOB_ATTEMPT_READ_FAILED',
+          message: 'The receipt-issuance retry counter could not be read before processing.',
+          userId: orderUserId,
+          databaseCode: receiptDatabaseCode(jobStateError, 'RECEIPT_JOB_ATTEMPT_READ_FAILED'),
+        });
+        return {
+          triggered: false,
+          reason: 'RECEIPT_ISSUANCE_JOB_ATTEMPT_READ_FAILED',
+        };
+      }
+      const storedAttempts = Number(jobState.attempts ?? 0);
+      attemptsForFailure = Number.isFinite(storedAttempts) ? Math.max(0, storedAttempts) : 0;
+    }
+
+    // Profile/email lookup failure remains retryable; it must not be mistaken for no email.
     let customerEmail: string | null = null;
-    if (order.user_id) {
-      const { data: profile } = await adminSupabase
+    let profileLookupFailed = false;
+    if (isReceiptEmailEnabled() && order.user_id) {
+      const { data: profile, error: profileError } = await adminSupabase
         .from('profiles')
         .select('email')
         .eq('id', order.user_id)
         .maybeSingle();
-      if (profile?.email) {
+
+      if (profileError) {
+        profileLookupFailed = true;
+        await recordReceiptPersistenceError({
+          code: 'RECEIPT_CUSTOMER_EMAIL_LOOKUP_FAILED',
+          message: 'The customer profile could not be read while preparing receipt delivery.',
+          userId: orderUserId,
+          databaseCode: receiptDatabaseCode(profileError, 'RECEIPT_PROFILE_LOOKUP_FAILED'),
+          severity: 'warning',
+        });
+      } else if (profile?.email) {
         customerEmail = String(profile.email);
       }
     }
 
-    // 3. Load cryptographic keys (fail-closed -> remains in recovery queue)
     const signingConfig =
       deps?.recordKeyRing && deps?.pdfCert
         ? { recordKeyRing: deps.recordKeyRing, pdfCert: deps.pdfCert }
         : loadReceiptSigningConfiguration();
 
     if (!signingConfig) {
-      await markIssuanceJobFailed(adminSupabase, order.order_id, 0, 'RECEIPT_SIGNING_CONFIG_UNAVAILABLE');
+      await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_SIGNING_CONFIG_UNAVAILABLE', orderUserId);
       return {
         triggered: true,
         queuedForRecovery: true,
@@ -325,21 +441,22 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
       bypassFeatureFlagForTest: deps?.bypassFeatureFlagForTest,
     });
 
-    await adminSupabase
-      .from('receipt_issuance_jobs')
-      .update({
-        status: 'completed',
-        receipt_id: issued.receipt.id,
-        last_error: null,
-        lease_expires_at: null,
-        fencing_token: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('order_id', order.order_id);
+    if (profileLookupFailed) {
+      await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_CUSTOMER_EMAIL_LOOKUP_FAILED', orderUserId);
+      return {
+        triggered: true,
+        created: issued.created,
+        receiptNumber: issued.receipt.receipt_number,
+        queuedForRecovery: true,
+        reason: 'RECEIPT_CUSTOMER_EMAIL_LOOKUP_FAILED',
+      };
+    }
 
-    // 4. Enqueue receipt email ONLY if email feature flag is explicitly enabled
-    if (issued.created && isReceiptEmailEnabled() && customerEmail) {
-      await adminSupabase
+    // Retry the idempotent upsert for both new and existing receipts. This repairs
+    // an earlier email-queue failure after the receipt record was already committed.
+    let emailQueued = false;
+    if (isReceiptEmailEnabled() && customerEmail) {
+      const { error: emailEnqueueError } = await adminSupabase
         .from('receipt_email_outbox')
         .upsert(
           {
@@ -350,29 +467,75 @@ export async function triggerReceiptIssuanceForConfirmedOrder(
           },
           { onConflict: 'idempotency_key', ignoreDuplicates: true }
         );
+
+      if (emailEnqueueError) {
+        await recordReceiptPersistenceError({
+          code: 'RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED',
+          message: 'The receipt exists, but its durable email outbox item could not be enqueued.',
+          userId: orderUserId,
+          databaseCode: receiptDatabaseCode(emailEnqueueError, 'RECEIPT_EMAIL_ENQUEUE_FAILED'),
+        });
+        await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED', orderUserId);
+        return {
+          triggered: true,
+          created: issued.created,
+          receiptNumber: issued.receipt.receipt_number,
+          queuedForRecovery: true,
+          reason: 'RECEIPT_EMAIL_OUTBOX_ENQUEUE_FAILED',
+        };
+      }
+      emailQueued = true;
+    }
+
+    const { data: completedJob, error: completionError } = await adminSupabase
+      .from('receipt_issuance_jobs')
+      .update({
+        status: 'completed',
+        receipt_id: issued.receipt.id,
+        last_error: null,
+        lease_expires_at: null,
+        fencing_token: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('order_id', order.order_id)
+      .select('order_id')
+      .maybeSingle();
+
+    if (completionError || !completedJob?.order_id) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED',
+        message: 'The receipt was created, but its durable issuance job could not be finalized.',
+        userId: orderUserId,
+        databaseCode: receiptDatabaseCode(completionError, 'RECEIPT_JOB_FINALIZE_FAILED'),
+      });
+      await markIssuanceJobFailed(adminSupabase, order.order_id, attemptsForFailure, 'RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED', orderUserId);
+      return {
+        triggered: true,
+        created: issued.created,
+        receiptNumber: issued.receipt.receipt_number,
+        queuedForRecovery: true,
+        reason: 'RECEIPT_ISSUANCE_JOB_FINALIZATION_FAILED',
+        emailQueued,
+      };
     }
 
     return {
       triggered: true,
       created: issued.created,
       receiptNumber: issued.receipt.receipt_number,
+      emailQueued,
     };
-  } catch (err: any) {
-    // Never interrupt payment confirmation or subscription entitlement
-    try {
-      await markIssuanceJobFailed(
-        adminSupabase,
-        orderId,
-        0,
-        String(err?.message || 'RECEIPT_ISSUANCE_FAILED').slice(0, 300)
-      );
-    } catch {
-      // Ignore secondary logging/queue failure
-    }
+  } catch {
+    await recordReceiptPersistenceError({
+      code: 'RECEIPT_ISSUANCE_UNEXPECTED_FAILURE',
+      message: 'Receipt issuance failed unexpectedly and requires scheduled recovery.',
+      userId: orderUserId,
+    });
+    await markIssuanceJobFailed(adminSupabase, orderId, attemptsForFailure, 'RECEIPT_ISSUANCE_UNEXPECTED_FAILURE', orderUserId);
     return {
       triggered: true,
       queuedForRecovery: true,
-      reason: String(err?.message || 'RECEIPT_ISSUANCE_FAILED').slice(0, 120),
+      reason: 'RECEIPT_ISSUANCE_UNEXPECTED_FAILURE',
     };
   }
 }
@@ -381,24 +544,51 @@ async function markIssuanceJobFailed(
   adminSupabase: any,
   orderId: string,
   currentAttempts: number,
-  errorMessage: string
-) {
-  const nextAttempts = currentAttempts + 1;
-  const maxAttempts = 5;
-  const delaySec = Math.min(86_400, 300 * Math.pow(2, currentAttempts));
-  const nextRetryAt = new Date(Date.now() + delaySec * 1000).toISOString();
-  await adminSupabase
-    .from('receipt_issuance_jobs')
-    .update({
-      status: nextAttempts >= maxAttempts ? 'dead_letter' : 'failed',
-      attempts: nextAttempts,
-      last_error: errorMessage.slice(0, 300),
-      next_retry_at: nextRetryAt,
-      lease_expires_at: null,
-      fencing_token: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('order_id', orderId);
+  errorCode: string,
+  userId?: string | null,
+): Promise<boolean> {
+  try {
+    const safeAttempts = Number.isFinite(Number(currentAttempts))
+      ? Math.max(0, Number(currentAttempts))
+      : 0;
+    const nextAttempts = safeAttempts + 1;
+    const maxAttempts = 5;
+    const delaySec = Math.min(86_400, 300 * Math.pow(2, safeAttempts));
+    const nextRetryAt = new Date(Date.now() + delaySec * 1000).toISOString();
+    const { data, error } = await adminSupabase
+      .from('receipt_issuance_jobs')
+      .update({
+        status: nextAttempts >= maxAttempts ? 'dead_letter' : 'failed',
+        attempts: nextAttempts,
+        last_error: errorCode.slice(0, 80),
+        next_retry_at: nextRetryAt,
+        lease_expires_at: null,
+        fencing_token: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('order_id', orderId)
+      .select('order_id')
+      .maybeSingle();
+
+    if (error || !data?.order_id) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_FAILED',
+        message: 'A failed receipt-issuance job could not be moved to a retryable or dead-letter state.',
+        userId,
+        databaseCode: receiptDatabaseCode(error, 'RECEIPT_JOB_FAILURE_UPDATE_FAILED'),
+      });
+      return false;
+    }
+
+    return true;
+  } catch {
+    await recordReceiptPersistenceError({
+      code: 'RECEIPT_ISSUANCE_FAILURE_STATE_UPDATE_EXCEPTION',
+      message: 'An exception prevented a failed receipt-issuance job from being marked for recovery.',
+      userId,
+    });
+    return false;
+  }
 }
 
 export interface ReceiptIssuanceRecoverySummary {
@@ -430,20 +620,38 @@ export async function reconcileMissingReceiptIssuanceJobs(
       p_batch_size: Math.min(Math.max(options.batchSize ?? 25, 1), 100),
     });
 
-    if (error) {
+    if (error || !data) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_MISSING_JOB_RECONCILIATION_FAILED',
+        message: 'The missing receipt-issuance job reconciliation RPC failed or returned an empty result.',
+        databaseCode: receiptDatabaseCode(error, 'RECEIPT_JOB_RECONCILIATION_FAILED'),
+      });
       return {
         disabled: false,
         recoveredCount: 0,
         orderIds: [],
-        error: String(error.message || 'RECONCILE_RPC_FAILED').slice(0, 200),
+        error: 'RECEIPT_JOB_RECONCILIATION_FAILED',
       };
     }
 
     const parsed = typeof data === 'string' ? JSON.parse(data) : data;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.order_ids)) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_MISSING_JOB_RECONCILIATION_INVALID_RESPONSE',
+        message: 'The missing receipt-issuance job reconciliation RPC returned an invalid payload.',
+      });
+      return {
+        disabled: false,
+        recoveredCount: 0,
+        orderIds: [],
+        error: 'RECEIPT_JOB_RECONCILIATION_INVALID_RESPONSE',
+      };
+    }
+
     return {
       disabled: false,
-      recoveredCount: Number(parsed?.recovered_count ?? 0),
-      orderIds: Array.isArray(parsed?.order_ids) ? parsed.order_ids.map(String) : [],
+      recoveredCount: Number(parsed.recovered_count ?? 0),
+      orderIds: parsed.order_ids.map(String),
       error: null,
     };
   } catch (err: any) {
@@ -487,6 +695,9 @@ export async function processReceiptIssuanceRecoveryBatch(
       bypassFeatureFlagForTest: deps?.bypassFeatureFlagForTest,
     });
     summary.reconciledMissingJobs = reconcileRes.recoveredCount;
+    if (reconcileRes.error) {
+      summary.workerError = reconcileRes.error;
+    }
 
     const { data: jobs, error: leaseErr } = await adminSupabase.rpc(
       'lease_receipt_issuance_jobs_batch',
@@ -496,17 +707,25 @@ export async function processReceiptIssuanceRecoveryBatch(
       }
     );
 
-    if (leaseErr) {
-      summary.workerError = String(leaseErr.message || 'ISSUANCE_LEASE_FAILED').slice(0, 200);
+    if (leaseErr || !Array.isArray(jobs)) {
+      await recordReceiptPersistenceError({
+        code: 'RECEIPT_ISSUANCE_JOB_LEASE_FAILED',
+        message: 'The receipt-issuance recovery worker could not lease a batch of jobs.',
+        databaseCode: receiptDatabaseCode(leaseErr, 'ISSUANCE_LEASE_FAILED'),
+      });
+      summary.workerError = summary.workerError || 'RECEIPT_ISSUANCE_JOB_LEASE_FAILED';
       return summary;
     }
 
-    const leased = Array.isArray(jobs) ? (jobs as ReceiptIssuanceJobRecord[]) : [];
+    const leased = jobs as ReceiptIssuanceJobRecord[];
     summary.leased = leased.length;
 
     for (const job of leased) {
-      const res = await triggerReceiptIssuanceForConfirmedOrder(adminSupabase, job.order_id, deps);
-      if (res.receiptNumber) {
+      const res = await triggerReceiptIssuanceForConfirmedOrder(adminSupabase, job.order_id, deps, job.attempts);
+      if (res.queuedForRecovery) {
+        if (job.attempts + 1 >= job.max_attempts) summary.deadLettered++;
+        else summary.failed++;
+      } else if (res.receiptNumber) {
         summary.completed++;
       } else if (job.attempts + 1 >= job.max_attempts) {
         summary.deadLettered++;

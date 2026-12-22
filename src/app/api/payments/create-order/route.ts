@@ -9,6 +9,8 @@ import { CouponDiscountType, PaymentNetwork, PaymentCurrency } from '@/lib/supab
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getPlan, isPurchaseablePlan } from '@/lib/planCatalog';
 import { fulfillPaymentOrder } from '@/lib/payments/subscriptionFulfillment';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { isPaymentCheckoutAllowed } from '@/lib/payments/cryptoConfig';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -21,6 +23,20 @@ export async function POST(req: Request) {
 
   if (errorResponse) {
     return errorResponse;
+  }
+
+  // Preview uses the isolated Staging database. Never accept real payments
+  // or create payment orders on any Preview deployment.
+  if (!isPaymentCheckoutAllowed()) {
+    return secureJsonResponse(
+      {
+        success: false,
+        code: 'CHECKOUT_DISABLED_IN_PREVIEW',
+        error: 'Paid checkout is disabled in Preview/Beta. Do not send cryptocurrency to a test environment.',
+      },
+      { status: 503 },
+      requestId,
+    );
   }
 
   try {
@@ -275,10 +291,20 @@ export async function POST(req: Request) {
       });
 
       if (rpcErr) {
-        console.error('[create-order] redeem_zero_cost_coupon_atomic RPC error:', rpcErr);
-        return NextResponse.json(
-          { error: rpcErr.message || 'Failed to process complimentary activation. Please try again.' },
-          { status: 500 }
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'ZERO_COST_COUPON_REDEMPTION_FAILED',
+          message: 'The atomic complimentary coupon redemption procedure failed.',
+          route: '/api/payments/create-order',
+          requestId,
+          userId: profile.id,
+          details: { databaseCode: rpcErr.code || 'ZERO_COST_REDEMPTION_RPC_FAILED' },
+        });
+        return secureJsonResponse(
+          { error: 'Unable to activate the complimentary plan right now. Please try again.' },
+          { status: 503 },
+          requestId
         );
       }
 
@@ -347,14 +373,24 @@ export async function POST(req: Request) {
       });
 
       if (rpcErr) {
-        console.error('[create-order] create_payment_order_atomic error/unavailable:', rpcErr);
-        // Fail-closed: Never fall back to an uncoordinated application sequence without cross-instance locks
-        return NextResponse.json(
+        await recordSystemError({
+          source: 'database',
+          severity: 'critical',
+          code: 'PAYMENT_ORDER_ATOMIC_CREATE_FAILED',
+          message: 'The atomic payment-order creation procedure failed.',
+          route: '/api/payments/create-order',
+          requestId,
+          userId: profile.id,
+          details: { databaseCode: rpcErr.code || 'PAYMENT_ORDER_CREATE_RPC_FAILED' },
+        });
+        // Fail-closed: Never fall back to an uncoordinated application sequence without cross-instance locks.
+        return secureJsonResponse(
           {
             error: 'Payment checkout system is temporarily unavailable during database synchronization. Please try again shortly.',
             code: 'CHECKOUT_SERVICE_UNAVAILABLE',
           },
-          { status: 503 }
+          { status: 503 },
+          requestId
         );
       }
 
@@ -430,21 +466,41 @@ export async function POST(req: Request) {
         },
         { status: 500 }
       );
-    } catch (err: any) {
-      console.error('[create-order] Exception calling create_payment_order_atomic:', err);
-      return NextResponse.json(
+    } catch {
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'PAYMENT_ORDER_ATOMIC_CREATE_EXCEPTION',
+        message: 'An exception interrupted the atomic payment-order creation procedure.',
+        route: '/api/payments/create-order',
+        requestId,
+        userId: profile.id,
+      });
+      return secureJsonResponse(
         {
           error: 'Payment checkout system is temporarily unavailable. Please try again shortly.',
           code: 'CHECKOUT_SERVICE_UNAVAILABLE',
         },
-        { status: 503 }
+        { status: 503 },
+        requestId
       );
     }
   } catch (err: any) {
     const isExhausted = err?.message?.includes('All unique payment amounts');
-    return NextResponse.json(
-      { error: err.message || 'Error generating payment order' },
-      { status: isExhausted ? 409 : 500 }
+    if (!isExhausted && err?.statusCode !== 401 && err?.statusCode !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'PAYMENT_ORDER_CREATE_UNEXPECTED_FAILURE',
+        message: 'The payment-order request failed unexpectedly.',
+        route: '/api/payments/create-order',
+        requestId,
+      });
+    }
+    return secureJsonResponse(
+      { error: isExhausted ? 'Payment amounts are temporarily exhausted. Please try again shortly.' : 'Unable to create a payment order right now.' },
+      { status: isExhausted ? 409 : (err?.statusCode || 500) },
+      requestId
     );
   }
 }

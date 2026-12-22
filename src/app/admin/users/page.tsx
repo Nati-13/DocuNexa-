@@ -29,6 +29,7 @@ import { formatPaymentAmount } from '@/lib/payments/format';
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [planFilter, setPlanFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -56,6 +57,7 @@ export default function AdminUsersPage() {
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -66,13 +68,13 @@ export default function AdminUsersPage() {
       if (statusFilter !== 'all') params.set('status', statusFilter);
 
       const res = await fetch(`/api/admin/users?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load users');
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load user records. Please retry.');
       setUsers(data.users || []);
       setTotalPages(data.pagination?.totalPages || 1);
       setTotalCount(data.pagination?.total || 0);
-    } catch {
-      // Error handling
+    } catch (error: any) {
+      setListError(error?.message || 'Unable to load user records. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -243,7 +245,18 @@ export default function AdminUsersPage() {
 
       {/* Users Table */}
       <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
-        {loading ? (
+        {listError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{listError}</p>
+            <button
+              type="button"
+              onClick={() => fetchUsers()}
+              className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper"
+            >
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center space-y-2">
             <Loader2 className="animate-spin text-brand mx-auto" size={24} />
             <p className="text-xs text-muted">Loading user records...</p>
@@ -308,7 +321,11 @@ export default function AdminUsersPage() {
                         {new Date(u.createdAt).toLocaleDateString()}
                       </td>
                       <td className="py-3 px-4 text-muted whitespace-nowrap text-[11px]">
-                        {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}
+                        {u.lastLoginStatus === 'unavailable'
+                          ? 'Unavailable'
+                          : u.lastLogin
+                          ? new Date(u.lastLogin).toLocaleDateString()
+                          : 'Never'}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">
                         <button

@@ -1,18 +1,36 @@
 import type { Metadata } from 'next';
+import { ALL_TOOLS } from '@/config/tools';
+
+const PUBLIC_TOOL_COUNT = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
 
 const CANONICAL_URL = 'https://docunexa.pro.et/tools';
 
+const seo = {
+  keywords: [
+    'PDF tools online',
+    'free PDF tools with daily limits',
+    'split PDF online',
+    'merge PDF files',
+    'compress PDF',
+    'convert PDF to Word Excel PowerPoint',
+    'edit and protect PDF',
+    'PDF textbook chapter splitter',
+    'browser-based document tools',
+  ],
+};
+
 export const metadata: Metadata = {
-  title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
+  title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
   description:
-    'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
+    `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
+  keywords: seo.keywords,
   alternates: {
     canonical: CANONICAL_URL,
   },
   openGraph: {
-    title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
+    title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
+      `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
     url: CANONICAL_URL,
     siteName: 'DocuNexa',
     type: 'website',
@@ -27,9 +45,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'All 34 PDF Tools — Free & Private In-Browser Document Workspace | DocuNexa',
+    title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Explore all 34 client-side PDF tools in DocuNexa. Split textbooks with PDF Unit Cutter, merge, compress, convert, edit, and secure PDFs with client-side in-browser processing.',
+      `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
 };

@@ -21,6 +21,8 @@
  *  4. Screenshot-based user claims are strictly rejected; payment requires server-to-server confirmation.
  */
 
+import { isDocuNexaPublicBetaMode } from '@/lib/security/deploymentContext';
+
 export type CryptoPaymentMethodId =
   | 'polygon_usdt'
   | 'aptos_usdt'
@@ -43,6 +45,16 @@ export interface CryptoPaymentMethodInfo {
 export interface InternationalCryptoConfig {
   globalCryptoPaymentsEnabled: boolean;
   methods: Record<CryptoPaymentMethodId, CryptoPaymentMethodInfo>;
+}
+
+/**
+ * Paid checkout is blocked on all Vercel Previews and on an explicitly
+ * configured public Beta host. Those environments use isolated Staging data.
+ */
+export function isPaymentCheckoutAllowed(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return env.VERCEL_ENV !== 'preview' && !isDocuNexaPublicBetaMode(env);
 }
 
 /** Official contract identifiers for validation */
@@ -109,7 +121,7 @@ export function isValidEvmAddress(address: string): boolean {
  */
 export function getMissingPaymentEnvVars(methodId: CryptoPaymentMethodId): string[] {
   const missing: string[] = [];
-  const globalEnabled = stripEnv(process.env.CRYPTO_PAYMENTS_ENABLED).toLowerCase() === 'true';
+  const globalEnabled = isPaymentCheckoutAllowed() && stripEnv(process.env.CRYPTO_PAYMENTS_ENABLED).toLowerCase() === 'true';
   if (!globalEnabled) missing.push('CRYPTO_PAYMENTS_ENABLED');
 
   switch (methodId) {
@@ -261,6 +273,7 @@ export const CHECKOUT_PAYMENT_METHODS: CryptoSelectorOption[] = [
  */
 export function getInternationalCryptoConfig(): InternationalCryptoConfig {
   const globalCryptoEnabled =
+    isPaymentCheckoutAllowed() &&
     stripEnv(process.env.CRYPTO_PAYMENTS_ENABLED).toLowerCase() === 'true';
 
   const tronAddress = stripEnv(process.env.USDT_TRC20_ADDRESS);

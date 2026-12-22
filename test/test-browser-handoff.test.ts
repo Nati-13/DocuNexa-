@@ -138,7 +138,25 @@ async function runBrowserHandoffAudit() {
   // 3. PDF TO WORD BROWSER PIPELINE
   // ----------------------------------------------------
   console.log('\n--- 3. Testing PDF to Word Browser Pipeline ---');
-  const pdfTableBuffer = fs.readFileSync(path.join(samplesDir, 'financial-table.pdf'));
+  const financialTableDoc = await PDFDocument.create();
+  const financialTablePage = financialTableDoc.addPage([612, 792]);
+  const financialRegular = await financialTableDoc.embedFont(StandardFonts.Helvetica);
+  const financialBold = await financialTableDoc.embedFont(StandardFonts.HelveticaBold);
+  financialTablePage.drawText('Financial Summary', { x: 48, y: 735, size: 18, font: financialBold });
+  financialTablePage.drawText('Quarter', { x: 48, y: 690, size: 11, font: financialBold });
+  financialTablePage.drawText('Revenue', { x: 210, y: 690, size: 11, font: financialBold });
+  financialTablePage.drawText('Status', { x: 390, y: 690, size: 11, font: financialBold });
+  for (const [index, row] of [
+    ['Q1 2026', '$250,000', 'Approved'],
+    ['Q2 2026', '$275,000', 'Approved'],
+    ['Q3 2026', '$300,000', 'Pending'],
+  ].entries()) {
+    const y = 655 - index * 28;
+    financialTablePage.drawText(row[0], { x: 48, y, size: 10, font: financialRegular });
+    financialTablePage.drawText(row[1], { x: 210, y, size: 10, font: financialRegular });
+    financialTablePage.drawText(row[2], { x: 390, y, size: 10, font: financialRegular });
+  }
+  const pdfTableBuffer = Buffer.from(await financialTableDoc.save());
   const pdfTableAb = pdfTableBuffer.buffer.slice(
     pdfTableBuffer.byteOffset,
     pdfTableBuffer.byteOffset + pdfTableBuffer.byteLength
@@ -218,10 +236,18 @@ async function runBrowserHandoffAudit() {
   );
 
   // Category D: Entirely Scanned / Image-Only Document
-  const scannedPdfBuffer = fs.readFileSync(path.join(samplesDir, 'scanned-document.pdf'));
-  const scannedAb = scannedPdfBuffer.buffer.slice(
-    scannedPdfBuffer.byteOffset,
-    scannedPdfBuffer.byteOffset + scannedPdfBuffer.byteLength
+  const scannedDoc = await PDFDocument.create();
+  const scannedPage = scannedDoc.addPage([612, 792]);
+  const scanPngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const scanImage = await scannedDoc.embedPng(scanPngBytes);
+  scannedPage.drawImage(scanImage, { x: 60, y: 300, width: 360, height: 360 });
+  const scannedPdfBytes = await scannedDoc.save();
+  const scannedAb = scannedPdfBytes.buffer.slice(
+    scannedPdfBytes.byteOffset,
+    scannedPdfBytes.byteOffset + scannedPdfBytes.byteLength
   ) as ArrayBuffer;
 
   const scannedExcelRes = await convertPdfToExcel(scannedAb, 'scanned-document');
@@ -266,7 +292,17 @@ async function runBrowserHandoffAudit() {
   // 5. PDF FORMS BROWSER PIPELINE
   // ----------------------------------------------------
   console.log('\n--- 5. Testing PDF Forms Browser Pipeline ---');
-  const formPdfBuffer = fs.readFileSync(path.join(samplesDir, 'registration-form.pdf'));
+  const registrationDoc = await PDFDocument.create();
+  const registrationPage = registrationDoc.addPage([600, 800]);
+  const registrationForm = registrationDoc.getForm();
+  const fullNameField = registrationForm.createTextField('fullName');
+  fullNameField.addToPage(registrationPage, { x: 50, y: 700, width: 220, height: 24 });
+  const departmentField = registrationForm.createDropdown('department');
+  departmentField.addOptions(['Operations', 'Finance', 'Engineering']);
+  departmentField.addToPage(registrationPage, { x: 50, y: 650, width: 220, height: 24 });
+  const agreeTermsField = registrationForm.createCheckBox('agreeTerms');
+  agreeTermsField.addToPage(registrationPage, { x: 50, y: 600, width: 18, height: 18 });
+  const formPdfBuffer = Buffer.from(await registrationDoc.save());
   const formAb = formPdfBuffer.buffer.slice(
     formPdfBuffer.byteOffset,
     formPdfBuffer.byteOffset + formPdfBuffer.byteLength

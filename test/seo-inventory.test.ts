@@ -2,10 +2,13 @@ import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from '../src/config/tools';
 import { SEO_TOOL_RECORDS, getToolSeoData, CANONICAL_BASE } from '../src/config/seoInventory';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
+import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
-  console.log('    DOCUNEXA — SEO FOUNDATION & 34-TOOL INVENTORY AUDIT        ');
+  console.log('    DOCUNEXA — SEO FOUNDATION & 44-TOOL INVENTORY AUDIT        ');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -22,21 +25,75 @@ async function runSeoInventoryAudit() {
     }
   }
 
+  // These five workspaces render inside the shared dynamic tool layout, which owns the page H1.
+  // Keep their local workspace headings at H2 so each crawled tool page has one top-level heading.
+  const singleH1WorkspaceFiles = [
+    ['Add Page Numbers', 'src/components/tools/PageNumbersTool.tsx'],
+    ['Add Watermark', 'src/components/tools/WatermarkPdfTool.tsx'],
+    ['Text Annotation Stamp', 'src/components/tools/EditPdfTool.tsx'],
+    ['PDF Forms', 'src/components/tools/PdfFormsTool.tsx'],
+    ['Rotate PDF', 'src/components/tools/RotatePdfTool.tsx'],
+  ] as const;
+  const sharedToolLayout = readFileSync(resolve(process.cwd(), 'src/app/tools/[slug]/layout.tsx'), 'utf8');
+  const sharedPageH1Count = sharedToolLayout.split('<h1').length - 1;
+  for (const [toolName, filePath] of singleH1WorkspaceFiles) {
+    const workspaceSource = readFileSync(resolve(process.cwd(), filePath), 'utf8');
+    assert(
+      `${toolName} workspace avoids a duplicate top-level heading`,
+      sharedPageH1Count === 1 && !workspaceSource.includes('<h1') && workspaceSource.includes('<h2'),
+      'The shared tool-page layout owns the single H1; the workspace heading uses H2'
+    );
+  }
+
+  // Keep public SEO landing pages on a valid heading progression. Policy pages inherit
+  // their H1 from LegalPageLayout; other pages declare their own H1.
+  function hasNoSkippedHeadingLevels(source: string, parentHeadingLevel = 0): boolean {
+    const levels = (source.match(/<h[1-6]/g) || []).map((tag) => Number(tag[2]));
+    if (parentHeadingLevel > 0) levels.unshift(parentHeadingLevel);
+    return levels.length > 0 && levels.every((level, index) => index === 0 || level <= levels[index - 1] + 1);
+  }
+
+  const legalLayoutSource = readFileSync(resolve(process.cwd(), 'src/components/legal/LegalPageLayout.tsx'), 'utf8');
+  assert(
+    'Shared legal pages put the page H1 inside the main landmark',
+    /<main[^>]*>[\s\S]*<h1\b/.test(legalLayoutSource) &&
+      legalLayoutSource.includes('<article className="lg:col-span-8 space-y-8">') &&
+      !legalLayoutSource.includes('<main className="lg:col-span-8 space-y-8">') &&
+      hasNoSkippedHeadingLevels(legalLayoutSource),
+    'LegalPageLayout has one main landmark, an article for policy content, and a valid heading hierarchy'
+  );
+
+  const publicHeadingAuditPages = [
+    { label: 'Homepage', path: 'src/app/page.tsx', parentHeadingLevel: 0 },
+    { label: 'How DocuNexa Works', path: 'src/app/how-it-works/page.tsx', parentHeadingLevel: 0 },
+    { label: 'Legal & Policies Hub', path: 'src/app/legal/page.tsx', parentHeadingLevel: 0 },
+    { label: 'Privacy Policy', path: 'src/app/privacy-policy/page.tsx', parentHeadingLevel: 1 },
+    { label: 'Security Policy', path: 'src/app/security-policy/page.tsx', parentHeadingLevel: 1 },
+  ] as const;
+  for (const page of publicHeadingAuditPages) {
+    const source = readFileSync(resolve(process.cwd(), page.path), 'utf8');
+    assert(
+      `${page.label} has no skipped heading levels`,
+      hasNoSkippedHeadingLevels(source, page.parentHeadingLevel),
+      'Public page headings progress one level at a time'
+    );
+  }
+
   // --------------------------------------------------
   // 1. TOOL INVENTORY CONSISTENCY
   // --------------------------------------------------
   console.log('--- 1. TOOL INVENTORY & REGISTRY INTEGRITY ---');
 
   assert(
-    'Exact 34 Registered Tools',
-    ALL_TOOLS.length === 34,
-    `Registered tool count is exactly ${ALL_TOOLS.length} (expected 34)`
+    'Exact 44 Registered Tools',
+    ALL_TOOLS.length === 44,
+    `Registered tool count is exactly ${ALL_TOOLS.length} (expected 44)`
   );
 
   assert(
-    'Exact 34 SEO Records',
-    SEO_TOOL_RECORDS.length === 34,
-    `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 34)`
+    'Exact 44 SEO Records',
+    SEO_TOOL_RECORDS.length === 44,
+    `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 44)`
   );
 
   const registeredSlugs = new Set(ALL_TOOLS.map((t) => t.slug));
@@ -69,6 +126,66 @@ async function runSeoInventoryAudit() {
     'Registered Tools Match SEO Records 1:1',
     missingInSeo === 0 && nonexistentInRegistry === 0,
     `Missing in SEO: ${missingInSeo}, Nonexistent in registry: ${nonexistentInRegistry}`
+  );
+
+  const incompleteAnswerRecords = SEO_TOOL_RECORDS.filter((record) =>
+    !record.whatItDoes?.trim() ||
+    !record.inputFormat?.trim() ||
+    !record.outputFormat?.trim() ||
+    record.capabilities.length < 2 ||
+    record.limitations.length < 1 ||
+    record.howToSteps.length < 3
+  );
+  const uniqueToolExplanations = new Set(SEO_TOOL_RECORDS.map((record) => record.whatItDoes));
+  assert(
+    'Every tool has substantive answer content',
+    incompleteAnswerRecords.length === 0 && uniqueToolExplanations.size === SEO_TOOL_RECORDS.length,
+    `Incomplete records: ${incompleteAnswerRecords.map((record) => record.slug).join(', ') || 'none'}; unique tool explanations: ${uniqueToolExplanations.size}`
+  );
+
+  const weakSearchIntentRecords = SEO_TOOL_RECORDS.filter((record) => {
+    const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
+    if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
+    const normalized = record.keywords.map((keyword) => keyword.trim().toLowerCase());
+    return normalized.length < 7 || new Set(normalized).size !== normalized.length;
+  });
+  assert(
+    'Every public tool covers multiple distinct task-search phrases',
+    weakSearchIntentRecords.length === 0,
+    weakSearchIntentRecords.map((record) => record.slug).join(', ') || 'All public tool records have at least seven distinct task-specific search phrases'
+  );
+
+  const absolutePrivacyClaims = SEO_TOOL_RECORDS.filter((record) => {
+    const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
+    if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
+    const searchableCopy = [
+      record.description,
+      record.whatItDoes,
+      ...record.capabilities,
+      ...record.limitations,
+      ...record.howToSteps,
+    ].join(' ');
+    return /unlimited|zero (?:file|document|server|cloud)? ?uploads?|100%\s*(?:client|browser|local)|completely free|never uploaded|complete privacy|completely private|without upload/i.test(searchableCopy);
+  });
+  assert(
+    'Public tool SEO copy avoids absolute privacy and unlimited-use claims',
+    absolutePrivacyClaims.length === 0,
+    absolutePrivacyClaims.map((record) => record.slug).join(', ') || 'No blanket zero-upload, all-local, or unlimited-use claims in public tool records'
+  );
+
+  const ocrTool = getToolBySlug('ocr-pdf');
+  const ocrSeo = getToolSeoData('ocr-pdf');
+  const ocrFormatClaimsMatch =
+    ocrTool !== undefined &&
+    ['.pdf', '.jpg', '.png', '.webp'].every((extension) => ocrTool.supportedInputTypes.includes(extension)) &&
+    ocrSeo.inputFormat.includes('.webp') &&
+    ocrSeo.outputFormat.includes('.pdf') &&
+    ocrSeo.outputFormat.includes('.txt') &&
+    ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi'));
+  assert(
+    'OCR Search Content Matches Implemented Inputs and Outputs',
+    ocrFormatClaimsMatch,
+    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, and the searchable-layer script limitation'
   );
 
   // --------------------------------------------------
@@ -106,27 +223,100 @@ async function runSeoInventoryAudit() {
   });
 
   assert(
-    '34 Unique Titles',
-    duplicateTitles === 0 && titles.size === 34,
+    '44 Unique Titles',
+    duplicateTitles === 0 && titles.size === 44,
     `Found ${titles.size} unique titles (duplicates: ${duplicateTitles})`
   );
 
   assert(
-    '34 Unique Descriptions',
-    duplicateDescriptions === 0 && descriptions.size === 34,
+    '44 Unique Descriptions',
+    duplicateDescriptions === 0 && descriptions.size === 44,
     `Found ${descriptions.size} unique descriptions (duplicates: ${duplicateDescriptions})`
   );
 
   assert(
-    '34 Correct Canonical URLs',
-    invalidCanonicals === 0 && canonicals.size === 34,
+    '44 Correct Canonical URLs',
+    invalidCanonicals === 0 && canonicals.size === 44,
     `All canonicals strictly map to ${CANONICAL_BASE}/tools/<slug>`
   );
 
   assert(
-    '34 Matching H1 Headings',
-    mismatchedH1s === 0 && h1s.size === 34,
+    '44 Matching H1 Headings',
+    mismatchedH1s === 0 && h1s.size === 44,
     `All H1s match the corresponding registered tool name exactly`
+  );
+
+  const guideMetadataTitleChecks = [
+    {
+      path: 'src/app/guides/ocr-scanned-pdf-extract-text/page.tsx',
+      expected: 'How to OCR a Scanned PDF and Extract Text',
+    },
+    {
+      path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx',
+      expected: 'How to Split a Textbook PDF into Chapters and Units',
+    },
+    {
+      path: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx',
+      expected: 'Convert PDF to Word, Excel, or PowerPoint: Which Tool?',
+    },
+    {
+      path: 'src/app/guides/unlock-pdf-with-password/page.tsx',
+      expected: 'How to Remove a PDF Password and Save an Unlocked PDF',
+    },
+    {
+      path: 'src/app/guides/page.tsx',
+      expected: 'PDF Guides — Split, OCR, Convert & Protect Documents',
+    },
+  ];
+  const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
+    const source = readFileSync(resolve(process.cwd(), path), 'utf8');
+    const declaredTitle = source.match(/\btitle:\s*'([^']+)'/)?.[1];
+    return declaredTitle !== expected || declaredTitle.endsWith('| DocuNexa');
+  });
+  assert(
+    'Guide and guide-index titles use the global DocuNexa suffix exactly once',
+    guideTitlesWithDuplicateBrand.length === 0,
+    guideTitlesWithDuplicateBrand.map(({ path }) => path).join(', ') || 'All four guide detail pages and the guides index leave brand suffixing to the root metadata template'
+  );
+
+  const toolMetadataLayout = readFileSync(resolve(process.cwd(), 'src/app/tools/[slug]/layout.tsx'), 'utf8');
+  assert(
+    'Tool HTML titles use the root brand suffix exactly once',
+    toolMetadataLayout.includes('title: { absolute: seo.title }') &&
+      (toolMetadataLayout.match(/title: seo\.title/g) || []).length === 2,
+    'The HTML title is emitted as the complete branded absolute title; Open Graph and Twitter retain the same branded SEO title'
+  );
+
+  const publicMetaDescriptionPages = [
+    { label: 'Homepage', path: 'src/app/layout.tsx' },
+    { label: 'Textbook splitting guide', path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx' },
+    { label: 'PDF password guide', path: 'src/app/guides/unlock-pdf-with-password/page.tsx' },
+    { label: 'How it works', path: 'src/app/how-it-works/page.tsx' },
+    { label: 'Security overview', path: 'src/app/security/page.tsx' },
+    { label: 'Privacy Policy', path: 'src/app/privacy-policy/page.tsx' },
+    { label: 'Security Policy', path: 'src/app/security-policy/page.tsx' },
+  ] as const;
+  for (const page of publicMetaDescriptionPages) {
+    const source = readFileSync(resolve(process.cwd(), page.path), 'utf8');
+    const description = source.match(/^  description:\s*'([^']+)'/m)?.[1] || '';
+    assert(
+      page.label + ' meta description is concise',
+      description.length >= 80 && description.length <= 155,
+      'Meta description length is ' + description.length + ' characters (expected 80–155)'
+    );
+  }
+
+  const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
+    record.title.length > 70 ||
+    record.description.length < 80 ||
+    record.description.length > 155
+  );
+  assert(
+    'Search titles and descriptions stay concise',
+    metadataLengthIssues.length === 0,
+    metadataLengthIssues.length === 0
+      ? 'All tool titles are at most 70 characters and descriptions are 80–155 characters'
+      : metadataLengthIssues.map((record) => `${record.slug} (title ${record.title.length}, description ${record.description.length})`).join('; ')
   );
 
   // --------------------------------------------------
@@ -139,9 +329,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 51 Public URLs',
-    sitemapItems.length === 51,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 4 trust/info pages + 12 legal center pages + 33 public tools)`
+    'Sitemap Contains Exactly 68 Public URLs',
+    sitemapItems.length === 68,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 user manual + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(
@@ -162,7 +352,51 @@ async function runSeoInventoryAudit() {
     `Found tools directory: ${CANONICAL_BASE}/tools`
   );
 
-  const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact'];
+  assert(
+    'Sitemap Includes User Manual',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/manual`),
+    'The canonical customer manual is included in the production sitemap'
+  );
+  assert(
+    'Sitemap Excludes Manual Download Route',
+    !sitemapUrlSet.has(`${CANONICAL_BASE}/manual/download`),
+    'The downloadable HTML attachment endpoint is not indexed as a separate canonical page'
+  );
+  assert(
+    'Sitemap Includes Textbook PDF Chapter Guide',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`),
+    'Found the practical textbook chapter-splitting guide'
+  );
+
+  assert(
+    'Sitemap Includes Guides Directory',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides`),
+    'Found the practical PDF guide directory'
+  );
+  assert(
+    'Sitemap Includes Scanned PDF OCR Guide',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`),
+    'Found the scanned PDF OCR guide'
+  );
+  assert(
+    'Sitemap Includes PDF to Office Comparison Guide',
+    sitemapUrlSet.has(`${CANONICAL_BASE}/guides/convert-pdf-to-word-excel-powerpoint`),
+    'Found the PDF to Office comparison guide'
+  );
+
+  const guideRoutesAreCanonical = [
+    '/guides',
+    '/guides/split-textbook-pdf-into-chapters',
+    '/guides/ocr-scanned-pdf-extract-text',
+    '/guides/convert-pdf-to-word-excel-powerpoint',
+  ].every((path) => sitemapUrlSet.has(`${CANONICAL_BASE}${path}`));
+  assert(
+    'All PDF Guide Routes Are Indexed in Sitemap',
+    guideRoutesAreCanonical,
+    'The guide index and all three specialist guides are submitted in the production sitemap'
+  );
+
+  const trustPages = ['how-it-works', 'about', 'security', 'privacy-policy', 'terms-of-service', 'contact', 'pricing'];
   trustPages.forEach((slug) => {
     assert(
       `Sitemap Includes /${slug}`,
@@ -172,15 +406,78 @@ async function runSeoInventoryAudit() {
   });
 
   let missingToolsInSitemap = 0;
-  ALL_TOOLS.filter((t) => !t.isHidden).forEach((tool) => {
+  ALL_TOOLS.filter((t) => !t.isHidden && t.status !== 'hidden').forEach((tool) => {
     const expectedUrl = `${CANONICAL_BASE}/tools/${tool.slug}`;
     if (!sitemapUrlSet.has(expectedUrl)) missingToolsInSitemap++;
   });
 
   assert(
-    'All 33 Public Tool URLs Present in Sitemap',
+    'All 43 Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
+  );
+
+  const originalDeploymentEnv = {
+    betaMode: process.env.DOCUNEXA_PUBLIC_BETA_MODE,
+    vercelEnv: process.env.VERCEL_ENV,
+    vercelBranch: process.env.VERCEL_GIT_COMMIT_REF,
+  };
+  let aiIndexResponse: Response;
+  try {
+    delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+    delete process.env.VERCEL_ENV;
+    delete process.env.VERCEL_GIT_COMMIT_REF;
+    aiIndexResponse = getAiToolIndex();
+  } finally {
+    if (originalDeploymentEnv.betaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+    else process.env.DOCUNEXA_PUBLIC_BETA_MODE = originalDeploymentEnv.betaMode;
+    if (originalDeploymentEnv.vercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = originalDeploymentEnv.vercelEnv;
+    if (originalDeploymentEnv.vercelBranch === undefined) delete process.env.VERCEL_GIT_COMMIT_REF;
+    else process.env.VERCEL_GIT_COMMIT_REF = originalDeploymentEnv.vercelBranch;
+  }
+  const aiIndexText = await aiIndexResponse.text();
+  assert(
+    'AI Tool Index Is Public Plain Text',
+    aiIndexResponse.status === 200 && aiIndexResponse.headers.get('content-type')?.includes('text/plain') === true,
+    'The production /llms.txt route serves a plain-text tool index'
+  );
+  assert(
+    'AI Tool Index Lists Every Public Tool',
+    ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden')
+      .every((tool) => aiIndexText.includes(`/tools/${tool.slug}`)),
+    `The AI index contains all ${ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length} public tool URLs`
+  );
+
+  assert(
+    'AI Tool Index Lists All PDF Guides',
+    [
+      '/guides',
+      '/guides/split-textbook-pdf-into-chapters',
+      '/guides/ocr-scanned-pdf-extract-text',
+      '/guides/convert-pdf-to-word-excel-powerpoint',
+    ].every((path) => aiIndexText.includes(path)),
+    'The AI index contains the guide directory and all three specialist guides'
+  );
+  assert(
+    'AI Tool Index Excludes Hidden Redaction Tool',
+    !aiIndexText.includes('/tools/redact-pdf'),
+    'Hidden Redact PDF is not advertised in the public AI index'
+  );
+
+  const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  let betaAiIndexStatus = 0;
+  try {
+    process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'true';
+    betaAiIndexStatus = getAiToolIndex().status;
+  } finally {
+    if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+    else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  }
+  assert(
+    'AI Tool Index Is Disabled In Public Beta Preview',
+    betaAiIndexStatus === 404,
+    'The noindex Preview does not expose the public AI catalogue'
   );
 
   assert(
@@ -216,6 +513,18 @@ async function runSeoInventoryAudit() {
     'Robots Allows /tools and /tools/',
     allowed.includes('/tools') || allowed.includes('/tools/'),
     `Allowed paths include tool directories without accidental blocking`
+  );
+
+  const robotRuleList = Array.isArray(robotsConfig.rules) ? robotsConfig.rules : [robotsConfig.rules];
+  const openAiSearchRule = robotRuleList.find((rule) =>
+    Array.isArray(rule.userAgent)
+      ? rule.userAgent.includes('OAI-SearchBot')
+      : rule.userAgent === 'OAI-SearchBot'
+  );
+  assert(
+    'OAI-SearchBot Can Crawl Public Pages',
+    Boolean(openAiSearchRule) && (Array.isArray(openAiSearchRule?.allow) ? openAiSearchRule.allow.includes('/') : openAiSearchRule?.allow === '/'),
+    'OAI-SearchBot has an explicit allow rule for public pages'
   );
 
   assert(
@@ -262,6 +571,36 @@ async function runSeoInventoryAudit() {
     'No Fabricated AI Claims in Unit Cutter Description',
     !unitCutterSeo.description.toLowerCase().includes('ai-powered'),
     'PDF Unit Cutter honestly presents structure detection without false AI claims'
+  );
+
+  // Homepage privacy, output-quality, and offline claims must stay within documented tool behavior.
+  const homepageSource = readFileSync(resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
+  assert(
+    'Homepage privacy copy avoids blanket local-processing promises',
+    !/zero uploads? to external servers|your files never touch an external server|core PDF tools run entirely client-side|everything is parsed.*locally/i.test(homepageSource) &&
+      homepageSource.includes("q: 'Are my uploaded files and PDFs kept private?'") &&
+      homepageSource.includes('Many supported PDF transformations run locally') &&
+      homepageSource.includes('use network services'),
+    'Homepage FAQ distinguishes supported browser-local transformations from network-backed website features'
+  );
+  assert(
+    'Homepage output and offline claims disclose format and browser limits',
+    homepageSource.includes('Some conversions create image-based output') &&
+      homepageSource.includes('browsers that support the File System Access API') &&
+      homepageSource.includes('Some local tools may work offline after required assets load') &&
+      !/Works offline once loaded|No rasterization to low-resolution JPGs/i.test(homepageSource),
+    'Homepage avoids universal vector-preservation, folder API, and offline claims'
+  );
+
+  assert(
+    'Homepage describes Translate PDF as a limited glossary workflow',
+    homepageSource.includes("title: 'Translate PDF (Beta)'") &&
+      homepageSource.includes('limited English-to-Amharic glossary substitutions') &&
+      homepageSource.includes('export a .txt file') &&
+      homepageSource.includes('not full-sentence translation or a translated PDF') &&
+      !homepageSource.includes("title: 'Multilingual Translator'") &&
+      !homepageSource.includes('between English, Amharic, and other languages'),
+    'Homepage does not advertise unsupported multilingual or full-document translation'
   );
 
   // --------------------------------------------------

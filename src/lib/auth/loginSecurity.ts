@@ -12,6 +12,7 @@
  */
 
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
 export const SUPPORT_SECURITY_EMAIL = 'docunexa.security@gmail.com';
@@ -26,6 +27,15 @@ export interface LockoutCheckResult {
   unavailable?: boolean;
   persistenceFailed?: boolean;
   error?: string;
+}
+
+export class LockedAccountListUnavailableError extends Error {
+  readonly statusCode = 503;
+
+  constructor() {
+    super('Locked account data is temporarily unavailable.');
+    this.name = 'LockedAccountListUnavailableError';
+  }
 }
 
 export interface LockedAccountRecord {
@@ -418,9 +428,10 @@ export async function adminUnlockAccount(
 export async function listLockedAccounts(): Promise<LockedAccountRecord[]> {
   const lockedList: LockedAccountRecord[] = [];
 
+  let records: any[] = [];
   try {
     const admin = createAdminSupabaseClient();
-    const { data: records, error } = await admin
+    const { data, error } = await admin
       .from('account_login_attempts')
       .select(
         'email, failed_attempts, is_locked, locked_at, locked_reason, last_failed_at, last_ip, updated_at'
@@ -428,25 +439,49 @@ export async function listLockedAccounts(): Promise<LockedAccountRecord[]> {
       .or(`is_locked.eq.true,failed_attempts.gte.${MAX_FAILED_LOGIN_ATTEMPTS}`)
       .order('updated_at', { ascending: false });
 
-    if (!error && Array.isArray(records)) {
-      for (const rec of records) {
-        lockedList.push({
-          email: rec.email,
-          failedAttempts: Number(rec.failed_attempts) || 0,
-          isLocked: Boolean(rec.is_locked),
-          lockedAt: rec.locked_at,
-          lockedReason: rec.locked_reason,
-          lastFailedAt: rec.last_failed_at,
-          lastIp: rec.last_ip,
-          updatedAt: rec.updated_at,
-        });
-      }
+    if (error) {
+      throw error;
     }
-  } catch {
-    // Database query failed
+    if (!Array.isArray(data)) {
+      throw new Error('LOCKED_ACCOUNT_QUERY_RETURNED_INVALID_DATA');
+    }
+    records = data;
+  } catch (cause) {
+    const databaseCode =
+      cause && typeof cause === 'object' && 'code' in cause &&
+      typeof (cause as { code?: unknown }).code === 'string'
+        ? (cause as { code: string }).code
+        : 'LOCKED_ACCOUNT_QUERY_FAILED';
+
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'ADMIN_LOCKED_ACCOUNT_LIST_QUERY_FAILED',
+      message: 'The Admin locked-account list could not be loaded from persistent storage.',
+      route: '/api/admin/security/locked-accounts',
+      details: { databaseCode },
+    });
+
+    // Never substitute an empty or in-memory-only list for the durable Admin
+    // security view. An outage must be visible as unavailable, not "no locks".
+    throw new LockedAccountListUnavailableError();
   }
 
-  // Include any in-memory locked accounts not yet in list (for non-prod test environments)
+  for (const rec of records) {
+    lockedList.push({
+      email: rec.email,
+      failedAttempts: Number(rec.failed_attempts) || 0,
+      isLocked: Boolean(rec.is_locked),
+      lockedAt: rec.locked_at,
+      lockedReason: rec.locked_reason,
+      lastFailedAt: rec.last_failed_at,
+      lastIp: rec.last_ip,
+      updatedAt: rec.updated_at,
+    });
+  }
+
+  // Include in-memory locked accounts only after the durable database query
+  // succeeded; this remains useful to isolated non-production tests.
   for (const [em, rec] of testMemoryAttemptsMap.entries()) {
     if (rec.isLocked || rec.failedAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
       if (!lockedList.some((l) => l.email === em)) {

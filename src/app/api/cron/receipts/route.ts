@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import {
   processReceiptEmailOutboxBatch,
   type ReceiptEmailBatchSummary,
@@ -93,8 +94,16 @@ async function handleReceiptCron(req: NextRequest) {
       leaseSeconds: 30,
       lookbackHours: 168,
     });
-  } catch (err: any) {
-    receiptIssuanceSummary.workerError = String(err?.message || 'Receipt issuance recovery error').slice(0, 200);
+  } catch {
+    receiptIssuanceSummary.workerError = 'Receipt issuance recovery failed.';
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'RECEIPT_CRON_ISSUANCE_FAILED',
+      message: 'The receipt issuance recovery worker threw an exception.',
+      route: '/api/cron/receipts',
+      requestId,
+    });
   }
 
   try {
@@ -102,11 +111,35 @@ async function handleReceiptCron(req: NextRequest) {
       { batchSize: 10, leaseSeconds: 30, maxExecutionTimeMs: 12_000 },
       { adminSupabase: admin }
     );
-  } catch (err: any) {
-    receiptEmailSummary.workerError = String(err?.message || 'Receipt email outbox error').slice(0, 200);
+  } catch {
+    receiptEmailSummary.workerError = 'Receipt email outbox processing failed.';
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'RECEIPT_CRON_EMAIL_OUTBOX_FAILED',
+      message: 'The receipt email outbox worker threw an exception.',
+      route: '/api/cron/receipts',
+      requestId,
+    });
   }
 
   const hasWorkerError = Boolean(receiptIssuanceSummary.workerError || receiptEmailSummary.workerError);
+  if (hasWorkerError) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'RECEIPT_CRON_WORKER_FAILED',
+      message: 'One or more receipt maintenance workers reported failure.',
+      route: '/api/cron/receipts',
+      requestId,
+      details: {
+        issuanceFailed: Boolean(receiptIssuanceSummary.workerError),
+        emailFailed: Boolean(receiptEmailSummary.workerError),
+        issuanceDeadLettered: receiptIssuanceSummary.deadLettered || 0,
+        emailDeadLettered: receiptEmailSummary.deadLettered || 0,
+      },
+    });
+  }
 
   return secureJsonResponse(
     {

@@ -3,6 +3,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { validatePasswordStrength } from '@/lib/auth';
 import { hashClientIdentifier } from '@/lib/security/rateLimit';
 import { sendPasswordResetEmail, isSmtpConfigured } from './email';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export interface PasswordResetRecord {
   id: string;
@@ -43,10 +44,81 @@ export function isValidRecoveryCodeFormat(code: string): boolean {
 }
 
 /**
- * Computes a SHA-256 cryptographic hash of the recovery code or token.
+ * Returns a server-only pepper for recovery-code and reset-token HMACs.
+ * A dedicated value is preferred; the existing Supabase server secret is the
+ * fallback so deployments do not need a new environment variable.
  */
+function getPasswordResetHashPepper(): string {
+  const pepper =
+    process.env.PASSWORD_RESET_HASH_SECRET?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  if (!pepper) {
+    throw new Error('A server-only password reset hashing secret is required.');
+  }
+  return pepper;
+}
+
+/** HMAC-SHA256 prevents offline guessing of the low-entropy recovery code. */
 export function hashResetSecret(secret: string): string {
+  if (typeof secret !== 'string') {
+    throw new Error('Password reset secret must be a string.');
+  }
+  return crypto
+    .createHmac('sha256', getPasswordResetHashPepper())
+    .update(secret.trim())
+    .digest('hex');
+}
+
+/** Legacy digest accepted only to complete still-valid pre-HMAC reset records. */
+function hashLegacyResetSecret(secret: string): string {
   return crypto.createHash('sha256').update(secret.trim()).digest('hex');
+}
+
+/**
+ * Retires a reset record whose code was not successfully delivered or whose
+ * request aborted after persistence. Confirm the conditional update actually
+ * matched a still-pending row; a returned Supabase error or zero-row update is
+ * never silently treated as successful cleanup.
+ */
+async function invalidateUndeliveredResetRecord(
+  admin: any,
+  recordId: string,
+  errorCode: 'PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED' | 'PASSWORD_RESET_REQUEST_CLEANUP_FAILED',
+): Promise<boolean> {
+  try {
+    const { data, error } = await admin
+      .from('password_resets')
+      .update({ used_at: new Date().toISOString() })
+      .eq('id', recordId)
+      .is('used_at', null)
+      .select('id')
+      .maybeSingle();
+
+    if (!error && data?.id === recordId) {
+      return true;
+    }
+
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: errorCode,
+      message: 'An undelivered password reset record could not be confirmed as invalidated.',
+      route: '/api/auth/reset-password/request',
+      details: { databaseCode: error?.code || 'RESET_RECORD_NOT_CONFIRMED_INVALID' },
+    });
+    return false;
+  } catch {
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: errorCode,
+      message: 'The password reset record cleanup operation threw an exception.',
+      route: '/api/auth/reset-password/request',
+    });
+    return false;
+  }
 }
 
 /**
@@ -94,32 +166,44 @@ export async function requestPasswordReset(
   }
 
   let recordId: string | null = null;
+  let dbPersisted = false;
   let admin: any = null;
 
   try {
     admin = createAdminSupabaseClient();
 
     // 1. Check if user exists in profiles or auth
-    const { data: profile } = await admin
+    // public.profiles is the application's indexed, email-addressable account
+    // directory. Signup creates it transactionally via the auth.users trigger and
+    // server-side upsert; do not scan a truncated first page of auth.users.
+    const { data: profile, error: profileLookupError } = await admin
       .from('profiles')
-      .select('id, email')
+      .select('id')
       .eq('email', email)
-      .single();
+      .maybeSingle();
+
+    if (profileLookupError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_REQUEST_PROFILE_LOOKUP_FAILED',
+        message: 'The password reset account lookup failed.',
+        route: '/api/auth/reset-password/request',
+        details: { databaseCode: profileLookupError.code || 'PROFILE_LOOKUP_FAILED' },
+      });
+      return {
+        success: false,
+        error: 'Password reset service is temporarily unavailable. Please try again later.',
+        message: 'Password reset service is temporarily unavailable. Please try again later.',
+      };
+    }
 
     let targetUserId = profile?.id;
 
+    // A missing profile is a confirmed no-account result. Return the same
+    // generic message as a successful dispatch to prevent email enumeration.
     if (!targetUserId) {
-      // Fallback check against auth.users
-      const { data: userList } = await admin.auth.admin.listUsers({ page: 1, perPage: 50 });
-      const foundUser = userList?.users?.find(
-        (u: any) => u.email?.toLowerCase() === email
-      );
-      targetUserId = foundUser?.id;
-    }
-
-    // If no user exists, return generic message without error (enumeration protection)
-    if (!targetUserId) {
-      if (process.env.NODE_ENV === 'test' || options?.transporter) {
+      if (process.env.NODE_ENV === 'test') {
         targetUserId = 'test-mock-user-uuid';
       } else {
         return { success: true, message: genericMessage };
@@ -158,14 +242,30 @@ export async function requestPasswordReset(
     }
 
     // Save in database table
-    let dbPersisted = false;
     try {
-      // Invalidate existing DB codes
-      await admin
+      // Invalidate all prior pending requests before creating or emailing a new
+      // code. A failed invalidation must not leave an older code usable.
+      const { error: invalidateError } = await admin
         .from('password_resets')
         .update({ used_at: new Date().toISOString() })
         .eq('email', email)
         .is('used_at', null);
+
+      if (invalidateError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'PASSWORD_RESET_PRIOR_CODES_INVALIDATE_FAILED',
+          message: 'Existing password reset requests could not be invalidated before issuing a new code.',
+          route: '/api/auth/reset-password/request',
+          details: { databaseCode: invalidateError.code || 'RESET_INVALIDATION_FAILED' },
+        });
+        return {
+          success: false,
+          error: 'Password reset service is temporarily unavailable. Please try again later.',
+          message: 'Password reset service is temporarily unavailable. Please try again later.',
+        };
+      }
 
       const { error: insertError } = await admin.from('password_resets').insert({
         id: recordId,
@@ -181,9 +281,24 @@ export async function requestPasswordReset(
 
       if (!insertError) {
         dbPersisted = true;
+      } else {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'PASSWORD_RESET_RECORD_INSERT_FAILED',
+          message: 'The new password reset request could not be persisted.',
+          route: '/api/auth/reset-password/request',
+          details: { databaseCode: insertError.code || 'RESET_INSERT_FAILED' },
+        });
       }
     } catch {
-      // Database failure handled below
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_RECORD_PERSIST_EXCEPTION',
+        message: 'The password reset persistence operation threw an exception.',
+        route: '/api/auth/reset-password/request',
+      });
     }
 
     const isTestEnv = process.env.NODE_ENV === 'test';
@@ -204,15 +319,17 @@ export async function requestPasswordReset(
     // 3. Send reset email
     const emailResult = await sendPasswordResetEmail({ to: email, code, transporter: options?.transporter });
     if (!emailResult.success) {
-      // Ensure a reset code that could not be emailed is not left usable
+      // Never leave a code usable after email delivery failed. Confirm that the
+      // durable record is actually retired; cleanup failures become Admin alerts.
       if (recordId) {
         memoryResetVault.delete(recordId);
-        try {
-          await admin
-            .from('password_resets')
-            .update({ used_at: new Date().toISOString() })
-            .eq('id', recordId);
-        } catch {}
+        if (dbPersisted) {
+          await invalidateUndeliveredResetRecord(
+            admin,
+            recordId,
+            'PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED',
+          );
+        }
       }
 
       return {
@@ -231,27 +348,30 @@ export async function requestPasswordReset(
   } catch (err: any) {
     if (recordId) {
       memoryResetVault.delete(recordId);
-      if (admin) {
-        try {
-          await admin
-            .from('password_resets')
-            .update({ used_at: new Date().toISOString() })
-            .eq('id', recordId);
-        } catch {}
+      if (admin && dbPersisted) {
+        await invalidateUndeliveredResetRecord(
+          admin,
+          recordId,
+          'PASSWORD_RESET_REQUEST_CLEANUP_FAILED',
+        );
       }
     }
 
-    if (err?.message?.includes('secret key') || err?.message?.includes('server secret')) {
-      return {
-        success: false,
-        error: 'Authentication server secret key is not configured.',
-        message: 'Authentication server secret key is not configured.',
-      };
-    }
-    if (process.env.NODE_ENV === 'test') {
-      console.error('[TEST DEBUG requestPasswordReset error]:', err?.message || err);
-    }
-    return { success: true, message: genericMessage };
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'PASSWORD_RESET_REQUEST_EXCEPTION',
+      message: 'A password reset request failed before completion.',
+      route: '/api/auth/reset-password/request',
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
+
+    const unavailableMessage = 'Password reset service is temporarily unavailable. Please try again later.';
+    return {
+      success: false,
+      error: unavailableMessage,
+      message: unavailableMessage,
+    };
   }
 }
 
@@ -264,9 +384,12 @@ export async function requestPasswordReset(
 export async function verifyRecoveryCode(
   rawEmail: string,
   rawCode: string
-): Promise<{ success: boolean; error?: string; resetToken?: string }> {
+): Promise<{ success: boolean; error?: string; resetToken?: string; statusCode?: number }> {
+  if (typeof rawEmail !== 'string' || typeof rawCode !== 'string') {
+    return { success: false, error: 'Invalid password reset request.' };
+  }
   const email = rawEmail.trim().toLowerCase();
-  const code = (rawCode || '').trim().toUpperCase();
+  const code = rawCode.trim().toUpperCase();
 
   if (!isValidRecoveryCodeFormat(code)) {
     return { success: false, error: 'Recovery code must be exactly 4 digits followed by 2 letters (e.g. 4827AB).' };
@@ -280,7 +403,7 @@ export async function verifyRecoveryCode(
   // Check Database first
   try {
     admin = createAdminSupabaseClient();
-    const { data } = await admin
+    const { data, error: lookupError } = await admin
       .from('password_resets')
       .select('*')
       .eq('email', email)
@@ -289,11 +412,30 @@ export async function verifyRecoveryCode(
       .order('created_at', { ascending: false })
       .limit(1);
 
+    if (lookupError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_VERIFY_LOOKUP_FAILED',
+        message: 'The password reset verification lookup failed.',
+        route: '/api/auth/reset-password/verify',
+        details: { databaseCode: lookupError.code || 'RESET_LOOKUP_FAILED' },
+      });
+      return { success: false, error: 'Password reset verification is temporarily unavailable. Please try again.', statusCode: 503 };
+    }
+
     if (data && data.length > 0) {
       dbRecord = data[0];
     }
   } catch {
-    // Database table fallback
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'PASSWORD_RESET_VERIFY_LOOKUP_EXCEPTION',
+      message: 'The password reset verification lookup threw an exception.',
+      route: '/api/auth/reset-password/verify',
+    });
+    return { success: false, error: 'Password reset verification is temporarily unavailable. Please try again.', statusCode: 503 };
   }
 
   // Check memory vault (allowed strictly for unit tests)
@@ -314,13 +456,39 @@ export async function verifyRecoveryCode(
     return { success: false, error: 'Invalid or expired password reset request. Please request a new code.' };
   }
 
-  const attempts = (record.attempts ?? 0) + 1;
-  const maxAttempts = record.max_attempts ?? record.maxAttempts ?? 5;
+  const previousAttempts = Number(record.attempts ?? 0);
+  const attempts = previousAttempts + 1;
+  const maxAttempts = Number(record.max_attempts ?? record.maxAttempts ?? 5);
+  const storedHash = record.code_hash || record.codeHash;
 
-  // Check attempt limit
+  // Retire malformed/over-limit records using an owner, state and counter
+  // predicate so a stale concurrent read cannot invalidate a newer state.
   if (attempts > maxAttempts) {
     if (dbRecord) {
-      await admin.from('password_resets').update({ used_at: new Date().toISOString() }).eq('id', record.id);
+      const { data: invalidatedRow, error: invalidationError } = await admin
+        .from('password_resets')
+        .update({ used_at: new Date(now).toISOString() })
+        .eq('id', record.id)
+        .eq('attempts', previousAttempts)
+        .eq('code_hash', storedHash)
+        .is('used_at', null)
+        .select('id')
+        .maybeSingle();
+
+      if (invalidationError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'PASSWORD_RESET_LOCKOUT_INVALIDATE_FAILED',
+          message: 'An over-limit password reset code could not be invalidated.',
+          route: '/api/auth/reset-password/verify',
+          details: { databaseCode: invalidationError.code || 'RESET_LOCKOUT_INVALIDATE_FAILED' },
+        });
+        return { success: false, error: 'Password reset verification is temporarily unavailable. Please request a new code.', statusCode: 503 };
+      }
+      if (!invalidatedRow) {
+        return { success: false, error: 'This password reset request has changed. Please request a new code.', statusCode: 409 };
+      }
     }
     if (memoryRecord) {
       memoryRecord.usedAt = now;
@@ -328,23 +496,73 @@ export async function verifyRecoveryCode(
     return { success: false, error: 'Maximum verification attempts exceeded. This reset code has been invalidated.' };
   }
 
-  // Update attempt counter
+  // Use compare-and-set on the previously observed attempt count and code
+  // hash. Concurrent verifications cannot overwrite each other's counters
+  // or obtain more than the configured number of guesses.
   if (dbRecord) {
-    await admin.from('password_resets').update({ attempts }).eq('id', record.id);
+    const { data: attemptRow, error: attemptUpdateError } = await admin
+      .from('password_resets')
+      .update({ attempts })
+      .eq('id', record.id)
+      .eq('attempts', previousAttempts)
+      .eq('code_hash', storedHash)
+      .is('used_at', null)
+      .select('id')
+      .maybeSingle();
+
+    if (attemptUpdateError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_ATTEMPT_UPDATE_FAILED',
+        message: 'The password reset verification attempt counter could not be persisted.',
+        route: '/api/auth/reset-password/verify',
+        details: { databaseCode: attemptUpdateError.code || 'RESET_ATTEMPT_UPDATE_FAILED' },
+      });
+      return { success: false, error: 'Password reset verification is temporarily unavailable. Please try again.', statusCode: 503 };
+    }
+    if (!attemptRow) {
+      return { success: false, error: 'Another verification request changed this code. Please try again.', statusCode: 409 };
+    }
   }
   if (memoryRecord) {
     memoryRecord.attempts = attempts;
   }
 
-  // Compare hashes safely
-  const storedHash = record.code_hash || record.codeHash;
-  const isMatch = storedHash === codeHash;
+  // Compare the supplied recovery code with the stored HMAC (or legacy) hash.
+  const isMatch =
+    storedHash === codeHash ||
+    // Backward compatibility for codes issued before HMAC hashing was deployed.
+    storedHash === hashLegacyResetSecret(code);
 
   if (!isMatch) {
     const remaining = maxAttempts - attempts;
     if (remaining <= 0) {
       if (dbRecord) {
-        await admin.from('password_resets').update({ used_at: new Date().toISOString() }).eq('id', record.id);
+        const { data: invalidatedRow, error: invalidationError } = await admin
+          .from('password_resets')
+          .update({ used_at: new Date(now).toISOString() })
+          .eq('id', record.id)
+          .eq('attempts', attempts)
+          .eq('code_hash', storedHash)
+          .is('used_at', null)
+          .select('id')
+          .maybeSingle();
+
+        if (invalidationError) {
+          await recordSystemError({
+            source: 'database',
+            severity: 'error',
+            code: 'PASSWORD_RESET_LOCKOUT_INVALIDATE_FAILED',
+            message: 'A password reset code at its maximum failed-attempt count could not be invalidated.',
+            route: '/api/auth/reset-password/verify',
+            details: { databaseCode: invalidationError.code || 'RESET_LOCKOUT_INVALIDATE_FAILED' },
+          });
+          return { success: false, error: 'Password reset verification is temporarily unavailable. Please request a new code.', statusCode: 503 };
+        }
+        if (!invalidatedRow) {
+          return { success: false, error: 'Another verification request changed this code. Please request a new code.', statusCode: 409 };
+        }
       }
       if (memoryRecord) {
         memoryRecord.usedAt = now;
@@ -357,20 +575,41 @@ export async function verifyRecoveryCode(
   // Code matched! Generate single-use authorization token (valid for 15 minutes)
   const resetToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashResetSecret(resetToken);
+  const tokenExpiresAt = now + 15 * 60 * 1000;
 
-  // Requirement 7: Recovery code becomes invalid immediately after successful verification
+  // The recovery code is invalidated only when the single-use authorization
+  // token and its 15-minute expiry are durably stored.
   if (dbRecord) {
-    await admin
+    const { data: tokenRow, error: tokenUpdateError } = await admin
       .from('password_resets')
       .update({
         code_hash: 'INVALIDATED_AFTER_VERIFICATION',
         verification_token_hash: tokenHash,
+        expires_at: new Date(tokenExpiresAt).toISOString(),
       })
-      .eq('id', record.id);
+      .eq('id', record.id)
+      .eq('code_hash', storedHash)
+      .eq('attempts', attempts)
+      .is('used_at', null)
+      .select('id')
+      .maybeSingle();
+
+    if (tokenUpdateError || !tokenRow) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_TOKEN_PERSIST_FAILED',
+        message: 'The verified password reset authorization token was not durably stored.',
+        route: '/api/auth/reset-password/verify',
+        details: { databaseCode: tokenUpdateError?.code || 'RESET_TOKEN_UPDATE_UNCONFIRMED' },
+      });
+      return { success: false, error: 'Password reset verification is temporarily unavailable. Please request a new code.', statusCode: 503 };
+    }
   }
   if (memoryRecord) {
     memoryRecord.codeHash = 'INVALIDATED_AFTER_VERIFICATION';
     memoryRecord.verificationTokenHash = tokenHash;
+    memoryRecord.expiresAt = tokenExpiresAt;
   }
 
   return { success: true, resetToken };
@@ -386,10 +625,13 @@ export async function completePasswordReset(
   rawEmail: string,
   resetToken: string,
   newPassword: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; statusCode?: number }> {
+  if (typeof rawEmail !== 'string' || typeof resetToken !== 'string' || typeof newPassword !== 'string') {
+    return { success: false, error: 'Invalid password reset request.' };
+  }
   const email = rawEmail.trim().toLowerCase();
 
-  if (!resetToken || typeof resetToken !== 'string') {
+  if (!resetToken) {
     return { success: false, error: 'Missing reset authorization token.' };
   }
 
@@ -399,6 +641,7 @@ export async function completePasswordReset(
   }
 
   const tokenHash = hashResetSecret(resetToken);
+  const legacyTokenHash = hashLegacyResetSecret(resetToken);
   const now = Date.now();
   let admin: any = null;
   let dbRecord: any = null;
@@ -406,25 +649,46 @@ export async function completePasswordReset(
   // Find record matching token
   try {
     admin = createAdminSupabaseClient();
-    const { data } = await admin
+    const { data, error: lookupError } = await admin
       .from('password_resets')
       .select('*')
       .eq('email', email)
-      .eq('verification_token_hash', tokenHash)
+      .in('verification_token_hash', [tokenHash, legacyTokenHash])
       .is('used_at', null)
+      .gt('expires_at', new Date(now).toISOString())
+      .order('created_at', { ascending: false })
       .limit(1);
+
+    if (lookupError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_COMPLETE_LOOKUP_FAILED',
+        message: 'The password reset authorization lookup failed.',
+        route: '/api/auth/reset-password/confirm',
+        details: { databaseCode: lookupError.code || 'RESET_TOKEN_LOOKUP_FAILED' },
+      });
+      return { success: false, error: 'Password reset is temporarily unavailable. Please try again.', statusCode: 503 };
+    }
 
     if (data && data.length > 0) {
       dbRecord = data[0];
     }
   } catch {
-    // Memory fallback
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'PASSWORD_RESET_COMPLETE_LOOKUP_EXCEPTION',
+      message: 'The password reset authorization lookup threw an exception.',
+      route: '/api/auth/reset-password/confirm',
+    });
+    return { success: false, error: 'Password reset is temporarily unavailable. Please try again.', statusCode: 503 };
   }
 
   let memoryRecord: PasswordResetRecord | null = null;
   if (process.env.NODE_ENV === 'test') {
     for (const rec of memoryResetVault.values()) {
-      if (rec.email === email && rec.verificationTokenHash === tokenHash && rec.usedAt === null) {
+      if (rec.email === email && rec.verificationTokenHash === tokenHash && rec.usedAt === null && rec.expiresAt > now) {
         memoryRecord = rec;
         break;
       }
@@ -441,28 +705,70 @@ export async function completePasswordReset(
     return { success: false, error: 'Account identity could not be verified.' };
   }
 
-  // 1. Update Supabase Auth user password
-  if (userId !== 'test-mock-user-uuid') {
-    const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
-      password: newPassword,
-    });
+  // Consume the token atomically before changing the password. Only one
+  // concurrent request can claim a matching, unexpired, unused token.
+  const nowIso = new Date(now).toISOString();
+  if (dbRecord) {
+    const { data: claimedRecord, error: claimError } = await admin
+      .from('password_resets')
+      .update({ used_at: nowIso, verification_token_hash: null })
+      .eq('id', record.id)
+      .eq('email', email)
+      .eq('verification_token_hash', record.verification_token_hash || tokenHash)
+      .is('used_at', null)
+      .gt('expires_at', nowIso)
+      .select('id, user_id')
+      .maybeSingle();
 
-    if (updateError) {
-      return { success: false, error: updateError.message || 'Failed to update password in authentication service.' };
+    if (claimError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'PASSWORD_RESET_TOKEN_CONSUME_FAILED',
+        message: 'The password reset authorization token could not be consumed.',
+        route: '/api/auth/reset-password/confirm',
+        details: { databaseCode: claimError.code || 'RESET_TOKEN_CONSUME_FAILED' },
+      });
+      return { success: false, error: 'Password reset is temporarily unavailable. Please request a new reset code.', statusCode: 503 };
+    }
+    if (!claimedRecord) {
+      return { success: false, error: 'Invalid, expired, or already used password reset authorization. Please restart the reset process.' };
     }
   }
 
-  // 2. Invalidate reset record immediately
-  const nowIso = new Date().toISOString();
-  if (dbRecord) {
-    await admin
-      .from('password_resets')
-      .update({ used_at: nowIso, verification_token_hash: null })
-      .eq('id', record.id);
-  }
   if (memoryRecord) {
+    if (memoryRecord.usedAt !== null || memoryRecord.expiresAt <= now || memoryRecord.verificationTokenHash !== tokenHash) {
+      return { success: false, error: 'Invalid, expired, or already used password reset authorization. Please restart the reset process.' };
+    }
     memoryRecord.usedAt = now;
     memoryRecord.verificationTokenHash = undefined;
+  }
+
+  // A failed Auth update still leaves the one-time token consumed; the user
+  // can request a fresh code, but the same token can never be replayed.
+  if (userId !== 'test-mock-user-uuid') {
+    let updateError: { code?: string } | null = null;
+    try {
+      const { error } = await admin.auth.admin.updateUserById(userId, {
+        password: newPassword,
+      });
+      if (error) updateError = error;
+    } catch {
+      updateError = { code: 'AUTH_PASSWORD_UPDATE_EXCEPTION' };
+    }
+
+    if (updateError) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'PASSWORD_RESET_AUTH_UPDATE_FAILED',
+        message: 'The one-time reset token was consumed, but Supabase Auth did not confirm the password update.',
+        route: '/api/auth/reset-password/confirm',
+        userId,
+        details: { authCode: updateError.code || 'AUTH_PASSWORD_UPDATE_FAILED' },
+      });
+      return { success: false, error: 'Password could not be updated. Request a new recovery code and try again.', statusCode: 503 };
+    }
   }
 
   return { success: true };

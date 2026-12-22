@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, notFound } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -69,6 +69,17 @@ import { PageNumbersTool } from '@/components/tools/PageNumbersTool';
 import { PdfFormsTool } from '@/components/tools/PdfFormsTool';
 import { EditPdfTool } from '@/components/tools/EditPdfTool';
 import { PdfToPdfaTool } from '@/components/tools/PdfToPdfaTool';
+import { BatchPdfProcessingTool } from '@/components/tools/BatchPdfProcessingTool';
+import {
+  PdfMetadataEditorTool,
+  FlattenPdfTool,
+  PdfAccessibilityCheckerTool,
+  ExtractImagesFromPdfTool,
+  ChatWithPdfTool,
+  AiHumanizerTool,
+  AiWritingDetectorTool,
+  AiPdfTranslatorTool,
+} from '@/components/tools/ActivatedComingSoonTools';
 import { ToolInstructionBar } from '@/components/tools/ToolInstructionBar';
 import { OrganizePageConfig } from '@/lib/ai/toolPlanner';
 
@@ -98,9 +109,12 @@ import {
   SUPPORTED_LANGUAGES_MATRIX
 } from '@/lib/tools/translationProvider';
 import { convertPdfToMarkdown, MarkdownResult } from '@/lib/tools/pdfToMarkdown';
+import { compileScanFilesToPdf } from '@/lib/tools/scanToPdf';
 import { getToolDefinition } from '@/lib/tools/toolRegistry';
 import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
+import { parsePdfPageRanges } from '@/lib/tools/pdfPageRanges';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
+import { parsePdfPageSelectionInput, resolvePdfPageSelection } from '@/lib/tools/pdfPageSelection';
 
 export default function UniversalToolPage() {
   const params = useParams();
@@ -160,9 +174,152 @@ export default function UniversalToolPage() {
   const [pdfToPowerPointScope, setPdfToPowerPointScope] = useState<'all' | 'single' | 'range' | 'custom'>('all');
   const [pdfToPowerPointPages, setPdfToPowerPointPages] = useState<number[]>([]);
   const [pdfToPowerPointPageInput, setPdfToPowerPointPageInput] = useState<string>('');
+  const [pageSelectionErrors, setPageSelectionErrors] = useState<Record<string, string>>({});
+
+  type PageSelectionToolId = 'pdf-to-jpg' | 'pdf-to-word' | 'pdf-to-excel' | 'pdf-to-powerpoint';
+  const updatePageSelectionInput = (toolId: PageSelectionToolId, input: string) => {
+    let pages: number[] | undefined;
+    try {
+      pages = parsePdfPageSelectionInput(input, totalPages, toolId);
+      setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+    } catch (cause) {
+      setPageSelectionErrors((previous) => ({
+        ...previous,
+        [toolId]: cause instanceof Error ? cause.message : 'Invalid page selection.',
+      }));
+      pages = [];
+    }
+
+    const scope = pages === undefined ? 'all' : 'custom';
+    if (toolId === 'pdf-to-jpg') {
+      setPdfToJpgScope(scope); setPdfToJpgPages(pages || []); setPdfToJpgPageInput(input);
+    } else if (toolId === 'pdf-to-word') {
+      setPdfToWordScope(scope); setPdfToWordPages(pages || []); setPdfToWordPageInput(input);
+    } else if (toolId === 'pdf-to-excel') {
+      setPdfToExcelScope(scope); setPdfToExcelPages(pages || []); setPdfToExcelPageInput(input);
+    } else {
+      setPdfToPowerPointScope(scope); setPdfToPowerPointPages(pages || []); setPdfToPowerPointPageInput(input);
+    }
+  };
+
+  // Revalidate typed page selections whenever the PDF page count changes.
+  // Users can type a selection while the upload is still being analyzed; a
+  // temporary "page 2 is out of range" error must not remain after page count loads.
+  useEffect(() => {
+    const selections: Array<{ toolId: PageSelectionToolId; input: string }> = [
+      { toolId: 'pdf-to-jpg', input: pdfToJpgPageInput },
+      { toolId: 'pdf-to-word', input: pdfToWordPageInput },
+      { toolId: 'pdf-to-excel', input: pdfToExcelPageInput },
+      { toolId: 'pdf-to-powerpoint', input: pdfToPowerPointPageInput },
+    ];
+
+    for (const { toolId, input } of selections) {
+      if (!input.trim()) continue;
+      try {
+        const pages = parsePdfPageSelectionInput(input, totalPages, toolId);
+        setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+        const scope = pages === undefined ? 'all' : 'custom';
+        const selectedPages = pages || [];
+        if (toolId === 'pdf-to-jpg') {
+          setPdfToJpgScope(scope); setPdfToJpgPages(selectedPages);
+        } else if (toolId === 'pdf-to-word') {
+          setPdfToWordScope(scope); setPdfToWordPages(selectedPages);
+        } else if (toolId === 'pdf-to-excel') {
+          setPdfToExcelScope(scope); setPdfToExcelPages(selectedPages);
+        } else {
+          setPdfToPowerPointScope(scope); setPdfToPowerPointPages(selectedPages);
+        }
+      } catch (cause) {
+        setPageSelectionErrors((previous) => ({
+          ...previous,
+          [toolId]: cause instanceof Error ? cause.message : 'Invalid page selection.',
+        }));
+        if (toolId === 'pdf-to-jpg') setPdfToJpgPages([]);
+        else if (toolId === 'pdf-to-word') setPdfToWordPages([]);
+        else if (toolId === 'pdf-to-excel') setPdfToExcelPages([]);
+        else setPdfToPowerPointPages([]);
+      }
+    }
+  }, [
+    totalPages,
+    pdfToJpgPageInput,
+    pdfToWordPageInput,
+    pdfToExcelPageInput,
+    pdfToPowerPointPageInput,
+  ]);
+
+  const validateSuggestedPageSelection = (
+    toolId: PageSelectionToolId,
+    scope: 'all' | 'single' | 'range' | 'custom',
+    pages: number[]
+  ): boolean => {
+    if (scope === 'all') {
+      setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+      return true;
+    }
+    try {
+      resolvePdfPageSelection(pages, totalPages, toolId);
+      setPageSelectionErrors((previous) => ({ ...previous, [toolId]: '' }));
+      return true;
+    } catch (cause) {
+      setPageSelectionErrors((previous) => ({
+        ...previous,
+        [toolId]: cause instanceof Error ? cause.message : 'Invalid page selection from the instruction.',
+      }));
+      return false;
+    }
+  };
 
   if (!tool || tool.isHidden) {
     notFound();
+  }
+
+  if (tool.id === 'batch-pdf-processing') {
+    return (
+      <ToolLayout tool={tool}>
+        <div className="max-w-4xl mx-auto space-y-6">
+          <AdSlot placement="banner" className="mb-2" />
+          <BatchPdfProcessingTool />
+          <AdSlot placement="banner" className="mt-6" />
+        </div>
+      </ToolLayout>
+    );
+  }
+
+  if (tool.id === 'pdf-metadata-editor') {
+    return <ToolLayout tool={tool}><PdfMetadataEditorTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'flatten-pdf') {
+    return <ToolLayout tool={tool}><FlattenPdfTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'pdf-accessibility-checker') {
+    return <ToolLayout tool={tool}><PdfAccessibilityCheckerTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'extract-images-from-pdf') {
+    return <ToolLayout tool={tool}><ExtractImagesFromPdfTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'chat-with-pdf') {
+    return <ToolLayout tool={tool}><ChatWithPdfTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'ai-humanizer') {
+    return <ToolLayout tool={tool}><AiHumanizerTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'ai-writing-detector') {
+    return <ToolLayout tool={tool}><AiWritingDetectorTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'ai-pdf-translator') {
+    return <ToolLayout tool={tool}><AiPdfTranslatorTool /></ToolLayout>;
+  }
+
+  if (tool.id === 'secure-pdf-redaction') {
+    return <ToolLayout tool={tool}><RedactPdfTool toolId="secure-pdf-redaction" /></ToolLayout>;
   }
 
   // Dedicated security and specialized tools rendered after hooks execute
@@ -314,6 +471,11 @@ export default function UniversalToolPage() {
 
   // Handle file selection / drop
   const handleFilesSelected = async (files: File[]) => {
+    // Clear the previous document before reading a replacement. If the new
+    // selection cannot be read, stale buffers must never remain processable.
+    setSelectedFiles([]);
+    setFileBuffers([]);
+    setTotalPages(0);
     setSelectedFiles(files);
     setResultFiles(null);
     setExcelResult(null);
@@ -324,6 +486,11 @@ export default function UniversalToolPage() {
     setRepairDiagnostic(null);
     setAccurateCompressStats(null);
     setProcessingStatus('');
+    setPageSelectionErrors({});
+    setPdfToJpgScope('all'); setPdfToJpgPages([]); setPdfToJpgPageInput('all');
+    setPdfToWordScope('all'); setPdfToWordPages([]); setPdfToWordPageInput('all');
+    setPdfToExcelScope('all'); setPdfToExcelPages([]); setPdfToExcelPageInput('all');
+    setPdfToPowerPointScope('all'); setPdfToPowerPointPages([]); setPdfToPowerPointPageInput('all');
 
     try {
       const buffers = await Promise.all(files.map((f) => f.arrayBuffer()));
@@ -333,10 +500,16 @@ export default function UniversalToolPage() {
         try {
           const pdfjs = await getPdfJs();
           const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(buffers[0].slice(0)));
-          const pdfDoc = await loadingTask.promise;
-          setTotalPages(pdfDoc.numPages);
-          if (tool.id === 'organize-pdf') {
-            setOrganizeConfigs(Array.from({ length: pdfDoc.numPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 })));
+          let pdfDoc: any = null;
+          try {
+            pdfDoc = await loadingTask.promise;
+            setTotalPages(pdfDoc.numPages);
+            if (tool.id === 'organize-pdf') {
+              setOrganizeConfigs(Array.from({ length: pdfDoc.numPages }, (_, i) => ({ pageNumber: i + 1, rotation: 0 })));
+            }
+          } finally {
+            try { if (pdfDoc && typeof pdfDoc.destroy === 'function') await pdfDoc.destroy(); } catch { /* best-effort cleanup */ }
+            try { if (typeof loadingTask.destroy === 'function') await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
           }
         } catch (previewErr) {
           // If the tool is repair-pdf or file is damaged, don't crash preview initialization
@@ -399,7 +572,11 @@ export default function UniversalToolPage() {
         setTotalPages(files.length);
       }
     } catch (err) {
+      setSelectedFiles([]);
+      setFileBuffers([]);
+      setTotalPages(0);
       console.error('File read error:', err);
+      throw err;
     }
   };
 
@@ -435,9 +612,30 @@ export default function UniversalToolPage() {
         ? 'Please click one or more pages in the preview grid to remove'
         : 'Please click one or more pages in the preview grid to extract';
     }
-    if (tool.id === 'split-pdf' && splitMode === 'ranges' && !rangeInput.trim()) {
-      return 'Please enter valid page ranges (e.g. 1-5, 6-10)';
+    if (tool.id === 'split-pdf' && splitMode === 'ranges') {
+      const parsedRanges = parsePdfPageRanges(rangeInput, totalPages);
+      if (!parsedRanges.valid) return parsedRanges.error;
     }
+    if (tool.id === 'split-pdf' && splitMode === 'every-n' && (!Number.isInteger(everyN) || everyN < 1)) {
+      return 'Enter a positive whole number of pages per split part.';
+    }
+    if (tool.id === 'organize-pdf') {
+      if (organizeConfigs.length === 0) return 'Organize PDF has no pages selected. Restore at least one page before processing.';
+      if (organizeConfigs.some((cfg) =>
+        !Number.isInteger(cfg.pageNumber) ||
+        cfg.pageNumber < 1 ||
+        cfg.pageNumber > totalPages ||
+        !Number.isInteger(cfg.rotation) ||
+        cfg.rotation % 90 !== 0
+      )) {
+        return 'Organize PDF contains an invalid page number or rotation. Review the page order and use only 0°, 90°, 180°, or 270° rotations.';
+      }
+    }
+    if (pageSelectionErrors[tool.id]) return pageSelectionErrors[tool.id];
+    if (tool.id === 'pdf-to-jpg' && pdfToJpgScope !== 'all' && pdfToJpgPages.length === 0) return 'Choose at least one valid PDF page to convert.';
+    if (tool.id === 'pdf-to-word' && pdfToWordScope !== 'all' && pdfToWordPages.length === 0) return 'Choose at least one valid PDF page to convert.';
+    if (tool.id === 'pdf-to-excel' && pdfToExcelScope !== 'all' && pdfToExcelPages.length === 0) return 'Choose at least one valid PDF page to convert.';
+    if (tool.id === 'pdf-to-powerpoint' && pdfToPowerPointScope !== 'all' && pdfToPowerPointPages.length === 0) return 'Choose at least one valid PDF page to convert.';
     if (tool.id === 'pdf-forms') {
       if (xfaNotice) {
         return 'Unsupported Form Technology (Adobe XFA)';
@@ -460,18 +658,12 @@ export default function UniversalToolPage() {
   // Execution Handlers per Tool (NO Generic Fallback)
   // ----------------------------------------------------
   const handleProcessTool = async () => {
+    // All cheap input and operation-setting checks must pass before quota is charged.
     if (getDisabledReason()) return;
 
-    // Enforce signup-required setting before execution
-    const access = await assertToolExecutionAccess(tool.id);
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
-    }
-
     setIsProcessing(true);
-    setProgress(10);
-    setProcessingStatus('Preparing document processor...');
+    setProgress(5);
+    setProcessingStatus('Validating uploaded documents...');
 
     try {
       const isNonPdfInputTool = [
@@ -485,15 +677,30 @@ export default function UniversalToolPage() {
         'ocr-pdf',
       ].includes(tool.id);
 
+      // Normalize every selected file before charging a daily run. This rejects
+      // empty, oversized, malformed, or wrong-type inputs without spending quota.
       const freshBuffers = await Promise.all(
         selectedFiles.map(async (f) => {
           const norm = await normalizePdfInput(f, {
             requirePdfHeader: !isNonPdfInputTool,
             toolName: tool.name,
+            // Repair PDF must inspect the original preamble before normalization strips it.
+            preserveOriginalBytes: tool.id === 'repair-pdf',
           });
           return norm.arrayBuffer;
         })
       );
+
+      // Verify authentication, entitlement, and the per-tool daily allowance
+      // only after input and operation configuration have passed preflight.
+      const access = await assertToolExecutionAccess(tool.id);
+      if (!access.allowed) {
+        alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+        return;
+      }
+
+      setProgress(10);
+      setProcessingStatus('Preparing document processor...');
       const primaryBuf = freshBuffers[0];
       const baseName = sanitizeBaseName(selectedFiles[0]?.name || 'document');
 
@@ -518,23 +725,13 @@ export default function UniversalToolPage() {
           setProgress(40);
           setProcessingStatus('Partitioning document pages...');
           if (splitMode === 'ranges') {
-            const parts = rangeInput.split(',').map((s) => s.trim()).filter(Boolean);
-            const parsedRanges: { start: number; end: number; name: string }[] = [];
-            parts.forEach((part, idx) => {
-              if (part.includes('-')) {
-                const [s, e] = part.split('-').map((v) => parseInt(v.trim(), 10));
-                if (!isNaN(s) && !isNaN(e)) {
-                  parsedRanges.push({ start: Math.min(s, e), end: Math.max(s, e), name: `${baseName} - Part ${idx + 1} (pp ${s}-${e}).pdf` });
-                }
-              } else {
-                const p = parseInt(part, 10);
-                if (!isNaN(p)) {
-                  parsedRanges.push({ start: p, end: p, name: `${baseName} - Page ${p}.pdf` });
-                }
-              }
+            const validation = parsePdfPageRanges(rangeInput, totalPages);
+            if (!validation.valid) throw new Error(validation.error);
+            const parsedRanges: { start: number; end: number; name: string }[] = validation.ranges.map(({ start, end }, idx) => {
+              const label = start === end ? 'Page ' + start : 'Part ' + (idx + 1) + ' (pp ' + start + '-' + end + ')';
+              return { start, end, name: `${baseName} - ${label}.pdf` };
             });
-            const validRanges = parsedRanges.length > 0 ? parsedRanges : [{ start: 1, end: 1, name: `${baseName} - Part 1.pdf` }];
-            const splitParts = await splitPdfByRanges(primaryBuf, validRanges);
+            const splitParts = await splitPdfByRanges(primaryBuf, parsedRanges);
             setProgress(100);
             setResultFiles(
               splitParts.map((p) => ({
@@ -589,19 +786,22 @@ export default function UniversalToolPage() {
         case 'organize-pdf': {
           setProgress(50);
           setProcessingStatus('Reordering, rotating, and compiling pages...');
-          const configsToRun =
-            organizeConfigs.length > 0
-              ? organizeConfigs
-                .filter((cfg) => Number.isInteger(cfg.pageNumber) && cfg.pageNumber >= 1 && cfg.pageNumber <= totalPages)
-                .map((cfg) => ({
-                  pageIndex: cfg.pageNumber - 1,
-                  rotation: ((cfg.rotation % 360) + 360) % 360,
-                }))
-              : Array.from({ length: totalPages }, (_, i) => ({ pageIndex: i, rotation: 0 }));
-
-          if (configsToRun.length === 0) {
-            throw new Error('Organize PDF requires at least one page in the compiled document.');
+          if (organizeConfigs.some((cfg) =>
+            !Number.isInteger(cfg.pageNumber) ||
+            cfg.pageNumber < 1 ||
+            cfg.pageNumber > totalPages ||
+            !Number.isInteger(cfg.rotation) ||
+            cfg.rotation % 90 !== 0
+          )) {
+            throw new Error('Organize PDF contains an invalid page number or rotation. Review the page order and use only 0°, 90°, 180°, or 270° rotations.');
           }
+          if (organizeConfigs.length === 0) {
+            throw new Error('Organize PDF has no pages selected. Restore at least one page before processing.');
+          }
+          const configsToRun = organizeConfigs.map((cfg) => ({
+            pageIndex: cfg.pageNumber - 1,
+            rotation: cfg.rotation,
+          }));
 
           const organizedBytes = await organizePdfPages(primaryBuf, configsToRun);
           setProgress(100);
@@ -709,7 +909,7 @@ export default function UniversalToolPage() {
 
         // 11. PDF TO EXCEL (Real SheetJS XLSX with Repeated Grid Evidence)
         case 'pdf-to-excel': {
-          const excelOptions = pdfToExcelPages.length > 0 ? { pages: pdfToExcelPages } : undefined;
+          const excelOptions = pdfToExcelScope === 'all' ? undefined : { pages: pdfToExcelPages };
           const excelRes = await convertPdfToExcel(
             primaryBuf,
             baseName,
@@ -736,7 +936,7 @@ export default function UniversalToolPage() {
 
         // 12. PDF TO WORD (Genuine .docx Open XML)
         case 'pdf-to-word': {
-          const wordOptions = pdfToWordPages.length > 0 ? { pages: pdfToWordPages } : undefined;
+          const wordOptions = pdfToWordScope === 'all' ? undefined : { pages: pdfToWordPages };
           const wordRes = await convertPdfToWord(
             primaryBuf,
             baseName,
@@ -758,7 +958,7 @@ export default function UniversalToolPage() {
 
         // 13. PDF TO POWERPOINT (Real .pptx Slide Deck)
         case 'pdf-to-powerpoint': {
-          const pptOptions = pdfToPowerPointPages.length > 0 ? { pages: pdfToPowerPointPages } : undefined;
+          const pptOptions = pdfToPowerPointScope === 'all' ? undefined : { pages: pdfToPowerPointPages };
           const pptRes = await convertPdfToPowerPoint(
             primaryBuf,
             baseName,
@@ -911,7 +1111,7 @@ export default function UniversalToolPage() {
           const formatMime = pdfToJpgFormat === 'png' ? 'image/png' : 'image/jpeg';
           const ext = pdfToJpgFormat === 'png' ? 'png' : 'jpg';
           setProcessingStatus(`Rendering pages to ${pdfToJpgScale}x ${pdfToJpgFormat.toUpperCase()} images...`);
-          const pagesToRender = pdfToJpgPages.length > 0 ? pdfToJpgPages : undefined;
+          const pagesToRender = pdfToJpgScope === 'all' ? undefined : pdfToJpgPages;
           const images = await pdfToImages(
             primaryBuf,
             {
@@ -974,21 +1174,17 @@ export default function UniversalToolPage() {
           break;
         }
 
-        // 26. SCAN TO PDF (Compile camera / scanner images into PDF)
+        // 26. SCAN TO PDF (Compile an ordered mix of captured images and PDFs)
         case 'scan-to-pdf': {
-          setProgress(40);
-          setProcessingStatus('Converting scan captures into PDF document...');
-          const isAllImages = selectedFiles.every((f) =>
-            f.type.startsWith('image/') || /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i.test(f.name)
+          setProgress(10);
+          setProcessingStatus('Converting image captures and validating PDF inputs in selection order...');
+          const resultBytes = await compileScanFilesToPdf(
+            selectedFiles.map((file, index) => ({
+              buffer: freshBuffers[index],
+              name: file.name,
+              type: file.type,
+            }))
           );
-          let resultBytes: Uint8Array;
-          if (isAllImages) {
-            resultBytes = await imagesToPdf(selectedFiles, (cur, tot) => {
-              setProgress(Math.round(20 + (cur / tot) * 75));
-            });
-          } else {
-            resultBytes = await mergePdfs(freshBuffers);
-          }
           setProgress(100);
           setResultFiles([
             {
@@ -1044,8 +1240,9 @@ export default function UniversalToolPage() {
           <PdfDropzone
             multiple={tool.id === 'merge-pdf' || tool.id === 'jpg-to-pdf' || tool.id === 'scan-to-pdf'}
             accept={tool.supportedInputTypes.join(',')}
-            title={`Select or drop ${tool.supportedInputTypes.includes('.pdf') ? 'PDF document' : 'files'}`}
+            title={tool.id === 'ocr-pdf' ? 'Select or drop a PDF or image' : `Select or drop ${tool.supportedInputTypes.includes('.pdf') ? 'PDF document' : 'files'}`}
             subtitle={`Choose files from your device to begin ${tool.name.toLowerCase()}`}
+            supportedFormats={tool.supportedInputTypes.join(', ').toUpperCase() + ' · Supported file types'}
             onFilesSelected={handleFilesSelected}
           />
         ) : (
@@ -1548,7 +1745,7 @@ export default function UniversalToolPage() {
                 <ToolInstructionBar
                   toolId="compress-pdf"
                   totalPages={totalPages}
-                  onApplyCompressConfig={(cfg) => setCompressLevel(cfg.level)}
+                  onApplyCompressConfig={(cfg) => setCompressLevel(cfg.level === 'low' ? 'low' : 'balanced')}
                 />
 
                 <div className="space-y-3">
@@ -1558,9 +1755,8 @@ export default function UniversalToolPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     {[
-                      { id: 'low', label: 'Gentle', desc: 'Preserves max DPI, compacts streams' },
-                      { id: 'balanced', label: 'Balanced (Standard)', desc: 'Optimizes object tables & streams' },
-                      { id: 'strong', label: 'High Compaction', desc: 'Maximum object stream compaction' },
+                      { id: 'low', label: 'Standard serialization', desc: 'Prioritizes broad PDF reader compatibility' },
+                      { id: 'balanced', label: 'Object-stream compaction', desc: 'Uses lossless PDF object streams for a more compact structure' },
                     ].map((lvl) => (
                       <button
                         key={lvl.id}
@@ -1580,7 +1776,7 @@ export default function UniversalToolPage() {
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
                     <p className="font-semibold text-ink">Engine Technical Capability Note:</p>
                     <p>
-                      Compression performs structural object stream compaction and cross-reference table optimization. Balanced and High Compaction currently execute identical stream optimization. Raster image DPI is not downsampled.
+                      This is lossless structural re-serialization, not image recompression. It does not downsample embedded images, so a PDF may become smaller, stay the same size, or grow. The output report shows the measured byte difference.
                     </p>
                   </div>
                 </div>
@@ -1594,6 +1790,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-jpg"
                   totalPages={totalPages}
                   onApplyPdfToImagesConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-jpg', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToJpgScope(cfg.pageScope);
                     setPdfToJpgPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1612,7 +1809,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Pages to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                        {pdfToJpgScope === 'all'
                           ? `All ${totalPages} pages`
                           : `${pdfToJpgPages.length} of ${totalPages} page(s) selected`}
                       </span>
@@ -1622,10 +1819,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToJpgScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-jpg': '' }));
                           setPdfToJpgPages([]);
                           setPdfToJpgPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgScope === 'all' || pdfToJpgPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToJpgScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1635,39 +1833,12 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToJpgPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToJpgPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToJpgScope('all');
-                            setPdfToJpgPages([]);
-                          } else {
-                            setPdfToJpgScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToJpgPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-jpg', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-jpg'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-jpg']}</p>}
                   </div>
 
                   {/* 2. Viewport Scale / Resolution Presets */}
@@ -1732,6 +1903,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-word"
                   totalPages={totalPages}
                   onApplyPdfToWordConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-word', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToWordScope(cfg.pageScope);
                     setPdfToWordPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1741,6 +1913,7 @@ export default function UniversalToolPage() {
                     }
                   }}
                   onApplySelectedPages={(pages) => {
+                    if (!validateSuggestedPageSelection('pdf-to-word', 'custom', pages)) return;
                     setPdfToWordScope('custom');
                     setPdfToWordPages(pages);
                     setPdfToWordPageInput(pages.join(', '));
@@ -1752,7 +1925,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Pages to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                        {pdfToWordScope === 'all'
                           ? `All ${totalPages} pages`
                           : `${pdfToWordPages.length} of ${totalPages} page(s) selected`}
                       </span>
@@ -1762,10 +1935,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToWordScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-word': '' }));
                           setPdfToWordPages([]);
                           setPdfToWordPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'all' || pdfToWordPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToWordScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1776,6 +1950,7 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToWordScope('single');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-word': '' }));
                           setPdfToWordPages([1]);
                           setPdfToWordPageInput('1');
                         }}
@@ -1789,39 +1964,12 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToWordPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToWordPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToWordScope('all');
-                            setPdfToWordPages([]);
-                          } else {
-                            setPdfToWordScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToWordPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-word', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-word'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-word']}</p>}
                   </div>
 
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
@@ -1841,6 +1989,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-excel"
                   totalPages={totalPages}
                   onApplyPdfToExcelConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-excel', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToExcelScope(cfg.pageScope);
                     setPdfToExcelPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1850,6 +1999,7 @@ export default function UniversalToolPage() {
                     }
                   }}
                   onApplySelectedPages={(pages) => {
+                    if (!validateSuggestedPageSelection('pdf-to-excel', 'custom', pages)) return;
                     setPdfToExcelScope('custom');
                     setPdfToExcelPages(pages);
                     setPdfToExcelPageInput(pages.join(', '));
@@ -1861,7 +2011,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Pages to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                        {pdfToExcelScope === 'all'
                           ? `All ${totalPages} pages`
                           : `${pdfToExcelPages.length} of ${totalPages} page(s) selected`}
                       </span>
@@ -1871,10 +2021,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToExcelScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-excel': '' }));
                           setPdfToExcelPages([]);
                           setPdfToExcelPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'all' || pdfToExcelPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToExcelScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1885,6 +2036,7 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToExcelScope('single');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-excel': '' }));
                           setPdfToExcelPages([1]);
                           setPdfToExcelPageInput('1');
                         }}
@@ -1898,39 +2050,12 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToExcelPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToExcelPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToExcelScope('all');
-                            setPdfToExcelPages([]);
-                          } else {
-                            setPdfToExcelScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToExcelPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-excel', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-excel'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-excel']}</p>}
                   </div>
 
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
@@ -1950,6 +2075,7 @@ export default function UniversalToolPage() {
                   toolId="pdf-to-powerpoint"
                   totalPages={totalPages}
                   onApplyPdfToPowerPointConfig={(cfg) => {
+                    if (!validateSuggestedPageSelection('pdf-to-powerpoint', cfg.pageScope, cfg.selectedPages)) return;
                     setPdfToPowerPointScope(cfg.pageScope);
                     setPdfToPowerPointPages(cfg.selectedPages);
                     if (cfg.pageScope === 'all') {
@@ -1959,6 +2085,7 @@ export default function UniversalToolPage() {
                     }
                   }}
                   onApplySelectedPages={(pages) => {
+                    if (!validateSuggestedPageSelection('pdf-to-powerpoint', 'custom', pages)) return;
                     setPdfToPowerPointScope('custom');
                     setPdfToPowerPointPages(pages);
                     setPdfToPowerPointPageInput(pages.join(', '));
@@ -1970,7 +2097,7 @@ export default function UniversalToolPage() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-ink">Slides to Convert</label>
                       <span className="text-[11px] text-muted">
-                        {pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                        {pdfToPowerPointScope === 'all'
                           ? `All ${totalPages} slides`
                           : `${pdfToPowerPointPages.length} of ${totalPages} slide(s) selected`}
                       </span>
@@ -1980,10 +2107,11 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToPowerPointScope('all');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-powerpoint': '' }));
                           setPdfToPowerPointPages([]);
                           setPdfToPowerPointPageInput('all');
                         }}
-                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'all' || pdfToPowerPointPages.length === 0
+                        className={`px-3 py-2 rounded-md text-xs font-bold transition-all ${pdfToPowerPointScope === 'all'
                           ? 'bg-brand text-white shadow-sm'
                           : 'bg-paper text-ink border border-border'
                           }`}
@@ -1994,6 +2122,7 @@ export default function UniversalToolPage() {
                         type="button"
                         onClick={() => {
                           setPdfToPowerPointScope('single');
+                          setPageSelectionErrors((previous) => ({ ...previous, 'pdf-to-powerpoint': '' }));
                           setPdfToPowerPointPages([1]);
                           setPdfToPowerPointPageInput('1');
                         }}
@@ -2007,39 +2136,12 @@ export default function UniversalToolPage() {
                       <input
                         type="text"
                         value={pdfToPowerPointPageInput}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPdfToPowerPointPageInput(val);
-                          if (!val.trim() || val.trim().toLowerCase() === 'all') {
-                            setPdfToPowerPointScope('all');
-                            setPdfToPowerPointPages([]);
-                          } else {
-                            setPdfToPowerPointScope('custom');
-                            const nums: number[] = [];
-                            val.split(',').forEach((part) => {
-                              const trimmed = part.trim();
-                              if (trimmed.includes('-')) {
-                                const [s, end] = trimmed.split('-').map((n) => parseInt(n.trim(), 10));
-                                if (!isNaN(s) && !isNaN(end) && s <= end) {
-                                  for (let p = Math.max(1, s); p <= Math.min(totalPages, end); p++) {
-                                    if (!nums.includes(p)) nums.push(p);
-                                  }
-                                }
-                              } else {
-                                const n = parseInt(trimmed, 10);
-                                if (!isNaN(n) && n >= 1 && n <= totalPages && !nums.includes(n)) {
-                                  nums.push(n);
-                                }
-                              }
-                            });
-                            nums.sort((a, b) => a - b);
-                            setPdfToPowerPointPages(nums);
-                          }
-                        }}
+                        onChange={(e) => updatePageSelectionInput('pdf-to-powerpoint', e.target.value)}
                         placeholder="e.g. 1, 3-5 or 'all'"
                         className="flex-1 px-3 py-2 rounded-md border border-border text-xs bg-surface text-ink font-mono"
                       />
                     </div>
+                    {pageSelectionErrors['pdf-to-powerpoint'] && <p role="alert" className="text-xs text-red-600">{pageSelectionErrors['pdf-to-powerpoint']}</p>}
                   </div>
 
                   <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-[11px] text-muted space-y-1">
@@ -2124,14 +2226,34 @@ export default function UniversalToolPage() {
                             <input
                               type="checkbox"
                               checked={Boolean(formValues[f.name])}
+                              disabled={f.isReadOnly}
                               onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.checked })}
                               className="rounded border-border text-brand focus:ring-brand w-4 h-4"
                             />
                             <span className="text-xs text-ink">Checked</span>
                           </label>
+                        ) : f.type === 'radio' && f.options && f.options.length > 0 ? (
+                          <fieldset className="space-y-2" disabled={f.isReadOnly}>
+                            <legend className="sr-only">{f.name} choices</legend>
+                            {f.options.map((option, optionIndex) => (
+                              <label key={optionIndex} className="flex items-center gap-2 cursor-pointer text-xs text-ink">
+                                <input
+                                  type="radio"
+                                  name={'pdf-form-' + f.name}
+                                  value={option}
+                                  checked={String(formValues[f.name] || '') === option}
+                                  disabled={f.isReadOnly}
+                                  onChange={() => setFormValues({ ...formValues, [f.name]: option })}
+                                  className="h-4 w-4 border-border text-brand focus:ring-brand"
+                                />
+                                <span>{option}</span>
+                              </label>
+                            ))}
+                          </fieldset>
                         ) : f.type === 'dropdown' && f.options && f.options.length > 0 ? (
                           <select
                             value={String(formValues[f.name] || '')}
+                            disabled={f.isReadOnly}
                             onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.value })}
                             className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-xs font-medium text-ink"
                           >
@@ -2145,6 +2267,7 @@ export default function UniversalToolPage() {
                           <input
                             type="text"
                             value={String(formValues[f.name] || '')}
+                            disabled={f.isReadOnly}
                             onChange={(e) => setFormValues({ ...formValues, [f.name]: e.target.value })}
                             className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-xs text-ink"
                           />
@@ -2163,10 +2286,10 @@ export default function UniversalToolPage() {
               <div className="p-5 rounded-md bg-surface border border-border shadow-sm space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                   <label className="text-xs font-semibold text-ink block">
-                    Target Language (25 Languages Matrix)
+                    Target language (local glossary support)
                   </label>
                   <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                    Tiered: EN Primary • AMH Beta • ORM/TIR Experimental
+                    Amharic glossary beta • other target languages are not enabled locally
                   </span>
                 </div>
                 <select
@@ -2174,7 +2297,7 @@ export default function UniversalToolPage() {
                   onChange={(e) => setTargetLang(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-md border border-border bg-surface text-sm font-semibold text-ink focus:ring-2 focus:ring-brand"
                 >
-                  {SUPPORTED_LANGUAGES_MATRIX.map((lang) => (
+                  {SUPPORTED_LANGUAGES_MATRIX.filter((lang) => lang.isLocallySupported).map((lang) => (
                     <option key={lang.code} value={lang.code}>
                       {lang.name} — {lang.nativeName} [{lang.statusTier}] {lang.isLocallySupported ? '✓ (Locally Supported)' : '• (Requires External Provider)'}
                     </option>
@@ -2296,7 +2419,7 @@ export default function UniversalToolPage() {
                   <span>Repair PDF (Beta) — Structural Diagnostic Advisory</span>
                 </div>
                 <p className="text-[11px] text-muted leading-relaxed">
-                  Diagnoses and repairs damaged PDF structures (cross-reference tables, trailers). Handles supported structural fixes; cannot restore completely destroyed or zero-byte streams.
+                  Checks whether PDF parsers can read the file and creates a normalized copy when possible. It can remove leading junk bytes or restore a missing EOF marker; it cannot rebuild damaged cross-reference tables or recover lost page streams.
                 </p>
               </div>
             )}
@@ -2500,7 +2623,7 @@ export default function UniversalToolPage() {
                   <div
                     className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${repairDiagnostic.status === 'Healthy' || repairDiagnostic.status === 'Repaired'
                       ? 'bg-emerald-50 text-emerald-600'
-                      : repairDiagnostic.status === 'Partially Recovered'
+                      : repairDiagnostic.status === 'Partially Recovered' || repairDiagnostic.status === 'Parsed, Not Verified'
                         ? 'bg-amber-50 text-amber-600'
                         : 'bg-rose-50 text-rose-600'
                       }`}
@@ -2512,7 +2635,7 @@ export default function UniversalToolPage() {
                       Diagnostic Result: {repairDiagnostic.status}
                     </h3>
                     <span className="text-xs text-muted">
-                      {repairDiagnostic.recoveredPages} page(s) recovered • {repairDiagnostic.failedPages} failed
+                      {repairDiagnostic.recoveredPages} page(s) parsed/recovered • {repairDiagnostic.failedPages} failed • {repairDiagnostic.dualParserVerified ? 'Dual-parser verified' : 'Not dual-parser verified'}
                     </span>
                   </div>
                 </div>
@@ -2572,7 +2695,7 @@ export default function UniversalToolPage() {
               <div className="p-6 md:p-8 rounded-md bg-surface border border-emerald-200 dark:border-emerald-800 shadow-subtle space-y-4 text-left animate-in fade-in duration-200">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border">
                   <div>
-                    <h3 className="text-base font-bold text-ink">Searchable PDF & Transcript Ready</h3>
+                    <h3 className="text-base font-bold text-ink">{ocrResult.verifiedSearchable ? 'Searchable OCR PDF & Transcript Ready' : 'OCR PDF & UTF-8 Transcript Ready — PDF search layer not fully verified'}</h3>
                     <span className="text-xs text-muted">
                       {ocrResult.totalPages} pages processed • {ocrResult.recognizedCharCount} characters recognized
                     </span>
@@ -2593,9 +2716,9 @@ export default function UniversalToolPage() {
                     />
                     <AnimatedDownloadButton
                       compact
-                      label="Download Searchable PDF"
+                      label={ocrResult.verifiedSearchable ? 'Download Searchable PDF' : 'Download OCR PDF (search limits apply)'}
                       successLabel="Started"
-                      ariaLabel={`Download searchable OCR PDF ${ocrResult.filename}`}
+                      ariaLabel={`Download OCR PDF ${ocrResult.filename}; full searchability: ${ocrResult.verifiedSearchable ? 'verified' : 'not verified'}`}
                       disabled={!ocrResult.bytes}
                       onDownload={() => {
                         if (ocrResult.bytes) {
@@ -2722,6 +2845,16 @@ export default function UniversalToolPage() {
                   </div>
                 </div>
 
+                <div className="rounded-md border border-border bg-paper px-3 py-2 text-xs text-muted">
+                  <p className="font-semibold text-ink">Extraction coverage</p>
+                  <p>{aiSummary.progressMessage}</p>
+                  {(aiSummary.pagesFailed > 0 || aiSummary.pagesWithoutText > 0) && (
+                    <p className="mt-1 text-amber-800 dark:text-amber-300">
+                      This summary is based only on pages with successfully extracted selectable text. Check the source PDF for blank, scanned, or unreadable pages.
+                    </p>
+                  )}
+                </div>
+
                 <div className="space-y-4">
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-1">Executive Overview</h4>
@@ -2790,17 +2923,17 @@ export default function UniversalToolPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
                   <div>
                     <h3 className="text-base font-bold text-ink">
-                      Document Translation ({translationResult.targetLang})
+                      Glossary-Based Text Review ({translationResult.targetLang})
                     </h3>
                     <span className="text-xs text-muted">{translationResult.engineLabel}</span>
                   </div>
-                  {translationResult.isSupported && (
+                  {translationResult.translatedText && (
                     <div className="flex gap-2">
                       <AnimatedDownloadButton
                         compact
-                        label="Download .txt"
+                        label="Download text review"
                         successLabel="Started"
-                        ariaLabel={`Download translated ${translationResult.targetLang} text`}
+                        ariaLabel={`Download glossary text review for ${translationResult.targetLang}`}
                         onDownload={() => {
                           const cleanBase = sanitizeBaseName(selectedFiles[0]?.name || 'Document');
                           downloadFile(
@@ -2824,7 +2957,11 @@ export default function UniversalToolPage() {
                   )}
                 </div>
 
-                {translationResult.isSupported ? (
+                <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  This is a local terminology glossary, not full-sentence machine translation. Only matched terms are substituted. Original English, blank/scanned pages, and pages with extraction failures are explicitly marked; review the source PDF before relying on this text.
+                </p>
+
+                {translationResult.translatedText ? (
                   <textarea
                     readOnly
                     value={translationResult.translatedText}
@@ -2833,7 +2970,7 @@ export default function UniversalToolPage() {
                   />
                 ) : (
                   <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-2">
-                    <p className="font-bold">Notice: Translation Unavailable Locally</p>
+                    <p className="font-bold">No text could be exported from the analyzed pages</p>
                     <p>{translationResult.unsupportedMessage}</p>
                   </div>
                 )}

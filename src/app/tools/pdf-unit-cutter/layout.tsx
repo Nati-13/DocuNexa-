@@ -6,6 +6,7 @@ const seo = getToolSeoData('pdf-unit-cutter');
 export const metadata: Metadata = {
   title: seo.title,
   description: seo.description,
+  keywords: seo.keywords,
   alternates: {
     canonical: seo.canonicalUrl,
   },

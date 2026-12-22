@@ -1,5 +1,6 @@
 import { getCurrentProfile, hasUserAcceptedCurrentTerms } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,10 +34,19 @@ export async function GET(req: Request) {
         created_at: profile.created_at,
       },
     }, { status: 200 }, requestId);
-  } catch (err: any) {
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'AUTH_PROFILE_READ_FAILED',
+      message: 'The authenticated profile response could not be completed.',
+      route: '/api/auth/me',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
-      { authenticated: false, user: null, error: err.message },
-      { status: 500 },
+      { authenticated: false, user: null, error: 'Authentication service is temporarily unavailable. Please try again.' },
+      { status: 503 },
       requestId
     );
   }

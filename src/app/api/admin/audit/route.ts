@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('audit.view');
     const admin = createAdminSupabaseClient();
 
     const searchParams = req.nextUrl.searchParams;
@@ -39,7 +40,16 @@ export async function GET(req: NextRequest) {
 
     const { data: logs, count: totalCount, error } = await query;
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_AUDIT_QUERY_FAILED',
+        message: 'The Admin audit-log database query failed.',
+        route: '/api/admin/audit',
+        requestId,
+        details: { databaseCode: error.code || 'AUDIT_QUERY_FAILED' },
+      });
+      return secureJsonResponse({ error: 'Unable to load audit logs.' }, { status: 503 }, requestId);
     }
 
     return NextResponse.json({
@@ -54,9 +64,20 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: any) {
     const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error fetching audit logs' },
-      { status: s }
+    if (s !== 401 && s !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_AUDIT_REQUEST_FAILED',
+        message: 'The Admin audit-log endpoint failed unexpectedly.',
+        route: '/api/admin/audit',
+        requestId,
+      });
+    }
+    return secureJsonResponse(
+      { error: s === 401 || s === 403 ? (err.message || 'Access denied.') : 'Unable to load audit logs.' },
+      { status: s },
+      requestId
     );
   }
 }

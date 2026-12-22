@@ -1,5 +1,6 @@
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { completePasswordReset } from '@/lib/auth/passwordReset';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export async function POST(req: Request) {
   const { errorResponse, requestId } = await guardApiRequest(req, {
@@ -22,9 +23,12 @@ export async function POST(req: Request) {
       return secureJsonResponse({ error: 'Malformed request JSON.' }, { status: 400 }, requestId);
     }
 
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return secureJsonResponse({ error: 'Invalid password reset request.' }, { status: 400 }, requestId);
+    }
     const { email, resetToken, newPassword, confirmPassword } = body;
 
-    if (!email || !resetToken || !newPassword) {
+    if (typeof email !== 'string' || typeof resetToken !== 'string' || typeof newPassword !== 'string' || !email || !resetToken || !newPassword) {
       return secureJsonResponse({ error: 'Missing required reset parameters.' }, { status: 400 }, requestId);
     }
 
@@ -34,7 +38,7 @@ export async function POST(req: Request) {
 
     const result = await completePasswordReset(email, resetToken, newPassword);
     if (!result.success) {
-      return secureJsonResponse({ error: result.error || 'Password reset failed.' }, { status: 400 }, requestId);
+      return secureJsonResponse({ error: result.error || 'Password reset failed.' }, { status: result.statusCode || 400 }, requestId);
     }
 
     return secureJsonResponse(
@@ -42,10 +46,19 @@ export async function POST(req: Request) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'PASSWORD_RESET_COMPLETE_HANDLER_FAILED',
+      message: 'The password reset completion handler failed unexpectedly.',
+      route: '/api/auth/reset-password/confirm',
+      requestId,
+      details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+    });
     return secureJsonResponse(
-      { error: err.message || 'Error completing password reset.' },
-      { status: 500 },
+      { error: 'Password reset is temporarily unavailable. Please try again.' },
+      { status: 503 },
       requestId
     );
   }

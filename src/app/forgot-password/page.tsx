@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Forgot Password | DocuNexa',
   description: 'Recover your DocuNexa account password using a secure 6-character recovery code.',
+  alternates: { canonical: 'https://docunexa.pro.et/forgot-password' },
   robots: {
     index: false,
     follow: false,

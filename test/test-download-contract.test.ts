@@ -52,7 +52,7 @@ import {
   redactPdfAreas,
   comparePdfs,
 } from '../src/lib/pdfEngine';
-import { createZipBundle } from '../src/lib/cutter';
+import { createZipBundle, saveFilesToDirectory } from '../src/lib/cutter';
 
 // ============================================================================
 // CONTRACT ASSERTION HELPERS
@@ -410,6 +410,82 @@ async function runDownloadContractAudit() {
   const zipBlob = await createZipBundle([{ filename: 'test.pdf', bytes: pdfBytes }]);
   const zipBuf = await zipBlob.arrayBuffer();
   const zipBytes = new Uint8Array(zipBuf as ArrayBuffer);
+
+  // Mixed-format bundles must retain each file's native extension and exact bytes.
+  const mixedZipBlob = await createZipBundle([
+    { filename: 'cover.PNG', bytes: VALID_PNG_BYTES },
+    { filename: 'notes.md', bytes: mdBytes },
+    { filename: 'report.pdf', bytes: pdfBytes },
+    { filename: 'COVER.png', bytes: VALID_PNG_BYTES },
+  ]);
+  const mixedZip = await JSZip.loadAsync(await mixedZipBlob.arrayBuffer());
+  const mixedZipNames = Object.keys(mixedZip.files).filter((name) => !mixedZip.files[name].dir).sort();
+  assert(
+    'Mixed-format ZIP preserves original file extensions and deduplicates case-insensitively',
+    JSON.stringify(mixedZipNames) === JSON.stringify(['COVER (1).png', 'cover.png', 'notes.md', 'report.pdf'].sort()),
+    mixedZipNames.join(', ')
+  );
+  const zippedPng = await mixedZip.file('cover.png')!.async('uint8array');
+  const zippedMarkdown = await mixedZip.file('notes.md')!.async('uint8array');
+  const zippedPdf = await mixedZip.file('report.pdf')!.async('uint8array');
+  assert('Mixed-format ZIP preserves PNG bytes', Buffer.from(zippedPng).equals(Buffer.from(VALID_PNG_BYTES)));
+  assert('Mixed-format ZIP preserves Markdown bytes', Buffer.from(zippedMarkdown).equals(Buffer.from(mdBytes)));
+  assert('Mixed-format ZIP preserves PDF bytes', Buffer.from(zippedPdf).equals(Buffer.from(pdfBytes)));
+
+  // Exercise the File System Access export path with a deterministic in-memory directory handle.
+  const priorWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const savedFolderFiles = new Map<string, Uint8Array>();
+  const fakeDirectoryHandle = {
+    async getFileHandle(filename: string, options?: { create?: boolean }) {
+      if (!savedFolderFiles.has(filename) && !options?.create) {
+        throw new Error('File does not exist.');
+      }
+      return {
+        async createWritable() {
+          return {
+            async write(value: Uint8Array) { savedFolderFiles.set(filename, value.slice()); },
+            async close() {},
+          };
+        },
+      };
+    },
+  };
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { showDirectoryPicker: async () => fakeDirectoryHandle },
+  });
+  try {
+    const folderResult = await saveFilesToDirectory([
+      { filename: 'cover.PNG', bytes: VALID_PNG_BYTES },
+      { filename: 'notes.md', bytes: mdBytes },
+      { filename: 'report.pdf', bytes: pdfBytes },
+    ]);
+    const folderNames = [...savedFolderFiles.keys()].sort();
+    assert(
+      'Save-to-folder preserves mixed native extensions',
+      folderResult.savedCount === 3 &&
+        JSON.stringify(folderNames) === JSON.stringify(['cover.png', 'notes.md', 'report.pdf'].sort()),
+      folderNames.join(', ')
+    );
+    assert(
+      'Save-to-folder preserves PNG bytes',
+      Buffer.from(savedFolderFiles.get('cover.png') || []).equals(Buffer.from(VALID_PNG_BYTES))
+    );
+    assert(
+      'Save-to-folder preserves Markdown bytes',
+      Buffer.from(savedFolderFiles.get('notes.md') || []).equals(Buffer.from(mdBytes))
+    );
+    assert(
+      'Save-to-folder preserves PDF bytes',
+      Buffer.from(savedFolderFiles.get('report.pdf') || []).equals(Buffer.from(pdfBytes))
+    );
+  } finally {
+    if (priorWindowDescriptor) {
+      Object.defineProperty(globalThis, 'window', priorWindowDescriptor);
+    } else {
+      delete (globalThis as any).window;
+    }
+  }
 
   // Test detection from byte signatures
   assert('Detect PDF from bytes', detectFormatFromBytes(pdfBytes) === 'pdf');
@@ -815,16 +891,18 @@ async function runDownloadContractAudit() {
     bytes: redactedBytes,
   });
 
-  // 26. PDF/A
-  const pdfaRes = await preparePdfA(pdfBuf, 'archive-record.pdf');
-  await auditToolOutput({
-    toolNumber: 26,
-    toolId: 'pdf-to-pdfa',
-    toolName: 'PDF to PDF/A',
-    advertisedFormat: 'pdf',
-    rawFilename: pdfaRes.filename,
-    bytes: pdfaRes.bytes,
-  });
+  // 26. PDF/A: unembedded Helvetica must be withheld by the conformance preflight.
+  let pdfaCandidateWithheld = false;
+  try {
+    await preparePdfA(pdfBuf, 'archive-record.pdf');
+  } catch (cause: any) {
+    pdfaCandidateWithheld = /PDF\/A-2b preflight did not pass.*unembedded font/i.test(String(cause?.message || cause));
+  }
+  assert(
+    '[Tool 26/34: pdf-to-pdfa] Rejects non-conforming source',
+    pdfaCandidateWithheld,
+    'Unembedded Helvetica is rejected; no false archival download is released.'
+  );
 
   // 27. Compare PDF (Outputs .md report)
   const compareRes = await comparePdfs(pdfBuf, 'docA.pdf', pdfBuf, 'docB.pdf');
@@ -870,16 +948,18 @@ async function runDownloadContractAudit() {
     bytes: pdfToWordRes.bytes,
   });
 
-  // 31. PDF to PowerPoint (.pptx)
-  const pdfToPptRes = await convertPdfToPowerPoint(pdfBuf, 'grade-10-history.pptx.pdf');
-  await auditToolOutput({
-    toolNumber: 31,
-    toolId: 'pdf-to-powerpoint',
-    toolName: 'PDF to PowerPoint',
-    advertisedFormat: 'pptx',
-    rawFilename: pdfToPptRes.filename,
-    bytes: pdfToPptRes.bytes,
-  });
+  // 31. PDF to PowerPoint: Node must refuse browser-only canvas rendering.
+  let pptxBrowserGuardPassed = false;
+  try {
+    await convertPdfToPowerPoint(pdfBuf, 'grade-10-history.pptx.pdf');
+  } catch (cause: any) {
+    pptxBrowserGuardPassed = /requires a browser with canvas support/i.test(String(cause?.message || cause));
+  }
+  assert(
+    '[Tool 31/34: pdf-to-powerpoint] Enforces browser rendering boundary',
+    pptxBrowserGuardPassed,
+    'Node refuses to fabricate a deck; Chromium acceptance validates the real PPTX output.'
+  );
 
   // 32. PDF to Excel (.xlsx)
   const tablePdfBuf = await createTablePdf();

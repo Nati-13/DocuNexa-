@@ -18,6 +18,7 @@ import {
 export default function AdminAuditLogPage() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [actionFilter, setActionFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -25,6 +26,7 @@ export default function AdminAuditLogPage() {
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
       const params = new URLSearchParams({
         page: page.toString(),
@@ -33,13 +35,13 @@ export default function AdminAuditLogPage() {
       if (actionFilter !== 'all') params.set('action', actionFilter);
 
       const res = await fetch(`/api/admin/audit?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load audit logs');
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load audit logs. Please retry.');
       setLogs(data.logs || []);
       setTotalPages(data.pagination?.totalPages || 1);
       setTotalCount(data.pagination?.total || 0);
-    } catch {
-      // Error
+    } catch (error: any) {
+      setListError(error?.message || 'Unable to load audit logs. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -134,7 +136,18 @@ export default function AdminAuditLogPage() {
 
       {/* Logs Table */}
       <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
-        {loading ? (
+        {listError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{listError}</p>
+            <button
+              type="button"
+              onClick={() => fetchLogs()}
+              className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper"
+            >
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center space-y-2">
             <Loader2 className="animate-spin text-brand mx-auto" size={24} />
             <p className="text-xs text-muted">Loading audit history...</p>

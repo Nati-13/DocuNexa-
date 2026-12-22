@@ -13,6 +13,8 @@
  */
 
 import assert from 'assert';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { sanitizeReturnTo, SAFE_REDIRECT_FALLBACK } from '../src/lib/security/redirect';
 
 console.log('================================================================');
@@ -240,6 +242,65 @@ async function runTests() {
       'Successfully preserved checkout plans, coupons, tool settings, and URL hashes');
   } catch (err: any) {
     record(9, 'Query parameters, filters, and URL fragments preserved', false, err.message);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 10: Untrusted auth callback-style return targets are rejected by the shared sanitizer
+  try {
+    const hostileTargets = [
+      'https://attacker.example/phish',
+      '//attacker.example/capture',
+      '/%2f/attacker.example',
+      'javascript:alert(1)',
+      '@attacker.example',
+    ];
+    for (const target of hostileTargets) {
+      assert.strictEqual(
+        sanitizeReturnTo(target, '/choose-plan'),
+        '/choose-plan',
+        'Untrusted callback-style return target must resolve only to the safe local fallback: ' + target,
+      );
+    }
+
+    record(
+      10,
+      'Untrusted authentication return targets are sanitized',
+      true,
+      'The shared redirect sanitizer rejects absolute, protocol-relative, encoded-slash, and pseudo-protocol targets.',
+    );
+  } catch (err: any) {
+    record(10, 'Untrusted authentication return targets are sanitized', false, err.message);
+  }
+
+  // Test 11: Updated-terms redirects are sanitized at every boundary
+  // ---------------------------------------------------------------------------
+  try {
+    const acceptTermsPage = readFileSync(
+      resolve(process.cwd(), 'src/app/accept-terms/page.tsx'),
+      'utf8',
+    );
+    const acceptTermsForm = readFileSync(
+      resolve(process.cwd(), 'src/app/accept-terms/AcceptTermsForm.tsx'),
+      'utf8',
+    );
+    const acceptTermsApi = readFileSync(
+      resolve(process.cwd(), 'src/app/api/auth/accept-terms/route.ts'),
+      'utf8',
+    );
+
+    assert.match(acceptTermsPage, /sanitizeReturnTo\(redirectUrl, '\/account'\)/);
+    assert.match(acceptTermsForm, /sanitizeReturnTo\(searchParams\.get\('redirect'\), '\/account'\)/);
+    assert.match(acceptTermsApi, /sanitizeReturnTo\(/);
+    assert.doesNotMatch(acceptTermsApi, /body\.redirect\.startsWith\('\/'\)/);
+
+    record(
+      11,
+      'Updated-terms redirects are sanitized at each layer',
+      true,
+      'Server page, client form, and API all use the shared safe internal redirect sanitizer',
+    );
+  } catch (err: any) {
+    record(11, 'Updated-terms redirects are sanitized at each layer', false, err.message);
   }
 
   console.log('----------------------------------------------------------------');

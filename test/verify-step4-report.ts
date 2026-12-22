@@ -71,25 +71,24 @@ async function runAudit() {
     });
   }
 
-  // 2. PDF → PowerPoint
+  // 2. PDF → PowerPoint is browser-only; verify the Node guard here.
   {
-    const res = await convertPdfToPowerPoint(samplePdfBuf, 'grade-10-history.pdf');
-    const contract = createDownloadContract(res.bytes, res.filename, 'pptx');
-
-    // Verify PPTX container
-    const zipParsed = await JSZip.loadAsync(res.bytes);
-    const parseOk = zipParsed.file('ppt/presentation.xml') || zipParsed.file('[Content_Types].xml') ? 'Valid OpenXML Presentation' : 'Invalid ZIP';
-
+    let guardPassed = false;
+    try {
+      await convertPdfToPowerPoint(samplePdfBuf, 'grade-10-history.pdf');
+    } catch (cause: any) {
+      guardPassed = /requires a browser with canvas support/i.test(String(cause?.message || cause));
+    }
     rows.push({
       tool: 'PDF → PowerPoint',
-      displayedFilename: res.filename,
-      actualDownloadedFilename: contract.filename,
-      extension: contract.extension,
-      mimeType: contract.mimeType,
-      actualContainer: detectFormatFromBytes(contract.bytes),
-      byteSize: contract.bytes.length,
-      parseVerification: parseOk,
-      status: contract.extension === '.pptx' && contract.format === 'pptx' && !contract.filename.includes('.pdf.pptx') && !contract.filename.includes('.pptx.pdf') ? 'PASS' : 'FAIL',
+      displayedFilename: '(browser-only renderer)',
+      actualDownloadedFilename: '(not generated in Node)',
+      extension: 'browser-only',
+      mimeType: 'n/a',
+      actualContainer: null,
+      byteSize: 0,
+      parseVerification: 'Node guard verified; real PPTX package and slide count are checked in Chromium acceptance.',
+      status: guardPassed ? 'PASS' : 'FAIL',
     });
   }
 

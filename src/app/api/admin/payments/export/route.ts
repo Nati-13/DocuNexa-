@@ -1,11 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { PaymentOrderStatus, PaymentNetwork } from '@/lib/supabase/types';
 import { formatPaymentAmount } from '@/lib/payments/format';
-import { guardApiRequest } from '@/lib/security/apiGuard';
+import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
 
 export const dynamic = 'force-dynamic';
+
+async function adminPaymentExportUnavailable(input: {
+  requestId: string;
+  code: string;
+  message: string;
+  databaseCode?: string;
+}): Promise<NextResponse> {
+  await recordSystemError({
+    source: 'database',
+    severity: 'error',
+    code: input.code,
+    message: input.message,
+    route: '/api/admin/payments/export',
+    requestId: input.requestId,
+    details: input.databaseCode ? { databaseCode: input.databaseCode } : undefined,
+  });
+  return secureJsonResponse(
+    { error: 'Payment export data is temporarily unavailable. Please retry.' },
+    { status: 503 },
+    input.requestId,
+  );
+}
 
 /**
  * Sanitizes a CSV cell value to strictly conform to RFC 4180
@@ -26,7 +50,7 @@ function sanitizeCsvCell(val: any): string {
 }
 
 export async function GET(req: NextRequest) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-payments-export',
     maxRequests: 20,
@@ -38,7 +62,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('payments.export');
     const admin = createAdminSupabaseClient();
 
     const searchParams = req.nextUrl.searchParams;
@@ -48,39 +72,64 @@ export async function GET(req: NextRequest) {
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
 
-    let query = admin
-      .from('payment_orders')
-      .select('*, profiles:user_id (id, email)')
-      .order('created_at', { ascending: false });
+    const makeBaseQuery = (): any => {
+      let query = admin
+        .from('payment_orders')
+        .select('*, profiles:user_id (id, email)')
+        .order('created_at', { ascending: false });
 
-    if (status && status !== 'all') {
-      query = query.eq('status', status as PaymentOrderStatus);
+      if (status && status !== 'all') query = query.eq('status', status as PaymentOrderStatus);
+      if (network && network !== 'all') query = query.eq('network', network as PaymentNetwork);
+
+      if (startDate) {
+        const start = new Date(startDate);
+        if (Number.isNaN(start.getTime())) throw new Error('Invalid startDate filter.');
+        query = query.gte('created_at', start.toISOString());
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        if (Number.isNaN(end.getTime())) throw new Error('Invalid endDate filter.');
+        end.setHours(23, 59, 59, 999);
+        query = query.lte('created_at', end.toISOString());
+      }
+      return query;
+    };
+
+    const pattern = buildLiteralSearchPattern(search);
+    let rows: any[] = [];
+    if (pattern) {
+      const [orderMatches, transactionMatches] = await Promise.all([
+        makeBaseQuery().ilike('order_id', pattern),
+        makeBaseQuery().ilike('tx_id', pattern),
+      ]);
+      if (orderMatches.error || transactionMatches.error) {
+        return adminPaymentExportUnavailable({
+          requestId,
+          code: 'ADMIN_PAYMENT_EXPORT_SEARCH_FAILED',
+          message: 'One or more Admin payment-export search queries failed.',
+          databaseCode: orderMatches.error?.code || transactionMatches.error?.code || 'PAYMENT_EXPORT_SEARCH_FAILED',
+        });
+      }
+      const unique = new Map<string, any>();
+      for (const row of [...(orderMatches.data || []), ...(transactionMatches.data || [])]) {
+        unique.set(row.id, row);
+      }
+      rows = [...unique.values()].sort((a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+    } else {
+      const { data, error } = await makeBaseQuery();
+      if (error) {
+        return adminPaymentExportUnavailable({
+          requestId,
+          code: 'ADMIN_PAYMENT_EXPORT_QUERY_FAILED',
+          message: 'The Admin payment-export query failed.',
+          databaseCode: error.code || 'PAYMENT_EXPORT_QUERY_FAILED',
+        });
+      }
+      rows = data || [];
     }
-
-    if (network && network !== 'all') {
-      query = query.eq('network', network as PaymentNetwork);
-    }
-
-    if (startDate) {
-      query = query.gte('created_at', new Date(startDate).toISOString());
-    }
-
-    if (endDate) {
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      query = query.lte('created_at', end.toISOString());
-    }
-
-    if (search) {
-      query = query.or(`order_id.ilike.%${search}%,tx_id.ilike.%${search}%`);
-    }
-
-    const { data: orders, error } = await query;
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    const rows: any[] = orders || [];
 
     // CSV Header row
     const headers = [
@@ -135,10 +184,22 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error exporting payments' },
-      { status: s }
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_PAYMENT_EXPORT_UNEXPECTED_FAILURE',
+        message: 'The Admin payment-export endpoint failed unexpectedly.',
+        route: '/api/admin/payments/export',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
+    return secureJsonResponse(
+      { error: status === 500 ? 'Unable to export payment records.' : (err.message || 'Access denied.') },
+      { status },
+      requestId,
     );
   }
 }

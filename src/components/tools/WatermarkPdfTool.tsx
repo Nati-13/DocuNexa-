@@ -59,16 +59,24 @@ export function WatermarkPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
 
     try {
       const norm = await normalizePdfInput(selected, { toolName: 'Add Watermark' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(norm.arrayBuffer);
-      setTotalPages(doc.numPages);
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        setFile(selected);
+        setFileBuffer(norm.arrayBuffer);
+        setTotalPages(doc.numPages);
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to load PDF for watermark:', err);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');
@@ -469,9 +477,9 @@ export function WatermarkPdfTool() {
   return (
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Add Watermark to PDF
-        </h1>
+        </h2>
         <p className="text-sm text-muted leading-relaxed">
           Position, rotate, and style a custom watermark stamp directly onto your PDF pages with real-time interactive preview.
         </p>

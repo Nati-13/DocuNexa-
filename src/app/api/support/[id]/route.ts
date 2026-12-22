@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getCurrentProfile } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { getTicketDetailWithMessages } from '@/lib/support';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,7 @@ export async function GET(
       ticketId,
       customerUserId: profile.id,
       isAdmin: false,
+      requestId,
     });
 
     if (result.error || !result.ticket) {
@@ -58,10 +60,13 @@ export async function GET(
       requestId
     );
   } catch (err: any) {
-    return secureJsonResponse(
-      { error: err.message || 'Error retrieving ticket.' },
-      { status: 500 },
-      requestId
-    );
+    await recordSystemError({
+      source: 'api',
+      code: 'SUPPORT_TICKET_DETAIL_FAILED',
+      message: 'The customer support ticket detail request failed.',
+      route: '/api/support/[id]',
+      requestId,
+    });
+    return secureJsonResponse({ error: 'Unable to retrieve ticket details.' }, { status: 500 }, requestId);
   }
 }

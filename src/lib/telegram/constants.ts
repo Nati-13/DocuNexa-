@@ -253,19 +253,19 @@ export const TELEGRAM_BOT_COMMANDS = [
  * Official Welcome Message Text (used in captions and fallback text)
  */
 export const TELEGRAM_WELCOME_MESSAGE = `👋 Welcome to DocuNexa Support!
-Your online PDF workspace helps you split textbooks into units, merge and convert documents, and use our other 34 PDF tools across seven categories.
+Your online PDF workspace helps you split textbooks into units, merge and convert documents, and browse the current public tool catalogue across seven categories.
 
 🤖 What I Can Do For You:
-• 🛠 Browse PDF Tools (34 client-side utilities)
+• 🛠 Browse the current public PDF tools
 • ✂️ Open PDF Unit Cutter (automated syllabus & textbook slicing)
 • 🎁 View Coupon Information (redeem discount codes)
 • 🎟 Contact Human Support (submit complaints, bug reports, and tickets)
 • 🌐 Open DocuNexa Mini App for mobile access
 
-💬 Inquiries and AI-assisted replies are provided by DocuNexa's AI support assistant.
-When actual browser-based PDF processing is required, please access our website.
+💬 Optional AI assistance is disabled by default and may be unavailable. Human support is available through the ticket workflow.
+When you need to process a document, open the relevant website tool and review its supported formats, access requirements, and limits.
 
-For personal assistance, simply send your message here. Our human support team will review and reply to your ticket as soon as possible.`;
+For personal assistance, submit a support ticket so our human support team can review your request.`;
 
 /**
  * Reusable Telegram Inline Navigation Keyboard

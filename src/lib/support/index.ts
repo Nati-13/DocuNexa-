@@ -1,5 +1,7 @@
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { logAdminAction } from '@/lib/admin/audit';
+import { isMissingSupportTicketsTableError } from './dbErrors';
 import { enqueueTelegramOutboxMessage } from '@/lib/telegram/outbox';
 import { escapeHtml } from '@/lib/telegram/bot';
 import {
@@ -138,8 +140,15 @@ export async function persistSupportTicket(
             created_at: nowIso,
           });
         }
-      } catch {
-        // Non-blocking for conversation initialization
+      } catch (cause) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'warning',
+          code: 'SUPPORT_CONVERSATION_INITIALIZATION_FAILED',
+          message: cause instanceof Error ? cause.message : 'Unable to initialize support conversation.',
+          route: '/api/support',
+          userId: ticket.userId || null,
+        });
       }
 
       return {
@@ -149,52 +158,69 @@ export async function persistSupportTicket(
         source: 'tickets',
       };
     }
-  } catch {
-    // Fall back to admin_audit_logs if migration is missing
+  } catch (cause) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'SUPPORT_PRIMARY_TICKET_WRITE_FAILED',
+      message: cause instanceof Error ? cause.message : 'Canonical support ticket persistence failed.',
+      route: '/api/support',
+      userId: ticket.userId || null,
+    });
+    // Continue with the legacy-schema-compatible ticket insert below.
   }
 
-  // Fallback: Persist into admin_audit_logs table
+  // Compatibility path for older Production schemas. Keep support content in
+  // support_tickets; admin_audit_logs is an audit trail, not a customer-content store.
   try {
-    const fallbackId = `DNX-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-    const { error: auditError } = await admin
-      .from('admin_audit_logs')
+    const { data: legacyTicket, error: legacyInsertError } = await admin
+      .from('support_tickets')
       .insert({
-        admin_user_id: null,
-        action: 'support_ticket_submitted',
-        metadata: {
-          id: fallbackId,
-          ticket_ref: fallbackId,
-          name: ticket.name,
-          email: ticket.email,
-          category: ticket.category,
-          subject: ticket.subject,
-          message: ticket.message,
-          priority,
-          channel,
-          userId: ticket.userId || null,
-          status: 'open',
-          submittedAt: nowIso,
-        },
-        reason: `Support request [${ticket.category}]: ${ticket.subject} from ${ticket.email}`,
-      });
+        user_id: ticket.userId || null,
+        name: ticket.name,
+        email: ticket.email,
+        category: ticket.category,
+        subject: ticket.subject,
+        message: ticket.message,
+        status: 'open',
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select('id')
+      .single();
 
-    if (!auditError) {
+    if (legacyInsertError || !legacyTicket?.id) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'SUPPORT_LEGACY_TICKET_INSERT_FAILED',
+        message: legacyInsertError?.message || 'Legacy-compatible support ticket insert returned no row.',
+        route: '/api/support',
+      });
       return {
-        success: true,
-        ticketId: fallbackId,
-        ticketRef: fallbackId,
-        source: 'audit_logs',
+        success: false,
+        error: 'Failed to save your support request. Please try again later.',
       };
     }
 
+    const legacyTicketId = String(legacyTicket.id);
     return {
-      success: false,
-      error: auditError.message || 'Failed to persist support ticket in database.',
+      success: true,
+      ticketId: legacyTicketId,
+      ticketRef: `DNX-${legacyTicketId.slice(0, 8).toUpperCase()}`,
+      source: 'tickets',
     };
-  } catch (err: any) {
+  } catch (cause) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_LEGACY_TICKET_INSERT_FAILED',
+      message: cause instanceof Error ? cause.message : 'Legacy-compatible support ticket insert failed.',
+      route: '/api/support',
+    });
     return {
       success: false,
-      error: err.message || 'Database error persisting support ticket.',
+      error: 'Failed to save your support request. Please try again later.',
     };
   }
 }
@@ -211,6 +237,7 @@ export async function appendTicketMessage(params: {
   agentUserId?: string;
   userEmail?: string;
   customerUserId?: string | null;
+  requestId?: string;
   updateStatus?: SupportStatus;
 }): Promise<{
   success: boolean;
@@ -225,14 +252,42 @@ export async function appendTicketMessage(params: {
   const nowIso = new Date().toISOString();
   const channel = params.senderChannel || 'web';
 
-  // 1. Fetch ticket to verify existence and check ownership if customer
-  const { data: currentTicket, error: fetchErr } = await admin
-    .from('support_tickets')
-    .select('id, user_id, first_human_response_at, status, channel, ticket_ref, admin_notes')
-    .eq('id', params.ticketId)
-    .single();
+  // Customer message writes must carry a verified owner ID. Filter by ownership
+  // in the database query itself, not only after loading the target record.
+  if (params.senderRole === 'customer' && !params.customerUserId) {
+    return { success: false, error: 'Authentication required.', statusCode: 401 };
+  }
 
-  if (fetchErr || !currentTicket) {
+  let ticketQuery = admin
+    .from('support_tickets')
+    .select('*')
+    .eq('id', params.ticketId);
+
+  if (params.senderRole === 'customer') {
+    ticketQuery = ticketQuery.eq('user_id', params.customerUserId!);
+  }
+
+  const { data: currentTicket, error: fetchErr } = await ticketQuery.maybeSingle();
+
+  if (fetchErr) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_TICKET_OWNER_LOOKUP_FAILED',
+      message: 'The owner-scoped support ticket lookup failed before a message was appended.',
+      route: '/api/support/[id]/messages',
+      requestId: params.requestId,
+      userId: params.customerUserId || params.agentUserId || null,
+      details: { databaseCode: fetchErr.code || 'SUPPORT_TICKET_LOOKUP_FAILED' },
+    });
+    return {
+      success: false,
+      error: 'Support ticket details are temporarily unavailable. Please retry.',
+      statusCode: 503,
+    };
+  }
+
+  if (!currentTicket) {
     return { success: false, error: 'Ticket not found.', statusCode: 404 };
   }
 
@@ -245,17 +300,33 @@ export async function appendTicketMessage(params: {
 
   // 2. Locate or create conversation for the ticket
   let convId: string | null = null;
-  const { data: convRows } = await admin
+  const { data: convRows, error: conversationLookupError } = await admin
     .from('support_conversations')
     .select('id, channel, telegram_chat_id')
     .eq('ticket_id', params.ticketId)
     .limit(1);
 
+  if (conversationLookupError) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_CONVERSATION_LOOKUP_FAILED',
+      message: 'The support conversation lookup failed while appending a message.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
+    return {
+      success: false,
+      error: 'Support conversation replies are unavailable until the support-chat database migration is applied.',
+      statusCode: 503,
+    };
+  }
+
   if (convRows && convRows.length > 0) {
     convId = convRows[0].id;
   } else {
     // Create conversation on demand
-    const { data: newConv } = await admin
+    const { data: newConv, error: createConversationError } = await admin
       .from('support_conversations')
       .insert({
         ticket_id: params.ticketId,
@@ -266,12 +337,31 @@ export async function appendTicketMessage(params: {
       .select('id')
       .single();
 
+    if (createConversationError) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'SUPPORT_CONVERSATION_CREATE_FAILED',
+        message: 'A support conversation could not be initialized for a ticket reply.',
+        route: '/api/support/[id]/messages',
+        userId: params.customerUserId || params.agentUserId || null,
+      });
+    }
+
     if (newConv?.id) {
       convId = newConv.id;
     }
   }
 
   if (!convId) {
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_CONVERSATION_ID_MISSING',
+      message: 'A support conversation could not be resolved for a ticket reply.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
     return { success: false, error: 'Failed to access or initialize conversation thread for ticket.', statusCode: 500 };
   }
 
@@ -289,7 +379,19 @@ export async function appendTicketMessage(params: {
     .single();
 
   if (msgErr || !msgData?.id) {
-    return { success: false, error: msgErr?.message || 'Failed to save message.', statusCode: 500 };
+    await recordSystemError({
+      source: 'database',
+      severity: 'error',
+      code: 'SUPPORT_MESSAGE_INSERT_FAILED',
+      message: 'A validated support message could not be persisted.',
+      route: '/api/support/[id]/messages',
+      userId: params.customerUserId || params.agentUserId || null,
+    });
+    return {
+      success: false,
+      error: 'Support conversation storage is unavailable. Please try again later.',
+      statusCode: 503,
+    };
   }
 
   // 4. Update ticket lifecycle
@@ -328,7 +430,35 @@ export async function appendTicketMessage(params: {
     }
   }
 
-  await admin.from('support_tickets').update(ticketUpdates).eq('id', params.ticketId);
+  // Reapply the customer ownership predicate to the write itself. The initial
+  // owner-scoped read is not a substitute for a scoped mutation.
+  let lifecycleUpdateQuery = admin
+    .from('support_tickets')
+    .update(ticketUpdates)
+    .eq('id', params.ticketId);
+
+  if (params.senderRole === 'customer') {
+    lifecycleUpdateQuery = lifecycleUpdateQuery.eq('user_id', params.customerUserId!);
+  }
+
+  const { data: lifecycleUpdated, error: ticketLifecycleUpdateError } = await lifecycleUpdateQuery
+    .select('id')
+    .maybeSingle();
+
+  if (ticketLifecycleUpdateError || !lifecycleUpdated) {
+    // The message itself is already persisted. Do not tell the client to retry
+    // and risk duplicate messages; instead surface the partial failure to Admin.
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'SUPPORT_TICKET_LIFECYCLE_UPDATE_FAILED',
+      message: 'A support message was saved, but its owner-scoped ticket lifecycle update could not be confirmed.',
+      route: '/api/support/[id]/messages',
+      requestId: params.requestId,
+      userId: params.customerUserId || params.agentUserId || null,
+      details: { databaseCode: ticketLifecycleUpdateError?.code || (lifecycleUpdated ? null : 'NO_OWNER_SCOPED_ROW_UPDATED') },
+    });
+  }
 
   // 5. If human agent replied and ticket originates from Telegram, enqueue into telegram_outbox
   let outboxQueued = false;
@@ -402,8 +532,16 @@ export async function appendTicketMessage(params: {
           outboxId = outboxRes.outboxId;
           outboxDeduplicated = Boolean(outboxRes.deduplicated);
         }
-      } catch (enqueueErr) {
-        console.error('[tg-reply] Failed to enqueue Telegram outbox reply:', enqueueErr);
+      } catch {
+        console.error('[tg-reply] Failed to enqueue Telegram outbox reply.');
+        await recordSystemError({
+          source: 'api',
+          severity: 'warning',
+          code: 'SUPPORT_TELEGRAM_REPLY_ENQUEUE_FAILED',
+          message: 'A human support reply was stored, but the Telegram delivery could not be queued.',
+          route: '/api/support/[id]/messages',
+          userId: params.agentUserId || null,
+        });
       }
     }
   }
@@ -430,7 +568,9 @@ export async function getCustomerTickets(userId: string): Promise<UnifiedTicketV
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
-  if (error || !Array.isArray(tickets)) return [];
+  if (error || !Array.isArray(tickets)) {
+    throw new Error('Customer support tickets could not be loaded.');
+  }
 
   return tickets.map((t: any) => ({
     id: t.id,
@@ -462,46 +602,92 @@ export async function getTicketDetailWithMessages(params: {
   ticketId: string;
   customerUserId?: string | null;
   isAdmin?: boolean;
-}): Promise<{ ticket: UnifiedTicketView | null; error?: string; statusCode?: number }> {
+  requestId?: string;
+}): Promise<{
+  ticket: UnifiedTicketView | null;
+  error?: string;
+  statusCode?: number;
+  legacyFallbackEligible?: boolean;
+}> {
   const admin = createAdminSupabaseClient();
 
   // 1. Fetch ticket
-  const { data: ticket, error: ticketErr } = await admin
+  let ticketQuery = admin
     .from('support_tickets')
     .select('*')
-    .eq('id', params.ticketId)
-    .single();
+    .eq('id', params.ticketId);
 
-  if (ticketErr || !ticket) {
+  // Apply customer ownership before any private ticket row is read.
+  if (!params.isAdmin) {
+    if (!params.customerUserId) {
+      return { ticket: null, error: 'Authentication required.', statusCode: 401 };
+    }
+    ticketQuery = ticketQuery.eq('user_id', params.customerUserId);
+  }
+
+  const { data: ticket, error: ticketErr } = await ticketQuery.maybeSingle();
+  if (ticketErr) {
+    const legacyFallbackEligible = isMissingSupportTicketsTableError(ticketErr);
+    await recordSystemError({
+      source: 'database',
+      severity: legacyFallbackEligible ? 'warning' : 'error',
+      code: legacyFallbackEligible
+        ? 'SUPPORT_TICKET_CANONICAL_TABLE_MISSING'
+        : 'SUPPORT_TICKET_OWNER_DETAIL_LOOKUP_FAILED',
+      message: legacyFallbackEligible
+        ? 'The canonical support ticket table is missing; only the Admin legacy compatibility path may be used.'
+        : 'The owner-scoped support ticket detail query failed.',
+      route: params.isAdmin ? '/api/admin/support/[id]' : '/api/support/[id]',
+      requestId: params.requestId,
+      userId: params.customerUserId || null,
+      details: { databaseCode: ticketErr.code || 'SUPPORT_TICKET_DETAIL_QUERY_FAILED' },
+    });
+    return {
+      ticket: null,
+      error: legacyFallbackEligible
+        ? 'Canonical support ticket storage is unavailable.'
+        : 'Support ticket details are temporarily unavailable.',
+      statusCode: 503,
+      legacyFallbackEligible,
+    };
+  }
+  if (!ticket) {
+    // Same response for unknown and non-owned IDs prevents resource enumeration.
     return { ticket: null, error: 'Ticket not found.', statusCode: 404 };
   }
 
-  // 2. Anti-IDOR Authorization check
-  if (!params.isAdmin) {
-    if (!params.customerUserId || ticket.user_id !== params.customerUserId) {
-      return { ticket: null, error: 'Access denied. You do not own this ticket.', statusCode: 403 };
-    }
+  // 2. Defense-in-depth ownership assertion after the owner-scoped query.
+  if (!params.isAdmin && ticket.user_id !== params.customerUserId) {
+    return { ticket: null, error: 'Ticket not found.', statusCode: 404 };
   }
 
   // 3. Fetch conversation and messages
   let conversation: UnifiedTicketView['conversation'] = undefined;
-  const { data: convRows } = await admin
+  const { data: convRows, error: conversationLookupError } = await admin
     .from('support_conversations')
     .select('id')
     .eq('ticket_id', params.ticketId)
     .limit(1);
 
+  if (conversationLookupError) {
+    throw new Error('Support conversation details could not be loaded.');
+  }
+
   if (convRows && convRows.length > 0) {
     const convId = convRows[0].id;
-    const { data: messages } = await admin
+    const { data: messages, error: messagesLookupError } = await admin
       .from('support_chat_messages')
       .select('id, conversation_id, sender_role, sender_channel, message_text, created_at')
       .eq('conversation_id', convId)
       .order('created_at', { ascending: true });
 
+    if (messagesLookupError || !Array.isArray(messages)) {
+      throw new Error('Support conversation messages could not be loaded.');
+    }
+
     conversation = {
       id: convId,
-      messages: (messages || []).map((m: any) => ({
+      messages: messages.map((m: any) => ({
         id: m.id,
         conversation_id: m.conversation_id,
         sender_role: m.sender_role,
@@ -516,11 +702,15 @@ export async function getTicketDetailWithMessages(params: {
   let assignedAgentName: string | null = null;
   let assignedAgentEmail: string | null = null;
   if (params.isAdmin && ticket.assigned_to) {
-    const { data: agentProfile } = await admin
+    const { data: agentProfile, error: agentProfileError } = await admin
       .from('profiles')
       .select('email')
       .eq('id', ticket.assigned_to)
-      .single();
+      .maybeSingle();
+
+    if (agentProfileError) {
+      throw new Error('Assigned support agent details could not be loaded.');
+    }
 
     if (agentProfile && (agentProfile as any).email) {
       assignedAgentEmail = (agentProfile as any).email;

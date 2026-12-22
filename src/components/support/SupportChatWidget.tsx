@@ -17,8 +17,9 @@ import {
 import { TELEGRAM_BOT_HANDLE, TELEGRAM_BOT_URL } from '@/lib/telegram/constants';
 import {
   StartingQuestion,
-  findRecommendedTools,
+  resolveSupportToolRecommendations,
   VerifiedToolSummary,
+  buildOfflineSupportAnswer,
 } from '@/lib/knowledge/supportKnowledge';
 import { SupportChatMessage, ChatMessageData } from './SupportChatMessage';
 import { SupportChatSuggestions } from './SupportChatSuggestions';
@@ -35,13 +36,14 @@ const INITIAL_WELCOME_MESSAGE: ChatMessageData = {
   id: 'welcome-msg',
   role: 'assistant',
   content:
-    "Hi! I'm the DocuNexa support assistant. I can help you find the right PDF tool, understand how to use it, and answer questions about DocuNexa. How can I help you today?",
+    "Hi! I'm the DocuNexa verified support guide. I can help you find a PDF tool, understand common workflows, and connect you with human support. How can I help?",
   timestamp: 'Just now',
 };
 
 export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, onClose }) => {
   const [messages, setMessages] = useState<ChatMessageData[]>([INITIAL_WELCOME_MESSAGE]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState('Preparing verified support…');
   const [isHandoffOpen, setIsHandoffOpen] = useState(false);
   const [activeLanguage, setActiveLanguage] = useState<'en' | 'am' | 'om' | 'ti'>('en');
 
@@ -84,7 +86,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
 
   const handleSendMessage = async (text: string) => {
     const userMsg: ChatMessageData = {
-      id: `user-${Date.now()}`,
+      id: 'user-' + Date.now(),
       role: 'user',
       content: text,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -92,83 +94,72 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
 
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
-
-    // Extract recent conversational history (max 4 turns)
-    const recentHistory = messages
-      .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .slice(-4)
-      .map((m) => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content,
-      }));
+    setLoadingStatus('Connecting to the secure support API…');
 
     try {
-      const res = await fetch('/api/ai/support-chat', {
+      const verifiedContext = buildOfflineSupportAnswer(text, activeLanguage);
+
+      // Sensitive/account-specific inquiries and unvalidated languages stay on
+      // the deterministic guide and human-handoff path without an API call.
+      if (activeLanguage !== 'en' || verifiedContext.suggestsHumanHandoff) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: 'assistant-' + Date.now(),
+            role: 'assistant',
+            content: verifiedContext.reply,
+            recommendedTools: verifiedContext.recommendedTools.slice(0, 2),
+            suggestsHumanHandoff: verifiedContext.suggestsHumanHandoff,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        return;
+      }
+
+      const response = await fetch('/api/ai/support-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          history: recentHistory,
-          language: activeLanguage,
-        }),
+        body: JSON.stringify({ message: text, language: activeLanguage }),
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        // Honest fallback when AI is unavailable or kill switch active
-        if (res.status === 503 || data.error === 'AI_SUPPORT_UNAVAILABLE') {
-          const fallbackMsg: ChatMessageData = {
-            id: `assistant-${Date.now()}`,
-            role: 'assistant',
-            content:
-              "The DocuNexa AI assistant is currently paused for scheduled maintenance. You can explore our tool catalog or connect directly with our human support team below.",
-            suggestsHumanHandoff: true,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          };
-          setMessages((prev) => [...prev, fallbackMsg]);
-          return;
-        }
-
-        throw new Error(data.message || data.error || 'Failed to receive support answer.');
+      const data = await response.json();
+      if (!response.ok || data?.success !== true || typeof data.reply !== 'string') {
+        throw new Error('The support API is unavailable or returned an invalid response.');
       }
 
-      // Resolve recommended tools list if slugs provided
-      let tools: VerifiedToolSummary[] = [];
-      if (Array.isArray(data.recommendedTools) && data.recommendedTools.length > 0) {
-        const found = findRecommendedTools(text);
-        tools = found;
-      } else {
-        // Fallback local tool search
-        tools = findRecommendedTools(text);
-      }
-
+      setLoadingStatus('Preparing the verified support answer…');
+      const tools: VerifiedToolSummary[] = resolveSupportToolRecommendations(
+        data.recommendedTools,
+        text,
+      );
       const assistantMsg: ChatMessageData = {
-        id: `assistant-${Date.now()}`,
+        id: 'assistant-' + Date.now(),
         role: 'assistant',
-        content: data.reply,
+        content: data.reply.slice(0, 1600),
         recommendedTools: tools.slice(0, 2),
-        suggestsHumanHandoff: Boolean(data.suggestsHumanHandoff),
+        suggestsHumanHandoff: data.suggestsHumanHandoff === true,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-
       setMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: any) {
-      const errorMsg: ChatMessageData = {
-        id: `error-${Date.now()}`,
+    } catch {
+      // Never expose provider errors or API credentials to visitors.
+      const offline = buildOfflineSupportAnswer(text, activeLanguage);
+      const fallbackMsg: ChatMessageData = {
+        id: 'assistant-' + Date.now(),
         role: 'assistant',
         content:
-          err.message || 'Something went wrong while communicating with support. You can escalate to our human team.',
-        isError: true,
-        suggestsHumanHandoff: true,
+          activeLanguage === 'en'
+            ? 'The support API is temporarily unavailable. Here is the verified support guide:\n\n' + offline.reply
+            : offline.reply,
+        recommendedTools: offline.recommendedTools.slice(0, 2),
+        suggestsHumanHandoff: offline.suggestsHumanHandoff,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setMessages((prev) => [...prev, errorMsg]);
+      setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
       setIsLoading(false);
+      setLoadingStatus('Preparing verified support…');
     }
   };
-
   const handleSelectStartingQuestion = (item: StartingQuestion) => {
     handleSendMessage(item.question);
   };
@@ -195,7 +186,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="DocuNexa Support Assistant"
+        aria-label="DocuNexa Verified Support Guide"
         className="fixed bottom-6 right-6 z-40 w-[calc(100vw-3rem)] sm:w-96 max-h-[85vh] h-[540px] flex flex-col rounded-xl bg-surface border border-border shadow-2xl overflow-hidden print:hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
       >
         {/* Panel Header */}
@@ -208,10 +199,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-xs text-ink">DocuNexa Support</span>
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-brand-50 dark:bg-brand-950/80 text-brand border border-border">
-                  AI Guide
+                  Verified Guide
                 </span>
               </div>
-              <p className="text-[10px] text-muted leading-tight">Private client-side help</p>
+              <p className="text-[10px] text-muted leading-tight">Verified help with human handoff</p>
             </div>
           </div>
 
@@ -301,7 +292,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({ isOpen, on
               <div className="w-2 h-2 rounded-full bg-brand" />
               <div className="w-2 h-2 rounded-full bg-brand/70" />
               <div className="w-2 h-2 rounded-full bg-brand/40" />
-              <span className="text-[11px] ml-1">DocuNexa assistant is researching...</span>
+              <span className="text-[11px] ml-1">{loadingStatus}</span>
             </div>
           )}
         </div>

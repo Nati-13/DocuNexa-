@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { calculateTicketSla, SLA_REMINDER_DISCLAIMER } from '@/lib/support/sla';
-import type { SupportStatus, SupportCategory, SupportPriority } from '@/lib/supabase/types';
+import { buildLiteralSearchPattern } from '@/lib/security/search';
+import { isMissingSupportTicketsTableError } from '@/lib/support/dbErrors';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-support-get',
     maxRequests: 60,
@@ -19,8 +21,10 @@ export async function GET(req: NextRequest) {
     return errorResponse;
   }
 
+  let canonicalTicketQueryError: unknown = null;
+
   try {
-    await requireAdmin();
+    await requireAdminPermission('support.view');
     const admin = createAdminSupabaseClient();
 
     const searchParams = req.nextUrl.searchParams;
@@ -35,52 +39,139 @@ export async function GET(req: NextRequest) {
     let rawTickets: any[] = [];
     let source: 'tickets' | 'audit_logs' = 'tickets';
 
-    // 1. Try querying support_tickets table
+    // 1. Try querying support_tickets. All user-entered search text is passed
+    // as a bound ilike value, never concatenated into PostgREST filter syntax.
     try {
-      let query = admin
-        .from('support_tickets')
-        .select('*')
+      const makeTicketQuery = (): any => {
+        let query = admin
+          .from('support_tickets')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        // Only use columns guaranteed by the original Production support schema.
+        // Newer fields are normalized and filtered after retrieval.
+        return query;
+      };
+
+      const pattern = buildLiteralSearchPattern(search);
+      if (pattern) {
+        const matches = await Promise.all(
+          (['subject', 'email', 'name'] as const).map((column) =>
+            makeTicketQuery().ilike(column, pattern)
+          )
+        );
+        const failed = matches.find((result) => result.error);
+        if (failed) {
+          canonicalTicketQueryError = failed.error;
+          throw new Error('Support ticket search failed.');
+        }
+        const unique = new Map<string, any>();
+        for (const result of matches) {
+          for (const ticket of result.data || []) unique.set(ticket.id, ticket);
+        }
+        rawTickets = [...unique.values()].sort((a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      } else {
+        const { data, error } = await makeTicketQuery();
+        if (error) {
+          canonicalTicketQueryError = error;
+          throw new Error('Support ticket query failed.');
+        }
+        rawTickets = Array.isArray(data) ? data : [];
+      }
+      source = 'tickets';
+
+      // Retain visibility of historical intake records created by the old
+      // audit-log fallback. New submissions are never written there.
+      const { data: legacyAuditLogs, error: legacyAuditLogsError } = await admin
+        .from('admin_audit_logs')
+        .select('id, metadata, reason, created_at')
+        .eq('action', 'support_ticket_submitted')
         .order('created_at', { ascending: false });
-
-      if (status && status !== 'all') {
-        query = query.eq('status', status as SupportStatus);
+      if (legacyAuditLogsError) {
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_LEGACY_AUDIT_QUERY_FAILED',
+          message: 'The Admin support endpoint could not load historical support submissions.',
+          route: '/api/admin/support',
+          requestId,
+          details: { databaseCode: legacyAuditLogsError.code || 'LEGACY_AUDIT_QUERY_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to load support ticket history.' }, { status: 503 });
       }
-
-      if (priority && priority !== 'all') {
-        query = query.eq('priority', priority as SupportPriority);
-      }
-
-      if (channel && channel !== 'all') {
-        query = query.eq('channel', channel as 'web' | 'widget' | 'telegram');
-      }
-
-      if (assignedTo && assignedTo !== 'all') {
-        if (assignedTo === 'unassigned') {
-          query = query.is('assigned_to', null);
-        } else {
-          query = query.eq('assigned_to', assignedTo);
+      const existingTicketIds = new Set(rawTickets.map((ticket) => String(ticket.id)));
+      const historicalTickets = (legacyAuditLogs || []).map((log: any) => {
+        const metadata = log.metadata || {};
+        return {
+          id: String(metadata.id || log.id),
+          ticket_ref: metadata.ticket_ref || metadata.id || log.id,
+          user_id: metadata.userId || null,
+          name: metadata.name || 'Anonymous',
+          email: metadata.email || '',
+          category: metadata.category || 'Other',
+          priority: metadata.priority || 'normal',
+          channel: metadata.channel || 'web',
+          assigned_to: metadata.assigned_to || null,
+          assigned_at: metadata.assigned_at || null,
+          first_human_response_at: metadata.first_human_response_at || null,
+          subject: metadata.subject || log.reason || 'Support Request',
+          message: metadata.message || '',
+          status: metadata.status || 'open',
+          admin_notes: metadata.admin_notes || null,
+          created_at: metadata.submittedAt || log.created_at,
+          updated_at: log.created_at,
+        };
+      });
+      for (const historicalTicket of historicalTickets) {
+        if (!existingTicketIds.has(String(historicalTicket.id))) {
+          rawTickets.push(historicalTicket);
         }
       }
 
-      if (category && category !== 'all') {
-        query = query.eq('category', category as SupportCategory);
-      }
+      // Normalize rows from the original Production schema to the unified UI
+      // shape. Do not query optional columns until their migrations exist.
+      rawTickets = rawTickets.map((ticket) => ({
+        ...ticket,
+        ticket_ref: ticket.ticket_ref || `DNX-${String(ticket.id).slice(0, 8).toUpperCase()}`,
+        priority: ticket.priority || 'normal',
+        channel: ticket.channel || 'web',
+        assigned_to: ticket.assigned_to || null,
+        assigned_at: ticket.assigned_at || null,
+        first_human_response_at: ticket.first_human_response_at || null,
+        admin_notes: ticket.admin_notes || null,
+      }));
 
-      if (search) {
-        query = query.or(`subject.ilike.%${search}%,email.ilike.%${search}%,name.ilike.%${search}%`);
+      // Apply UI filters to the normalized rows so legacy schemas never issue
+      // PostgREST filters against columns that have not been migrated yet.
+      if (status && status !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.status === status);
+      if (priority && priority !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.priority === priority);
+      if (channel && channel !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.channel === channel);
+      if (assignedTo && assignedTo !== 'all') {
+        rawTickets = rawTickets.filter((ticket) =>
+          assignedTo === 'unassigned' ? !ticket.assigned_to : ticket.assigned_to === assignedTo
+        );
       }
-
-      const { data, error } = await query;
-
-      if (!error && Array.isArray(data)) {
-        rawTickets = data;
-        source = 'tickets';
-      }
+      if (category && category !== 'all') rawTickets = rawTickets.filter((ticket) => ticket.category === category);
     } catch {
-      // Fallback
+      if (!isMissingSupportTicketsTableError(canonicalTicketQueryError)) {
+        const databaseError = canonicalTicketQueryError as { code?: string } | null;
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_CANONICAL_QUERY_FAILED',
+          message: 'The Admin support ticket query failed; fallback data was not substituted for an unknown database failure.',
+          route: '/api/admin/support',
+          requestId,
+          details: { databaseCode: databaseError?.code || 'SUPPORT_QUERY_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to load support tickets.' }, { status: 503 });
+      }
+      source = 'audit_logs';
     }
 
-    // 2. Fallback: Query admin_audit_logs if support_tickets query yielded nothing / failed
+    // 2. Fallback: Query audit logs only when the canonical support table is unavailable.
     if (rawTickets.length === 0 && source !== 'tickets') {
       let auditQuery = admin
         .from('admin_audit_logs')
@@ -91,7 +182,16 @@ export async function GET(req: NextRequest) {
       const { data: auditLogs, error: auditErr } = await auditQuery;
 
       if (auditErr) {
-        return NextResponse.json({ error: auditErr.message }, { status: 500 });
+        await recordSystemError({
+          source: 'database',
+          severity: 'error',
+          code: 'ADMIN_SUPPORT_AUDIT_FALLBACK_FAILED',
+          message: 'The Admin support fallback query failed.',
+          route: '/api/admin/support',
+          requestId,
+          details: { databaseCode: auditErr.code || 'AUDIT_FALLBACK_FAILED' },
+        });
+        return NextResponse.json({ error: 'Unable to load support tickets.' }, { status: 503 });
       }
 
       const fallbackTickets = (auditLogs || []).map((log: any) => {
@@ -185,8 +285,18 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: any) {
     const s = err.statusCode || 500;
+    if (s !== 401 && s !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_SUPPORT_LIST_REQUEST_FAILED',
+        message: 'The Admin support list request failed unexpectedly.',
+        route: '/api/admin/support',
+        requestId,
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error fetching support tickets' },
+      { error: s === 401 || s === 403 ? err.message : 'Unable to load support tickets.' },
       { status: s }
     );
   }

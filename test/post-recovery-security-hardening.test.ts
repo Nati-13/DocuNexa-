@@ -114,13 +114,12 @@ async function runTests() {
     },
     from: (table: string) => {
       if (table === 'admin_users') {
+        const membership = { user_id: mockAdminId, role: 'owner', permissions: [], is_active: true };
         return {
           select: () => ({
             eq: () => ({
-              single: async () => ({
-                data: { user_id: mockAdminId, role: 'super_admin' },
-                error: null,
-              }),
+              single: async () => ({ data: membership, error: null }),
+              maybeSingle: async () => ({ data: membership, error: null }),
             }),
           }),
         };
@@ -133,6 +132,10 @@ async function runTests() {
                 data: { id: mockAdminId, email: 'admin@docunexa.com' },
                 error: null,
               }),
+              maybeSingle: async () => ({
+                data: { id: mockAdminId, email: 'admin@docunexa.com' },
+                error: null,
+              }),
             }),
           }),
         };
@@ -141,10 +144,8 @@ async function runTests() {
         return {
           select: () => ({
             eq: () => ({
-              single: async () => ({
-                data: { tool_id: 'pdf-unit-cutter', access_mode: 'public' },
-                error: null,
-              }),
+              single: async () => ({ data: { tool_id: 'pdf-unit-cutter', access_mode: 'public' }, error: null }),
+              maybeSingle: async () => ({ data: { tool_id: 'pdf-unit-cutter', access_mode: 'public' }, error: null }),
             }),
           }),
           upsert: (payload: any) => {

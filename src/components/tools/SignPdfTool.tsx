@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { applySignatureToPdf } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -115,17 +116,29 @@ export function SignPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    setTargetPage(1);
 
     try {
-      const buffer = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'Sign PDF' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(buffer);
-      setTotalPages(doc.numPages);
-      setTargetPage(doc.numPages); // Default to last page for signature
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        const pageCount = Number(doc.numPages) || 0;
+        if (pageCount < 1) throw new Error('The selected PDF contains no pages.');
+        setFile(selected);
+        setFileBuffer(buffer);
+        setTotalPages(pageCount);
+        setTargetPage(pageCount); // Default to last page for signature
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to load PDF for signing:', err);
       setErrorMessage('The selected file could not be read or is corrupted.');

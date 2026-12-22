@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { ALL_TOOLS } from '@/config/tools';
 import { 
   Scissors, 
   UploadCloud, 
@@ -14,32 +15,33 @@ import {
 } from 'lucide-react';
 
 export const metadata = {
-  title: 'How It Works — DocuNexa All-In-One PDF Workspace',
+  title: 'How DocuNexa PDF Tools Work — Browser Processing & Limits',
   description:
-    'Understand how DocuNexa processes documents locally in your browser and how our automatic Unit Cutter engine slices textbooks.',
+    'See how DocuNexa processes supported PDFs in your browser, applies daily tool limits, and suggests textbook chapter boundaries.',
   alternates: {
     canonical: 'https://docunexa.pro.et/how-it-works',
   },
 };
 
 export default function HowItWorksPage() {
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
   const steps = [
     {
       step: '01',
       title: 'Choose Any PDF Tool',
-      description: 'Select from 34 specialized tools across Organize, Optimize, Convert, Edit, Security, and AI Intelligence.',
+      description: `Choose from ${publicToolCount} public PDF and document tools covering organization, optimization, conversion, editing, security, and document intelligence. Individual pages list supported formats, access requirements, and limits.`,
       icon: Search,
     },
     {
       step: '02',
       title: 'Drop Your Files Locally',
-      description: 'Select or drag your PDF documents into the workspace. Your files are loaded into memory on your device.',
+      description: 'For supported browser-local tools, select or drag a file into the workspace and process it in device memory. Sign-in, entitlement, and usage checks may still need an internet connection.',
       icon: UploadCloud,
     },
     {
       step: '03',
       title: 'Process & Download Instantly',
-      description: 'PDF manipulations run in WebAssembly and Web Workers. Download as standalone PDFs, ZIP, or direct to local folder.',
+      description: 'Supported document transformations use browser technologies such as JavaScript, WebAssembly, and Web Workers. Output formats vary by tool; account, quota, and provider services may require network access.',
       icon: Download,
     },
   ];
@@ -48,9 +50,9 @@ export default function HowItWorksPage() {
     { num: '1', title: 'Upload Textbook', desc: 'Drag in your full multi-chapter or multi-unit PDF book.' },
     { num: '2', title: 'Automatic Analysis', desc: 'Our engine extracts text baselines and Table of Contents.' },
     { num: '3', title: 'Detect Units & Chapters', desc: 'Identifies Unit 1, Unit 2, Chapter 3, and front matter ranges.' },
-    { num: '4', title: 'Interactive Review', desc: 'Inspect confidence scores, adjust page boundaries, or add unlimited parts.' },
+    { num: '4', title: 'Interactive Review', desc: 'Inspect confidence scores and adjust page boundaries or create manual sections within supported file and usage limits.' },
     { num: '5', title: 'Custom Filenames', desc: 'Apply custom naming patterns with automatic filesystem character sanitization.' },
-    { num: '6', title: 'Lossless Slicing', desc: 'Extracts exact vector pages without rasterization or degradation.' },
+    { num: '6', title: 'Lossless Slicing', desc: 'Extracts selected PDF pages without converting the page artwork into screenshots.' },
     { num: '7', title: 'Download Bundle', desc: 'Export as organized individual files, a single ZIP, or save to your folder.' },
   ];
 
@@ -66,11 +68,12 @@ export default function HowItWorksPage() {
             How DocuNexa Works
           </h1>
           <p className="text-ink text-base sm:text-lg leading-relaxed">
-            A privacy-first architecture that executes standard PDF processing algorithms directly in your browser.
+            A browser-based document workspace. Supported PDF transformations run locally; sign-in, quota accounting, payments, support, and some public resources still use network services.
           </p>
         </div>
 
         {/* 3 Core Steps */}
+        <h2 className="sr-only">Three core steps</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
           {steps.map((s, idx) => (
             <div
@@ -97,14 +100,18 @@ export default function HowItWorksPage() {
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Scissors size={20} className="text-brand" />
-                <h3 className="text-2xl font-bold text-ink">
-                  The PDF Unit Cutter Workflow
-                </h3>
+                <h2 className="text-2xl font-bold text-ink">The PDF Unit Cutter Workflow</h2>
               </div>
               <p className="text-xs sm:text-sm text-ink">
-                How our intelligent algorithm parses educational textbooks and divides them into modular units.
+                Use PDF Unit Cutter as a textbook PDF chapter splitter: it reads PDF bookmarks, table-of-contents entries, and headings to suggest unit boundaries you can review and edit.
               </p>
             </div>
+            <Link
+              href="/guides/split-textbook-pdf-into-chapters"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md border border-border text-ink font-bold text-xs hover:border-brand transition-all self-start md:self-auto shrink-0"
+            >
+              Read the textbook chapter splitting guide
+            </Link>
             <Link
               href="/tools/pdf-unit-cutter"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/25 transition-all self-start md:self-auto shrink-0 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-hidden"
@@ -124,12 +131,21 @@ export default function HowItWorksPage() {
                   <span className="w-6 h-6 rounded-full bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300 font-bold text-xs flex items-center justify-center">
                     {uc.num}
                   </span>
-                  <h4 className="font-bold text-xs text-ink">{uc.title}</h4>
+                  <h3 className="font-bold text-xs text-ink">{uc.title}</h3>
                   <p className="text-[11px] text-ink leading-relaxed">{uc.desc}</p>
                 </div>
               </div>
             ))}
           </div>
+        </div>
+
+        <div className="max-w-5xl mx-auto text-center space-y-3">
+          <h2 className="text-2xl font-bold">Choose the right document workflow</h2>
+          <p className="text-sm text-muted leading-relaxed">
+            Need to split a textbook by chapter, OCR a scanned PDF, or convert a PDF to Word, Excel, or PowerPoint? Browse the practical
+            <Link href="/guides" className="ml-1 font-semibold text-brand hover:underline">PDF guides and tutorials</Link>
+            {' '}to compare supported workflows, outputs, and limitations.
+          </p>
         </div>
 
         {/* Client-Side Architecture Section */}
@@ -142,7 +158,7 @@ export default function HowItWorksPage() {
               Why Browser-Side Processing Matters
             </h3>
             <p className="text-xs sm:text-sm text-ink max-w-2xl mx-auto leading-relaxed">
-              Traditional online PDF splitters require uploading gigabytes of sensitive student textbooks, confidential financial records, or medical scans to unknown servers. DocuNexa operates entirely in your browser using modern WebAssembly and JavaScript — your files never touch the internet.
+              For supported browser-local PDF workflows, the selected document is processed in device memory rather than uploaded to DocuNexa for that transformation. This does not mean the entire website is offline: account authentication, entitlement checks, daily-usage accounting, payment and support services, fonts, and first-use OCR language data may use network connections.
             </p>
           </div>
         </div>

@@ -1,17 +1,16 @@
 import type { NextConfig } from "next";
 import path from "path";
 import { buildContentSecurityPolicy } from "./src/lib/security/csp";
+import { isDocuNexaPublicBetaMode } from "./src/lib/security/deploymentContext";
+
+const isPublicBetaBuild = isDocuNexaPublicBetaMode();
 
 const isStagingBuild = process.env.DOCUNEXA_ACTIVE_ENV === 'staging';
 
 const nextConfig: NextConfig = {
   distDir: isStagingBuild ? '.next-staging' : '.next',
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // Keep Next.js build-time ESLint and TypeScript validation enabled.
+  // Do not bypass either check in Preview or Production builds.
   webpack: (config: any, { webpack }: any) => {
     config.resolve.alias.canvas = false;
     config.resolve.alias.encoding = false;
@@ -72,6 +71,9 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: buildContentSecurityPolicy(process.env.NEXT_PUBLIC_SUPABASE_URL),
           },
+          ...(isPublicBetaBuild
+            ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+            : []),
         ],
       },
     ];

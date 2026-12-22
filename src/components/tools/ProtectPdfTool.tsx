@@ -8,6 +8,7 @@ import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
 import { encryptPdfFile } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { PDFDocument } from 'pdf-lib';
 import { 
   Lock, 
@@ -70,21 +71,32 @@ export function ProtectPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setPageCount(0);
     setPassword('');
     setRepeatPassword('');
 
     try {
-      const buffer = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'Protect PDF' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(buffer);
-      setPageCount(doc.numPages);
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        const pages = Number(doc.numPages) || 0;
+        if (pages < 1) throw new Error('The selected PDF contains no pages.');
+        setFile(selected);
+        setFileBuffer(buffer);
+        setPageCount(pages);
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to read PDF:', err);
-      setErrorMessage('The selected file could not be read or is already encrypted.');
+      setErrorMessage(err instanceof Error ? err.message : 'The selected file could not be read or is already encrypted.');
       setFile(null);
       setFileBuffer(null);
       setPageCount(0);
@@ -113,12 +125,12 @@ export function ProtectPdfTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
+      // Use the normalized PDF bytes that passed the selection-time validation.
       await new Promise((r) => setTimeout(r, 150));
       setProgress(50);
       setProgressStatus('Applying password security & permission locks...');
 
-      const protectedBytes = await encryptPdfFile(freshBuf, password, {
+      const protectedBytes = await encryptPdfFile(fileBuffer.slice(0), password, {
         allowPrinting,
         allowCopying,
         allowModifying,

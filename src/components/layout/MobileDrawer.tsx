@@ -142,6 +142,14 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
             >
               Support Center
             </Link>
+
+            <Link
+              href="/pricing"
+              onClick={onClose}
+              className="block px-3 py-2 rounded-md text-sm font-medium text-ink hover:bg-paper hover:text-brand transition-colors"
+            >
+              Pricing & Usage
+            </Link>
             <a
               href={TELEGRAM_BOT_URL}
               target="_blank"

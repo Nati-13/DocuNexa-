@@ -26,6 +26,7 @@ import {
   formatMicroUnits,
 } from '../src/lib/coupons';
 import { isRouteExcludedFromAds } from '../src/components/ads/MonetagZone';
+import { PLAN_CATALOG } from '../src/lib/planCatalog';
 
 console.log('================================================================');
 console.log('   DOCUNEXA — BYBIT DIRECT USDT PAYMENT & MONETIZATION TESTS    ');
@@ -46,6 +47,20 @@ async function runTests() {
       throw err;
     }
   }
+
+  test('Plan descriptions reflect real free, Standard, and Pro entitlements', () => {
+    const freeCopy = PLAN_CATALOG.free.features.join(' ').toLowerCase();
+    const standardCopy = PLAN_CATALOG.weekly.features.join(' ').toLowerCase();
+    const proCopy = PLAN_CATALOG.weekly_pro.features.join(' ').toLowerCase();
+
+    assert.ok(freeCopy.includes('eligible free-tier tools'));
+    assert.ok(freeCopy.includes('pro-gated pdf intelligence requires pro or admin access'));
+    assert.ok(standardCopy.includes('eligible standard-tier tools'));
+    assert.ok(standardCopy.includes('pro-gated pdf intelligence requires pro or admin access'));
+    assert.ok(proCopy.includes('pro-gated pdf intelligence'));
+    assert.ok(proCopy.includes('active pro entitlement verification'));
+    assert.ok(![freeCopy, standardCopy, proCopy].some((copy) => /all 43 public tools|unlimited tools/.test(copy)));
+  });
 
   // --------------------------------------------------------------------------
   // 1. AUTHENTICATION & CREDENTIAL VALIDATION
@@ -971,7 +986,7 @@ async function runTests() {
     for (const rPath of routesToCheck) {
       assert.ok(fs.existsSync(rPath), `Route file ${rPath} must exist`);
       const content = fs.readFileSync(rPath, 'utf-8');
-      assert.ok(content.includes('requireAdmin()'), `Route ${path.basename(rPath)} must invoke requireAdmin()`);
+      assert.ok(/requireAdmin\s*\(/.test(content) || /requireAdminPermission\s*\(/.test(content), `Route ${path.basename(rPath)} must invoke a server-side Admin authorization guard`);
     }
   });
 

@@ -3,6 +3,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { processTelegramOutboxBatch, type OutboxProcessSummary } from '@/lib/telegram/outbox';
 import { sanitizeTelegramError } from '@/lib/telegram/bot';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import {
   processReceiptEmailOutboxBatch,
   type ReceiptEmailBatchSummary,
@@ -128,11 +129,18 @@ async function handleMaintenance(req: NextRequest) {
       criticalFailure = true;
       criticalErrors.push(`Dead-letter alert: ${outboxSummary.deadLettered} permanent delivery failure(s) recorded`);
     }
-  } catch (err: any) {
+  } catch {
     criticalFailure = true;
-    const msg = sanitizeTelegramError(err?.message || 'Outbox batch execution error');
-    outboxSummary.workerError = msg;
-    criticalErrors.push(`Outbox worker exception: ${msg}`);
+    outboxSummary.workerError = 'Outbox batch execution failed.';
+    criticalErrors.push('Outbox worker exception.');
+    await recordSystemError({
+      source: 'api',
+      severity: 'critical',
+      code: 'CRON_TELEGRAM_OUTBOX_FAILED',
+      message: 'The Telegram outbox maintenance worker threw an exception.',
+      route: '/api/cron/maintenance',
+      requestId,
+    });
   }
 
   // Task 2: Reconcile and Expire Stale Payments (Atomic Section 11 RPC)
@@ -147,15 +155,30 @@ async function handleMaintenance(req: NextRequest) {
       }
     } else {
       criticalFailure = true;
-      const errMsg = payErr?.message || 'Payment reconciliation RPC returned null';
-      paymentSummary = { success: false, error: errMsg };
-      criticalErrors.push(`Payment reconciliation failure: ${errMsg}`);
+      paymentSummary = { success: false, error: 'Payment reconciliation is unavailable.' };
+      criticalErrors.push('Payment reconciliation failed.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_PAYMENT_RECONCILIATION_FAILED',
+        message: 'The payment reconciliation RPC returned a database error or empty response.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { databaseCode: payErr?.code || 'PAYMENT_RECONCILIATION_FAILED' },
+      });
     }
-  } catch (err: any) {
+  } catch {
     criticalFailure = true;
-    const errMsg = err?.message || 'Payment reconciliation exception';
-    paymentSummary = { success: false, error: errMsg };
-    criticalErrors.push(`Payment reconciliation exception: ${errMsg}`);
+    paymentSummary = { success: false, error: 'Payment reconciliation is unavailable.' };
+    criticalErrors.push('Payment reconciliation failed.');
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'CRON_PAYMENT_RECONCILIATION_EXCEPTION',
+      message: 'The payment reconciliation maintenance task threw an exception.',
+      route: '/api/cron/maintenance',
+      requestId,
+    });
   }
 
   // Task 3: Expire stale Telegram admin enrollment challenges (non-critical background cleanup)
@@ -167,11 +190,28 @@ async function handleMaintenance(req: NextRequest) {
       .lt('expires_at', nowIso)
       .select('id');
 
-    if (!chErr && expiredChallenges) {
+    if (chErr) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'CRON_TELEGRAM_CHALLENGE_EXPIRY_FAILED',
+        message: 'The Telegram enrollment challenge expiry query failed.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { databaseCode: chErr.code || 'CHALLENGE_EXPIRY_FAILED' },
+      });
+    } else if (expiredChallenges) {
       challengesExpiredCount = expiredChallenges.length;
     }
   } catch {
-    // Non-critical background task
+    await recordSystemError({
+      source: 'database',
+      severity: 'warning',
+      code: 'CRON_TELEGRAM_CHALLENGE_EXPIRY_EXCEPTION',
+      message: 'The Telegram enrollment challenge expiry task threw an exception.',
+      route: '/api/cron/maintenance',
+      requestId,
+    });
   }
 
   // Task 4: Recover failed/pending Payment Receipt issuance jobs (fail-closed when disabled)
@@ -180,8 +220,56 @@ async function handleMaintenance(req: NextRequest) {
       batchSize: 10,
       leaseSeconds: 30,
     });
-  } catch (err: any) {
-    receiptIssuanceSummary.workerError = String(err?.message || 'Receipt issuance recovery error').slice(0, 200);
+    if (receiptIssuanceSummary.workerError) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt issuance recovery worker reported an infrastructure failure.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_ISSUANCE_WORKER_REPORTED_FAILURE',
+        message: 'The receipt-issuance recovery worker returned a workerError result.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: {
+          failed: receiptIssuanceSummary.failed,
+          deadLettered: receiptIssuanceSummary.deadLettered,
+        },
+      });
+    } else if (receiptIssuanceSummary.deadLettered > 0) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt issuance recovery reached the dead-letter threshold.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_ISSUANCE_DEAD_LETTERED',
+        message: 'One or more receipt-issuance jobs reached the dead-letter threshold.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { deadLettered: receiptIssuanceSummary.deadLettered },
+      });
+    } else if (receiptIssuanceSummary.failed > 0) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'CRON_RECEIPT_ISSUANCE_RETRIES_PENDING',
+        message: 'One or more receipt-issuance jobs failed and remain scheduled for retry.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { failed: receiptIssuanceSummary.failed },
+      });
+    }
+  } catch {
+    criticalFailure = true;
+    receiptIssuanceSummary.workerError = 'Receipt issuance recovery failed.';
+    criticalErrors.push('Receipt issuance recovery failed.');
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'CRON_RECEIPT_ISSUANCE_RECOVERY_FAILED',
+      message: 'The receipt issuance recovery worker threw an exception.',
+      route: '/api/cron/maintenance',
+      requestId,
+    });
   }
 
   // Task 5: Process durable Payment Receipt email outbox (fail-closed when disabled)
@@ -190,8 +278,56 @@ async function handleMaintenance(req: NextRequest) {
       { batchSize: 10, leaseSeconds: 30, maxExecutionTimeMs: 12_000 },
       { adminSupabase: admin }
     );
-  } catch (err: any) {
-    receiptEmailSummary.workerError = String(err?.message || 'Receipt email outbox error').slice(0, 200);
+    if (receiptEmailSummary.workerError) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt email outbox worker reported an infrastructure failure.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_EMAIL_WORKER_REPORTED_FAILURE',
+        message: 'The receipt email outbox worker returned a workerError result.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: {
+          failed: receiptEmailSummary.failed,
+          deadLettered: receiptEmailSummary.deadLettered,
+        },
+      });
+    } else if (receiptEmailSummary.deadLettered > 0) {
+      criticalFailure = true;
+      criticalErrors.push('Receipt email outbox reached the dead-letter threshold.');
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'CRON_RECEIPT_EMAIL_DEAD_LETTERED',
+        message: 'One or more receipt email outbox items reached the dead-letter threshold.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { deadLettered: receiptEmailSummary.deadLettered },
+      });
+    } else if (receiptEmailSummary.failed > 0) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'warning',
+        code: 'CRON_RECEIPT_EMAIL_RETRIES_PENDING',
+        message: 'One or more receipt email outbox items failed and remain scheduled for retry.',
+        route: '/api/cron/maintenance',
+        requestId,
+        details: { failed: receiptEmailSummary.failed },
+      });
+    }
+  } catch {
+    criticalFailure = true;
+    receiptEmailSummary.workerError = 'Receipt email outbox processing failed.';
+    criticalErrors.push('Receipt email outbox processing failed.');
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'CRON_RECEIPT_EMAIL_OUTBOX_FAILED',
+      message: 'The receipt email outbox worker threw an exception.',
+      route: '/api/cron/maintenance',
+      requestId,
+    });
   }
 
   const executionTimeMs = Date.now() - startTime;

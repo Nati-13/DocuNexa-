@@ -2,7 +2,7 @@
  * DocuNexa 2.0 — Website Support Chat Verified Knowledge Base
  *
  * Source of truth:
- * - Canonical 34-tool registry: src/config/tools.ts
+ * - Verified public tool registry: src/config/tools.ts
  * - PDF Unit Cutter deep knowledge: src/lib/telegram/knowledge.ts
  * - Approved homepage FAQs: src/app/page.tsx
  * - Pricing safety policy: directs to /pricing (no hardcoded pricing promises)
@@ -128,6 +128,34 @@ export function findRecommendedTools(query: string, maxResults = 3): VerifiedToo
 }
 
 /**
+ * Resolve model-selected tool slugs against the published catalogue.
+ * Never turn untrusted model output into arbitrary navigation targets.
+ * Falls back to deterministic local matching when no valid slug is supplied.
+ */
+export function resolveSupportToolRecommendations(
+  recommendedSlugs: unknown,
+  fallbackQuery: string,
+  maxResults = 2,
+): VerifiedToolSummary[] {
+  const catalogue = getVerifiedToolsList();
+  const bySlug = new Map(catalogue.map((tool) => [tool.slug, tool]));
+  if (Array.isArray(recommendedSlugs)) {
+    const selected: VerifiedToolSummary[] = [];
+    const seen = new Set<string>();
+    for (const candidate of recommendedSlugs) {
+      if (typeof candidate !== 'string' || seen.has(candidate)) continue;
+      const tool = bySlug.get(candidate);
+      if (!tool) continue;
+      seen.add(candidate);
+      selected.push(tool);
+      if (selected.length >= Math.max(0, maxResults)) break;
+    }
+    if (selected.length > 0) return selected;
+  }
+  return findRecommendedTools(fallbackQuery, maxResults);
+}
+
+/**
  * Flagship PDF Unit Cutter specialist knowledge summary
  */
 export const PDF_UNIT_CUTTER_SUMMARY = {
@@ -155,22 +183,22 @@ export const PDF_UNIT_CUTTER_SUMMARY = {
 export const APPROVED_FAQS = [
   {
     question: 'Are my uploaded files and PDFs kept private?',
-    answer: 'Yes. Core DocuNexa PDF tools run entirely client-side using JavaScript WebAssembly in your browser memory. Your files are not uploaded, cached, or saved on remote servers.',
+    answer: 'Processing depends on the selected tool. Each tool page identifies whether it runs in your browser or uses server processing. Do not send private documents, passwords, or payment details through support chat.',
     category: 'privacy',
   },
   {
     question: 'Is DocuNexa free to use?',
-    answer: 'Every core PDF tool is completely free with zero subscription requirements or daily page limits. Users who wish to remove advertisements can view optional Ad-Free plans on our pricing page.',
+    answer: 'DocuNexa has a Free tier. Usage allowances and available features vary by tool workload and plan. Check the pricing page for current plan details.',
     category: 'pricing',
   },
   {
     question: 'What file size limits apply to DocuNexa tools?',
-    answer: 'Client-side processing comfortably supports documents up to 250 MB depending on available device memory. Processing happens locally on your computer or phone.',
+    answer: 'There is no single file-size limit for every tool. Limits depend on the selected tool, processing method, and available device memory. Check the selected tool page before starting.',
     category: 'technical',
   },
   {
     question: 'Does DocuNexa work offline?',
-    answer: 'Once loaded in your browser, core client-side tools like PDF Unit Cutter, Split, Merge, Rotate, and Protect continue to function even if you lose your internet connection.',
+    answer: 'Only tools marked as client-side may continue working after their page and required assets have loaded. Account, payment, and server-processed features require an internet connection.',
     category: 'technical',
   },
 ];
@@ -180,8 +208,8 @@ export const APPROVED_FAQS = [
  */
 export const PRICING_SAFETY_POLICY = `
 IMPORTANT PRICING POLICY:
-- Core PDF tools are 100% free with no mandatory fees.
-- For optional Ad-Free plan details, durations, or crypto payment inquiries, direct users to the official pricing page at /pricing.
+- DocuNexa has a Free tier; daily run allowances and features vary by tool workload and plan.
+- For current plan details, durations, or payment information, direct users to the official pricing page at /pricing.
 - NEVER invent, quote, or guarantee specific dollar amounts, subscription terms, lifetime pass deals, or refunds.
 - If a user has a billing or payment confirmation issue, direct them to human support.
 `;
@@ -194,7 +222,7 @@ export function buildSupportChatSystemPrompt(options?: { language?: string }): s
   const lang = options?.language || 'en';
 
   const toolsSummary = tools
-    .map((t) => `- [${t.name}](${t.relativeUrl}): ${t.description} (Category: ${t.categoryName})`)
+    .map((t) => `- [${t.name}](${t.relativeUrl}): ${t.description} (Category: ${t.categoryName}; processing: ${t.clientSide ? 'client-side' : 'server-side'})`)
     .join('\n');
 
   const faqSummary = APPROVED_FAQS.map(
@@ -215,13 +243,13 @@ STRICT BEHAVIORAL INVARIANTS:
      "I don't have verified documentation for that topic. Would you like me to connect you with our human support team?"
 
 2. PRICING & BILLING RESTRICTIONS:
-   - Core PDF tools are completely free to use.
-   - For ad-free subscriptions or crypto payment options, refer visitors to /pricing.
+   - DocuNexa has a Free tier, but usage allowances and features vary by tool workload and plan.
+   - Refer visitors to /pricing for current plan and payment details.
    - DO NOT invent, quote, or guarantee specific prices, discounts, lifetime passes, or refund commitments.
 
 3. PRIVACY GUARANTEES:
-   - Explain accurately that DocuNexa PDF tools process documents locally inside the browser memory via WebAssembly.
-   - Documents are NEVER uploaded to DocuNexa servers.
+   - Processing location depends on the selected tool. Only describe a tool as client-side when its verified tool metadata says so.
+   - Never claim every document is processed locally or that no document is ever sent to a server.
    - DO NOT ask for, accept, or process private customer documents, passwords, or credit card details in chat.
 
 4. ACCESSIBILITY & TOOL RECOMMENDATIONS:
@@ -242,7 +270,7 @@ LANGUAGE GUIDELINES:
 - Default language is English.
 - If user inquires in Amharic (አማርኛ), Afaan Oromo, or Tigrinya (ትግርኛ), respond politely in that language using approved facts, but keep phrasing simple. If uncertain, offer human support handoff.
 
-VERIFIED TOOLS CATALOG (34 Utilities):
+VERIFIED TOOLS CATALOG (${tools.length} public utilities):
 ${toolsSummary}
 
 FLAGSHIP PDF UNIT CUTTER SPECIALIST KNOWLEDGE:
@@ -255,6 +283,82 @@ ${faqSummary}
 
 ${PRICING_SAFETY_POLICY}
 `;
+}
+
+export interface OfflineSupportAnswer {
+  reply: string;
+  suggestsHumanHandoff: boolean;
+  recommendedTools: VerifiedToolSummary[];
+}
+
+/** Deterministic browser-side support fallback. It does not call an AI provider. */
+export function buildOfflineSupportAnswer(query: string, language = 'en'): OfflineSupportAnswer {
+  const clean = query.trim();
+  const lower = clean.toLowerCase();
+  const recommendedTools = findRecommendedTools(clean, 2);
+  if (language !== 'en' || /[\u1200-\u137f]/u.test(clean)) {
+    return {
+      reply: 'The verified self-service guide is currently available in English. For help in another language, please contact the DocuNexa human support team at /support.',
+      suggestsHumanHandoff: true,
+      recommendedTools: [],
+    };
+  }
+  if (/\b(payment|paid|billing|charge|refund|transaction|crypto|bybit|aptos|subscription problem|money|receipt|locked account|login|sign.?in|sign.?up|verify my email|verification code|password|delete my account|account issue|bug|error|not working|broken|complaint)\b/i.test(lower)) {
+    return {
+      reply: 'This needs account-specific or human review. Please open a ticket at /support and do not include passwords, verification codes, private documents, or full payment-card details in chat.',
+      suggestsHumanHandoff: true,
+      recommendedTools: [],
+    };
+  }
+  if (/\b(private|privacy|secure|security|upload|uploaded|document data|my files)\b/i.test(lower)) {
+    return {
+      reply: 'The processing method depends on the tool. Each tool page states whether it runs in your browser or uses server processing. Please avoid sharing private documents, passwords, or payment details in support chat.',
+      suggestsHumanHandoff: false,
+      recommendedTools: [],
+    };
+  }
+  if (/\b(price|pricing|free|cost|plan|subscription|ad.?free|discount|lifetime)\b/i.test(lower)) {
+    return {
+      reply: 'DocuNexa has a Free tier. Usage allowances and included features vary by tool workload and plan. Please check /pricing for current plan and payment details; I do not want to give you an outdated price.',
+      suggestsHumanHandoff: false,
+      recommendedTools: [],
+    };
+  }
+  if (/\b(file.?size|size limit|maximum size|large file|too large|mb|gb)\b/i.test(lower)) {
+    return {
+      reply: 'There is no single file-size limit for every DocuNexa tool. Limits depend on the chosen tool, processing method, and available device memory. Check the selected tool page for its current requirements.',
+      suggestsHumanHandoff: false,
+      recommendedTools,
+    };
+  }
+  if (/\boffline|no internet|without internet|internet connection\b/i.test(lower)) {
+    return {
+      reply: 'Only tools marked as client-side may continue working after the page and required assets have loaded. Account, payment, and server-processed features need an internet connection.',
+      suggestsHumanHandoff: false,
+      recommendedTools,
+    };
+  }
+  if (/\b(unit cutter|textbook|chapter|chapters|unit|units|table of contents|toc)\b/i.test(lower)) {
+    const tools = getVerifiedToolsList().filter((tool) => tool.slug === 'pdf-unit-cutter' || tool.slug === 'ocr-pdf');
+    return {
+      reply: PDF_UNIT_CUTTER_SUMMARY.purpose + ' It can use a table of contents, supports custom page ranges, and preserves vector quality and bookmarks. For scanned image-only files, run OCR PDF first. Open /tools/pdf-unit-cutter for the workflow.',
+      suggestsHumanHandoff: false,
+      recommendedTools: tools,
+    };
+  }
+  if (recommendedTools.length > 0) {
+    const choices = recommendedTools.map((tool) => tool.name + ': ' + tool.relativeUrl).join('\n');
+    return {
+      reply: 'These verified tools may help:\n' + choices + '\nOpen a tool page to review its supported input and processing method before uploading a file.',
+      suggestsHumanHandoff: false,
+      recommendedTools,
+    };
+  }
+  return {
+    reply: 'I can help with common tool guidance, privacy information, pricing-page navigation, and basic troubleshooting. Please tell me which DocuNexa tool you are using and what you are trying to do. For account, payment, or unresolved technical issues, open a human support ticket at /support.',
+    suggestsHumanHandoff: true,
+    recommendedTools: [],
+  };
 }
 
 export interface SupportOutputValidation {

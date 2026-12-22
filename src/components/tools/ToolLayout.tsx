@@ -9,6 +9,7 @@ import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '@/config/tools';
 import { useAuth } from '@/context/AuthContext';
 import { ToolSeoSection } from './ToolSeoSection';
+import type { ToolDailyQuotaView } from '@/lib/tools/toolUsagePolicy';
 
 interface ToolLayoutProps {
   tool: ToolItem;
@@ -19,36 +20,65 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
   const pathname = usePathname();
   const { user, loading: authLoading } = useAuth();
   const [accessMode, setAccessMode] = useState<'public' | 'signup_required'>('public');
+  // The server uses the `intelligence` category as its Pro/Admin test gate.
+  // Keep that category gated while the access API is loading or unavailable.
+  const [requiresPro, setRequiresPro] = useState(tool.category.toLowerCase() === 'intelligence');
+  const [serverAccessAllowed, setServerAccessAllowed] = useState<boolean | null>(null);
+  const [serverAccessError, setServerAccessError] = useState('');
   const [checkingAccess, setCheckingAccess] = useState(true);
+  const [dailyQuota, setDailyQuota] = useState<ToolDailyQuotaView | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+    // Do not show the previous route's quota while a different tool is loading.
+    setDailyQuota(null);
+    setAccessMode('public');
+    setRequiresPro(tool.category.toLowerCase() === 'intelligence');
+    setServerAccessAllowed(null);
+    setServerAccessError('');
+    setCheckingAccess(true);
     async function loadAccess() {
       try {
-        const res = await fetch(`/api/tools/${tool.id}/access`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data.accessMode) {
-            setAccessMode(data.accessMode);
-          }
+        const res = await fetch(`/api/tools/${tool.id}/access`, { cache: 'no-store' });
+        const data = await res.json();
+        if (isMounted && res.ok) {
+          if (data.accessMode) setAccessMode(data.accessMode);
+          setRequiresPro(data.requiresPro === true || tool.category.toLowerCase() === 'intelligence');
+          setServerAccessAllowed(typeof data.allowed === 'boolean' ? data.allowed : null);
+          setServerAccessError(typeof data.error === 'string' ? data.error : '');
+          if (data.dailyQuota) setDailyQuota(data.dailyQuota as ToolDailyQuotaView);
+        } else if (isMounted && data.code === 'TOOL_QUOTA_NOT_CONFIGURED') {
+          setDailyQuota(null);
         }
       } catch {
-        // Fallback to public
+        // Keep the workspace visible; execution still fails closed at the POST quota guard.
       } finally {
         if (isMounted) setCheckingAccess(false);
       }
     }
+    const refresh = () => { void loadAccess(); };
     loadAccess();
+    window.addEventListener('docunexa-tool-usage-updated', refresh);
     return () => {
       isMounted = false;
+      window.removeEventListener('docunexa-tool-usage-updated', refresh);
     };
-  }, [tool.id]);
+  }, [tool.id, tool.category]);
 
   const categoryInfo = TOOL_CATEGORIES.find((c) => c.id === tool.category);
-  const relatedTools = ALL_TOOLS.filter((t) => t.id !== tool.id && t.category === tool.category && !t.isHidden).slice(0, 3);
+  const publicToolCount = ALL_TOOLS.filter((item) => !item.isHidden && item.status !== 'hidden').length;
+  const relatedTools = ALL_TOOLS.filter(
+    (item) => item.id !== tool.id && item.category === tool.category && !item.isHidden && item.status !== 'hidden',
+  ).slice(0, 3);
   const currentUrl = pathname || `/tools/${tool.slug}`;
-  const isProtected = accessMode === 'signup_required';
-  const showAuthPrompt = isProtected && !user && !authLoading && !checkingAccess;
+  const isProtected = accessMode === 'signup_required' || requiresPro;
+  const showAuthPrompt =
+    !user &&
+    (accessMode === 'signup_required' || (requiresPro && serverAccessAllowed !== true)) &&
+    !authLoading &&
+    !checkingAccess;
+  const showProPrompt =
+    Boolean(user) && requiresPro && serverAccessAllowed !== true && !authLoading && !checkingAccess;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink transition-colors">
@@ -90,7 +120,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
             )}
             {isProtected && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
-                <Lock size={10} /> Sign-in Required
+                <Lock size={10} /> {requiresPro ? 'Pro/Admin Access' : 'Sign-in Required'}
               </span>
             )}
           </div>
@@ -102,11 +132,32 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
           {/* Privacy & Guarantee Pill */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-surface border border-border text-muted text-xs font-medium">
             <ShieldCheck size={14} className="text-brand shrink-0" />
-            <span>Client-Side Processing: Zero document uploads, processed locally in your browser memory.</span>
+            <span>Document processing runs locally in your browser; account and usage checks may use the network.</span>
           </div>
+          {dailyQuota && (
+            <div
+              className="mx-auto w-fit max-w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {dailyQuota.available && dailyQuota.remaining !== null ? (
+                <span>
+                  <strong>Daily allowance:</strong> {dailyQuota.remaining} of {dailyQuota.limit} runs remaining for this tool · resets at 00:00 UTC
+                </span>
+              ) : (
+                <span>
+                  {dailyQuota.message
+                    ? `Daily allowance unavailable: ${dailyQuota.message}`
+                    : dailyQuota.limit > 0
+                      ? `Daily allowance: ${dailyQuota.limit} runs for this tool. The current usage counter is temporarily unavailable; each run is checked by the server.`
+                      : 'Daily allowance could not be loaded. The server will verify your allowance before processing.'}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Primary Interactive Workspace Area or Protected Sign-in Required Prompt */}
+        {/* Workspace is shown only after the server-provided access policy is resolved. */}
         <div className="w-full mb-16">
           {showAuthPrompt ? (
             <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in">
@@ -119,10 +170,12 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                   Account Required
                 </span>
                 <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">
-                  Sign in to use {tool.name}
+                  {requiresPro ? `Sign in for ${tool.name}` : `Sign in to use ${tool.name}`}
                 </h2>
                 <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
-                  This tool requires an account to process documents. Sign in with your existing account or create a free account to continue immediately.
+                  {requiresPro
+                    ? 'PDF Intelligence is restricted to active Pro subscribers and administrators during the beta. Sign in with an eligible account or review the available plans.'
+                    : 'This tool requires an account to process documents. Sign in with your existing account or create a free account to continue.'}
                 </p>
               </div>
 
@@ -139,18 +192,42 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:bg-slate-100 dark:hover:bg-surface transition-colors"
                 >
                   <UserPlus size={14} />
-                  <span>Create Free Account</span>
+                  <span>{requiresPro ? 'Create Account' : 'Create Free Account'}</span>
                 </Link>
               </div>
 
               <div className="pt-4 border-t border-border flex items-center justify-center gap-4 text-[11px] text-muted">
                 <span className="flex items-center gap-1">
-                  <ShieldCheck size={12} className="text-brand" /> 100% Free Option
+                  <ShieldCheck size={12} className="text-brand" />
+                  {requiresPro ? 'Active Pro subscription or administrator access required' : 'Free tier available (daily limits apply)'}
                 </span>
                 <span>•</span>
-                <span>Local In-Browser Processing</span>
-                <span>•</span>
-                <span>Zero Document Retention</span>
+                <span>Document files are processed locally where supported</span>
+              </div>
+            </div>
+          ) : showProPrompt ? (
+            <div className="w-full max-w-xl mx-auto my-8 p-6 sm:p-8 bg-surface border border-border rounded-xl shadow-subtle text-center space-y-6 animate-fade-in" role="status">
+              <div className="w-14 h-14 mx-auto rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                <Lock size={26} />
+              </div>
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 font-bold text-[10px] uppercase tracking-wider">
+                  Pro/Admin Access Required
+                </span>
+                <h2 className="text-xl sm:text-2xl font-serif font-bold text-ink">{tool.name} is part of PDF Intelligence</h2>
+                <p className="text-xs sm:text-sm text-muted max-w-md mx-auto leading-relaxed">
+                  {serverAccessError || (serverAccessAllowed === false
+                    ? 'An active Pro subscription or administrator entitlement is required to use this PDF Intelligence beta.'
+                    : 'We could not verify your Pro/Admin entitlement. The workspace stays locked until the access service can confirm your account. Please retry or contact support.')}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <Link href="/pricing" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-brand text-white font-semibold text-xs hover:bg-brand/90 transition-all shadow-xs">
+                  View Pro plans <ArrowRight size={14} />
+                </Link>
+                <Link href="/support" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-md bg-paper border border-border text-ink font-semibold text-xs hover:border-brand/40 transition-colors">
+                  Contact support
+                </Link>
               </div>
             </div>
           ) : (
@@ -172,7 +249,7 @@ export const ToolLayout: React.FC<ToolLayoutProps> = ({ tool, children }) => {
                 href="/tools"
                 className="text-xs font-semibold text-brand hover:underline flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-brand rounded px-1"
               >
-                <span>View all 34 tools</span>
+                <span>{`View all ${publicToolCount} tools`}</span>
                 <ArrowRight size={13} />
               </Link>
             </div>

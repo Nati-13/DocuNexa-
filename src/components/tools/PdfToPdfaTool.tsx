@@ -5,6 +5,7 @@ import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { convertToPdfA } from '@/lib/pdfa/pdfaEngine';
 import { validatePdfA, PdfAValidationReport, PdfARuleResult } from '@/lib/pdfa/pdfaValidator';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -69,9 +70,17 @@ export function PdfToPdfaTool() {
     setResultFiles(null);
     setValidationReport(null);
     setPreScanReport(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+      try { await pdfJsDocRef.current.destroy(); } catch { /* best-effort cleanup */ }
+      pdfJsDocRef.current = null;
+    }
 
     try {
-      const buffer = await selected.arrayBuffer();
+      const normalized = await normalizePdfInput(selected, { toolName: 'PDF/A Conversion' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
       const doc = await task.promise;
@@ -103,8 +112,7 @@ export function PdfToPdfaTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
-      const report = await validatePdfA(freshBuf, targetProfile);
+      const report = await validatePdfA(fileBuffer.slice(0), targetProfile);
       setPreScanReport(report);
     } catch (err: any) {
       setErrorMessage(err.message || 'Preflight inspection failed.');
@@ -143,10 +151,9 @@ export function PdfToPdfaTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
       const baseName = sanitizeBaseName(file.name);
 
-      const result = await convertToPdfA(freshBuf, {
+      const result = await convertToPdfA(fileBuffer.slice(0), {
         profile: targetProfile,
         baseName,
         stripProhibitedContent: true,
@@ -159,11 +166,29 @@ export function PdfToPdfaTool() {
         },
       });
 
+      const preflight = result.validationReport;
+      if (
+        !preflight ||
+        preflight.overallStatus !== 'PREFLIGHT_PASSED_UNVERIFIED' ||
+        preflight.rulesFailed > 0
+      ) {
+        setValidationReport(preflight || null);
+        setResultFiles(null);
+        const failures = preflight?.ruleResults
+          .filter((rule) => rule.status === 'FAIL')
+          .slice(0, 6)
+          .map((rule) => rule.ruleId + ': ' + rule.title + ' — ' + rule.message) || [];
+        throw new Error(
+          'PDF/A-2b preflight did not pass. The candidate file is withheld and cannot be downloaded as a successful archival conversion.' +
+          (failures.length ? ' Failed checks: ' + failures.join(' | ') : ' The preflight report was missing or incomplete.')
+        );
+      }
+
       setProgress(100);
-      setStatusText('Complete!');
+      setStatusText('Preflight passed — external archival certification is still unverified.');
       await new Promise((r) => setTimeout(r, 150));
 
-      setValidationReport(result.validationReport);
+      setValidationReport(preflight);
       setResultFiles([
         {
           name: result.filename,

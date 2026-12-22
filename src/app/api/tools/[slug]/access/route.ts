@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getToolAccessMode } from '@/lib/tools/accessControl';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { verifyServerToolAccess } from '@/lib/tools/accessControl';
+import { getToolDailyQuotaSnapshot } from '@/lib/tools/toolUsageQuota';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,41 +10,49 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
-    const accessMode = await getToolAccessMode(slug);
+    const access = await verifyServerToolAccess(slug);
 
-    let isAuthenticated = false;
-    let userId: string | null = null;
-
-    try {
-      const supabase = await createServerSupabaseClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        isAuthenticated = true;
-        userId = user.id;
-      }
-    } catch {
-      // Unauthenticated visitor
+    if (access.code === 'UNKNOWN_TOOL') {
+      return NextResponse.json(
+        { success: false, allowed: false, error: access.error, code: access.code },
+        { status: 404, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
     }
 
-    const requiresAuth = accessMode === 'signup_required';
-    const allowed = !requiresAuth || isAuthenticated;
+    const dailyQuota = await getToolDailyQuotaSnapshot(req, slug);
+    if (!dailyQuota) {
+      return NextResponse.json(
+        { success: false, error: 'No daily usage policy is configured for this tool.', code: 'TOOL_QUOTA_NOT_CONFIGURED' },
+        { status: 404, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
 
-    return NextResponse.json({
-      success: true,
-      toolId: slug,
-      accessMode,
-      requiresAuth,
-      isAuthenticated,
-      allowed,
-      userId,
-    });
+    const isAuthenticated = Boolean(access.userId);
+    const requiresAuth = !isAuthenticated && (
+      access.accessMode === 'signup_required' ||
+      access.requiresPro === true
+    );
+
+    return NextResponse.json(
+      {
+        success: true,
+        toolId: access.toolId,
+        accessMode: access.accessMode,
+        requiresAuth,
+        requiresPro: access.requiresPro === true,
+        isAuthenticated,
+        allowed: access.allowed,
+        userId: access.userId || null,
+        code: access.code || null,
+        error: access.error || null,
+        dailyQuota,
+      },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || 'Error checking tool access' },
-      { status: 500 }
+      { error: err.message || 'Error checking tool access', code: 'TOOL_ACCESS_LOOKUP_FAILED' },
+      { status: 500, headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   }
 }
-

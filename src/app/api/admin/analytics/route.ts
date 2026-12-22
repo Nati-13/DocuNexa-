@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { getAnalyticsSummary } from '@/lib/analytics/tracker';
 import { guardApiRequest } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-analytics',
     maxRequests: 60,
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('analytics.view');
 
     const searchParams = req.nextUrl.searchParams;
     const rangeParam = searchParams.get('range') || '30d';
@@ -37,9 +38,19 @@ export async function GET(req: NextRequest) {
       ...summary,
     });
   } catch (err: any) {
-    const status = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : (err?.statusCode || 500);
+    if (status !== 401 && status !== 403) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_ANALYTICS_REQUEST_FAILED',
+        message: 'The Admin analytics endpoint failed unexpectedly.',
+        route: '/api/admin/analytics',
+        requestId,
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error fetching analytics' },
+      { error: status === 401 || status === 403 ? (err.message || 'Access denied.') : 'Unable to load analytics.' },
       { status }
     );
   }

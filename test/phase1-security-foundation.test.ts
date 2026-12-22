@@ -460,15 +460,17 @@ async function runTests() {
   // --- 5. TELEGRAM COPY & PRIVACY SANITIZATION ---
   console.log('\n--- 5. TELEGRAM COPY & PRIVACY SANITIZATION ---');
 
-  await test('Telegram welcome message identifies as DocuNexa AI without leaking provider or model name', () => {
-    assert.ok(TELEGRAM_WELCOME_MESSAGE.toLowerCase().includes('docunexa\'s ai support assistant'));
+  await test('Telegram welcome message accurately describes optional AI as disabled by default', () => {
+    assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('Welcome to DocuNexa Support'));
+    assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('Optional AI assistance is disabled by default'));
+    assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('Human support'));
     assert.ok(!TELEGRAM_WELCOME_MESSAGE.toLowerCase().includes('nvidia'), 'Must not mention NVIDIA');
     assert.ok(!TELEGRAM_WELCOME_MESSAGE.toLowerCase().includes('nemotron'), 'Must not mention Nemotron');
   });
 
-  await test('Telegram welcome message does not promise an unverified 24-hour response SLA', () => {
-    assert.ok(!TELEGRAM_WELCOME_MESSAGE.includes('within 24 hours'));
-    assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('as soon as possible'));
+  await test('Telegram welcome message does not promise an unverified support response time', () => {
+    assert.ok(!/within\s+24\s+hours|as soon as possible/i.test(TELEGRAM_WELCOME_MESSAGE));
+    assert.ok(TELEGRAM_WELCOME_MESSAGE.includes('submit a support ticket'));
   });
 
   await test('Official contact and security email addresses are present in support copy', () => {

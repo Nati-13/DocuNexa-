@@ -9,6 +9,7 @@ export const revalidate = 0;
 export const metadata: Metadata = {
   title: 'Your Account',
   description: 'Manage your DocuNexa account, plan entitlement, and preferences.',
+  alternates: { canonical: 'https://docunexa.pro.et/account' },
   robots: {
     index: false,
     follow: false,

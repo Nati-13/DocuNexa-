@@ -1,14 +1,36 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { getBybitConfig, parseExactUsdt } from '@/lib/payments/bybit';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import { getAnalyticsSummary } from '@/lib/analytics/tracker';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export const dynamic = 'force-dynamic';
 
+async function adminOverviewUnavailable(
+  requestId: string,
+  code: string,
+  message: string,
+  databaseCode?: string,
+): Promise<NextResponse> {
+  await recordSystemError({
+    source: 'database',
+    severity: 'error',
+    code,
+    message,
+    route: '/api/admin/overview',
+    requestId,
+    details: databaseCode ? { databaseCode } : undefined,
+  });
+  return NextResponse.json(
+    { error: 'Admin overview metrics are temporarily unavailable. Please retry.' },
+    { status: 503 },
+  );
+}
+
 export async function GET(req: Request) {
-  const { errorResponse } = await guardApiRequest(req, {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['GET'],
     rateLimitAction: 'admin-overview',
     maxRequests: 60,
@@ -20,28 +42,44 @@ export async function GET(req: Request) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('dashboard.view');
     const admin = createAdminSupabaseClient();
 
     // 1. Users metrics & registration trends
-    const { count: totalUsers } = await admin
+    const { count: totalUsers, error: totalUsersError } = await admin
       .from('profiles')
       .select('*', { count: 'exact', head: true });
+    if (totalUsersError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_TOTAL_USERS_FAILED',
+        'The total user count query failed.', totalUsersError.code || 'TOTAL_USERS_QUERY_FAILED');
+    }
 
-    const { count: freeUsers } = await admin
+    const { count: freeUsers, error: freeUsersError } = await admin
       .from('profiles')
       .select('*', { count: 'exact', head: true })
       .eq('plan', 'free');
+    if (freeUsersError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_FREE_USERS_FAILED',
+        'The Free-plan user count query failed.', freeUsersError.code || 'FREE_USERS_QUERY_FAILED');
+    }
 
-    const { count: adFreeUsers } = await admin
+    const { count: adFreeUsers, error: adFreeUsersError } = await admin
       .from('profiles')
       .select('*', { count: 'exact', head: true })
       .eq('plan', 'ad_free');
+    if (adFreeUsersError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_AD_FREE_USERS_FAILED',
+        'The Lifetime plan user count query failed.', adFreeUsersError.code || 'AD_FREE_USERS_QUERY_FAILED');
+    }
 
-    const { count: suspendedUsers } = await admin
+    const { count: suspendedUsers, error: suspendedUsersError } = await admin
       .from('profiles')
       .select('*', { count: 'exact', head: true })
       .eq('is_suspended', true);
+    if (suspendedUsersError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_SUSPENDED_USERS_FAILED',
+        'The suspended user count query failed.', suspendedUsersError.code || 'SUSPENDED_USERS_QUERY_FAILED');
+    }
 
     const now = new Date();
     const startOfTodayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
@@ -49,22 +87,34 @@ export async function GET(req: Request) {
     const startOfMonthIso = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const thirtyDaysAgoIso = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-    const { count: signupsToday } = await admin
+    const { count: signupsToday, error: signupsTodayError } = await admin
       .from('profiles')
       .select('*', { count: 'exact', head: true })
       .gte('created_at', startOfTodayIso);
+    if (signupsTodayError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_SIGNUPS_TODAY_FAILED',
+        'The signup-today metric query failed.', signupsTodayError.code || 'SIGNUPS_TODAY_QUERY_FAILED');
+    }
 
-    const { count: signupsThisWeek } = await admin
+    const { count: signupsThisWeek, error: signupsThisWeekError } = await admin
       .from('profiles')
       .select('*', { count: 'exact', head: true })
       .gte('created_at', startOfWeekIso);
+    if (signupsThisWeekError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_SIGNUPS_WEEK_FAILED',
+        'The signup-this-week metric query failed.', signupsThisWeekError.code || 'SIGNUPS_WEEK_QUERY_FAILED');
+    }
 
     // Fetch user creation dates for the last 30 days to build registration trends
-    const { data: recentProfiles } = await admin
+    const { data: recentProfiles, error: recentProfilesError } = await admin
       .from('profiles')
       .select('created_at')
       .gte('created_at', thirtyDaysAgoIso)
       .order('created_at', { ascending: true });
+    if (recentProfilesError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_REGISTRATION_TRENDS_FAILED',
+        'The registration-trend query failed.', recentProfilesError.code || 'REGISTRATION_TRENDS_QUERY_FAILED');
+    }
 
     const registrationBuckets: Record<string, number> = {};
     // Seed the last 14 days with 0
@@ -84,10 +134,14 @@ export async function GET(req: Request) {
     }));
 
     // 2. Payments & Verified Revenue Metrics
-    const { data: allOrders } = await admin
+    const { data: allOrders, error: allOrdersError } = await admin
       .from('payment_orders')
       .select('*')
       .order('created_at', { ascending: false });
+    if (allOrdersError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_PAYMENT_ORDERS_FAILED',
+        'The payment-order overview query failed.', allOrdersError.code || 'PAYMENT_ORDERS_QUERY_FAILED');
+    }
 
     const orders = allOrders || [];
     let confirmedCount = 0;
@@ -154,33 +208,53 @@ export async function GET(req: Request) {
     }));
 
     // Manually reviewed payments count from audit logs
-    const { count: manuallyReviewedCount } = await admin
+    const { count: manuallyReviewedCount, error: manuallyReviewedError } = await admin
       .from('admin_audit_logs')
       .select('*', { count: 'exact', head: true })
       .in('action', ['payment_manually_approved', 'payment_manually_rejected', 'payment_reviewed']);
+    if (manuallyReviewedError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_MANUAL_REVIEW_COUNT_FAILED',
+        'The manually reviewed payment count query failed.', manuallyReviewedError.code || 'MANUAL_REVIEW_COUNT_FAILED');
+    }
 
     // 3. Analytics metrics (real data from analytics tracker & DB)
     const analyticsSummary = await getAnalyticsSummary(30);
 
     // 4. Coupons metrics
-    const { data: coupons } = await admin.from('coupons').select('*');
+    const { data: coupons, error: couponsError } = await admin.from('coupons').select('*');
+    if (couponsError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_COUPONS_FAILED',
+        'The coupon overview query failed.', couponsError.code || 'COUPONS_QUERY_FAILED');
+    }
     const couponList = coupons || [];
     const activeCouponsCount = couponList.filter((c) => c.active).length;
 
-    const { data: redemptions } = await admin
+    const { data: redemptions, error: redemptionsError } = await admin
       .from('coupon_redemptions')
       .select('*')
       .order('redeemed_at', { ascending: false })
       .limit(10);
+    if (redemptionsError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_RECENT_REDEMPTIONS_FAILED',
+        'The recent coupon-redemptions query failed.', redemptionsError.code || 'RECENT_REDEMPTIONS_FAILED');
+    }
 
-    const { count: totalRedemptionsCount } = await admin
+    const { count: totalRedemptionsCount, error: totalRedemptionsError } = await admin
       .from('coupon_redemptions')
       .select('*', { count: 'exact', head: true });
+    if (totalRedemptionsError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_REDEMPTION_COUNT_FAILED',
+        'The total coupon-redemptions count query failed.', totalRedemptionsError.code || 'REDEMPTION_COUNT_FAILED');
+    }
 
     let totalDiscountGrantedMicro = 0n;
-    const { data: allRedemptions } = await admin
+    const { data: allRedemptions, error: allRedemptionsError } = await admin
       .from('coupon_redemptions')
       .select('discount_amount_usdt');
+    if (allRedemptionsError) {
+      return adminOverviewUnavailable(requestId, 'ADMIN_OVERVIEW_DISCOUNT_TOTAL_FAILED',
+        'The total coupon discount calculation query failed.', allRedemptionsError.code || 'DISCOUNT_TOTAL_FAILED');
+    }
 
     if (allRedemptions) {
       for (const r of allRedemptions) {
@@ -263,10 +337,21 @@ export async function GET(req: Request) {
       configHealth,
     });
   } catch (err: any) {
-    const status = err.statusCode || 500;
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_OVERVIEW_LOAD_FAILED',
+        message: 'The Admin overview endpoint failed unexpectedly.',
+        route: '/api/admin/overview',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
     return NextResponse.json(
-      { error: err.message || 'Error fetching admin overview' },
-      { status }
+      { error: status === 500 ? 'Unable to load Admin overview.' : (err.message || 'Access denied.') },
+      { status },
     );
   }
 }

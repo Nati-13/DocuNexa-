@@ -1,18 +1,23 @@
 import { MetadataRoute } from 'next';
 import { ALL_TOOLS } from '@/config/tools';
+import { isDocuNexaPublicBetaMode } from '@/lib/security/deploymentContext';
 
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
 // Stable release timestamp reflecting authentic content updates (Google Search Central best practice)
-const RELEASE_DATE = new Date('2026-11-01T00:00:00.000Z');
+const RELEASE_DATE = new Date('2026-12-04T00:00:00.000Z');
+const HOMEPAGE_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
+const TOOL_CONTENT_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  if (isDocuNexaPublicBetaMode()) return [];
+
   const lastModified = RELEASE_DATE;
 
   const corePages: MetadataRoute.Sitemap = [
     {
       url: CANONICAL_BASE,
-      lastModified,
+      lastModified: HOMEPAGE_LAST_MODIFIED,
       changeFrequency: 'weekly',
       priority: 1.0,
     },
@@ -21,6 +26,42 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: 'weekly',
       priority: 0.9,
+    },
+    {
+      url: `${CANONICAL_BASE}/manual`,
+      lastModified: new Date('2026-12-21T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.75,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides/convert-pdf-to-word-excel-powerpoint`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${CANONICAL_BASE}/guides/unlock-pdf-with-password`,
+      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      changeFrequency: 'monthly',
+      priority: 0.85,
     },
     {
       url: `${CANONICAL_BASE}/how-it-works`,
@@ -45,6 +86,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: 'monthly',
       priority: 0.7,
+    },
+    {
+      url: `${CANONICAL_BASE}/pricing`,
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.8,
     },
   ];
 
@@ -123,9 +170,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden).map((tool) => ({
+  const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').map((tool) => ({
     url: `${CANONICAL_BASE}/tools/${tool.slug}`,
-    lastModified,
+    lastModified: TOOL_CONTENT_LAST_MODIFIED,
     changeFrequency: 'weekly',
     priority: tool.slug === 'pdf-unit-cutter' ? 0.95 : 0.8,
   }));

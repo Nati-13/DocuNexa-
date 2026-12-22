@@ -30,6 +30,7 @@ import {
   TOOL_CATEGORIES, 
   getPopularTools 
 } from '@/config/tools';
+import { filterToolDiscovery } from '@/lib/toolDiscovery';
 import { DynamicIcon } from '@/components/common/DynamicIcon';
 import { ToolCategory } from '@/types';
 import { createSampleTextbookPdf } from '@/lib/sampleGenerator';
@@ -51,9 +52,6 @@ export default function HomePage() {
   const [quickUploadError, setQuickUploadError] = useState<string | null>(null);
   const heroFilePickerRef = useRef<HTMLInputElement>(null);
   const maxQuickUploadBytes = 250 * 1024 * 1024;
-
-  // FAQ Accordion State
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   // Load favorites
   useEffect(() => {
@@ -115,41 +113,31 @@ export default function HomePage() {
     }
   };
 
-  // Filter tools
-  const filteredTools = ALL_TOOLS.filter((tool) => {
-    if (tool.isHidden) return false;
-    const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      tool.name.toLowerCase().includes(q) ||
-      tool.description.toLowerCase().includes(q) ||
-      tool.keywords.some((k) => k.toLowerCase().includes(q));
-    return matchesCat && matchesSearch;
-  });
+  const { available: filteredTools } = filterToolDiscovery(ALL_TOOLS, [], searchQuery, activeCategory);
 
   const popularTools = getPopularTools();
+  const availableToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
 
   const faqs = [
     {
       q: 'Are my uploaded files and PDFs kept private?',
-      a: 'Yes. Core PDF tools run entirely client-side using JavaScript WebAssembly in your browser memory. Your files are not uploaded, cached, or saved on remote servers.',
+      a: 'Many supported PDF transformations run locally in your browser and do not intentionally upload document bytes to DocuNexa. Account sign-in, usage checks, support, analytics, payments, advertising, and some required assets use network services. Processing depends on the tool; read its details and our Privacy Policy before uploading sensitive files.',
     },
     {
-      q: 'Is DocuNexa really 100% free?',
-      a: 'Yes. Every core tool is completely free with zero subscription requirements or daily page limits. Users who wish to remove advertising can choose flexible Weekly ($1), Monthly ($3), or Yearly ($27) Ad-Free plans.',
+      q: 'Does DocuNexa have a free plan, and what are the limits?',
+      a: 'DocuNexa has a free, ad-supported tier with a separate daily run allowance for each tool. The free allowance depends on workload: 15 light, 5 standard, 3 conversion, or 1 resource-intensive run per tool per day. Weekly and Monthly plans remove ads and increase allowances; Pro plans provide higher limits and early access to supported beta features. See Pricing for current offers.',
     },
     {
       q: 'What is the PDF Unit Cutter tool?',
-      a: 'PDF Unit Cutter is our flagship tool built for educators and students. It automatically scans textbooks for unit, chapter, or module headings and splits the book into organized, labeled PDF files.',
+      a: 'PDF Unit Cutter suggests textbook chapter and unit boundaries using PDF bookmarks, table-of-contents text, and heading patterns. You review and can adjust the page boundaries before exporting separate PDFs or a ZIP. Use Split PDF when you already know the page numbers; Crop PDF trims page margins rather than creating chapter files.',
     },
     {
       q: 'What file size limits apply to DocuNexa tools?',
-      a: 'Client-side processing supports documents up to 250 MB depending on available device memory. Because processing happens locally, operations are fast and bandwidth-free.',
+      a: 'File-size and page limits vary by tool, and browser memory also affects large documents. Check the Supported Input and Technical Limitations shown on the individual tool page before processing.',
     },
     {
       q: 'Does DocuNexa work offline?',
-      a: 'Once the application is loaded in your browser, client-side tools like PDF Unit Cutter, Split, Merge, Rotate, and Protect continue to function even without an active internet connection.',
+      a: 'Document processing for supported tools runs in your browser, but sign-in, usage checks, and some required assets may need an internet connection. Do not assume every workflow is fully offline.',
     },
   ];
 
@@ -190,7 +178,7 @@ export default function HomePage() {
             href="#all-tools"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-surface hover:bg-paper border border-border text-ink font-semibold text-sm transition-colors cursor-pointer"
           >
-            <span>Explore All 34 Tools</span>
+            <span>{`Explore all ${availableToolCount} tools`}</span>
           </a>
         </div>
 
@@ -200,11 +188,11 @@ export default function HomePage() {
             Client-Side Document Privacy
           </span>
           <span>•</span>
-          <span>Zero Document Uploads</span>
+          <span>Local processing for supported tools</span>
           <span>•</span>
-          <span>Lossless Vector Quality</span>
+          <span>PDF and document workflows</span>
           <span>•</span>
-          <span>Completely Free</span>
+          <span>Free tier available</span>
         </div>
       </Reveal>
 
@@ -263,9 +251,7 @@ export default function HomePage() {
               </div>
 
               <div>
-                <h3 className="text-xl md:text-2xl font-serif font-bold text-ink">
-                  Drop your document here
-                </h3>
+                <h2 className="text-xl md:text-2xl font-serif font-bold text-ink">Drop your document here</h2>
                 <p className="text-xs md:text-sm text-muted mt-1">
                   or click to choose a file from your device
                 </p>
@@ -308,7 +294,7 @@ export default function HomePage() {
                   <FileText size={20} />
                 </div>
                 <div>
-                  <h4 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h4>
+                  <h2 className="font-semibold text-base text-ink">{droppedFileInfo?.name}</h2>
                   <p className="text-xs text-muted" role="status" aria-live="polite" aria-atomic="true">
                     {((droppedFileInfo?.size || 0) / (1024 * 1024)).toFixed(2)} MB • Ready to process
                   </p>
@@ -329,9 +315,7 @@ export default function HomePage() {
             </div>
 
             <div className="space-y-2.5">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-muted">
-                What would you like to do with this document?
-              </h5>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">What would you like to do with this document?</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 <Link
@@ -426,7 +410,7 @@ export default function HomePage() {
             href="#all-tools"
             className="text-xs sm:text-sm font-semibold text-brand hover:underline inline-flex items-center gap-1"
           >
-            <span>Explore all 34 tools</span>
+            <span>{`Explore all ${availableToolCount} tools`}</span>
             <ArrowRight size={13} />
           </a>
         </div>
@@ -438,7 +422,7 @@ export default function HomePage() {
               <Link
                 key={tool.id}
                 href={`/tools/${tool.slug}`}
-                className={`group p-5 rounded-md transition-colors flex flex-col justify-between ${
+                className={`dnx-tool-card group p-5 rounded-md transition-colors flex flex-col justify-between ${
                   isFlagship
                     ? 'bg-surface border-2 border-brand'
                     : 'bg-surface border border-border hover:border-brand/60'
@@ -561,20 +545,20 @@ export default function HomePage() {
             Complete Toolbox
           </span>
           <h2 className="text-3xl sm:text-4xl font-serif font-bold text-ink">
-            All 34 PDF Tools
+            Explore the DocuNexa Toolbox
           </h2>
           <p className="text-xs sm:text-sm text-muted">
-            Find the exact tool you need by keyword, category, or workflow.
+            Browse PDF tools and open-beta workspaces. Each tool page explains its workflow, access requirements, supported formats, and known limits.
           </p>
 
           {/* Search Input */}
           <div className="relative max-w-md mx-auto pt-1">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 pointer-events-none" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
               id="search-tools-input"
-              aria-label="Search all 34 PDF tools"
-              placeholder="Search PDF tools... (e.g. split, word, unit, compress)"
+              aria-label="Search available DocuNexa tools"
+              placeholder="Search tools by name, category, or capability..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-11 pr-4 py-2.5 rounded-md bg-surface border border-border text-sm text-ink placeholder:text-muted focus:outline-hidden focus:ring-2 focus:ring-brand transition-colors"
@@ -583,10 +567,11 @@ export default function HomePage() {
         </div>
 
         {/* Category Pills */}
-        <div role="tablist" aria-label="Tool categories" className="flex items-center gap-2 overflow-x-auto pb-2 justify-start sm:justify-center scrollbar-none px-1">
+        <div role="group" aria-label="Filter tools by category" className="flex items-center gap-2 overflow-x-auto pb-2 justify-start sm:justify-center scrollbar-none px-1">
           <button
-            role="tab"
-            aria-selected={activeCategory === 'all'}
+            type="button"
+            data-tool-filter="all"
+            aria-pressed={activeCategory === 'all'}
             onClick={() => setActiveCategory('all')}
             className={`px-3.5 py-2 rounded-md text-xs font-semibold shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
               activeCategory === 'all'
@@ -594,13 +579,14 @@ export default function HomePage() {
                 : 'bg-surface border border-border text-ink hover:bg-paper'
             }`}
           >
-            All Tools ({ALL_TOOLS.filter((t) => !t.isHidden).length})
+            All Tools ({ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length} available)
           </button>
           {TOOL_CATEGORIES.map((c) => (
             <button
               key={c.id}
-              role="tab"
-              aria-selected={activeCategory === c.id}
+              type="button"
+              data-tool-filter={c.id}
+              aria-pressed={activeCategory === c.id}
               onClick={() => setActiveCategory(c.id)}
               className={`px-3.5 py-2 rounded-md text-xs font-semibold shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                 activeCategory === c.id
@@ -614,7 +600,7 @@ export default function HomePage() {
         </div>
 
         {/* Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div data-tool-discovery-grid="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredTools.map((tool) => {
             const isFav = favorites.includes(tool.id);
             const isFlagship = tool.id === 'pdf-unit-cutter';
@@ -622,8 +608,10 @@ export default function HomePage() {
             return (
               <Link
                 key={tool.id}
+                data-tool-id={tool.id}
+                data-tool-status="available"
                 href={`/tools/${tool.slug}`}
-                className={`group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
+                className={`dnx-tool-card group relative p-5 rounded-md transition-colors flex flex-col justify-between cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
                   isFlagship
                     ? 'bg-surface border-2 border-brand'
                     : 'bg-surface border border-border hover:border-brand/60'
@@ -677,7 +665,7 @@ export default function HomePage() {
                 <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs font-semibold text-brand">
                   <span className="text-[11px] font-medium text-brand flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-brand" />
-                    Client-Side
+                    {tool.status === 'beta' ? 'Open beta' : 'Client-Side'}
                   </span>
                   <span className="flex items-center gap-1">
                     <span>Open</span>
@@ -687,6 +675,25 @@ export default function HomePage() {
               </Link>
             );
           })}
+          
+          {filteredTools.length === 0 && (
+            <div
+              data-tool-discovery-empty="true"
+              role="status"
+              aria-live="polite"
+              className="col-span-full p-10 text-center rounded-md bg-surface border border-border space-y-3"
+            >
+              <p className="text-base font-bold text-ink">No matching tools found</p>
+              <p className="text-xs text-muted">Try another keyword or reset the category filter.</p>
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setActiveCategory('all'); }}
+                className="px-4 py-2 rounded-md bg-brand text-brand-fg text-xs font-semibold focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden"
+              >
+                Reset filters
+              </button>
+            </div>
+          )}
         </div>
       </Reveal>
 
@@ -705,7 +712,7 @@ export default function HomePage() {
                 Understand your documents locally
               </h2>
               <p className="text-xs sm:text-sm text-muted leading-relaxed">
-                Extract structured outlines, generate study guides, translate text locally, and export clean Markdown.
+                Extract structured outlines, generate study guides, apply limited English-to-Amharic glossary substitutions, and export clean Markdown or text.
               </p>
             </div>
 
@@ -727,8 +734,8 @@ export default function HomePage() {
                 icon: Sparkles,
               },
               {
-                title: 'Multilingual Translator',
-                desc: 'Translate educational chapters and documents between English, Amharic, and other languages.',
+                title: 'Translate PDF (Beta)',
+                desc: 'Extract selectable English PDF text, apply limited English-to-Amharic glossary substitutions, and export a .txt file. This is not full-sentence translation or a translated PDF; other languages are experimental or unsupported.',
                 slug: 'translate-pdf',
                 icon: Sparkles,
               },
@@ -748,7 +755,7 @@ export default function HomePage() {
                   <div className="w-9 h-9 rounded-md bg-surface border border-border text-brand flex items-center justify-center">
                     <ai.icon size={18} />
                   </div>
-                  <h4 className="font-semibold text-sm text-ink">{ai.title}</h4>
+                  <h3 className="font-semibold text-sm text-ink">{ai.title}</h3>
                   <p className="text-xs text-muted leading-relaxed">{ai.desc}</p>
                 </div>
                 <span className="text-xs font-semibold text-brand flex items-center gap-1">
@@ -785,23 +792,23 @@ export default function HomePage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
-              title: 'In-Browser Processing',
-              desc: 'Your files are parsed and manipulated in your device memory. Zero uploads to external servers.',
+              title: 'Processing Transparency',
+              desc: 'Many PDF tasks run in your browser. Other features may use network services; processing depends on the tool. Review its details and our Privacy Policy before uploading sensitive files.',
               icon: ShieldCheck,
             },
             {
-              title: 'Lossless Vector Quality',
-              desc: 'No rasterization to low-resolution JPGs. Vectors, text, formulas, and fonts remain crisp and vector-precise.',
+              title: 'Format-Aware Output Quality',
+              desc: 'Vector content is preserved where the source and output formats support it. Some conversions create image-based output; check each tool’s limitations.',
               icon: Zap,
             },
             {
               title: 'Direct Folder Saving',
-              desc: 'Save sliced units directly into your computer directory using the modern File System Access API.',
+              desc: 'Save sliced units directly to a folder in browsers that support the File System Access API.',
               icon: FolderDown,
             },
             {
-              title: 'Free & Uncapped',
-              desc: 'No arbitrary limits on daily files, page counts, or export sizes. Built for teachers and students.',
+              title: 'Clear Daily Allowances',
+              desc: 'The Free tier has a per-tool daily run allowance. Paid plans provide higher limits; file and page caps vary by workflow.',
               icon: CheckCircle2,
             },
           ].map((item, idx) => (
@@ -840,12 +847,12 @@ export default function HomePage() {
             {
               num: '1',
               title: 'Choose a Tool',
-              desc: 'Select from 34 specialized tools or use the search bar to find what you need.',
+              desc: `Select from ${availableToolCount} public tools or use the search bar to find the right workflow.`,
             },
             {
               num: '2',
               title: 'Add Your Document',
-              desc: 'Drag and drop your file into the workspace. It loads locally in milliseconds.',
+              desc: 'Choose or drag a document into the workspace; the browser reads it locally.',
             },
             {
               num: '3',
@@ -873,13 +880,13 @@ export default function HomePage() {
       <Reveal as="section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="text-center max-w-3xl mx-auto space-y-2.5">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-paper border border-border text-brand text-xs font-semibold uppercase tracking-wider">
-            <Check size={14} /> 100% Free Document Toolkit
+            <Check size={14} /> Free Tier Available
           </span>
           <h2 className="text-3xl sm:text-4xl font-serif font-bold text-ink">
             DocuNexa is a free PDF toolkit built to make document work easier for everyone.
           </h2>
           <p className="text-sm text-muted">
-            No subscription required. All core PDF tools are free with zero paywalls. An optional one-time Ad-Free upgrade or flexible subscriptions (Weekly, Monthly, Yearly) are available for users who prefer an ad-free workspace. Built for students, teachers, researchers, and professionals worldwide.
+            Start with the free, ad-supported tier. Each tool has its own daily run allowance based on workload; paid Weekly, Monthly, and Pro plans provide higher allowances and an ad-free workspace. Built for students, teachers, researchers, and professionals worldwide.
           </p>
         </div>
 
@@ -892,16 +899,16 @@ export default function HomePage() {
               </div>
               <h3 className="font-semibold text-base text-ink">For Students & Education</h3>
               <p className="text-xs text-muted leading-relaxed">
-                Split textbooks with PDF Unit Cutter, merge class notes, extract exam chapters, and convert study materials without hidden fees or daily quotas.
+                Split textbooks with PDF Unit Cutter, merge class notes, extract exam chapters, and convert study materials with clear per-tool daily allowances.
               </p>
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Unlimited chapters & parts
+                  Review and edit chapter boundaries
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  No sign-up or student email required
+                  Download chapters as PDFs or a ZIP
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
@@ -917,37 +924,37 @@ export default function HomePage() {
             </Link>
           </div>
 
-          {/* Pillar 2: 100% Free Forever */}
+          {/* Pillar 2: Free tier with daily limits */}
           <div className="p-6 rounded-md bg-surface border-2 border-brand flex flex-col justify-between space-y-5 relative">
             <div className="absolute -top-3 right-4">
               <span className="px-2.5 py-0.5 rounded bg-brand text-brand-fg font-bold text-[10px] uppercase tracking-wider">
-                Always $0
+                Free tier
               </span>
             </div>
             <div className="space-y-3.5">
               <div className="w-10 h-10 rounded-md bg-paper border border-border text-brand flex items-center justify-center">
                 <Gift size={20} />
               </div>
-              <h3 className="font-semibold text-base text-ink">Completely Free Workspace</h3>
+              <h3 className="font-semibold text-base text-ink">Free Workspace</h3>
               <div className="flex items-baseline gap-1">
                 <span className="text-3xl font-serif font-bold text-ink">$0</span>
-                <span className="text-xs text-muted">/ forever free</span>
+                <span className="text-xs text-muted">/ per-tool daily limits</span>
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                DocuNexa is a completely free document toolkit. Every tool is unlocked for everyone without paywalls or subscriptions.
+                Start without a subscription. Free-tier access is subject to per-tool daily run allowances; some advanced PDF Intelligence workspaces require Pro or Admin access.
               </p>
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  All 34 PDF & Document Tools
+                  {availableToolCount} public tool pages
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Standard AES-256 PDF Security
+                  Browser-based processing on supported tools
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Fast ZIP & batch downloads
+                  PDF and ZIP exports where supported
                 </li>
               </ul>
             </div>
@@ -955,7 +962,7 @@ export default function HomePage() {
               href="/tools"
               className="w-full py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-xs text-center transition-colors"
             >
-              Explore All 34 Tools
+              {`Explore all ${availableToolCount} tools`}
             </Link>
           </div>
 
@@ -967,20 +974,20 @@ export default function HomePage() {
               </div>
               <h3 className="font-semibold text-base text-ink">Privacy First</h3>
               <p className="text-xs text-muted leading-relaxed">
-                Your files never touch an external server for core operations. Everything is parsed, encrypted, decrypted, and sliced locally in your browser.
+                Many supported document transformations run locally in your browser. Account, usage, support, analytics, payments, advertising, and some required assets may use network services; see the Privacy Policy for details.
               </p>
               <ul className="space-y-2 text-xs text-muted">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Zero server file retention
+                  No intentional document upload for supported local transformations
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Passwords never stored or transmitted
+                  Plaintext passwords are not stored
                 </li>
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-brand" />
-                  Works offline once loaded
+                  Some local tools may work offline after required assets load
                 </li>
               </ul>
             </div>
@@ -1010,38 +1017,35 @@ export default function HomePage() {
           </p>
         </div>
 
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'FAQPage',
+              mainEntity: faqs.map((faq) => ({
+                '@type': 'Question',
+                name: faq.q,
+                acceptedAnswer: { '@type': 'Answer', text: faq.a },
+              })),
+            }),
+          }}
+        />
         <div className="space-y-2.5">
-          {faqs.map((faq, idx) => {
-            const isOpen = openFaqIndex === idx;
-            return (
-              <div
-                key={idx}
-                className="rounded-md bg-surface border border-border overflow-hidden transition-colors"
-              >
-                <button
-                  type="button"
-                  id={`faq-trigger-${idx}`}
-                  aria-expanded={isOpen}
-                  aria-controls={`faq-answer-${idx}`}
-                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                  className="w-full p-4 text-left flex items-center justify-between gap-4 font-semibold text-sm text-ink hover:text-brand transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden"
-                >
-                  <span>{faq.q}</span>
-                  <span className="text-muted shrink-0 text-base font-mono leading-none" aria-hidden="true">{isOpen ? '−' : '+'}</span>
-                </button>
-                {isOpen && (
-                  <div
-                    id={`faq-answer-${idx}`}
-                    role="region"
-                    aria-labelledby={`faq-trigger-${idx}`}
-                    className="px-4 pb-4 text-xs text-muted leading-relaxed border-t border-border pt-3 animate-in fade-in duration-150"
-                  >
-                    {faq.a}
-                  </div>
-                )}
+          {faqs.map((faq, idx) => (
+            <details
+              key={faq.q}
+              open={idx === 0}
+              className="rounded-md bg-surface border border-border overflow-hidden transition-colors"
+            >
+              <summary className="w-full p-4 text-left font-semibold text-sm text-ink hover:text-brand transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden">
+                {faq.q}
+              </summary>
+              <div className="px-4 pb-4 text-xs text-muted leading-relaxed border-t border-border pt-3">
+                {faq.a}
               </div>
-            );
-          })}
+            </details>
+          ))}
         </div>
       </Reveal>
     </main>

@@ -39,17 +39,25 @@ export function RotatePdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
     setRotations({});
 
     try {
       const norm = await normalizePdfInput(selected, { toolName: 'Rotate PDF' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
-      const doc = await task.promise;
-
-      setFile(selected);
-      setFileBuffer(norm.arrayBuffer);
-      setTotalPages(doc.numPages);
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        setFile(selected);
+        setFileBuffer(norm.arrayBuffer);
+        setTotalPages(doc.numPages);
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
     } catch (err: any) {
       console.error('Failed to load PDF for rotation:', err);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');
@@ -255,9 +263,9 @@ export function RotatePdfTool() {
   return (
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Rotate PDF Pages
-        </h1>
+        </h2>
         <p className="text-sm text-muted leading-relaxed">
           Visually preview and permanently rotate single pages or the entire document clockwise, counter-clockwise, or 180°.
         </p>

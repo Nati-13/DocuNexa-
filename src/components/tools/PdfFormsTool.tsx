@@ -41,6 +41,11 @@ export function PdfFormsTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    setFormFields([]);
+    setFormValues({});
     setHasScannedNotice(false);
     setXfaNotice(null);
 
@@ -48,14 +53,22 @@ export function PdfFormsTool() {
       const norm = await normalizePdfInput(selected, { toolName: 'PDF Forms' });
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(norm.uint8Array.slice(0)));
-      const doc = await task.promise;
+      let pageCount = 0;
+      let doc: any = null;
+      try {
+        doc = await task.promise;
+        pageCount = Number(doc.numPages) || 0;
+      } finally {
+        try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+        try { if (typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+      }
+      if (pageCount < 1) throw new Error('The selected PDF contains no pages.');
 
+      // Detect fields before making the new file available for processing.
+      const detection = await detectPdfFormFields(norm.arrayBuffer);
       setFile(selected);
       setFileBuffer(norm.arrayBuffer);
-      setTotalPages(doc.numPages);
-
-      // Detect fields
-      const detection = await detectPdfFormFields(norm.arrayBuffer);
+      setTotalPages(pageCount);
       if (detection.isXfa && detection.xfaNotice) {
         setXfaNotice(detection.xfaNotice);
       } else if (!detection.hasForm || detection.fields.length === 0) {
@@ -71,6 +84,13 @@ export function PdfFormsTool() {
       }
     } catch (err: any) {
       console.error('Failed to load PDF for forms:', err);
+      setFile(null);
+      setFileBuffer(null);
+      setTotalPages(0);
+      setFormFields([]);
+      setFormValues({});
+      setHasScannedNotice(false);
+      setXfaNotice(null);
       setErrorMessage(err.message || 'The selected file could not be read or is corrupted.');
     }
   };
@@ -161,7 +181,12 @@ export function PdfFormsTool() {
               ? formFields.map((f, i) => ({
                   name: f.name,
                   type: (f.type as any) || 'text',
-                  rect: { x: 30, y: 100 + i * 40, width: 220, height: 26 },
+                  rect: {
+                x: 30,
+                y: 100 + i * 40,
+                width: 220,
+                height: f.type === 'radio' ? Math.max(40, (f.options?.length || 0) * 22) : 26,
+              },
                   value: formValues[f.name] ?? '',
                   options: f.options,
                   onChange: (val) => handleFieldValueChange(f.name, val),
@@ -244,10 +269,29 @@ export function PdfFormsTool() {
                           {Boolean(formValues[field.name]) ? 'Checked' : 'Unchecked'}
                         </span>
                       </label>
+                    ) : field.type === 'radio' && field.options && field.options.length > 0 ? (
+                      <fieldset className="space-y-2 pt-1" disabled={field.isReadOnly}>
+                        <legend className="sr-only">{field.name} choices</legend>
+                        {field.options.map((option, optionIndex) => (
+                          <label key={optionIndex} className="flex items-center gap-2 cursor-pointer text-xs text-ink">
+                            <input
+                              type="radio"
+                              name={'pdf-form-' + field.name}
+                              value={option}
+                              checked={String(formValues[field.name] || '') === option}
+                              disabled={field.isReadOnly}
+                              onChange={() => handleFieldValueChange(field.name, option)}
+                              className="h-4 w-4 border-border text-brand focus:ring-brand"
+                            />
+                            <span>{option}</span>
+                          </label>
+                        ))}
+                      </fieldset>
                     ) : field.type === 'dropdown' && field.options && field.options.length > 0 ? (
                       <select
                         value={(formValues[field.name] as string) || ''}
                         onChange={(e) => handleFieldValueChange(field.name, e.target.value)}
+                        disabled={field.isReadOnly}
                         className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-surface text-ink"
                       >
                         {field.options.map((opt, oIdx) => (
@@ -278,9 +322,9 @@ export function PdfFormsTool() {
   return (
     <div className="w-full space-y-6">
       <div className="text-center max-w-2xl mx-auto space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Fill PDF Forms
-        </h1>
+        </h2>
         <p className="text-sm text-muted leading-relaxed">
           Inspect, fill, and export interactive AcroForm PDF documents with real-time field preview and zero data loss.
         </p>

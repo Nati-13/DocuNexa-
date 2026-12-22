@@ -50,8 +50,8 @@ export function LoginForm() {
   useEffect(() => {
     if (searchParams.get('reset') === 'success') {
       setSuccessNotice('Your password has been reset successfully. You can now sign in.');
-    } else if (searchParams.get('confirmed') === 'true') {
-      setSuccessNotice('Email address confirmed successfully! Please sign in to continue.');
+    } else if (searchParams.get('verified') === 'true' || searchParams.get('confirmed') === 'true') {
+      setSuccessNotice('Email address verified successfully! Please sign in to continue.');
     }
   }, [searchParams]);
 
@@ -108,7 +108,7 @@ export function LoginForm() {
 
   const handleResendConfirmation = async () => {
     if (!email) {
-      setError('Please provide your email address to resend confirmation.');
+      setError('Please provide your email address to receive a verification code.');
       return;
     }
     setResending(true);
@@ -121,16 +121,13 @@ export function LoginForm() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Unable to resend confirmation email. Please wait a moment and try again.');
+        throw new Error(data.error || 'Unable to send a verification code. Please wait a moment and try again.');
       }
-      setResendStatus({
-        type: 'success',
-        message: data.message || 'If an unconfirmed account exists for this email, a confirmation link has been sent.',
-      });
+      router.push(`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
     } catch (err: any) {
       setResendStatus({
         type: 'error',
-        message: err.message || 'Unable to resend confirmation email. Please wait a moment and try again.',
+        message: err.message || 'Unable to send a verification code. Please wait a moment and try again.',
       });
     } finally {
       setResending(false);
@@ -260,7 +257,7 @@ export function LoginForm() {
                   </>
                 ) : (
                   <>
-                    <RefreshCw size={12} /> Resend confirmation email
+                    <RefreshCw size={12} /> Send verification code
                   </>
                 )}
               </button>

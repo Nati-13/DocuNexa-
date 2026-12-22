@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { getCurrentProfile } from '@/lib/supabase/server';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 import { validateSupportTicketInput, persistSupportTicket, getCustomerTickets } from '@/lib/support';
 import { notifyOwnerOfWebsiteTicket } from '@/lib/telegram/bot';
 
@@ -38,10 +39,18 @@ export async function GET(req: NextRequest) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
+  } catch {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'SUPPORT_TICKET_LIST_FAILED',
+      message: 'Customer support ticket list query failed.',
+      route: '/api/support',
+      requestId,
+    });
     return secureJsonResponse(
-      { error: err.message || 'Error fetching support tickets.' },
-      { status: 500 },
+      { error: 'Unable to load support tickets. Please try again.' },
+      { status: 503 },
       requestId
     );
   }
@@ -62,15 +71,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const payload = await req.json().catch(() => ({}));
+    const body: Record<string, unknown> =
+      payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? { ...payload }
+        : {};
 
-    // 2. Attach user ID if logged in
+    // 2. Derive ticket ownership exclusively from the verified server session.
+    // Guests may submit tickets, but cannot attach an arbitrary account ID.
     const profile = await getCurrentProfile().catch(() => null);
-    if (profile?.id) {
-      body.userId = profile.id;
-      if (!body.email && profile.email) {
-        body.email = profile.email;
-      }
+    body.userId = profile?.id ?? null;
+    if (profile?.id && profile.email) {
+      body.email = profile.email;
     }
 
     // 3. Strict validation & sanitization
@@ -103,8 +115,17 @@ export async function POST(req: NextRequest) {
         category: validation.sanitized.category,
         subject: validation.sanitized.subject,
         message: validation.sanitized.message,
-      }).catch((err) => {
-        console.error('[support-tg-notify] Non-blocking notification error:', err?.message || err);
+      }).catch(() => {
+        console.error('[support-tg-notify] Non-blocking notification failure.');
+        void recordSystemError({
+          source: 'api',
+          severity: 'warning',
+          code: 'SUPPORT_TELEGRAM_NOTIFICATION_FAILED',
+          message: 'The customer ticket was saved, but Telegram owner notification failed.',
+          route: '/api/support',
+          requestId,
+          userId: profile?.id || null,
+        });
       });
     }
 
@@ -118,9 +139,17 @@ export async function POST(req: NextRequest) {
       { status: 200 },
       requestId
     );
-  } catch (err: any) {
+  } catch {
+    await recordSystemError({
+      source: 'api',
+      severity: 'error',
+      code: 'SUPPORT_TICKET_SUBMISSION_UNEXPECTED_FAILURE',
+      message: 'An unexpected error interrupted customer support ticket submission.',
+      route: '/api/support',
+      requestId,
+    });
     return secureJsonResponse(
-      { error: err.message || 'Error processing support request.' },
+      { error: 'Unable to process your support request. Please try again.' },
       { status: 500 },
       requestId
     );

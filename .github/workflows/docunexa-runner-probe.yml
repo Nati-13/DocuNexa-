@@ -1,0 +1,52 @@
+name: DocuNexa Hosted Runner Probe
+# Re-triggered on 2026-12-18 to isolate GitHub-hosted runner allocation after empty-step failures.
+
+on:
+  push:
+    branches:
+      - release/phase8-integration-preview
+    paths:
+      - ".github/workflows/docunexa-runner-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-runner-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu-latest:
+    name: Minimal ubuntu-latest runner allocation check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm hosted runner allocation and shell execution
+        run: |
+          echo "HOSTED_RUNNER_PROBE=PASS"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "RUNNER_NAME=$RUNNER_NAME"
+          uname -a
+      - name: Confirm preinstalled Node runtime
+        run: |
+          node --version
+          npm --version
+
+  ubuntu-24-04:
+    name: Minimal ubuntu-24.04 runner allocation check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm hosted runner allocation and shell execution
+        run: |
+          echo "HOSTED_RUNNER_PROBE=PASS"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "RUNNER_NAME=$RUNNER_NAME"
+          uname -a
+      - name: Confirm preinstalled Node runtime
+        run: |
+          node --version
+          npm --version

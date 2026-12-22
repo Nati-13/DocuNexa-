@@ -28,6 +28,7 @@ import {
 export default function AdminCouponsPage() {
   const [coupons, setCoupons] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -198,18 +199,19 @@ export default function AdminCouponsPage() {
 
   const fetchCoupons = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (activeFilter === 'active') params.set('active', 'true');
       if (activeFilter === 'inactive') params.set('active', 'false');
 
-      const res = await fetch(`/api/admin/coupons?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load coupons');
-      const data = await res.json();
+      const res = await fetch('/api/admin/coupons?' + params.toString());
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load coupon records. Please retry.');
       setCoupons(data.coupons || []);
-    } catch {
-      // Error
+    } catch (error: any) {
+      setListError(error?.message || 'Unable to load coupon records. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -270,16 +272,17 @@ export default function AdminCouponsPage() {
   const handleToggleActive = async (coupon: any) => {
     setActionLoadingId(coupon.id);
     try {
-      const res = await fetch(`/api/admin/coupons/${coupon.id}`, {
+      const res = await fetch('/api/admin/coupons/' + coupon.id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ active: !coupon.active }),
       });
-      if (res.ok) {
-        fetchCoupons();
-      }
-    } catch {
-      // Error
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to update coupon status.');
+      setNotification({ type: 'success', message: 'Coupon ' + coupon.code + (!coupon.active ? ' activated.' : ' deactivated.') });
+      await fetchCoupons();
+    } catch (error: any) {
+      setNotification({ type: 'error', message: error?.message || 'Unable to update coupon status.' });
     } finally {
       setActionLoadingId(null);
     }
@@ -401,7 +404,14 @@ export default function AdminCouponsPage() {
 
       {/* Coupons Table */}
       <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
-        {loading ? (
+        {listError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{listError}</p>
+            <button type="button" onClick={() => fetchCoupons()} className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper">
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center space-y-2">
             <Loader2 className="animate-spin text-brand mx-auto" size={24} />
             <p className="text-xs text-muted">Loading coupons...</p>

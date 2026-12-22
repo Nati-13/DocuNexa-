@@ -5,9 +5,9 @@ import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
 import { Server, ShieldCheck, CheckCircle2, ExternalLink, Globe } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Subprocessors & Infrastructure — DocuNexa',
+  title: 'DocuNexa Subprocessors & Data Processing Directory',
   description:
-    'Official directory of third-party cloud service providers and subprocessors supporting DocuNexa hosting, authentication, and payment verification.',
+    'See which infrastructure, authentication, email, payment, advertising, OCR CDN, and support providers process operational data for DocuNexa.',
   alternates: {
     canonical: 'https://docunexa.pro.et/subprocessors',
   },
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 const TOC = [
   { id: 'overview', title: '1. Subprocessor Policy Overview' },
-  { id: 'zero-document-transfer', title: '2. Zero Document Transfer Guarantee' },
+  { id: 'zero-document-transfer', title: '2. Browser-Local Document Processing & Data Classification' },
   { id: 'active-subprocessors', title: '3. List of Active Subprocessors' },
   { id: 'data-transfers', title: '4. International Data Transfers & Safeguards' },
   { id: 'updates', title: '5. Subprocessor Notification & Changes' },
@@ -53,9 +53,9 @@ const SUBPROCESSORS: SubprocessorEntry[] = [
     website: 'https://www.bybit.com',
   },
   {
-    name: 'Aptos Labs, TRON Grid & Polygon Public RPCs',
-    role: 'Blockchain RPC & Indexer Nodes',
-    dataProcessed: 'Public on-chain transaction hashes and transfer verification queries (Aptos Mainnet, TRON Grid, Polygon PoS public RPCs).',
+    name: 'Aptos Labs & Polygon Public RPCs',
+    role: 'Supported Blockchain RPC & Indexer Nodes',
+    dataProcessed: 'Public on-chain transaction hashes and transfer verification queries on the supported Aptos Mainnet and Polygon PoS networks.',
     location: 'International / Distributed',
     website: 'https://aptoslabs.com',
   },
@@ -94,23 +94,16 @@ const SUBPROCESSORS: SubprocessorEntry[] = [
     location: 'International / Distributed',
     website: 'https://telegram.org',
   },
-  {
-    name: 'NVIDIA Corporation (NVIDIA API Catalog)',
-    role: 'Optional Remote AI Assistance (Support Chat & Tool Instruction Parsing)',
-    dataProcessed: 'When remote AI assistance is enabled and NVIDIA_API_KEY is configured, receives support chat prompts (/api/ai/support-chat, Telegram AI) and user-entered natural-language tool instructions plus minimal structural metadata such as page counts or unit counts (/api/ai/tool-planner, /api/ai/instruction-parser). Never receives PDF files, extracted document text, filenames, or page images. Secondary fallback is disabled by default; production commercial agreement required for NVIDIA API Catalog.',
-    location: 'United States',
-    website: 'https://build.nvidia.com',
-  },
 ];
 
 export default function SubprocessorsPage() {
-  const lastUpdated = 'November 25, 2026';
-  const version = '2026.11';
+  const lastUpdated = 'December 20, 2026';
+  const version = '2026.12';
 
   return (
     <LegalPageLayout
       title="Subprocessors & Infrastructure"
-      subtitle="Complete, transparent directory of third-party cloud infrastructure partners supporting the DocuNexa platform."
+      subtitle="Directory of infrastructure and service providers that support hosting, authentication, email, payments, advertising, OCR resources, and customer support."
       badge="Cloud Infrastructure"
       badgeIcon={Server}
       lastUpdated={lastUpdated}
@@ -141,27 +134,25 @@ export default function SubprocessorsPage() {
         <div className="p-5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm text-emerald-950 dark:text-emerald-100 space-y-3">
           <p className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
             <ShieldCheck size={16} />
-            No Subprocessor Receives Your Document Files, Extracted Text, or Page Images
+            Browser-local processing for supported document workflows
           </p>
           <p className="leading-relaxed">
-            Because DocuNexa executes all 34 PDF utilities locally in your web browser memory (via WebAssembly and PDF.js),
-            <strong> NO third-party subprocessor or cloud vendor receives, processes, or stores your uploaded documents.</strong>
+            Supported PDF transformations are designed to process the selected document in browser memory rather than upload it to DocuNexa for that transformation. This is not a guarantee that the entire website is offline or that every page script is isolated from document state.
           </p>
           <div className="pt-2 border-t border-emerald-200 dark:border-emerald-800/60 space-y-2">
             <p className="font-semibold text-emerald-900 dark:text-emerald-200">
-              Technical Data Movement Breakdown:
+              Data movement and service boundaries:
             </p>
             <ul className="list-disc pl-5 space-y-1 text-emerald-950 dark:text-emerald-100 text-xs">
-              <li><strong>Original PDF Files:</strong> 0 bytes transmitted. Kept in volatile browser memory (<code>ArrayBuffer</code>).</li>
-              <li><strong>Extracted Text &amp; Summaries:</strong> 0 bytes transmitted. Analyzed locally via deterministic heuristics (Document Summarizer) and local glossary (Translate PDF).</li>
-              <li><strong>Canvas &amp; Page Previews:</strong> 0 bytes transmitted. Rendered on local HTML5 canvas elements.</li>
-              <li><strong>Static Model Downloads (OCR):</strong> Tesseract.js fetches public language dictionary weights (<code>.traineddata.gz</code>) from jsDelivr CDN on first run. Zero document data is sent in return.</li>
-              <li><strong>Zero Document AI Processing:</strong> DocuNexa does not send your PDF files, extracted document text, filenames, or page images to any external AI or cloud LLM provider. When remote AI assistance is enabled and configured, only user-entered support questions or natural-language tool instructions (plus minimal structural metadata such as page or unit counts) may be transmitted to NVIDIA API Catalog.</li>
+              <li><strong>Document transformations:</strong> For supported browser-local workflows, source files and rendered pages are processed in browser memory. Check each tool page for its current data flow and technical limitations.</li>
+              <li><strong>Account and usage services:</strong> Authentication, plan status, access decisions, daily-usage accounting, support tickets, payment records, and security logs are separate network operations and may be processed by the providers listed below.</li>
+              <li><strong>OCR language data:</strong> Tesseract.js may download public <code>.traineddata.gz</code> model weights from jsDelivr on first use. This is a public model download, not a document upload.</li>
+              <li><strong>Advertising and fonts:</strong> Consented advertising tags and public font assets can make third-party requests. Review the Privacy Policy for data categories and consent controls.</li>
+              <li><strong>Hosted document AI:</strong> Hosted generative AI inference is disabled for the current public release. Local heuristic and glossary workflows do not send PDF files or extracted document text to a hosted LLM. Any future remote AI provider must be disclosed before the feature is enabled.</li>
+              <li><strong>Gated NVIDIA integration:</strong> NVIDIA API Catalog integration code exists for <code>/api/ai/tool-planner</code>, <code>/api/ai/instruction-parser</code>, and optional Telegram AI. These paths require separate feature flags and fail closed; global AI is hard-disabled on Vercel Production, and Telegram AI is disabled by default. The NVIDIA API Catalog trial endpoint accepts synthetic evaluation content only and rejects real customer instructions, Telegram chat text, document content, and personal data. Customer traffic requires a separately approved commercial endpoint and a separate commercial agreement before activation. For merge-order planning, an approved non-trial provider may receive the number of selected files, anonymous one-based file indices, per-file page counts, and per-file byte sizes; original filenames and document contents are excluded. The presence of these routes does not mean customer inference is active.</li>
+              <li><strong>Separate website support rewrite API:</strong> <code>/api/ai/support-chat</code> is not the NVIDIA tool-planner or instruction-parser integration. When its dedicated feature flag and an external OpenAI-compatible provider credential are configured outside Production, it sends a verified knowledge-base answer and a fixed rewrite instruction; it does not forward the visitor&apos;s original message or chat history. If the provider is not configured, the route uses the offline guide/human-support fallback. Vercel Production is hard-disabled.</li>
             </ul>
           </div>
-          <p className="text-xs text-emerald-800 dark:text-emerald-300">
-            Subprocessors handle only serverless web hosting, optional account authentication, and cryptographic payment verification.
-          </p>
         </div>
       </section>
 

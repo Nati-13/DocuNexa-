@@ -19,6 +19,7 @@ delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 delete process.env.SUPABASE_SECRET_KEY;
 delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+process.env.PASSWORD_RESET_HASH_SECRET = 'synthetic-offline-password-reset-pepper';
 import {
   generateRecoveryCode,
   isValidRecoveryCodeFormat,
@@ -84,10 +85,112 @@ async function runTests() {
   console.log('\n--- 2. CRYPTOGRAPHIC HASHING (NO PLAINTEXT STORAGE) ---');
 
   const rawCode = '9182XY';
+  const originalPepper = process.env.PASSWORD_RESET_HASH_SECRET;
   const hashed = hashResetSecret(rawCode);
-  assert(typeof hashed === 'string' && hashed.length === 64, 'Code is hashed using SHA-256 (64 hex characters)');
+  assert(typeof hashed === 'string' && hashed.length === 64, 'Recovery code is stored as a 64-character HMAC-SHA256 digest');
   assert(!hashed.includes(rawCode), 'Raw code is NEVER stored or contained in hash');
-  assert(hashResetSecret(rawCode) === hashed, 'SHA-256 hash is deterministic for identical secret');
+  assert(hashResetSecret(rawCode) === hashed, 'HMAC digest is deterministic for identical secret');
+  process.env.PASSWORD_RESET_HASH_SECRET = 'synthetic-offline-alternate-pepper';
+  assert(hashResetSecret(rawCode) !== hashed, 'A database-only attacker cannot validate guesses without the server-only HMAC pepper');
+  process.env.PASSWORD_RESET_HASH_SECRET = originalPepper || 'synthetic-offline-password-reset-pepper';
+
+  const passwordResetSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/lib/auth/passwordReset.ts'),
+    'utf8',
+  );
+  assert(
+    passwordResetSource.includes(".eq('attempts', previousAttempts)") &&
+      passwordResetSource.includes(".eq('code_hash', storedHash)"),
+    'Recovery-code attempts use compare-and-set to prevent concurrent guesses bypassing the attempt limit',
+  );
+  assert(
+    passwordResetSource.includes('PASSWORD_RESET_LOCKOUT_INVALIDATE_FAILED') &&
+      passwordResetSource.includes("statusCode: 409"),
+    'Concurrent state changes cannot be silently treated as a successful verification attempt',
+  );
+
+
+  // A database error must not be mistaken for an unknown email address.
+  let fallbackAuthListCalls = 0;
+  const profileLookupFailureAdmin: any = {
+    from: () => {
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: null, error: { code: 'TEST_DB_UNAVAILABLE' } }),
+      };
+      return query;
+    },
+    rpc: async () => ({ data: null, error: null }),
+    auth: {
+      admin: {
+        listUsers: async () => {
+          fallbackAuthListCalls += 1;
+          return { data: { users: [] }, error: null };
+        },
+      },
+    },
+  };
+  setMockAdminSupabaseClient(profileLookupFailureAdmin);
+  const lookupFailure = await requestPasswordReset('lookup_failure@example.com', '127.0.0.1');
+  assert(
+    !lookupFailure.success && (lookupFailure.error || '').includes('temporarily unavailable'),
+    'A failed profile lookup returns a service failure instead of false successful delivery',
+  );
+  assert(fallbackAuthListCalls === 0, 'Reset lookup never scans a truncated first page of Auth users');
+  setMockAdminSupabaseClient(mockAdmin);
+
+  // A thrown database lookup failure must also fail visibly and be tracked.
+  const profileLookupThrowAdmin: any = {
+    from: () => {
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => { throw new Error('synthetic database outage'); },
+      };
+      return query;
+    },
+    rpc: async () => ({ data: null, error: null }),
+    auth: { admin: { listUsers: async () => ({ data: { users: [] }, error: null }) } },
+  };
+  setMockAdminSupabaseClient(profileLookupThrowAdmin);
+  const thrownLookupFailure = await requestPasswordReset('lookup_throw@example.com', '127.0.0.1');
+  assert(!thrownLookupFailure.success, 'A thrown profile lookup exception cannot return a false success');
+  setMockAdminSupabaseClient(mockAdmin);
+
+  // A genuinely absent profile keeps the same generic anti-enumeration response.
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalVercelEnv = process.env.VERCEL_ENV;
+  (process.env as any).NODE_ENV = 'development';
+  process.env.VERCEL_ENV = 'preview';
+  let unexpectedEmailSend = 0;
+  const noAccountResult = await requestPasswordReset(
+    'not_registered@example.com',
+    '127.0.0.1',
+    { transporter: { sendMail: async () => { unexpectedEmailSend += 1; return { messageId: 'unused' }; } } as any },
+  );
+  assert(
+    noAccountResult.success && noAccountResult.message.includes('If an account exists'),
+    'A confirmed missing profile retains the generic enumeration-resistant response',
+  );
+  assert(unexpectedEmailSend === 0, 'A missing account never receives or triggers a reset email');
+  (process.env as any).NODE_ENV = originalNodeEnv || 'test';
+  if (originalVercelEnv !== undefined) process.env.VERCEL_ENV = originalVercelEnv;
+  else delete process.env.VERCEL_ENV;
+
+  assert(
+    passwordResetSource.includes(".maybeSingle()") &&
+      passwordResetSource.includes('PASSWORD_RESET_REQUEST_PROFILE_LOOKUP_FAILED') &&
+      !passwordResetSource.includes('.auth.admin.listUsers'),
+    'Reset requests use the complete indexed profile lookup and fail closed on lookup errors',
+  );
+  assert(
+    passwordResetSource.includes('invalidateUndeliveredResetRecord') &&
+      passwordResetSource.includes('PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED') &&
+      passwordResetSource.includes(".is('used_at', null)") &&
+      passwordResetSource.includes(".select('id')"),
+    'Failed reset-email delivery requires a confirmed conditional DB invalidation and raises an Admin alert when cleanup is unconfirmed',
+  );
 
   // --- SECTION 3: REQUEST FLOW & EMAIL ENUMERATION PROTECTION ---
   console.log('\n--- 3. REQUEST FLOW & ENUMERATION RESISTANCE ---');
@@ -154,6 +257,22 @@ async function runTests() {
       'weak'
     );
     assert(!weakPass.success, 'Rejects password shorter than 8 characters');
+
+    // Verified reset authorization must expire after its 15-minute lifetime.
+    const originalDateNow = Date.now;
+    const verifiedAt = originalDateNow();
+    try {
+      Date.now = () => verifiedAt + 16 * 60 * 1000;
+      const expiredToken = await completePasswordReset(
+        'singleuse_user@example.com',
+        verifySuccess.resetToken!,
+        'StrongResetPassword123!'
+      );
+      assert(!expiredToken.success,
+        'A verified reset authorization token is rejected after its 15-minute expiry.');
+    } finally {
+      Date.now = originalDateNow;
+    }
   }
 
   // --- SECTION 6: ADMIN SECURITY & BOOTSTRAP PROTECTION ---
@@ -287,6 +406,57 @@ async function runTests() {
   );
 
   // 7E: Recovery-code invalidation on message delivery failure
+  const cleanupEventCodes: string[] = [];
+  let pendingResetId: string | null = null;
+  const invalidationFailureAdmin: any = {
+    from: (table: string) => {
+      if (table === 'profiles') {
+        const query: any = {
+          select: () => query,
+          eq: () => query,
+          maybeSingle: async () => ({ data: { id: 'synthetic-user-id' }, error: null }),
+        };
+        return query;
+      }
+      if (table === 'password_resets') {
+        return {
+          insert: async (row: any) => { pendingResetId = row.id; return { data: null, error: null }; },
+          update: () => {
+            const query: any = {
+              eq: () => query,
+              is: () => query,
+              select: () => query,
+              maybeSingle: async () => ({
+                data: null,
+                error: { code: 'SYNTHETIC_CLEANUP_WRITE_FAILURE' },
+              }),
+              then: (resolve: any) => Promise.resolve({ data: null, error: null }).then(resolve),
+            };
+            return query;
+          },
+        };
+      }
+      throw new Error('Unexpected table access: ' + table);
+    },
+    rpc: async (_name: string, args: any) => {
+      cleanupEventCodes.push(args?.p_error_code || 'NO_CODE');
+      return { data: null, error: null };
+    },
+    auth: { admin: { listUsers: async () => ({ data: { users: [] }, error: null }) } },
+  };
+  setMockAdminSupabaseClient(invalidationFailureAdmin);
+  const rejectedDelivery = await requestPasswordReset(
+    'undelivered_record@example.com',
+    '127.0.0.1',
+    { transporter: mockAuthFailTransporter },
+  );
+  assert(!rejectedDelivery.success, 'SMTP rejection returns a failed password-reset request');
+  assert(
+    !!pendingResetId && cleanupEventCodes.includes('PASSWORD_RESET_UNDELIVERED_RECORD_INVALIDATE_FAILED'),
+    'A returned DB invalidation error is escalated to the Admin error tracker',
+  );
+  setMockAdminSupabaseClient(mockAdmin);
+
   const failEmail = 'delivery_fail_user@example.com';
   const deliveryFailRes = await requestPasswordReset(failEmail, '127.0.0.1', {
     transporter: mockAuthFailTransporter,

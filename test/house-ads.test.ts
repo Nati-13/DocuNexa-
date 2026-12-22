@@ -207,12 +207,17 @@ async function runTests() {
       'Contradictory "no paid plans, no premium tier" statement must be removed from homepage'
     );
     assert.ok(
-      homepageContent.includes('All core PDF tools are free with zero paywalls'),
-      'Must state that core PDF tools are free with zero paywalls'
+      homepageContent.includes('per-tool daily run allowance') || homepageContent.includes('separate daily run allowance'),
+      'Must explain that the free tier has per-tool daily run allowances'
     );
     assert.ok(
-      homepageContent.includes('optional one-time Ad-Free upgrade'),
-      'Must state that the Ad-Free upgrade is an optional one-time upgrade'
+      homepageContent.includes('Weekly') && homepageContent.includes('Monthly') && homepageContent.includes('Pro'),
+      'Must explain available paid plan tiers without claiming every tool is unlimited'
+    );
+    assert.ok(
+      !homepageContent.includes('All core PDF tools are free with zero paywalls') &&
+      !homepageContent.includes('optional one-time Ad-Free upgrade'),
+      'Must not repeat outdated blanket-free or one-time-only plan claims'
     );
   });
 
@@ -226,12 +231,17 @@ async function runTests() {
       'Contradictory "There are no paid plans" statement must be removed from /about'
     );
     assert.ok(
-      aboutContent.includes('all 34 core PDF tools remain completely free'),
-      'Must state that all 34 core tools remain free'
+      aboutContent.includes('separate daily run allowance for each tool'),
+      'Must describe the free tier per-tool daily allowances'
     );
     assert.ok(
-      aboutContent.includes('Ad-Free and Pro subscription plans'),
-      'Must state that Ad-Free and Pro subscription plans are available'
+      aboutContent.includes('Standard, and Pro options') && aboutContent.includes('ad-free workspace'),
+      'Must describe paid plan options accurately'
+    );
+    assert.ok(
+      !aboutContent.includes('all 34 core PDF tools remain completely free') &&
+      !aboutContent.includes('without subscriptions, paywalls, or feature limits'),
+      'Must not claim that all tools are unlimited or free of paid plans'
     );
   });
 

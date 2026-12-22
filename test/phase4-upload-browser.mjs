@@ -101,6 +101,16 @@ try {
 
   // Tool dropzone: keyboard activation and a genuine PDF.js parse must complete.
   const tool = await context.newPage();
+  // This offline browser test uses placeholder Supabase credentials. Keep this
+  // upload-workspace test isolated from database availability while preserving
+  // the application's fail-closed production access-policy behavior.
+  await tool.route('**/api/tools/rotate-pdf/access', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ accessMode: 'public' }),
+    });
+  });
   const toolResponse = await tool.goto(`${baseUrl}/tools/rotate-pdf`, { waitUntil: 'domcontentloaded' });
   assert.equal(toolResponse?.status(), 200, 'Rotate PDF tool should load');
 

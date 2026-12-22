@@ -11,8 +11,7 @@ import {
   Lock,
   Mail,
   ArrowRight,
-  Loader2,
-  CheckCircle2,
+  Loader2
 } from 'lucide-react';
 
 export function SignupForm() {
@@ -79,7 +78,15 @@ export function SignupForm() {
         throw new Error(data.error || 'Failed to create account.');
       }
 
-      // Refresh session client-side and redirect using safe redirect sanitizer
+      // Do not establish a session until the recipient proves email ownership.
+      if (data.needsEmailConfirmation === true) {
+        const verificationEmail = data.user?.email || email.trim().toLowerCase();
+        router.push(`/verify-email?email=${encodeURIComponent(verificationEmail)}&sent=${data.confirmationEmailSent === true ? '1' : '0'}`);
+        setLoading(false);
+        return;
+      }
+
+      // Compatibility path for any trusted legacy response that already has a session.
       await refreshUser();
       const rawTarget = searchParams.get('returnTo') || searchParams.get('redirect') || data.redirect;
       const redirectTarget = sanitizeReturnTo(rawTarget, '/account');
@@ -98,7 +105,7 @@ export function SignupForm() {
           Create Your Account
         </h1>
         <p className="text-xs sm:text-sm text-muted">
-          Sign up to choose between our free ad-supported plan or flexible ad-free subscription plans.
+          Your signup stays pending until you verify your email. The account is activated only after the 8-character code is confirmed.
         </p>
       </div>
 
@@ -223,11 +230,11 @@ export function SignupForm() {
         >
           {loading ? (
             <>
-              <Loader2 size={16} className="animate-spin" /> Creating Account...
+              <Loader2 size={16} className="animate-spin" /> Preparing Secure Signup...
             </>
           ) : (
             <>
-              Create Account <ArrowRight size={16} />
+              Continue to Email Verification <ArrowRight size={16} />
             </>
           )}
         </button>

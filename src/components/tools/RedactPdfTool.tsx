@@ -5,6 +5,7 @@ import { PdfDropzone } from '@/components/common/PdfDropzone';
 import { ProcessingProgress } from '@/components/common/ProcessingProgress';
 import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { getPdfJs, getPdfJsDocumentParams } from '@/lib/pdfReader';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { trueRedactPdfPages, redactPdfAreas, RedactionArea } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
@@ -27,12 +28,15 @@ import {
   Info,
 } from 'lucide-react';
 
+const MAX_REDACTION_PDF_BYTES = 25 * 1024 * 1024;
+const MAX_REDACTION_PAGES = 120;
+
 interface ExtendedRedactionItem extends RedactionArea {
   id: string;
   label: string;
 }
 
-export function RedactPdfTool() {
+export function RedactPdfTool({ toolId = 'redact-pdf' }: { toolId?: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -88,13 +92,45 @@ export function RedactPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
+    setTotalPages(0);
+    setCurrentPage(1);
     setRedactions([]);
+    setIsDrawing(false);
+    setDragStart(null);
+    setDragCurrent(null);
+    currentViewportRef.current = null;
+
+    if (renderTaskRef.current && typeof renderTaskRef.current.cancel === 'function') {
+      try { renderTaskRef.current.cancel(); } catch { /* best-effort cancellation */ }
+      renderTaskRef.current = null;
+    }
+    if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+      try { await pdfJsDocRef.current.destroy(); } catch { /* best-effort cleanup */ }
+      pdfJsDocRef.current = null;
+    }
 
     try {
-      const buffer = await selected.arrayBuffer();
+      if (!(selected.type === 'application/pdf' || selected.name.toLowerCase().endsWith('.pdf'))) {
+        throw new Error('Choose a PDF document to redact.');
+      }
+      if (selected.size === 0 || selected.size > MAX_REDACTION_PDF_BYTES) {
+        throw new Error('The secure redaction beta supports non-empty PDFs up to 25 MB.');
+      }
+      const normalized = await normalizePdfInput(selected, { toolName: 'Redact PDF' });
+      const buffer = normalized.arrayBuffer;
       const pdfjs = await getPdfJs();
       const task = pdfjs.getDocument(getPdfJsDocumentParams(buffer.slice(0)));
       const doc = await task.promise;
+      if (doc.numPages > MAX_REDACTION_PAGES) {
+        await doc.destroy();
+        await task.destroy();
+        throw new Error('This in-browser redaction beta supports up to 120 pages per PDF. Split the file first so no pages are silently omitted.');
+      }
+      if (pdfJsDocRef.current && typeof pdfJsDocRef.current.destroy === 'function') {
+        try { await pdfJsDocRef.current.destroy(); } catch { /* best-effort cleanup */ }
+      }
       pdfJsDocRef.current = doc;
 
       setFile(selected);
@@ -324,7 +360,7 @@ export function RedactPdfTool() {
     if (!isFormValid || !file || !fileBuffer) return;
 
     // Enforce tool execution access
-    const access = await assertToolExecutionAccess('redact-pdf');
+    const access = await assertToolExecutionAccess(toolId);
     if (!access.allowed) {
       setErrorMessage(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
       return;
@@ -339,10 +375,8 @@ export function RedactPdfTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
-
       const outputBytes = await trueRedactPdfPages(
-        freshBuf,
+        fileBuffer.slice(0),
         redactions.map((r) => ({
           page: r.page,
           x: r.x,
@@ -367,10 +401,38 @@ export function RedactPdfTool() {
       setProgress(92);
       setStatusText('Verifying output document integrity...');
 
-      // Verify output document
+      // Verify output opens, preserves the full page count, and contains no
+      // selectable text on pages that were rasterized for redaction.
       const verifiedDoc = await PDFDocument.load(outputBytes);
-      if (verifiedDoc.getPageCount() === 0) {
-        throw new Error('Verification failed: Redacted PDF produced 0 pages.');
+      if (verifiedDoc.getPageCount() !== totalPages) {
+        throw new Error(`Verification failed: output contains ${verifiedDoc.getPageCount()} page(s), expected ${totalPages}.`);
+      }
+
+      const pagesToVerify = preserveUnaffected
+        ? [...new Set(redactions.map((item) => item.page))].sort((a, b) => a - b)
+        : Array.from({ length: totalPages }, (_, index) => index + 1);
+      const verifyPdfJs = await getPdfJs();
+      const verifyTask = verifyPdfJs.getDocument(getPdfJsDocumentParams(outputBytes.slice()));
+      const verifyDoc = await verifyTask.promise;
+      try {
+        if (verifyDoc.numPages !== totalPages) {
+          throw new Error('PDF.js verification failed: output page count does not match the original.');
+        }
+        for (const pageNumber of pagesToVerify) {
+          const page = await verifyDoc.getPage(pageNumber);
+          try {
+            const textContent = await page.getTextContent();
+            const remainingText = (textContent.items || []).map((item: any) => item.str || '').join('').trim();
+            if (remainingText.length > 0) {
+              throw new Error(`Redaction verification failed: page ${pageNumber} still exposes selectable text after rasterization.`);
+            }
+          } finally {
+            if (typeof page.cleanup === 'function') page.cleanup();
+          }
+        }
+      } finally {
+        await verifyDoc.destroy();
+        if (typeof verifyTask.destroy === 'function') await verifyTask.destroy();
       }
 
       setProgress(100);

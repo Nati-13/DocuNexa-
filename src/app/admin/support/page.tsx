@@ -46,7 +46,9 @@ export default function AdminSupportInboxPage() {
   const [tickets, setTickets] = useState<any[]>([]);
   const [metrics, setMetrics] = useState<any>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [agentsError, setAgentsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -57,6 +59,7 @@ export default function AdminSupportInboxPage() {
   // Selected ticket for modal
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
   const [ticketDetailsLoading, setTicketDetailsLoading] = useState(false);
+  const [ticketDetailsError, setTicketDetailsError] = useState<string | null>(null);
   const [conversationMessages, setConversationMessages] = useState<MessageItem[]>([]);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
@@ -94,14 +97,14 @@ export default function AdminSupportInboxPage() {
   }, []);
 
   const fetchAgents = useCallback(async () => {
+    setAgentsError(null);
     try {
       const res = await fetch('/api/admin/support/agents');
-      if (res.ok) {
-        const data = await res.json();
-        setAgents(data.agents || []);
-      }
-    } catch {
-      // Non-blocking
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load the support-agent directory.');
+      setAgents(data.agents || []);
+    } catch (error: any) {
+      setAgentsError(error?.message || 'Unable to load the support-agent directory.');
     }
   }, []);
 
@@ -129,6 +132,7 @@ export default function AdminSupportInboxPage() {
 
   const fetchTickets = useCallback(async () => {
     setLoading(true);
+    setListError(null);
     try {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
@@ -138,15 +142,15 @@ export default function AdminSupportInboxPage() {
       if (channelFilter !== 'all') params.set('channel', channelFilter);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
 
-      const res = await fetch(`/api/admin/support?${params.toString()}`);
-      if (!res.ok) throw new Error('Failed to load tickets');
-      const data = await res.json();
+      const res = await fetch('/api/admin/support?' + params.toString());
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Unable to load support tickets. Please retry.');
       setTickets(data.tickets || []);
       if (data.metrics) {
         setMetrics(data.metrics);
       }
-    } catch {
-      // Error
+    } catch (error: any) {
+      setListError(error?.message || 'Unable to load support tickets. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -166,30 +170,28 @@ export default function AdminSupportInboxPage() {
     setAdminNotes(t.admin_notes || '');
     setActionSuccess(null);
     setActionError(null);
+    setTicketDetailsError(null);
+    setConversationMessages([]);
     setReplyText('');
     setReplyStatus('waiting_customer');
 
-    // Fetch complete ticket details including conversation thread
+    // Fetch complete ticket details including conversation thread. A summary
+    // response is not presented as a complete conversation if this read fails.
     setTicketDetailsLoading(true);
     try {
       const res = await fetch(`/api/admin/support/${t.id}`);
-      if (res.ok) {
-        const fullData = await res.json();
-        if (fullData.ticket) {
-          setSelectedTicket(fullData.ticket);
-          setUpdateStatus(fullData.ticket.status || 'open');
-          setUpdatePriority(fullData.ticket.priority || 'normal');
-          setUpdateAssignedTo(fullData.ticket.assigned_to || '');
-          setAdminNotes(fullData.ticket.admin_notes || '');
-          if (fullData.ticket.conversation?.messages) {
-            setConversationMessages(fullData.ticket.conversation.messages);
-          } else {
-            setConversationMessages([]);
-          }
-        }
+      const fullData = await res.json().catch(() => null);
+      if (!res.ok || !fullData?.ticket) {
+        throw new Error(fullData?.error || 'Unable to load the complete ticket conversation. Please retry.');
       }
-    } catch {
-      // Non-blocking fallback
+      setSelectedTicket(fullData.ticket);
+      setUpdateStatus(fullData.ticket.status || 'open');
+      setUpdatePriority(fullData.ticket.priority || 'normal');
+      setUpdateAssignedTo(fullData.ticket.assigned_to || '');
+      setAdminNotes(fullData.ticket.admin_notes || '');
+      setConversationMessages(fullData.ticket.conversation?.messages || []);
+    } catch (error: any) {
+      setTicketDetailsError(error?.message || 'Unable to load the complete ticket conversation. Please retry.');
     } finally {
       setTicketDetailsLoading(false);
     }
@@ -625,9 +627,23 @@ export default function AdminSupportInboxPage() {
         </select>
       </div>
 
+      {agentsError && (
+        <div role="alert" className="mb-3 p-3 rounded-md border border-amber-300 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+          Support-agent directory unavailable: {agentsError}
+          <button type="button" onClick={() => fetchAgents()} className="ml-2 underline font-semibold">Retry</button>
+        </div>
+      )}
+
       {/* Tickets Table */}
       <div className="rounded-md bg-surface border border-border overflow-hidden shadow-xs">
-        {loading ? (
+        {listError ? (
+          <div role="alert" className="p-8 text-center space-y-3">
+            <p className="text-xs text-rose-600 dark:text-rose-400">{listError}</p>
+            <button type="button" onClick={() => fetchTickets()} className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-ink hover:bg-paper">
+              Retry
+            </button>
+          </div>
+        ) : loading ? (
           <div className="p-12 text-center space-y-2">
             <Loader2 className="animate-spin text-brand mx-auto" size={24} />
             <p className="text-xs text-muted">Loading support tickets...</p>
@@ -788,6 +804,18 @@ export default function AdminSupportInboxPage() {
                 {ticketDetailsLoading && <Loader2 size={12} className="animate-spin text-muted" />}
               </h3>
 
+              {ticketDetailsError && (
+                <div role="alert" className="p-3 rounded-md border border-rose-300 bg-rose-50 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">
+                  {ticketDetailsError}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTicket(selectedTicket)}
+                    className="ml-2 underline font-semibold"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               <div className="space-y-2.5 max-h-[220px] overflow-y-auto p-3 rounded-md bg-paper border border-border">
                 {/* Initial submitter message */}
                 <div className="p-3 rounded-md bg-surface border border-border/80 text-xs space-y-1">

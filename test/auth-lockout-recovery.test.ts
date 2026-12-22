@@ -24,6 +24,8 @@ delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 import {
   setMockAdminSupabaseClient,
+  setMockServerSupabaseClient,
+  getCurrentProfile,
 } from '../src/lib/supabase/server';
 
 // Stateful in-memory mock storage for isolated test execution
@@ -32,6 +34,7 @@ const mockAuditLogs: any[] = [];
 let mockRpcFailure = false;
 let mockSuccessfulLoginRpcFailure = false;
 let mockAuditInsertFailure = false;
+let mockLockedAccountsQueryFailure = false;
 
 function buildMockAdminClient() {
   const client: any = {
@@ -77,6 +80,12 @@ function buildMockAdminClient() {
         },
         then: (resolve: any) => {
           if (table === 'account_login_attempts') {
+            if (isOrQuery && mockLockedAccountsQueryFailure) {
+              return Promise.resolve({
+                data: null,
+                error: { code: 'DB_OFFLINE', message: 'synthetic database outage' },
+              }).then(resolve);
+            }
             if (isOrQuery) {
               const locked = Array.from(mockLoginAttempts.values()).filter(
                 (r) => r.is_locked || r.failed_attempts >= 5
@@ -209,6 +218,7 @@ import {
   recordSuccessfulLogin,
   adminUnlockAccount,
   listLockedAccounts,
+  LockedAccountListUnavailableError,
 } from '../src/lib/auth/loginSecurity';
 
 let passed = 0;
@@ -231,6 +241,44 @@ async function runLockoutTests() {
   console.log('================================================================\n');
 
   try {
+    // Shared profile resolution must distinguish DB failure from a genuinely absent row.
+    console.log('\n[Mock Test 0] SHARED AUTHENTICATED PROFILE RESOLUTION');
+    const syntheticAuthUser = {
+      id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+      email: 'profile-user@example.test',
+      created_at: '2026-12-01T00:00:00.000Z',
+      app_metadata: {},
+    };
+    let profileLookupMode: 'error' | 'missing' = 'error';
+    const mockServerClient: any = {
+      auth: {
+        getUser: async () => ({ data: { user: syntheticAuthUser }, error: null }),
+      },
+      from: (_table: string) => {
+        const query: any = {
+          select: () => query,
+          eq: () => query,
+          maybeSingle: async () => profileLookupMode === 'error'
+            ? { data: null, error: { code: 'SYNTHETIC_PROFILE_DB_OUTAGE' } }
+            : { data: null, error: null },
+        };
+        return query;
+      },
+    };
+    setMockServerSupabaseClient(mockServerClient);
+    const profileDbFailure = await getCurrentProfile();
+    assert(
+      'A profile database error fails closed instead of fabricating a Free profile',
+      profileDbFailure === null,
+    );
+    profileLookupMode = 'missing';
+    const missingProfileFallback = await getCurrentProfile();
+    assert(
+      'A genuinely absent profile retains the temporary Free fallback for the authenticated Auth user',
+      missingProfileFallback?.id === syntheticAuthUser.id && missingProfileFallback.plan === 'free',
+    );
+    setMockServerSupabaseClient(null);
+
     // =========================================================================
     // PART A: MOCK-LEVEL TESTS
     // =========================================================================
@@ -302,6 +350,29 @@ async function runLockoutTests() {
     assert('listLockedAccounts includes the locked customer account', Boolean(foundAccount));
     assert('Locked record reports failed attempts >= 5', (foundAccount?.failedAttempts || 0) >= 5);
     assert('Locked record preserves originating IP', foundAccount?.lastIp === testIp);
+
+    // A failed durable query must never masquerade as an empty list.
+    mockLockedAccountsQueryFailure = true;
+    let lockedListFailureWasVisible = false;
+    try {
+      await listLockedAccounts();
+    } catch (error) {
+      lockedListFailureWasVisible = error instanceof LockedAccountListUnavailableError;
+    } finally {
+      mockLockedAccountsQueryFailure = false;
+    }
+    assert('Locked-account database outage is surfaced as unavailable, not an empty list', lockedListFailureWasVisible);
+
+    const lockedRouteSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/api/admin/security/locked-accounts/route.ts'),
+      'utf8',
+    );
+    assert(
+      'Admin locked-account endpoint returns HTTP 503 for unavailable security data',
+      lockedRouteSource.includes('const status = err.statusCode || 500;') &&
+        lockedRouteSource.includes("status === 503 ? 'Locked-account security data is unavailable.") &&
+        lockedRouteSource.includes('{ status }'),
+    );
 
     const invalidEmailUnlock = await adminUnlockAccount('', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
     assert('adminUnlockAccount rejects empty email', invalidEmailUnlock.success === false);

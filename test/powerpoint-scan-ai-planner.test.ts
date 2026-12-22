@@ -6,8 +6,7 @@
  * 2. Fast deterministic local parser for Scan to PDF (reverse order, move first to end, put scan X first, explicit sequences, multilingual).
  * 3. Strict boundary validation and fail-closed rejection of out-of-bounds, duplicate, or malformed selections/permutations.
  * 4. Data minimization: Planner payload contains ONLY toolId, instruction, and totalPages/imageCount (zero document bytes, slide text, or image pixels).
- * 5. Synthetic PDF engine execution for PDF to PowerPoint with selective page filtering (generating valid PK ZIP with ppt/presentation.xml).
- * 6. Backwards compatibility of convertPdfToPowerPoint() when options parameter is omitted.
+ * 5. PDF-to-PowerPoint page selection validation and browser-only renderer boundary (real rendering is tested in Chromium).
  * 7. Synthetic execution of imagesToPdf() compiling reordered scans into valid PDF documents.
  * 8. Atomic file-buffer synchronization simulation ensuring zero pairing desynchronization.
  * 9. Server API route security (/api/ai/tool-planner) for Group 9 tools (16 KB limit, injection defense, kill switches).
@@ -16,7 +15,6 @@
 import assert from 'assert';
 import { NextRequest } from 'next/server';
 import { PDFDocument } from 'pdf-lib';
-import JSZip from 'jszip';
 
 // Ensure test environment
 process.env.DOCUNEXA_TEST_ENV = 'true';
@@ -491,40 +489,20 @@ async function runTests() {
   // =========================================================================
   console.log('\n--- SECTION 5: Synthetic Engine Execution & Page/Scan Filtering ---');
 
-  await test('Synthetic Engine: convertPdfToPowerPoint() filters slides according to options.pages', async () => {
-    const samplePdfBuf = await createMultiPagePresentationPdf(4);
-    const res = await convertPdfToPowerPoint(samplePdfBuf, 'TestPresentation', undefined, { pages: [2, 3] });
-
-    assert.ok(res.bytes.length > 100);
-    assert.strictEqual(res.slideCount, 2);
-    assert.strictEqual(res.bytes[0], 0x50); // PK ZIP magic byte 1
-    assert.strictEqual(res.bytes[1], 0x4b); // PK ZIP magic byte 2
-
-    // Verify valid OpenXML presentation package
-    const zip = await JSZip.loadAsync(res.bytes);
-    assert.ok(zip.file('ppt/presentation.xml'), 'Package must contain ppt/presentation.xml');
+  await test('PDF to PowerPoint page-selection validation rejects invalid pages', async () => {
+    const { resolvePdfPageSelection } = await import('../src/lib/tools/pdfPageSelection');
+    assert.throws(
+      () => resolvePdfPageSelection([0, 1, 99], 3, 'PDF to PowerPoint'),
+      /page selections must be whole numbers from 1 to 3/i
+    );
   });
 
-  await test('Synthetic Engine: convertPdfToPowerPoint() backwards compatibility (omitting options)', async () => {
+  await test('PDF to PowerPoint renderer refuses a non-browser runtime', async () => {
     const samplePdfBuf = await createMultiPagePresentationPdf(3);
-    const res = await convertPdfToPowerPoint(samplePdfBuf, 'FullDeck');
-
-    assert.ok(res.bytes.length > 100);
-    assert.strictEqual(res.slideCount, 3);
-    assert.strictEqual(res.bytes[0], 0x50);
-    assert.strictEqual(res.bytes[1], 0x4b);
-
-    const zip = await JSZip.loadAsync(res.bytes);
-    assert.ok(zip.file('ppt/presentation.xml'));
-  });
-
-  await test('Synthetic Engine: convertPdfToPowerPoint() resilient against out-of-bounds page selections', async () => {
-    const samplePdfBuf = await createMultiPagePresentationPdf(3);
-    // Passing out-of-bounds page numbers (0, 99) alongside valid page 1
-    const res = await convertPdfToPowerPoint(samplePdfBuf, 'BoundedDeck', undefined, { pages: [0, 1, 99] });
-
-    assert.ok(res.bytes.length > 100);
-    assert.strictEqual(res.slideCount, 1);
+    await assert.rejects(
+      () => convertPdfToPowerPoint(samplePdfBuf, 'BrowserOnlyDeck'),
+      /requires a browser with canvas support/i
+    );
   });
 
   await test('Synthetic Engine: imagesToPdf() compiles scans in proposed reordered sequence into valid multi-page PDF', async () => {

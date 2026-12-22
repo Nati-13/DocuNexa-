@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest } from '@/lib/security/apiGuard';
 import {
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('security.accounts.manage');
     const lockedAccounts = await listLockedAccounts();
 
     return NextResponse.json({
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     const status = err.statusCode || 500;
     return NextResponse.json(
-      { error: err.message || 'Error fetching locked accounts' },
+      { error: status === 503 ? 'Locked-account security data is unavailable. Please retry after database recovery.' : err.message || 'Error fetching locked accounts' },
       { status }
     );
   }
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('security.accounts.manage');
     const body = await req.json().catch(() => ({}));
     const { action, email, reason } = body;
 
@@ -106,10 +106,6 @@ export async function POST(req: NextRequest) {
         adminUserId: adminProfile.id,
         action: 'user_password_recovery_initiated',
         reason: reason || 'Admin initiated password reset for locked account',
-        metadata: {
-          targetEmail: cleanEmail,
-          adminEmail: adminProfile.email,
-        },
       });
 
       return NextResponse.json({

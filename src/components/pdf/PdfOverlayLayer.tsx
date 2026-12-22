@@ -396,6 +396,26 @@ export const PdfOverlayLayer: React.FC<PdfOverlayLayerProps> = ({
                 ))}
               </select>
             )}
+            {widget.type === 'radio' && widget.options && widget.options.length > 0 && (
+              <fieldset
+                aria-label={widget.name}
+                className="w-full h-full overflow-auto flex flex-col gap-1 p-1 bg-surface/90 text-ink text-[10px]"
+              >
+                {widget.options.map((option, idx) => (
+                  <label key={idx} className="flex items-center gap-1.5 cursor-pointer leading-tight">
+                    <input
+                      type="radio"
+                      name={'pdf-preview-radio-' + widget.name}
+                      value={option}
+                      checked={String(widget.value || '') === option}
+                      onChange={() => widget.onChange(option)}
+                      className="h-3 w-3 shrink-0"
+                    />
+                    <span>{option}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
           </div>
         ))}
     </div>

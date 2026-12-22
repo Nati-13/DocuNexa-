@@ -130,6 +130,18 @@ export const Navbar: React.FC = () => {
               >
                 Support
               </Link>
+
+              <Link
+                href="/pricing"
+                aria-current={pathname === '/pricing' ? 'page' : undefined}
+                className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden ${
+                  pathname === '/pricing'
+                    ? 'text-brand bg-paper border border-border'
+                    : 'text-ink hover:text-brand hover:bg-paper'
+                }`}
+              >
+                Pricing
+              </Link>
             </nav>
           </div>
 

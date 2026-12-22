@@ -20,6 +20,8 @@ All license identifiers below were verified directly against `package.json`, `no
 | `@supabase/ssr` | `0.12.7` | `MIT` | Verified (`LICENSE` present) | Server/SSR Supabase auth & cookies |
 | `@supabase/supabase-js` | `2.117.2` | `MIT` | Verified (`LICENSE` present) | Supabase auth & database client |
 | `@types/qrcode` | `1.5.6` | `MIT` | Verified (`LICENSE` present) | TypeScript definitions for `qrcode` |
+| `three` | `0.187.0` | `MIT` | Verified (`package-lock.json`; package metadata declares MIT) | 3D globe and visual analytics rendering |
+| `d3-geo` | `3.1.2` | `ISC` | Verified (`package-lock.json`; package metadata declares ISC) | Spherical-coordinate and geographic projection calculations |
 | `docx` | `9.7.1` | `MIT` | Verified (`LICENSE` present) | Client-side DOCX generation |
 | `jszip` | `3.10.2` | `(MIT OR GPL-3.0-or-later)` | Verified (`LICENSE.markdown` present; MIT elected) | Client-side ZIP archive bundling |
 | `lucide-react` | `0.475.0` | `ISC` | Verified (`LICENSE` present) | UI icon components |
@@ -75,18 +77,20 @@ All license identifiers below were verified directly against `package.json`, `no
 | **jsDelivr CDN** (`https://cdn.jsdelivr.net`) | On-demand when user runs OCR PDF (`tesseract.js`) | HTTP GET for public `.traineddata.gz` model weights | Zero user document bytes or text transmitted. |
 | **Google Fonts** (`fonts.googleapis.com`, `fonts.gstatic.com`) | `next/font/google` (`Fraunces`, `Public Sans`) | Standard font asset requests (when not self-hosted by Next.js build) | Typography only. |
 | **Telegram** (`https://api.telegram.org`, `https://telegram.org/js/telegram-web-app.js`) | Server bot notifications/support; WebApp SDK loaded only on `/telegram-app` | Support ticket reference/message or Telegram Mini App initData | No PDF documents transmitted. |
-| **NVIDIA API Catalog** (`https://integrate.api.nvidia.com/v1`) | Disabled when AI kill switches (`DOCUNEXA_KILL_SWITCH_AI` / `DOCUNEXA_KILL_SWITCH_TOOL_AI`) are off or `NVIDIA_API_KEY` is unset. When enabled, called server-side by `/api/ai/support-chat`, Telegram AI, `/api/ai/tool-planner`, and `/api/ai/instruction-parser`. | User-entered support questions, natural-language tool instructions, and minimal structural metadata (e.g., page counts, image counts, detected unit counts). | **Never** receives PDF bytes, extracted document text, filenames, or page images. Secondary fallback (`secondaryAdapter.ts`) is **disabled by default** (`AI_FALLBACK_ENABLED=false`). **Unresolved production condition:** `nvidiaAdapter.ts` notes trial-only terms requiring a separate production commercial agreement before commercial production use. |
+| **NVIDIA API Catalog** (`https://integrate.api.nvidia.com/v1`) | Conditional non-production integration for `/api/ai/tool-planner`, `/api/ai/instruction-parser`, and optional Telegram AI. Requires explicit global/task feature switches and server credentials; Telegram AI is disabled by default. Vercel Production hard-disables global AI. | When a separately approved commercial endpoint is enabled: natural-language tool instructions plus bounded structural metadata (e.g., tool IDs, page/image counts, anonymous file indices, merge-file counts, per-file page counts, and per-file byte sizes); Telegram AI may receive user chat text and recent bot conversation context only when separately enabled. | The API Catalog trial endpoint is synthetic-evaluation-only and rejects real customer instructions, Telegram chat text, document content, and personal data. **Never** receives PDF bytes, extracted document text, filenames, or page images. Production customer traffic requires a separately approved commercial endpoint and a separate commercial agreement. |
+| **Configurable website support rewrite endpoint** (external OpenAI-compatible provider selected by deployment configuration) | Requires the dedicated website-support feature flag and provider credentials outside Production; no provider request is sent when credentials are absent; Vercel Production is hard-disabled. | A verified knowledge-base answer and a fixed rewrite instruction only; the visitor's original message and conversation history are not forwarded. | The provider hostname and terms depend on deployment configuration and must be reviewed before enabling. Without a configured provider key, the route uses the offline guide and human-support fallback. |
 | **Google Gmail SMTP** (`smtp.gmail.com` via `nodemailer`) | Production password recovery / welcome emails (`VERCEL_ENV === 'production'`) | Recipient email address, recovery code / welcome template | Uses `nodemailer`; Resend SDK is not installed or active. |
 | **Payment Verification APIs & Public RPCs** (`api.bybit.com`, `api.mainnet.aptoslabs.com`, `api.trongrid.io`, Polygon public RPCs) | Server-side payment verification on checkout/reconciliation | Transaction ID / deposit query parameters | Public read-only blockchain RPCs / Bybit v5 API; no document data. |
 
 ---
 
-## 5. `npm audit` Vulnerability Snapshot (After Round 2 Remediation)
+## 5. `npm audit` Vulnerability Snapshot (December 20, 2026)
 
-`next` was updated to `15.5.29` (resolving `sharp` to `0.35.5`), `nodemailer` was updated to `10.6.1`, and `source-map-js` was updated to `1.2.4`, eliminating all critical advisories as well as `sharp`, `nodemailer`, and `source-map-js` findings:
+The GitHub Actions full and production dependency audits on release-candidate commit `05fb13ffa77a4e094c5c12180fdd2cc52cbf1dc4` completed successfully on December 20, 2026. The audit workflow reported:
 
-- **Production dependencies (`npm audit --omit=dev`):** `4` vulnerabilities (`1` moderate, `3` high, `0` critical):
-  - `image-size` (`0.6.3 - 2.0.2`, high) via `pptxgenjs@4.0.1` (`pptxgenjs` advisory high; fix requires breaking `pptxgenjs@4.0.0`)
-  - `postcss` (`<=8.5.22`, high) nested inside `next@15.5.29` (propagates moderate `next` advisory; fix requires breaking `next@16.4.6`)
-- **Full dependency tree (`npm audit`, including devDependencies):** `11` vulnerabilities (`8` moderate, `3` high, `0` critical), adding dev-only advisories in `minimatch` (via `@typescript-eslint/*`) and `postcss-selector-parser`.
-- **Remediation status:** All safely patchable production vulnerabilities (`next`, `sharp`, `nodemailer`, `source-map-js`) resolved; remaining `image-size`/`pptxgenjs` and nested `postcss` findings documented with technical reachability assessment.
+- **Full dependency tree (`npm audit`, including development dependencies):** 0 reported vulnerabilities.
+- **Production dependency tree (`npm audit --omit=dev`):** 0 reported vulnerabilities.
+
+This is a time-bounded npm advisory result for the dependency lockfile at that commit. It does **not** certify that the application has no code-level, configuration, secret-management, supply-chain, or operational security issues. It does not replace ongoing dependency monitoring, source review, authenticated security testing, or a complete scan of every historical repository commit. Re-run both audits after dependency changes and before each release.
+
+The earlier November 25, 2026 vulnerability counts below have been superseded by this CI result; they are not the current lockfile status.

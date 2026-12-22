@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { DocuNexaLogo } from '@/components/common/DocuNexaLogo';
+import { ALL_TOOLS } from '@/config/tools';
 import { ShieldCheck, Scale } from 'lucide-react';
 import { getActiveTelegramBotHandle, getActiveTelegramBotUrl } from '@/lib/telegram/constants';
 import { CookiePreferencesButton } from '@/components/legal/CookiePreferencesButton';
@@ -8,6 +9,7 @@ import { CookiePreferencesButton } from '@/components/legal/CookiePreferencesBut
 export const Footer: React.FC = () => {
   const telegramBotUrl = getActiveTelegramBotUrl();
   const telegramBotHandle = getActiveTelegramBotHandle();
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
 
   return (
     <footer className="w-full bg-surface text-muted border-t border-border transition-colors">
@@ -21,7 +23,7 @@ export const Footer: React.FC = () => {
             <div>
               <h4 className="text-base font-semibold text-ink">Privacy-First Architecture</h4>
               <p className="text-xs text-muted mt-0.5">
-                Document operations for supported client-side tools run directly in your browser. Your files are not uploaded to or stored on remote servers.
+                Supported document-processing workflows run directly in your browser. Account, entitlement, usage, and some provider checks may still use the network.
               </p>
             </div>
           </div>
@@ -59,12 +61,22 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2 text-xs">
               <li>
                 <Link href="/tools" className="hover:text-ink transition-colors">
-                  All 34 PDF Tools
+                  {`All ${publicToolCount} PDF & Document Tools`}
                 </Link>
               </li>
               <li>
                 <Link href="/tools/pdf-unit-cutter" className="text-brand hover:underline font-semibold transition-colors">
                   PDF Unit Cutter
+                </Link>
+              </li>
+              <li>
+                <Link href="/guides" className="hover:text-ink transition-colors">
+                  PDF Guides & Tutorials
+                </Link>
+              </li>
+              <li>
+                <Link href="/manual" className="hover:text-ink transition-colors">
+                  User Manual
                 </Link>
               </li>
               <li>
@@ -85,6 +97,11 @@ export const Footer: React.FC = () => {
               <li>
                 <Link href="/support" className="text-brand hover:underline font-semibold transition-colors">
                   Support Center
+                </Link>
+              </li>
+              <li>
+                <Link href="/pricing" className="hover:text-ink transition-colors">
+                  Pricing & Usage Limits
                 </Link>
               </li>
               <li>

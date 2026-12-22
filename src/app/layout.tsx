@@ -10,10 +10,12 @@ import { AuthProvider } from '@/context/AuthContext';
 import { MonetagServiceWorkerCleanup } from '@/components/ads/MonetagController';
 import { MonetagZone, MonetagMainZone } from '@/components/ads/MonetagZone';
 import { AnalyticsTracker } from '@/components/analytics/AnalyticsTracker';
+import { ClientErrorReporter } from '@/components/monitoring/ClientErrorReporter';
 import { CookieConsentBanner } from '@/components/legal/CookieConsentBanner';
 import { FloatingSupportButton } from '@/components/layout/FloatingSupportButton';
 import { ScrollProgress } from '@/components/ui/ScrollProgress';
 import { BackToTop } from '@/components/ui/BackToTop';
+import { isDocuNexaPublicBetaMode } from '@/lib/security/deploymentContext';
 
 const fraunces = Fraunces({
   subsets: ['latin'],
@@ -38,14 +40,17 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://docunexa.pro.et'
   ),
   title: {
-    default: 'DocuNexa — Every PDF tool. One simple workspace.',
+    default: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     template: '%s | DocuNexa',
   },
   description:
-    'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
+    'Browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with daily per-tool limits.',
   alternates: {
     canonical: 'https://docunexa.pro.et/',
   },
+  robots: isDocuNexaPublicBetaMode()
+    ? { index: false, follow: false, noarchive: true, nosnippet: true }
+    : undefined,
   keywords: [
     'DocuNexa',
     'PDF tools',
@@ -62,10 +67,9 @@ export const metadata: Metadata = {
   authors: [{ name: 'DocuNexa' }],
   creator: 'DocuNexa',
   openGraph: {
-    title: 'DocuNexa — Every PDF tool. One simple workspace.',
+    title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
-    url: 'https://docunexa.pro.et/',
+      'Browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with daily per-tool limits.',
     siteName: 'DocuNexa',
     locale: 'en_US',
     type: 'website',
@@ -74,19 +78,24 @@ export const metadata: Metadata = {
         url: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
         width: 512,
         height: 512,
-        alt: 'DocuNexa — Every PDF tool. One simple workspace.',
+        alt: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
       },
     ],
   },
   twitter: {
     card: 'summary',
-    title: 'DocuNexa — Every PDF tool. One simple workspace.',
+    title: 'Online PDF Tools — Split, Merge, Convert & Edit | DocuNexa',
     description:
-      'Free, private client-side PDF tools in one clean workspace. Split textbooks into chapters with PDF Unit Cutter, merge, compress, convert, edit, and organize documents directly in your browser.',
+      'Browser-based PDF tools to split, merge, convert, compress, edit, protect, and extract textbook chapters. Free tier with daily per-tool limits.',
     images: ['https://docunexa.pro.et/images/docunexa-brandmark.png'],
   },
   icons: {
     icon: [
+      // Declare conventional crawler-friendly square favicon sizes, plus the
+      // full-resolution brand mark for platforms that choose larger PNG icons.
+      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
+      { url: '/images/docunexa-brandmark.png', sizes: '512x512', type: 'image/png' },
       { url: '/icon.svg', type: 'image/svg+xml' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon.ico', sizes: '32x32' },
@@ -112,6 +121,8 @@ export default async function RootLayout({
   const user = await getCurrentUser();
   const isAdFree = isUserAdFree(user?.plan, (user as any)?.subscription_expires_at);
 
+  const isPublicBetaPreview = isDocuNexaPublicBetaMode();
+
   const rootJsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -121,7 +132,8 @@ export default async function RootLayout({
         url: 'https://docunexa.pro.et/',
         name: 'DocuNexa',
         alternateName: 'DocuNexa PDF Tools',
-        description: 'DocuNexa — Every PDF tool. One simple workspace.',
+        description: 'Browser-based PDF tools for splitting, merging, converting, and editing documents, including textbook chapter extraction.',
+        inLanguage: 'en',
         publisher: {
           '@id': 'https://docunexa.pro.et/#organization',
         },
@@ -131,7 +143,12 @@ export default async function RootLayout({
         '@id': 'https://docunexa.pro.et/#organization',
         name: 'DocuNexa',
         url: 'https://docunexa.pro.et/',
-        logo: 'https://docunexa.pro.et/images/docunexa-logo.png',
+        logo: {
+          '@type': 'ImageObject',
+          url: 'https://docunexa.pro.et/images/docunexa-business-logo.svg',
+          width: 1024,
+          height: 1024,
+        },
       },
     ],
   };
@@ -162,6 +179,7 @@ export default async function RootLayout({
           Skip to main content
         </a>
         <AnalyticsTracker />
+        <ClientErrorReporter />
         <AuthProvider initialUser={user ? { 
           id: user.id, 
           email: user.email, 
@@ -170,6 +188,26 @@ export default async function RootLayout({
           subscription_started_at: (user as any)?.subscription_started_at || null,
           created_at: user.created_at 
         } : null}>
+          {isPublicBetaPreview && (
+            <div
+              role="status"
+              aria-label="Public Beta Preview notice"
+              className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"
+            >
+              <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-1 text-center text-xs sm:flex-row sm:gap-2">
+                <strong className="font-bold">Public Beta Preview</strong>
+                <span>
+                  Test-only environment: accounts and data are separate from the live site. Paid checkout is disabled; do not send cryptocurrency here.
+                </span>
+                <a
+                  href="https://docunexa.pro.et"
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Open live site
+                </a>
+              </div>
+            </div>
+          )}
           <Navbar />
           <ScrollProgress />
           <div id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">

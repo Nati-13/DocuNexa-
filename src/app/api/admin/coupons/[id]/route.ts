@@ -1,16 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { logAdminAction } from '@/lib/admin/audit';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { calculateCouponDiscount, validateApplicablePlanIds } from '@/lib/coupons';
 import { Database } from '@/lib/supabase/types';
+import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
+
+function parseOptionalIsoDate(value: unknown): { valid: boolean; value: string | null } {
+  if (value === undefined || value === null || value === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return { valid: false, value: null };
+  }
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: new Date(timestamp).toISOString() };
+}
+
+function parsePositiveIntegerOrNull(value: unknown): { valid: boolean; value: number | null } {
+  if (value === undefined || value === null || value === '') return { valid: true, value: null };
+  const raw = typeof value === 'number'
+    ? String(value)
+    : typeof value === 'string' ? value.trim() : '';
+  if (!/^[1-9][0-9]*$/.test(raw)) return { valid: false, value: null };
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return { valid: false, value: null };
+  return { valid: true, value: parsed };
+}
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['PATCH'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'admin-coupon-update',
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('coupons.manage');
     const { id: couponId } = await params;
 
     if (!couponId) {
@@ -22,19 +58,43 @@ export async function PATCH(
       .from('coupons')
       .select('*')
       .eq('id', couponId)
-      .single();
+      .maybeSingle();
 
-    if (fetchErr || !existingCoupon) {
-      return NextResponse.json({ error: 'Coupon not found' }, { status: 404 });
+    if (fetchErr) {
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_COUPON_UPDATE_LOOKUP_FAILED',
+        message: 'The Admin coupon lookup failed before update.',
+        route: '/api/admin/coupons/[id]',
+        requestId,
+        userId: adminProfile.id,
+        details: { databaseCode: fetchErr.code || 'COUPON_LOOKUP_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Coupon update is temporarily unavailable. Please retry.' },
+        { status: 503 },
+        requestId,
+      );
+    }
+    if (!existingCoupon) {
+      return secureJsonResponse({ error: 'Coupon not found' }, { status: 404 }, requestId);
     }
 
-    const body = await req.json().catch(() => ({}));
+    const bodyValue = await req.json().catch(() => null);
+    if (!bodyValue || typeof bodyValue !== 'object' || Array.isArray(bodyValue)) {
+      return secureJsonResponse({ error: 'Invalid coupon update request.' }, { status: 400 }, requestId);
+    }
+    const body: any = bodyValue;
     const updates: Database['public']['Tables']['coupons']['Update'] = {};
     const auditActions: string[] = [];
 
-    // Active state toggle
+    // Active state toggle. Do not coerce string values such as "false".
     if (body.active !== undefined) {
-      const newActive = Boolean(body.active);
+      if (typeof body.active !== 'boolean') {
+        return secureJsonResponse({ error: 'Active must be a boolean value.' }, { status: 400 }, requestId);
+      }
+      const newActive = body.active;
       if (newActive !== existingCoupon.active) {
         updates.active = newActive;
         auditActions.push(newActive ? 'coupon_reactivated' : 'coupon_deactivated');
@@ -43,7 +103,11 @@ export async function PATCH(
 
     // Expiration update
     if (body.expiresAt !== undefined) {
-      const newExpiresAt = body.expiresAt ? new Date(body.expiresAt).toISOString() : null;
+      const expiration = parseOptionalIsoDate(body.expiresAt);
+      if (!expiration.valid) {
+        return secureJsonResponse({ error: 'Expiration date must be a valid date string or empty.' }, { status: 400 }, requestId);
+      }
+      const newExpiresAt = expiration.value;
       if (newExpiresAt && existingCoupon.starts_at && new Date(existingCoupon.starts_at) >= new Date(newExpiresAt)) {
         return NextResponse.json(
           { error: 'Expiration date must be after start date.' },
@@ -55,43 +119,30 @@ export async function PATCH(
 
     // Max redemptions update
     if (body.maxRedemptions !== undefined) {
-      const maxR = body.maxRedemptions !== null && body.maxRedemptions !== ''
-        ? parseInt(body.maxRedemptions, 10)
-        : null;
-      if (maxR !== null && (isNaN(maxR) || maxR <= 0)) {
-        return NextResponse.json(
-          { error: 'Max redemptions must be a positive integer or null.' },
-          { status: 400 }
-        );
+      const parsedMax = parsePositiveIntegerOrNull(body.maxRedemptions);
+      if (!parsedMax.valid) {
+        return secureJsonResponse({ error: 'Max redemptions must be a positive whole number or null.' }, { status: 400 }, requestId);
       }
-      updates.max_redemptions = maxR;
+      updates.max_redemptions = parsedMax.value;
     }
 
     // Per-user limit update
     if (body.maxRedemptionsPerUser !== undefined) {
-      const perUser = parseInt(body.maxRedemptionsPerUser, 10);
-      if (isNaN(perUser) || perUser <= 0) {
-        return NextResponse.json(
-          { error: 'Max redemptions per user must be a positive integer.' },
-          { status: 400 }
-        );
+      const parsedPerUser = parsePositiveIntegerOrNull(body.maxRedemptionsPerUser);
+      if (!parsedPerUser.valid || parsedPerUser.value === null) {
+        return secureJsonResponse({ error: 'Max redemptions per user must be a positive whole number.' }, { status: 400 }, requestId);
       }
-      updates.max_redemptions_per_user = perUser;
+      updates.max_redemptions_per_user = parsedPerUser.value;
     }
 
     // Max unique users update
     const rawMaxUniqueUsers = body.maxUniqueUsers !== undefined ? body.maxUniqueUsers : body.max_unique_users;
     if (rawMaxUniqueUsers !== undefined) {
-      const maxU = rawMaxUniqueUsers !== null && rawMaxUniqueUsers !== ''
-        ? parseInt(rawMaxUniqueUsers, 10)
-        : null;
-      if (maxU !== null && (isNaN(maxU) || maxU <= 0)) {
-        return NextResponse.json(
-          { error: 'Maximum unique users must be a positive integer or null.' },
-          { status: 400 }
-        );
+      const parsedMaxUniqueUsers = parsePositiveIntegerOrNull(rawMaxUniqueUsers);
+      if (!parsedMaxUniqueUsers.valid) {
+        return secureJsonResponse({ error: 'Maximum unique users must be a positive whole number or null.' }, { status: 400 }, requestId);
       }
-      updates.max_unique_users = maxU;
+      updates.max_unique_users = parsedMaxUniqueUsers.value;
     }
 
     // Discount value update
@@ -135,7 +186,21 @@ export async function PATCH(
       .single();
 
     if (updateErr || !updatedCoupon) {
-      return NextResponse.json({ error: updateErr?.message || 'Failed to update coupon.' }, { status: 500 });
+      await recordSystemError({
+        source: 'database',
+        severity: 'error',
+        code: 'ADMIN_COUPON_UPDATE_PERSISTENCE_FAILED',
+        message: 'The Admin coupon update could not be confirmed as persisted.',
+        route: '/api/admin/coupons/[id]',
+        requestId,
+        userId: adminProfile.id,
+        details: { databaseCode: updateErr?.code || 'COUPON_UPDATE_FAILED' },
+      });
+      return secureJsonResponse(
+        { error: 'Coupon update is temporarily unavailable. Please retry.' },
+        { status: 503 },
+        requestId,
+      );
     }
 
     const primaryAction = auditActions[0] || 'coupon_updated';
@@ -147,7 +212,6 @@ export async function PATCH(
       metadata: {
         code: updatedCoupon.code,
         changes: updates,
-        adminEmail: adminProfile.email,
       },
     });
 
@@ -157,20 +221,41 @@ export async function PATCH(
       message: `Coupon ${updatedCoupon.code} updated successfully.`,
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error updating coupon' },
-      { status: s }
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_COUPON_UPDATE_UNEXPECTED_FAILURE',
+        message: 'The Admin coupon-update endpoint failed unexpectedly.',
+        route: '/api/admin/coupons/[id]',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
+    return secureJsonResponse(
+      { error: status === 500 ? 'Unable to update coupon.' : (err.message || 'Access denied.') },
+      { status },
+      requestId,
     );
   }
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['DELETE'],
+    maxBodyBytes: 4 * 1024,
+    rateLimitAction: 'admin-coupon-delete',
+    maxRequests: 10,
+    windowSeconds: 60,
+  });
+  if (errorResponse) return errorResponse;
+
   try {
-    const { profile: adminProfile } = await requireAdmin();
+    const { profile: adminProfile } = await requireAdminPermission('coupons.manage');
     const { id: couponId } = await params;
 
     if (!couponId) {
@@ -187,7 +272,6 @@ export async function DELETE(
     });
 
     if (rpcErr) {
-      console.error('admin_delete_coupon_atomic RPC error:', rpcErr);
       if (
         rpcErr.code === '22P02' ||
         String(rpcErr.message || '').toLowerCase().includes('invalid input syntax for type uuid')
@@ -197,6 +281,17 @@ export async function DELETE(
           { status: 400 }
         );
       }
+
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'ADMIN_COUPON_DELETE_RPC_FAILED',
+        message: 'The atomic Admin coupon-deletion RPC failed.',
+        route: '/api/admin/coupons/[id]',
+        requestId,
+        userId: adminProfile.id,
+        details: { databaseCode: rpcErr.code || 'COUPON_DELETE_RPC_FAILED' },
+      });
 
       return NextResponse.json(
         {
@@ -209,9 +304,19 @@ export async function DELETE(
     }
 
     if (!Array.isArray(rpcRows) || rpcRows.length === 0) {
-      return NextResponse.json(
-        { error: 'Invalid response from coupon deletion service.', code: 'INVALID_RPC_RESPONSE' },
-        { status: 500 }
+      await recordSystemError({
+        source: 'database',
+        severity: 'critical',
+        code: 'ADMIN_COUPON_DELETE_RPC_INVALID_RESPONSE',
+        message: 'The atomic Admin coupon-deletion RPC returned an empty or invalid result.',
+        route: '/api/admin/coupons/[id]',
+        requestId,
+        userId: adminProfile.id,
+      });
+      return secureJsonResponse(
+        { error: 'Coupon deletion service returned an invalid response.', code: 'INVALID_RPC_RESPONSE' },
+        { status: 503 },
+        requestId,
       );
     }
 
@@ -237,10 +342,22 @@ export async function DELETE(
       code: result.deleted_code,
     });
   } catch (err: any) {
-    const s = err.statusCode || 500;
-    return NextResponse.json(
-      { error: err.message || 'Error deleting coupon' },
-      { status: s }
+    const status = err?.statusCode === 401 || err?.statusCode === 403 ? err.statusCode : 500;
+    if (status === 500) {
+      await recordSystemError({
+        source: 'api',
+        severity: 'error',
+        code: 'ADMIN_COUPON_DELETE_UNEXPECTED_FAILURE',
+        message: 'The Admin coupon-deletion endpoint failed unexpectedly.',
+        route: '/api/admin/coupons/[id]',
+        requestId,
+        details: { errorType: err instanceof Error ? err.name : 'UNKNOWN' },
+      });
+    }
+    return secureJsonResponse(
+      { error: status === 500 ? 'Unable to delete coupon.' : (err.message || 'Access denied.') },
+      { status },
+      requestId,
     );
   }
 }

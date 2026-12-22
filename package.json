@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "predev": "node scripts/copy-pdf-assets.js",
-    "prebuild": "node scripts/copy-pdf-assets.js",
+    "prebuild": "node scripts/netlify-release-prebuild.mjs",
     "prestaging:dev": "node scripts/copy-pdf-assets.js",
     "prestaging:build": "node scripts/copy-pdf-assets.js",
     "pretest": "node scripts/copy-pdf-assets.js",

@@ -16,9 +16,11 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { LockedAccountsConsole } from '@/components/admin/LockedAccountsConsole';
+import { AdminIpAccessPanel } from '@/components/admin/AdminIpAccessPanel';
 
 export default function AdminSecurityPage() {
   const [loading, setLoading] = useState(true);
+  const [mfaStatusError, setMfaStatusError] = useState<string | null>(null);
   const [factors, setFactors] = useState<any[]>([]);
   const [aal, setAal] = useState<string>('aal1');
   const [enrollQr, setEnrollQr] = useState<string | null>(null);
@@ -31,20 +33,26 @@ export default function AdminSecurityPage() {
 
   const fetchMfaStatus = async () => {
     setLoading(true);
+    setMfaStatusError(null);
     setStatusMessage(null);
     try {
       const supabase = createClient();
-      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (aalData) {
-        setAal(aalData.currentLevel || 'aal1');
+      const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aalError || !aalData) {
+        throw new Error(aalError?.message || 'Authenticator assurance status is unavailable.');
       }
 
       const { data: factorsData, error: factorsError } = await supabase.auth.mfa.listFactors();
-      if (!factorsError && factorsData) {
-        setFactors(factorsData.all || []);
+      if (factorsError || !factorsData) {
+        throw new Error(factorsError?.message || 'Registered MFA factors could not be loaded.');
       }
+
+      setAal(aalData.currentLevel || 'aal1');
+      // Only verified factors count as active MFA devices. Pending enrollment
+      // factors must not be presented as active protection.
+      setFactors((factorsData.all || []).filter((factor: any) => factor.status === 'verified'));
     } catch (err: any) {
-      // Graceful fallback
+      setMfaStatusError(err?.message || 'MFA status is currently unavailable.');
     } finally {
       setLoading(false);
     }
@@ -144,6 +152,15 @@ export default function AdminSecurityPage() {
         </button>
       </div>
 
+      {mfaStatusError && (
+        <div role="alert" className="p-4 rounded-md border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 text-xs text-rose-800 dark:text-rose-300 flex flex-wrap items-center justify-between gap-3">
+          <span>MFA status could not be verified: {mfaStatusError}</span>
+          <button type="button" onClick={() => fetchMfaStatus()} disabled={loading} className="underline font-bold disabled:opacity-50">
+            Retry
+          </button>
+        </div>
+      )}
+
       {statusMessage && (
         <div
           role="alert"
@@ -173,10 +190,12 @@ export default function AdminSecurityPage() {
           </div>
           <div>
             <div className="text-xl font-bold text-ink uppercase">
-              {aal === 'aal2' ? 'AAL2 Verified' : 'AAL1 (Password)'}
+              {loading || mfaStatusError ? 'Unknown' : aal === 'aal2' ? 'AAL2 Verified' : 'AAL1 (Password)'}
             </div>
             <p className="text-[11px] text-muted mt-1">
-              {aal === 'aal2'
+              {mfaStatusError
+                ? 'The session assurance level could not be read; no MFA state is being inferred.'
+                : aal === 'aal2'
                 ? 'Two-factor authentication is active on this session.'
                 : 'Single-factor authentication. Enroll TOTP below to elevate to AAL2.'}
             </p>
@@ -192,10 +211,10 @@ export default function AdminSecurityPage() {
           </div>
           <div>
             <div className="text-xl font-bold text-ink">
-              {factors.length} Active {factors.length === 1 ? 'Factor' : 'Factors'}
+              {loading || mfaStatusError ? 'Unknown' : factors.length + ' Verified ' + (factors.length === 1 ? 'Factor' : 'Factors')}
             </div>
             <p className="text-[11px] text-muted mt-1">
-              TOTP authenticators registered for this administrator identity.
+              {mfaStatusError ? 'Factor inventory unavailable until the next successful check.' : 'Verified TOTP authenticators registered for this administrator identity.'}
             </p>
           </div>
         </div>
@@ -209,14 +228,16 @@ export default function AdminSecurityPage() {
           </div>
           <div>
             <div className="text-xl font-bold text-ink">
-              5 / 5 Layers Active
+              5 documented control areas
             </div>
             <p className="text-[11px] text-muted mt-1">
-              Zero-Trust, Rate Limiting, RLS Lockdown, CSP, and Serverless HMAC.
+              Implementation notes only; this page does not run five independent live security checks.
             </p>
           </div>
         </div>
       </div>
+
+      <AdminIpAccessPanel />
 
       {/* TOTP Enrollment Section */}
       <div className="p-6 sm:p-8 rounded-md bg-surface border border-border shadow-sm space-y-6">
@@ -230,7 +251,7 @@ export default function AdminSecurityPage() {
           </p>
         </div>
 
-        {factors.length > 0 && !enrollQr && (
+        {!loading && !mfaStatusError && factors.length > 0 && !enrollQr && (
           <div className="p-4 rounded-md bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
@@ -252,7 +273,7 @@ export default function AdminSecurityPage() {
           </div>
         )}
 
-        {!enrollQr && factors.length === 0 && (
+        {!loading && !mfaStatusError && !enrollQr && factors.length === 0 && (
           <div>
             <button
               onClick={handleStartEnrollment}
@@ -336,16 +357,16 @@ export default function AdminSecurityPage() {
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-ink flex items-center gap-2">
             <ShieldAlert size={18} className="text-brand" />
-            The Five High-Security Layers Implementation
+            Documented Security Controls
           </h2>
           <p className="text-xs text-muted">
-            Automated verification of active infrastructure safeguards and cryptographic protections.
+            This is a summary of intended controls, not a live verification report. Runtime behavior must be confirmed through monitoring and controlled security tests.
           </p>
         </div>
 
         <div className="divide-y divide-border">
           <div className="py-3 flex items-start gap-3">
-            <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-semibold text-ink">
                 Layer 1: Authentication + PKCE Session Hardening
@@ -357,7 +378,7 @@ export default function AdminSecurityPage() {
           </div>
 
           <div className="py-3 flex items-start gap-3">
-            <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-semibold text-ink">
                 Layer 2: Zero-Trust Admin & TOTP MFA
@@ -369,7 +390,7 @@ export default function AdminSecurityPage() {
           </div>
 
           <div className="py-3 flex items-start gap-3">
-            <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-semibold text-ink">
                 Layer 3: API Abuse & Privacy-Preserving Rate Limiting
@@ -381,7 +402,7 @@ export default function AdminSecurityPage() {
           </div>
 
           <div className="py-3 flex items-start gap-3">
-            <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-semibold text-ink">
                 Layer 4: Database RLS & Privileged Function Hardening
@@ -393,7 +414,7 @@ export default function AdminSecurityPage() {
           </div>
 
           <div className="py-3 flex items-start gap-3">
-            <CheckCircle2 size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
             <div>
               <p className="text-xs font-semibold text-ink">
                 Layer 5: Payment Isolation & Browser Security Headers

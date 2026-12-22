@@ -31,6 +31,7 @@ export interface PdfWorkspaceProps {
   applyButtonLabel?: string;
   disabledApplyReason?: string;
   showThumbnailRail?: boolean;
+  onCurrentPageChange?: (page: number) => void;
   children: React.ReactNode; // Tool-specific controls
 }
 
@@ -57,11 +58,18 @@ export const PdfWorkspace: React.FC<PdfWorkspaceProps> = ({
   applyButtonLabel = 'Apply & Export PDF',
   disabledApplyReason,
   showThumbnailRail = true,
+  onCurrentPageChange,
   children,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [zoom, setZoom] = useState<number>(1.0);
   const [pageDims, setPageDims] = useState<PageDimensions>({ width: 595, height: 842 });
+
+  const handleCurrentPageChange = (page: number) => {
+    const safePage = Math.max(1, Math.min(totalPages || 1, Math.floor(page)));
+    setCurrentPage(safePage);
+    onCurrentPageChange?.(safePage);
+  };
 
   const currentRotation = rotations[currentPage] || 0;
 
@@ -122,7 +130,7 @@ export const PdfWorkspace: React.FC<PdfWorkspaceProps> = ({
               pdfBuffer={pdfBuffer}
               totalPages={totalPages}
               currentPage={currentPage}
-              onPageSelect={setCurrentPage}
+              onPageSelect={handleCurrentPageChange}
               rotations={rotations}
               onRotatePage={onRotatePage}
               selectedPages={selectedPages}
@@ -145,7 +153,7 @@ export const PdfWorkspace: React.FC<PdfWorkspaceProps> = ({
             currentPage={currentPage}
             totalPages={totalPages}
             zoom={zoom}
-            onPageChange={setCurrentPage}
+            onPageChange={handleCurrentPageChange}
             onZoomChange={setZoom}
             onFitWidth={handleFitWidth}
             onFitPage={handleFitPage}
@@ -179,7 +187,7 @@ export const PdfWorkspace: React.FC<PdfWorkspaceProps> = ({
                   <button
                     key={p}
                     type="button"
-                    onClick={() => setCurrentPage(p)}
+                    onClick={() => handleCurrentPageChange(p)}
                     className={`px-3 py-1.5 rounded-md font-bold text-xs shrink-0 transition-all ${
                       currentPage === p
                         ? 'bg-brand-600 text-white shadow-sm'

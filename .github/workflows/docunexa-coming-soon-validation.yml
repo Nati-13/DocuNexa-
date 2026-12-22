@@ -1,0 +1,147 @@
+name: DocuNexa Coming Soon and Batch Tools Validation
+
+on:
+  push:
+    branches:
+      - feat/coming-soon-expansion-10-tools
+  pull_request:
+    branches:
+      - release/phase8-integration-preview
+    paths:
+      - ".github/workflows/docunexa-coming-soon-validation.yml"
+      - "src/app/page.tsx"
+      - "src/app/tools/[slug]/page.tsx"
+      - "src/app/tools/pdf-unit-cutter/page.tsx"
+      - "src/app/tools/page.tsx"
+      - "src/app/tools/layout.tsx"
+      - "src/app/sitemap.ts"
+      - "src/app/api/ai/instruction-parser/route.ts"
+      - "src/app/api/ai/tool-planner/route.ts"
+      - "src/components/tools/ActivatedComingSoonTools.tsx"
+      - "src/components/tools/RedactPdfTool.tsx"
+      - "src/components/tools/CropPdfTool.tsx"
+      - "src/components/tools/SignPdfTool.tsx"
+      - "src/components/tools/RotatePdfTool.tsx"
+      - "src/components/tools/PageNumbersTool.tsx"
+      - "src/components/tools/WatermarkPdfTool.tsx"
+      - "src/components/tools/ComparePdfTool.tsx"
+      - "src/components/pdf/PdfWorkspace.tsx"
+      - "src/components/pdf/PdfOverlayLayer.tsx"
+      - "src/components/tools/PdfFormsTool.tsx"
+      - "src/components/tools/EditPdfTool.tsx"
+      - "src/components/tools/PdfToPdfaTool.tsx"
+      - "src/lib/tools/repairPdf.ts"
+      - "src/lib/tools/ocrPdf.ts"
+      - "src/lib/tools/officeToPdf.ts"
+      - "src/lib/tools/aiSummarizer.ts"
+      - "src/lib/tools/translatePdf.ts"
+      - "src/lib/tools/pdfToPdfA.ts"
+      - "test/repair-pdf-verification.test.ts"
+      - "test/beta-tool-integrity.test.ts"
+      - "test/test-conversions.test.ts"
+      - "test/full-tool-audit.test.ts"
+      - "test/test-runtime-fixes.test.ts"
+      - "test/test-browser-handoff.test.ts"
+      - "src/config/seoInventory.ts"
+      - "test/true-pdf-redaction.test.ts"
+      - "test/seo-inventory.test.ts"
+      - "test/weak-tools-remediation.test.ts"
+      - "src/components/tools/BatchPdfProcessingTool.tsx"
+      - "src/components/tools/ToolLayout.tsx"
+      - "src/config/tools.ts"
+      - "src/config/comingSoonTools.ts"
+      - "src/lib/pdfEngine.ts"
+      - "src/lib/tools/compressPdf.ts"
+      - "src/lib/tools/pdfForms.ts"
+      - "src/lib/tools/pdfPageSelection.ts"
+      - "src/lib/tools/pdfToWord.ts"
+      - "src/lib/tools/pdfToExcel.ts"
+      - "src/lib/tools/pdfToPowerPoint.ts"
+      - "src/lib/tools/pdfToMarkdown.ts"
+      - "src/lib/tools/scanToPdf.ts"
+      - "test/batch-pdf-processing.test.ts"
+      - "test/coming-soon-tools.test.ts"
+      - "src/lib/ai/gateway.ts"
+      - "src/lib/ai/modelRouting.ts"
+      - "src/lib/ai/providers/nvidiaAdapter.ts"
+      - "test/ai-model-routing.test.ts"
+      - "scripts/run-tests.mjs"
+      - ".env.example"
+      - "docs/DOCUNEXA_AI_MODEL_ROUTING.md"
+      - "test/all-34-tools-execution-access.test.ts"
+      - "test/tool-daily-usage-quota.test.ts"
+      - "test/rate-limit-migration-security.test.ts"
+      - "test/ai-request-entitlements.test.ts"
+      - "src/lib/ai/requestEntitlements.ts"
+      - "src/lib/ai/usageLedger.ts"
+      - "src/app/api/ai/support-chat/route.ts"
+      - "src/app/api/ai/tool-planner/route.ts"
+      - "src/app/api/ai/instruction-parser/route.ts"
+      - "test/phase5-tools-browser.mjs"
+      - "src/lib/tools/toolUsagePolicy.ts"
+      - "src/lib/tools/toolUsageQuota.ts"
+      - "src/lib/tools/clientAccess.ts"
+      - "src/lib/tools/accessControl.ts"
+      - "src/app/api/tools/**"
+      - "src/app/choose-plan/PlanSelection.tsx"
+      - "src/app/admin/plans/page.tsx"
+      - "src/lib/planCatalog.ts"
+      - "supabase/migrations/20261121000000_atomic_rate_limits.sql"
+      - "supabase/migrations/20261206090000_harden_atomic_rate_limit_function.sql"
+      - "docs/TOOLS_RESOURCE_ROADMAP.md"
+      - "scripts/run-tests.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-coming-soon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Focused batch PDF regression
+        run: npm test -- batch-pdf-processing
+      - name: True PDF redaction security regression
+        run: npm test -- true-pdf-redaction
+      - name: Repair PDF secondary-parser verification
+        run: npm test -- repair-pdf-verification
+      - name: Beta tool file-output integrity
+        run: npm test -- beta-tool-integrity
+      - name: PDF conversion and form round-trip regression
+        run: npm test -- test-conversions
+      - name: SEO and beta disclosure regression
+        run: |
+          npm test -- seo-inventory
+          npm test -- weak-tools-remediation
+      - name: Tool catalogue, daily quotas, and access regression
+        run: |
+          npm test -- coming-soon-tools
+          npm test -- all-34-tools-execution-access
+          npm test -- tool-daily-usage-quota
+          npm test -- rate-limit-migration-security
+          npm test -- ai-request-entitlements
+      - name: NVIDIA model routing regression
+        run: npm test -- ai-model-routing
+      - name: Complete offline regression suite (all registered test suites)
+        run: npm test
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Homepage and tools-directory browser acceptance
+        run: node test/phase5-tools-browser.mjs

@@ -27,16 +27,21 @@ export interface CredentialVerificationResult {
 }
 
 export const DOCUMENTED_RETENTION_EXCEPTIONS = [
-  'payment_orders_retained_for_statutory_accounting_and_tax_audit_duration_unconfirmed',
+  'payment_orders_retained_pending_accounting_and_legal_retention_review',
   'blockchain_transaction_hashes_permanently_immutable_on_public_blockchains',
-  'legal_terms_acceptance_timestamp_and_hash_retained_for_regulatory_defense',
-  'support_ticket_technical_diagnostics_retained_with_pii_redacted',
-  'aggregate_compute_usage_ledger_retained_with_user_identity_unlinked',
+  'legal_acceptance_records_retained_pending_legal_retention_review',
+  'support_ticket_technical_diagnostics_retained_with_direct_identifiers_redacted',
+  'ai_usage_v2_usage_cost_retained_with_random_actor_pseudonym',
+  'deletion_audit_email_hash_retained_pending_retention_review',
+  'analytics_events_retained_with_daily_rotating_hmac_visitor_hash',
+  'admin_audit_log_metadata_retained_pending_privacy_and_retention_schedule_review',
+  'telegram_external_identity_without_verified_auth_link_requires_separate_review',
 ];
 
 export type DeletionStage =
   | 'stage_1_initiated'
   | 'stage_2_messages_redacted'
+  | 'stage_2_identity_records_cleaned'
   | 'stage_3_conversations_unlinked'
   | 'stage_4_tickets_unlinked'
   | 'stage_2_tickets_unlinked' // legacy alias
@@ -364,38 +369,100 @@ async function executeUserDataCleanupStages(params: {
   adminClient: any;
   userId: string;
   manifest: DeletionCleanupManifest;
+  userEmail?: string;
+  skipEmailKeyedCleanup?: boolean;
   onStageCompleted?: (stage: DeletionStage) => Promise<void>;
   userAccessToken?: string;
   skipSessionRevocation?: boolean;
 }): Promise<void> {
-  const { adminClient, userId, manifest, onStageCompleted, userAccessToken, skipSessionRevocation } = params;
+  const {
+    adminClient,
+    userId,
+    manifest,
+    userEmail,
+    skipEmailKeyedCleanup,
+    onStageCompleted,
+    userAccessToken,
+    skipSessionRevocation,
+  } = params;
 
   if (!isTrustworthyCleanupManifest(manifest, userId)) {
     throw new Error('Refusing to execute cleanup without a verified, complete deletion cleanup manifest.');
   }
 
-  // STAGE 2: Redact ONLY customer messages in manifest conversations & redact Telegram inquiries
+  // STAGE 2: Remove temporary email-keyed authentication records while the
+  // verified email is still available. These tables intentionally have no user FK.
+  if (userEmail) {
+    const normalizedEmail = userEmail.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes('@')) {
+      throw new Error('Cannot clean email-keyed authentication records without a verified account email.');
+    }
+
+    const { error: loginAttemptsErr } = await (adminClient as any)
+      .from('account_login_attempts')
+      .delete()
+      .eq('email', normalizedEmail);
+    if (loginAttemptsErr) {
+      throw new Error(`Failed to remove account login-attempt records: ${loginAttemptsErr.message}`);
+    }
+
+    const { error: resetByUserErr } = await (adminClient as any)
+      .from('password_resets')
+      .delete()
+      .eq('user_id', userId);
+    if (resetByUserErr) {
+      throw new Error(`Failed to remove password-reset records by user ID: ${resetByUserErr.message}`);
+    }
+
+    const { error: resetByEmailErr } = await (adminClient as any)
+      .from('password_resets')
+      .delete()
+      .eq('email', normalizedEmail);
+    if (resetByEmailErr) {
+      throw new Error(`Failed to remove email-keyed password-reset records: ${resetByEmailErr.message}`);
+    }
+  } else if (!skipEmailKeyedCleanup) {
+    throw new Error('Cannot safely complete account deletion without the verified email-keyed cleanup stage.');
+  }
+
+  // Redact ALL message text within the deleting user's verified conversations.
+  // Agent replies can repeat customer PII too; source identifiers may also encode
+  // external message IDs, so those are cleared while role/channel/timestamp remain.
   for (const convBatch of chunkIds(manifest.conversationIds)) {
     const { error: redactChatErr } = await (adminClient as any)
       .from('support_chat_messages')
       .update({
         message_text: '[Message redacted upon user account deletion]',
+        source_identifier: null,
       })
-      .in('conversation_id', convBatch)
-      .eq('sender_role', 'customer');
+      .in('conversation_id', convBatch);
 
     if (redactChatErr) {
       throw new Error(`Failed to redact customer support chat messages: ${redactChatErr.message}`);
     }
   }
 
-  // Redact Telegram support tickets mapped to this user
+  // Redact Telegram support records only where customer_user_id is the exact
+  // Supabase Auth UUID. Telegram-only identities without a verified Auth link
+  // are not guessed or matched by customer name/email.
+  const deletedTelegramChatId = `deleted-chat:${crypto.randomUUID()}`;
   const { error: telegramErr } = await (adminClient as any)
     .from('telegram_support_tickets')
     .update({
+      customer_chat_id: deletedTelegramChatId,
+      update_id: null,
+      customer_message_id: null,
+      customer_user_id: null,
       customer_name: 'Deleted User',
       customer_username: 'anonymized',
       message_text: '[Message redacted upon user account deletion]',
+      has_media: false,
+      media_type: null,
+      delivery_status: 'resolved',
+      ticket_status: 'closed',
+      customer_acknowledged: true,
+      metadata: {},
+      last_error: null,
     })
     .eq('customer_user_id', userId);
 
@@ -403,17 +470,65 @@ async function executeUserDataCleanupStages(params: {
     throw new Error(`Failed to redact Telegram support tickets: ${telegramErr.message}`);
   }
 
-  await onStageCompleted?.('stage_2_messages_redacted');
+  const { error: telegramMappingsErr } = await (adminClient as any)
+    .from('telegram_support_mappings')
+    .update({
+      customer_chat_id: deletedTelegramChatId,
+      customer_message_id: null,
+      customer_user_id: null,
+      customer_name: 'Deleted User',
+    })
+    .eq('customer_user_id', userId);
 
-  // STAGE 3: Unlink Support Conversations by verified manifest IDs (Strictly AFTER customer message redaction succeeds)
+  if (telegramMappingsErr) {
+    throw new Error(`Failed to redact Telegram support mappings: ${telegramMappingsErr.message}`);
+  }
+
+  await onStageCompleted?.('stage_2_identity_records_cleaned');
+
+  // STAGE 3: Unlink Support Conversations by verified manifest IDs while preserving
+  // the database's channel-specific identifier CHECK constraint. Identifiers are
+  // pseudonymized, not nulled: web/widget require a session ID; Telegram requires
+  // a numeric chat ID.
   for (const convBatch of chunkIds(manifest.conversationIds)) {
-    const { error: unlinkConvErr } = await (adminClient as any)
+    const { data: conversationRows, error: readConversationErr } = await (adminClient as any)
       .from('support_conversations')
-      .update({ user_id: null })
+      .select('id,channel')
       .in('id', convBatch);
 
-    if (unlinkConvErr) {
-      throw new Error(`Failed to unlink support conversations: ${unlinkConvErr.message}`);
+    if (readConversationErr) {
+      throw new Error(`Failed to read support conversation channel metadata: ${readConversationErr.message}`);
+    }
+
+    for (const conversation of conversationRows || []) {
+      let identifierUpdate: Record<string, any>;
+
+      if (conversation.channel === 'web' || conversation.channel === 'widget') {
+        identifierUpdate = {
+          user_id: null,
+          session_id: `deleted-session:${crypto.randomUUID()}`,
+          telegram_chat_id: null,
+        };
+      } else if (conversation.channel === 'telegram') {
+        // 48-bit positive integer: safely within PostgreSQL bigint range.
+        const deletedTelegramChatId = crypto.randomBytes(6).readUIntBE(0, 6).toString();
+        identifierUpdate = {
+          user_id: null,
+          session_id: null,
+          telegram_chat_id: deletedTelegramChatId,
+        };
+      } else {
+        throw new Error(`Unsupported support conversation channel during deletion: ${String(conversation.channel)}`);
+      }
+
+      const { error: unlinkConvErr } = await (adminClient as any)
+        .from('support_conversations')
+        .update(identifierUpdate)
+        .eq('id', conversation.id);
+
+      if (unlinkConvErr) {
+        throw new Error(`Failed to pseudonymize support conversation ${conversation.id}: ${unlinkConvErr.message}`);
+      }
     }
   }
 
@@ -428,6 +543,10 @@ async function executeUserDataCleanupStages(params: {
         user_id: null,
         email: 'deleted-user@anonymized.docunexa.local',
         name: 'Deleted User',
+        telegram_chat_id: null,
+        subject: 'Deleted user support request',
+        message: '[Message redacted upon user account deletion]',
+        admin_notes: null,
         status: 'closed',
       })
       .in('id', ticketBatch);
@@ -439,7 +558,7 @@ async function executeUserDataCleanupStages(params: {
 
   await onStageCompleted?.('stage_4_tickets_unlinked');
 
-  // STAGE 5: Anonymize Payment Orders (Retain TXID & amount for statutory accounting audit)
+  // STAGE 5: Preserve payment and coupon-redemption audit rows while unlinking the account.
   const { error: unlinkPaymentsErr } = await (adminClient as any)
     .from('payment_orders')
     .update({ user_id: null })
@@ -447,6 +566,17 @@ async function executeUserDataCleanupStages(params: {
 
   if (unlinkPaymentsErr) {
     throw new Error(`Failed to unlink payment orders: ${unlinkPaymentsErr.message}`);
+  }
+
+  // Coupon redemption rows retain coupon, order, discount, and timestamp evidence.
+  // The user FK is nullable with ON DELETE SET NULL after the Phase 8 follow-up migration.
+  const { error: unlinkCouponRedemptionsErr } = await (adminClient as any)
+    .from('coupon_redemptions')
+    .update({ user_id: null })
+    .eq('user_id', userId);
+
+  if (unlinkCouponRedemptionsErr) {
+    throw new Error(`Failed to unlink coupon redemption records: ${unlinkCouponRedemptionsErr.message}`);
   }
 
   await onStageCompleted?.('stage_5_payments_unlinked');
@@ -463,14 +593,29 @@ async function executeUserDataCleanupStages(params: {
 
   await onStageCompleted?.('stage_6_legal_unlinked');
 
-  // STAGE 7: Anonymize AI Usage Ledger
-  const { error: unlinkAiErr } = await (adminClient as any)
-    .from('ai_usage_ledger')
+  // Keep analytics aggregates and daily rotating HMAC visitor hashes, but remove
+  // the authenticated user link before Auth deletion.
+  const { error: unlinkAnalyticsErr } = await (adminClient as any)
+    .from('analytics_events')
     .update({ user_id: null })
     .eq('user_id', userId);
 
+  if (unlinkAnalyticsErr) {
+    throw new Error(`Failed to unlink analytics events: ${unlinkAnalyticsErr.message}`);
+  }
+
+  // STAGE 7: Pseudonymize durable v2 AI-usage history and release any in-flight reservations.
+  // The RPC also supports the legacy ledger when it exists in older Staging environments.
+  const { data: unlinkAiResult, error: unlinkAiErr } = await (adminClient as any).rpc(
+    'unlink_account_ai_usage_v2',
+    { p_user_id: userId }
+  );
+
   if (unlinkAiErr) {
-    throw new Error(`Failed to unlink AI usage ledger: ${unlinkAiErr.message}`);
+    throw new Error(`Failed to unlink AI usage history: ${unlinkAiErr.message}`);
+  }
+  if (!unlinkAiResult || unlinkAiResult.success !== true) {
+    throw new Error('AI usage history unlinking did not return a confirmed success result.');
   }
 
   await onStageCompleted?.('stage_7_telemetry_unlinked');
@@ -577,13 +722,17 @@ export async function executeAccountDeletion(
   const recordStage = async (stage: DeletionStage, status = 'processing') => {
     currentStage = stage;
     if (!deletionRequestId) return;
+    const stageUpdate: Record<string, any> = {
+      current_stage: stage,
+      status,
+      updated_at: new Date().toISOString(),
+    };
+    if (stage === 'stage_2_identity_records_cleaned') {
+      stageUpdate.email_keyed_cleanup_completed = true;
+    }
     const { error: stageUpdateErr } = await (adminClient as any)
       .from('account_deletion_requests')
-      .update({
-        current_stage: stage,
-        status,
-        updated_at: new Date().toISOString(),
-      })
+      .update(stageUpdate)
       .eq('id', deletionRequestId);
     if (stageUpdateErr) {
       throw new Error(`Failed to persist deletion stage ${stage}: ${stageUpdateErr.message}`);
@@ -673,6 +822,7 @@ export async function executeAccountDeletion(
     await executeUserDataCleanupStages({
       adminClient,
       userId,
+      userEmail,
       manifest: verifiedManifest,
       onStageCompleted: (stage) => recordStage(stage),
       userAccessToken: authVerification.accessToken,
@@ -717,6 +867,12 @@ export async function executeAccountDeletion(
           status: 'completed',
           current_stage: 'completed',
           completed_at: new Date().toISOString(),
+          // Once deletion succeeds, discard identifiers used only for recovery.
+          // Keep the one-way email hash for the disclosed audit record; its retention
+          // period remains unconfirmed and is reported as a retention exception.
+          user_id: null,
+          cleanup_manifest: null,
+          ip_address_hash: null,
         })
         .eq('id', deletionRequestId);
       if (finalizeErr) {
@@ -913,6 +1069,7 @@ export async function reconcileIncompleteAccountDeletions(params?: {
 
         // 1. Inspect Supabase Auth user state
         let authUserExists = false;
+        let recoveredUserEmail: string | undefined;
         let isConfirmedMissing = false;
         let lookupOutage = false;
         let lookupErrorMessage = '';
@@ -923,6 +1080,9 @@ export async function reconcileIncompleteAccountDeletions(params?: {
 
             if (userData?.user) {
               authUserExists = true;
+              recoveredUserEmail = typeof userData.user.email === 'string'
+                ? userData.user.email
+                : undefined;
             } else if (
               userErr?.message?.toLowerCase().includes('not found') ||
               userErr?.status === 404 ||
@@ -992,6 +1152,44 @@ export async function reconcileIncompleteAccountDeletions(params?: {
             };
           }
 
+          // Old current_stage labels do not prove the new email-keyed cleanup ran.
+          // Only the explicit persisted flag is trusted during Auth-absent recovery.
+          const emailKeyedCleanupCompleted = req.email_keyed_cleanup_completed === true;
+
+          if (!emailKeyedCleanupCompleted) {
+            const manualMsg =
+              'Auth user is already absent before email-keyed login/password-reset cleanup was confirmed; manual review is required because raw email is intentionally not persisted in the recovery ledger.';
+            const { error: manualCleanupErr } = await (adminClient as any)
+              .from('account_deletion_requests')
+              .update({
+                status: 'manual_review_required',
+                current_stage: req.current_stage || 'stage_1_initiated',
+                error_message: manualMsg,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', req.id);
+
+            if (manualCleanupErr) {
+              return {
+                requestId: req.id,
+                userId: targetUserId,
+                previousStage: req.current_stage,
+                actionTaken: 'error',
+                authStatus: 'absent',
+                error: `Failed to flag manual_review_required for email-keyed cleanup: ${manualCleanupErr.message}`,
+              };
+            }
+
+            return {
+              requestId: req.id,
+              userId: targetUserId,
+              previousStage: req.current_stage,
+              actionTaken: 'manual_review_required',
+              authStatus: 'absent',
+              details: manualMsg,
+            };
+          }
+
           let lastCaseAStage: DeletionStage = (req.current_stage as DeletionStage) || 'stage_1_initiated';
           const recordRecoveryStage = async (stage: DeletionStage) => {
             lastCaseAStage = stage;
@@ -1000,6 +1198,9 @@ export async function reconcileIncompleteAccountDeletions(params?: {
               .update({
                 current_stage: stage,
                 status: 'processing',
+                ...(stage === 'stage_2_identity_records_cleaned'
+                  ? { email_keyed_cleanup_completed: true }
+                  : {}),
                 updated_at: new Date().toISOString(),
               })
               .eq('id', req.id);
@@ -1013,6 +1214,7 @@ export async function reconcileIncompleteAccountDeletions(params?: {
               adminClient,
               userId: targetUserId,
               manifest: req.cleanup_manifest,
+              skipEmailKeyedCleanup: true,
               onStageCompleted: recordRecoveryStage,
               skipSessionRevocation: true,
             });
@@ -1027,6 +1229,11 @@ export async function reconcileIncompleteAccountDeletions(params?: {
                 current_stage: 'completed',
                 completed_at: new Date().toISOString(),
                 error_message: null,
+                // Recovery is no longer needed after successful completion.
+                // Clear direct identity and recovery-only identifiers, as in the direct path.
+                user_id: null,
+                cleanup_manifest: null,
+                ip_address_hash: null,
                 updated_at: new Date().toISOString(),
               })
               .eq('id', req.id);
@@ -1078,6 +1285,9 @@ export async function reconcileIncompleteAccountDeletions(params?: {
             .update({
               current_stage: stage,
               status: 'processing',
+              ...(stage === 'stage_2_identity_records_cleaned'
+                ? { email_keyed_cleanup_completed: true }
+                : {}),
               updated_at: new Date().toISOString(),
             })
             .eq('id', req.id);
@@ -1116,6 +1326,7 @@ export async function reconcileIncompleteAccountDeletions(params?: {
           await executeUserDataCleanupStages({
             adminClient,
             userId: targetUserId,
+            userEmail: recoveredUserEmail,
             manifest: verifiedManifest,
             onStageCompleted: recordResumeStage,
             skipSessionRevocation: true,
@@ -1151,6 +1362,11 @@ export async function reconcileIncompleteAccountDeletions(params?: {
               current_stage: 'completed',
               completed_at: new Date().toISOString(),
               error_message: null,
+              // Recovery is no longer needed after successful completion.
+              // Clear direct identity and recovery-only identifiers, as in the direct path.
+              user_id: null,
+              cleanup_manifest: null,
+              ip_address_hash: null,
               updated_at: new Date().toISOString(),
             })
             .eq('id', req.id);

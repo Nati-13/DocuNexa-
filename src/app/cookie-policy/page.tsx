@@ -142,17 +142,17 @@ export default function CookiePolicyPage() {
           </p>
         </div>
         <p className="text-xs sm:text-sm text-muted">
-          When accessing DocuNexa without an Ad-Free upgrade, third-party advertising scripts (served via domains such as <code>quge5.com</code>, <code>al5sm.com</code>, and the service worker <code>/sw.js</code>) are active:
+          When a visitor affirmatively enables Third-Party Advertising (Monetag) in Cookie Preferences, DocuNexa may load advertising scripts from <code>quge5.com</code> and <code>al5sm.com</code>. The application is designed not to load these tags before advertising consent, on excluded sensitive routes, in non-Production environments, or for Ad-Free accounts. The advertising network and its demand partners may vary:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
-          <li><strong>Third-Party Ad Cookies &amp; Storage:</strong> Monetag and its advertising demand partners may place or read third-party cookies, local storage keys, and device identifiers to measure impressions, perform ad fraud verification, and control frequency capping (e.g. limiting popunder and banner repeats).</li>
-          <li><strong>Sandbox Isolation:</strong> Even with advertising active, advertising scripts operate in standard browser sandbox isolation and have <strong>strictly zero access</strong> to your PDF files, in-memory buffers, or document text.</li>
+          <li><strong>Third-Party Ad Data:</strong> Monetag and its advertising demand partners may receive standard network request metadata (such as IP address and user-agent), browser/device signals, and ad impression or interaction signals. They may use cookies, local storage, or similar technologies for ad delivery, fraud prevention, and frequency controls. The exact demand partners and technologies may vary.</li>
+          <li><strong>Execution Boundary:</strong> These tags are loaded as ordinary page scripts, not sandboxed iframes. They execute in the page&apos;s JavaScript context and may access the page DOM and browser APIs available to page scripts. DocuNexa therefore does not claim that advertising scripts are technically isolated from application state or client-side document processing. Consent gating controls whether the scripts are loaded; it does not sandbox their execution. For highly sensitive documents, reject advertising consent or use an Ad-Free plan.</li>
           <li>
-            <strong>Complete Ad &amp; Ad-Tracker Suppression:</strong> Upgrading to an <Link href="/choose-plan" className="text-brand font-semibold hover:underline">Ad-Free subscription plan</Link> completely suppresses all Monetag script tags at the server render level and unregisters any active advertising service workers, ensuring zero third-party advertising cookies are loaded for your account. Grandfathered one-time purchasers retain permanent lifetime ad suppression.
+            <strong>Advertising Suppression:</strong> The application checks advertising consent, Ad-Free status, route, and environment before injecting the tags. When consent is withdrawn or a sensitive route is entered, the cleanup component attempts to remove recognized Monetag DOM nodes and unregister positively identified Monetag service workers. Browser cleanup cannot guarantee deletion of all data previously stored by third parties; use your browser&apos;s site-data controls if you need to clear it. Grandfathered one-time purchasers retain permanent Ad-Free entitlement.
           </li>
         </ul>
         <p className="text-xs text-muted pt-1">
-          <em>Consent Management Architecture: An accessible Cookie Consent Banner providing granular opt-in controls and pre-consent tracking blocking for non-essential advertising scripts is actively planned for deployment in Phase 8 Group 2.</em>
+          <em>Consent Management: The Cookie Consent Banner and granular advertising opt-in controls are implemented. Advertising defaults to off and is enabled only after an affirmative choice. This is a technical description, not a legal-compliance certification; the policy and vendor disclosures should be reviewed against the current vendor terms and applicable law.</em>
         </p>
       </section>
 

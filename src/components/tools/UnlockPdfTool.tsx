@@ -7,6 +7,7 @@ import { ResultPanel, ResultFileItem } from '@/components/common/ResultPanel';
 import { decryptPdfFile, checkPdfIsEncrypted } from '@/lib/pdfEngine';
 import { sanitizeDownloadFilename } from '@/lib/downloadContract';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
+import { normalizePdfInput } from '@/lib/pdfInputNormalizer';
 import { PDFDocument } from 'pdf-lib';
 import { 
   Unlock, 
@@ -38,24 +39,34 @@ export function UnlockPdfTool() {
     const selected = files[0];
     setErrorMessage(null);
     setResultFiles(null);
+    setFile(null);
+    setFileBuffer(null);
     setPassword('');
 
+    // Validate the actual PDF header and binary safety before allowing a quota-counted unlock attempt.
+    let buffer: ArrayBuffer;
     try {
-      const buffer = await selected.arrayBuffer();
-      const encInfo = await checkPdfIsEncrypted(buffer);
-
-      if (!encInfo.encrypted) {
-        // Warning if not encrypted, but still allow proceeding or inform user
-        console.log('PDF is not encrypted according to header.');
-      }
-
-      setFile(selected);
-      setFileBuffer(buffer);
+      const normalized = await normalizePdfInput(selected, { toolName: 'Unlock PDF' });
+      buffer = normalized.arrayBuffer;
     } catch (err: any) {
-      console.error('File inspection error:', err);
-      setFile(selected);
-      setFileBuffer(await selected.arrayBuffer());
+      setErrorMessage(err instanceof Error ? err.message : 'Choose a valid PDF file.');
+      return;
     }
+
+    try {
+      const encInfo = await checkPdfIsEncrypted(buffer);
+      if (!encInfo.encrypted) {
+        // A readable, unencrypted PDF can still be selected, but it may not need unlocking.
+        console.log('PDF is not encrypted according to its document trailer.');
+      }
+    } catch (err: any) {
+      // Encryption inspection may be inconclusive for password-protected files.
+      // The PDF header and binary validation already succeeded, so allow the password attempt.
+      console.warn('Could not pre-classify PDF encryption state:', err);
+    }
+
+    setFile(selected);
+    setFileBuffer(buffer);
   };
 
   const isFormValid = file !== null && fileBuffer !== null && password.trim().length > 0;
@@ -76,14 +87,14 @@ export function UnlockPdfTool() {
     setErrorMessage(null);
 
     try {
-      const freshBuf = await file.arrayBuffer();
+      // Use the normalized PDF bytes that passed the selection-time validation.
       await new Promise((r) => setTimeout(r, 150));
       setProgress(60);
       setProgressStatus('Authenticating document cipher...');
 
       let decryptedBytes: Uint8Array;
       try {
-        decryptedBytes = await decryptPdfFile(freshBuf, password);
+        decryptedBytes = await decryptPdfFile(fileBuffer.slice(0), password);
       } catch (decryptErr: any) {
         throw new Error('Incorrect password or unable to unlock this PDF.');
       }
@@ -158,7 +169,7 @@ export function UnlockPdfTool() {
               accept=".pdf,application/pdf"
               multiple={false}
               title="Select password-protected PDF"
-              subtitle="Upload an encrypted PDF file to remove its password and restrictions"
+              subtitle="Upload an encrypted PDF and enter its correct document password to create an unencrypted copy"
             />
           ) : (
             <div className="space-y-6">

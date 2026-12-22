@@ -111,15 +111,25 @@ export function buildContentSecurityPolicy(
     'https://cdn.jsdelivr.net',
   ];
 
+  const scriptSrcParts = [
+    "'self'",
+    "'unsafe-eval'",
+    "'unsafe-inline'",
+    'https://quge5.com',
+    'https://*.quge5.com',
+    'https://al5sm.com',
+    'https://*.al5sm.com',
+    'https://telegram.org',
+  ];
+
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://quge5.com https://*.quge5.com https://al5sm.com https://*.al5sm.com https://telegram.org",
+    "script-src " + scriptSrcParts.join(' '),
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    `connect-src ${connectSrcParts.join(' ')}`,
+    "connect-src " + connectSrcParts.join(' '),
     "worker-src 'self' blob:",
     "frame-ancestors 'none'",
   ].join('; ');
 }
-

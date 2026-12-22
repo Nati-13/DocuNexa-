@@ -1,0 +1,97 @@
+name: DocuNexa Phase 8 Dependency Security Audit
+
+on:
+  push:
+    branches:
+      - release/phase8-integration-preview
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/docunexa-phase8-dependency-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase8-dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Full and production dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install exact locked dependencies
+        run: npm ci
+
+      - name: Run full dependency audit
+        shell: bash
+        run: npm audit --json > full-audit.json || true
+
+      - name: Run production-only dependency audit
+        shell: bash
+        run: npm audit --omit=dev --json > production-audit.json || true
+
+      - name: Enforce and summarize audit results
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          let failed = false;
+          for (const [path, label] of [
+            ['full-audit.json', 'all dependencies'],
+            ['production-audit.json', 'production dependencies only'],
+          ]) {
+            let audit;
+            try {
+              audit = JSON.parse(fs.readFileSync(path, 'utf8'));
+            } catch (error) {
+              console.error(label + ': unable to parse npm audit output: ' + error);
+              failed = true;
+              continue;
+            }
+
+            const counts = audit.metadata?.vulnerabilities || {};
+            const total = Number(counts.total || 0);
+            console.log(label + ': ' + JSON.stringify({
+              info: counts.info || 0,
+              low: counts.low || 0,
+              moderate: counts.moderate || 0,
+              high: counts.high || 0,
+              critical: counts.critical || 0,
+              total,
+            }));
+
+            for (const [name, item] of Object.entries(audit.vulnerabilities || {})) {
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable ?? null,
+              }));
+            }
+
+            if (total > 0) failed = true;
+          }
+
+          if (failed) {
+            console.error('Dependency advisories remain or audit output is incomplete.');
+            process.exit(1);
+          }
+          console.log('PASS: no reported vulnerabilities in the full or production dependency trees.');
+          NODE

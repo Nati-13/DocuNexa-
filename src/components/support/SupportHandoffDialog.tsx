@@ -65,7 +65,7 @@ export const SupportHandoffDialog: React.FC<SupportHandoffDialogProps> = ({
     const fullMessage = [
       details.trim() ? `User Description:\n${details.trim()}` : '',
       recentConversationTranscript
-        ? `\n--- Website AI Chat Context ---\n${recentConversationTranscript}`
+        ? `\n--- Website Support Chat Context ---\n${recentConversationTranscript}`
         : '',
     ]
       .filter(Boolean)

@@ -1,0 +1,87 @@
+name: DocuNexa Phase 8 Integrated Release Candidate Validation
+
+on:
+  push:
+    branches:
+      - release/phase8-integration-preview
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/docunexa-phase8-integration-validation.yml"
+      - "src/app/globals.css"
+      - "src/app/page.tsx"
+      - "src/app/tools/page.tsx"
+      - "src/app/admin/analytics/page.tsx"
+      - "src/components/common/ThemeToggle.tsx"
+      - "src/components/common/DocuNexaLogo.tsx"
+      - "src/components/admin/AnalyticsGlobe.tsx"
+      - "src/lib/analytics/globe.ts"
+      - "src/lib/toolDiscovery.ts"
+      - "src/config/comingSoonTools.ts"
+      - "test/brand-palette.test.ts"
+      - "test/brand-atmosphere.test.ts"
+      - "test/coming-soon-tools.test.ts"
+      - "test/admin-analytics-globe.test.ts"
+      - "test/phase1-theme-browser.mjs"
+      - "test/phase2-atmosphere-browser.mjs"
+      - "test/phase4-upload-browser.mjs"
+      - "test/phase5-tools-browser.mjs"
+      - "test/phase6-admin-globe-browser.mjs"
+      - "scripts/run-tests.mjs"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - ".eslintrc.json"
+      - "package.json"
+      - "package-lock.json"
+      - "test/build-validation-config.test.ts"
+      - "src/lib/account/accountDeletion.ts"
+      - "src/app/api/account/delete/route.ts"
+      - "src/components/account/DeleteAccountModal.tsx"
+      - "test/phase8-group3-account-deletion.test.ts"
+      - "test/phase8-group6-payment-receipts.test.ts"
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-phase8-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrated-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Generate deterministic test-only fixtures
+        run: |
+          npx tsx test/make-sample-images.ts
+          npx tsx test/make-sample-files.ts
+      - name: Full offline regression suite
+        run: npm test
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Phase 1 theme browser acceptance
+        run: node test/phase1-theme-browser.mjs
+      - name: Phase 2 motion browser acceptance
+        run: node test/phase2-atmosphere-browser.mjs
+      - name: Phase 4 upload and processing browser acceptance
+        run: node test/phase4-upload-browser.mjs
+      - name: Phase 5 unified tools browser acceptance
+        run: node test/phase5-tools-browser.mjs
+      - name: Phase 6 admin globe authorization and browser acceptance
+        run: node test/phase6-admin-globe-browser.mjs

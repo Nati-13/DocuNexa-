@@ -17,6 +17,7 @@ export interface ResultFileItem {
   name: string;
   bytes: Uint8Array | Blob;
   size?: number;
+  detail?: string;
 }
 
 interface ResultPanelProps {
@@ -30,7 +31,7 @@ interface ResultPanelProps {
 
 export const ResultPanel: React.FC<ResultPanelProps> = ({
   title = 'Task Completed Successfully!',
-  subtitle = 'Your files are ready for instant, lossless download.',
+  subtitle = 'Your processed files are ready to download. Review each output and its details before using it.',
   files,
   originalSize,
   newSize,
@@ -59,11 +60,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   const handleDownloadZip = async () => {
     setIsZipping(true);
     try {
-      const items = files.map((f) => ({
-        filename: f.name,
-        bytes: f.bytes instanceof Blob ? new Uint8Array() : f.bytes,
-      }));
-      // For any blob, convert
+      // Convert Blob outputs before building the archive.
       const prepared = await Promise.all(
         files.map(async (f) => {
           if (f.bytes instanceof Uint8Array) {
@@ -95,7 +92,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       for (const file of files) {
         const fileHandle = await dirHandle.getFileHandle(file.name, { create: true });
         const writable = await fileHandle.createWritable();
-        writable.write(file.bytes);
+        await writable.write(file.bytes);
         await writable.close();
       }
       setFolderSaved(`Saved to ${dirHandle.name}`);
@@ -120,12 +117,14 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
       {/* Compression stats if provided */}
       {originalSize !== undefined && newSize !== undefined && (
-        <div className="inline-flex items-center gap-4 px-4 py-2 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+        <div className={`inline-flex items-center gap-4 px-4 py-2 rounded-md border text-xs font-semibold ${newSize <= originalSize ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'}`}>
           <span>Original: {(originalSize / (1024 * 1024)).toFixed(2)} MB</span>
           <span>→</span>
           <span>New: {(newSize / (1024 * 1024)).toFixed(2)} MB</span>
-          <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-[10px]">
-            {Math.max(0, Math.round(((originalSize - newSize) / originalSize) * 100))}% smaller
+          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${newSize <= originalSize ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}`}>
+            {newSize <= originalSize
+              ? `${Math.round(((originalSize - newSize) / Math.max(1, originalSize)) * 100)}% smaller`
+              : `${Math.round(((newSize - originalSize) / Math.max(1, originalSize)) * 100)}% larger`}
           </span>
         </div>
       )}
@@ -143,6 +142,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                 <span className="text-[10px] text-muted font-medium block">
                   {CANONICAL_FORMATS[resolveFormat(file.name)]?.label || 'File'}
                 </span>
+                {file.detail && <span className="mt-1 block text-[10px] leading-snug text-muted">{file.detail}</span>}
               </div>
             </div>
             <AnimatedDownloadButton

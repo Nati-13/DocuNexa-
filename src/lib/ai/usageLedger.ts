@@ -1,7 +1,13 @@
 /**
  * DocuNexa 2.0 — Server-Side AI Usage Ledger & Quota Control Engine
  *
- * Implements real server-side token quota enforcement and financial spending controls:
+ * Uses a persistent Supabase RPC ledger in Vercel Preview and Production runtimes,
+ * and an in-memory Map only for isolated local development and offline tests.
+ * Vercel Production AI remains hard-blocked by isAiEnabled(); Preview requires the
+ * dedicated staging database, configured quotas/spend ceilings, and synthetic-only
+ * provider approval before any model request can run.
+ * The local Map ledger is not shared across serverless instances and is not
+ * production-safe. Controls include:
  * 1. Daily per-user token quotas by subscription tier (Free, Standard, Pro, Lifetime).
  * 2. Monthly global platform spending ceiling (USD).
  * 3. Atomic 2-phase usage reservation and settlement.
@@ -13,7 +19,10 @@ import {
   AiUsage,
   AiQuotaExceededError,
   AiBudgetExceededError,
+  AiInvalidInputError,
+  AiRequestInProgressError,
 } from './types';
+import { createAdminSupabaseClient } from '../supabase/server';
 
 export interface UsageReservation {
   reservationId: string;
@@ -48,7 +57,7 @@ export interface PlatformMonthlySpendSummary {
 export class AiUsageLedger {
   private static instance: AiUsageLedger | null = null;
 
-  // In-memory ledger storage (synchronous atomic tracking + offline safety)
+  // In-memory ledger storage for non-persistent local test/development runtimes only.
   private reservations = new Map<string, UsageReservation>();
   private settledByRequestId = new Map<string, UsageReservation>();
   private userDailyConsumed = new Map<string, number>(); // key: `${userId}:${dateKey}` -> tokens
@@ -164,6 +173,60 @@ export class AiUsageLedger {
     return parsed;
   }
 
+  private isPersistentRuntime(): boolean {
+    // Vercel Preview/Production and local production builds must never use the
+    // process-local Map ledger. Local production builds are still constrained
+    // by envGuard to the isolated Staging Supabase project.
+    return process.env.VERCEL_ENV === 'preview' ||
+      process.env.VERCEL_ENV === 'production' ||
+      process.env.NODE_ENV === 'production';
+  }
+
+  private async callPersistentRpc(functionName: string, args: Record<string, unknown>): Promise<any> {
+    let response: any;
+    try {
+      const client = createAdminSupabaseClient();
+      response = await (client as any).rpc(functionName, args);
+    } catch (error: any) {
+      throw new Error(`Persistent AI usage ledger unavailable (${functionName}): ${error?.message || 'database client failed'}`);
+    }
+
+    if (response?.error) {
+      throw new Error(`Persistent AI usage ledger unavailable (${functionName}): ${response.error.message || 'database RPC failed'}`);
+    }
+
+    const result = response?.data;
+    if (!result || typeof result !== 'object') {
+      throw new Error(`Persistent AI usage ledger returned an invalid response (${functionName}).`);
+    }
+
+    if (result.success !== true) {
+      const message = typeof result.message === 'string' ? result.message : 'AI usage policy rejected the request.';
+      switch (result.error) {
+        case 'QUOTA_EXCEEDED':
+        case 'QUOTA_NOT_CONFIGURED':
+          throw new AiQuotaExceededError(message);
+        case 'MONTHLY_BUDGET_EXCEEDED':
+        case 'MONTHLY_BUDGET_NOT_CONFIGURED':
+          throw new AiBudgetExceededError(message);
+        case 'REQUEST_IN_PROGRESS':
+          throw new AiRequestInProgressError(message);
+        case 'INVALID_INPUT':
+        case 'IDEMPOTENCY_CONFLICT':
+          throw new AiInvalidInputError(message);
+        default:
+          throw new Error(`Persistent AI usage ledger rejected the operation (${String(result.error || 'UNKNOWN')}): ${message}`);
+      }
+    }
+
+    return result;
+  }
+
+  private toActorUserId(userId: string): string | null {
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    return uuidPattern.test(userId) ? userId : null;
+  }
+
   private getDateKey(timestamp = Date.now()): string {
     return new Date(timestamp).toISOString().slice(0, 10); // YYYY-MM-DD
   }
@@ -182,12 +245,43 @@ export class AiUsageLedger {
     tier?: string;
     estimatedTokens?: number;
     estimatedCostUsd?: number;
+    provider?: string;
+    model?: string;
   }): Promise<{ reservationId: string; allowed: boolean }> {
     const { requestId } = params;
     const userId = params.userId || 'anonymous';
     const tier = params.tier || 'free';
     const estimatedTokens = params.estimatedTokens ?? 1000;
     const estimatedCostUsd = params.estimatedCostUsd ?? 0.001;
+
+    if (!requestId || typeof requestId !== 'string' || !Number.isInteger(estimatedTokens) ||
+        estimatedTokens <= 0 || !Number.isFinite(estimatedCostUsd) || estimatedCostUsd < 0) {
+      throw new AiInvalidInputError('AI usage reservation parameters are invalid.');
+    }
+
+    // Validate the platform-wide spending ceiling first so an unconfigured
+    // global budget always fails with the platform-budget error before tier checks.
+    const monthlySpendLimit = this.getMonthlySpendCeiling();
+    const dailyLimit = this.getDailyQuotaForTier(tier);
+
+    if (this.isPersistentRuntime()) {
+      const result = await this.callPersistentRpc('reserve_ai_usage_v2', {
+        p_request_id: requestId,
+        p_actor_id: userId,
+        p_user_id: this.toActorUserId(userId),
+        p_tier: tier,
+        p_estimated_tokens: estimatedTokens,
+        p_daily_limit: dailyLimit,
+        p_monthly_spend_limit: monthlySpendLimit,
+        p_estimated_cost_usd: estimatedCostUsd,
+        p_provider: params.provider || 'pending',
+        p_model: params.model || 'pending',
+      });
+      if (typeof result.reservation_id !== 'string') {
+        throw new Error('Persistent AI usage ledger did not return a reservation id.');
+      }
+      return { reservationId: result.reservation_id, allowed: true };
+    }
 
     // Idempotency check: if this requestId was already reserved or settled, return existing
     const existing = Array.from(this.reservations.values()).find((r) => r.requestId === requestId);
@@ -255,7 +349,28 @@ export class AiUsageLedger {
    * Phase 2: Actual Usage Settlement
    * Reconciles estimated reservation with verified provider usage tokens and costs.
    */
-  public async settle(reservationId: string, actualUsage: AiUsage): Promise<void> {
+  public async settle(
+    reservationId: string,
+    actualUsage: AiUsage,
+    provider = 'unknown',
+    model = 'unknown'
+  ): Promise<void> {
+    if (this.isPersistentRuntime()) {
+      const totalTokens = actualUsage.totalTokens > 0
+        ? Math.max(actualUsage.totalTokens, actualUsage.promptTokens + actualUsage.completionTokens)
+        : actualUsage.promptTokens + actualUsage.completionTokens;
+      await this.callPersistentRpc('settle_ai_usage_v2', {
+        p_reservation_id: reservationId,
+        p_provider: provider,
+        p_model: model,
+        p_prompt_tokens: actualUsage.promptTokens,
+        p_completion_tokens: actualUsage.completionTokens,
+        p_total_tokens: totalTokens,
+        p_actual_cost_usd: actualUsage.estimatedCostUsd,
+      });
+      return;
+    }
+
     const reservation = this.reservations.get(reservationId);
     if (!reservation) {
       // If reservation not found, track usage directly to prevent unrecorded spend
@@ -297,6 +412,13 @@ export class AiUsageLedger {
    * Cancels a pending reservation on provider failure without consuming quota.
    */
   public async cancel(reservationId: string): Promise<void> {
+    if (this.isPersistentRuntime()) {
+      await this.callPersistentRpc('cancel_ai_usage_v2', {
+        p_reservation_id: reservationId,
+      });
+      return;
+    }
+
     const reservation = this.reservations.get(reservationId);
     if (reservation && reservation.status === 'reserved') {
       reservation.status = 'cancelled';
@@ -309,7 +431,19 @@ export class AiUsageLedger {
    * Atomically checks global monthly spending ceiling before permitting the increase.
    */
   public async increaseReservation(reservationId: string, additionalCostUsd: number): Promise<void> {
-    if (additionalCostUsd <= 0) {
+    if (!Number.isFinite(additionalCostUsd) || additionalCostUsd < 0) {
+      throw new AiInvalidInputError('Additional AI reservation cost must be a non-negative finite number.');
+    }
+    if (additionalCostUsd === 0) {
+      return;
+    }
+
+    if (this.isPersistentRuntime()) {
+      await this.callPersistentRpc('increase_ai_usage_reservation_v2', {
+        p_reservation_id: reservationId,
+        p_additional_cost_usd: additionalCostUsd,
+        p_monthly_spend_limit: this.getMonthlySpendCeiling(),
+      });
       return;
     }
 
@@ -371,6 +505,48 @@ export class AiUsageLedger {
       totalTokens,
       quotaLimit,
       remainingTokens: Math.max(0, quotaLimit - totalTokens),
+    };
+  }
+
+  /** Durable daily usage summary for dashboard and quota inspection. */
+  public async getUserDailySummaryPersistent(userId: string, tier = 'free'): Promise<UserDailyUsageSummary> {
+    const dateKey = this.getDateKey();
+    if (!this.isPersistentRuntime()) {
+      return this.getUserDailySummary(userId, tier);
+    }
+    const result = await this.callPersistentRpc('get_ai_usage_daily_summary_v2', {
+      p_actor_id: userId,
+      p_usage_date: dateKey,
+      p_quota_limit: this.getDailyQuotaForTier(tier),
+    });
+    return {
+      userId,
+      dateKey,
+      consumedTokens: Number(result.consumed_tokens || 0),
+      reservedTokens: Number(result.reserved_tokens || 0),
+      totalTokens: Number(result.total_tokens || 0),
+      quotaLimit: Number(result.quota_limit || 0),
+      remainingTokens: Number(result.remaining_tokens || 0),
+    };
+  }
+
+  /** Durable monthly platform spend summary. */
+  public async getPlatformMonthlySummaryPersistent(): Promise<PlatformMonthlySpendSummary> {
+    const monthKey = this.getMonthKey();
+    if (!this.isPersistentRuntime()) {
+      return this.getPlatformMonthlySummary();
+    }
+    const result = await this.callPersistentRpc('get_ai_usage_monthly_summary_v2', {
+      p_usage_month: `${monthKey}-01`,
+      p_budget_limit: this.getMonthlySpendCeiling(),
+    });
+    const totalSpendUsd = Number(result.spent_usd || 0);
+    const budgetLimitUsd = Number(result.budget_limit_usd || 0);
+    return {
+      monthKey,
+      totalSpendUsd,
+      budgetLimitUsd,
+      isBudgetExceeded: result.is_budget_exceeded === true,
     };
   }
 

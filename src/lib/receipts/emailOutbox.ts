@@ -3,6 +3,7 @@ import { isReceiptEmailEnabled } from './config';
 import { getSmtpConfig, isSmtpConfigured } from '@/lib/auth/email';
 import type { PaymentReceiptRecord, ReceiptEmailOutboxRecord } from './types';
 import { SupabasePrivateReceiptStorageAdapter, type ReceiptStorageAdapter } from './storage';
+import { recordSystemError } from '@/lib/monitoring/errorTracker';
 
 export interface ReceiptEmailOutboxRepository {
   enqueue(
@@ -178,8 +179,10 @@ export function createSupabaseEmailOutboxBatchStore(adminSupabase: any): Receipt
         p_batch_size: batchSize,
         p_lease_seconds: leaseSeconds,
       });
-      if (error) throw new Error(error.message || 'OUTBOX_LEASE_FAILED');
-      return Array.isArray(data) ? (data as ReceiptEmailOutboxRecord[]) : [];
+      if (error || !Array.isArray(data)) {
+        throw new Error(error ? 'OUTBOX_LEASE_FAILED' : 'OUTBOX_LEASE_INVALID_RESPONSE');
+      }
+      return data as ReceiptEmailOutboxRecord[];
     },
     async findReceiptById(receiptId: string) {
       const { data, error } = await adminSupabase
@@ -187,7 +190,7 @@ export function createSupabaseEmailOutboxBatchStore(adminSupabase: any): Receipt
         .select('*')
         .eq('id', receiptId)
         .maybeSingle();
-      if (error) throw new Error(error.message || 'RECEIPT_LOOKUP_FAILED');
+      if (error) throw new Error('RECEIPT_LOOKUP_FAILED');
       return (data as PaymentReceiptRecord | null) || null;
     },
     async finalize(params) {
@@ -199,10 +202,37 @@ export function createSupabaseEmailOutboxBatchStore(adminSupabase: any): Receipt
         p_last_error: params.lastError ?? null,
         p_retry_delay_seconds: params.retryDelaySeconds ?? 300,
       });
-      if (error) throw new Error(error.message || 'OUTBOX_FINALIZE_FAILED');
+      if (error) throw new Error('OUTBOX_FINALIZE_FAILED');
       return Boolean(data);
     },
   };
+}
+
+async function finalizeReceiptEmailOutboxItem(
+  store: ReceiptEmailBatchWorkerStore,
+  params: Parameters<ReceiptEmailBatchWorkerStore['finalize']>[0],
+): Promise<boolean> {
+  try {
+    const finalized = await store.finalize(params);
+    if (finalized) return true;
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'RECEIPT_EMAIL_OUTBOX_FINALIZE_NOT_CONFIRMED',
+      message: 'The receipt email outbox finalization RPC did not confirm a persisted state transition.',
+      route: '/api/cron/maintenance',
+    });
+    return false;
+  } catch {
+    await recordSystemError({
+      source: 'database',
+      severity: 'critical',
+      code: 'RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED',
+      message: 'The receipt email outbox finalization operation failed.',
+      route: '/api/cron/maintenance',
+    });
+    return false;
+  }
 }
 
 /**
@@ -279,13 +309,17 @@ export async function processReceiptEmailOutboxBatch(
     try {
       const receipt = await store.findReceiptById(item.receipt_id);
       if (!receipt) {
-        await store.finalize({
+        const finalized = await finalizeReceiptEmailOutboxItem(store, {
           outboxId: item.id,
           fencingToken,
           status: 'dead_letter',
           lastError: 'RECEIPT_RECORD_MISSING',
         });
-        summary.deadLettered++;
+        if (finalized) summary.deadLettered++;
+        else {
+          summary.failed++;
+          summary.workerError = 'RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED';
+        }
         continue;
       }
 
@@ -293,15 +327,21 @@ export async function processReceiptEmailOutboxBatch(
       if (!pdfBytes) {
         const retryDelaySeconds = Math.min(86_400, 300 * Math.pow(2, item.attempts));
         const willDeadLetter = item.attempts + 1 >= item.max_attempts;
-        await store.finalize({
+        const finalized = await finalizeReceiptEmailOutboxItem(store, {
           outboxId: item.id,
           fencingToken,
           status: willDeadLetter ? 'dead_letter' : 'failed',
           lastError: 'RECEIPT_PDF_NOT_FOUND_IN_STORAGE',
           retryDelaySeconds,
         });
-        if (willDeadLetter) summary.deadLettered++;
-        else summary.failed++;
+        if (!finalized) {
+          summary.failed++;
+          summary.workerError = 'RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED';
+        } else if (willDeadLetter) {
+          summary.deadLettered++;
+        } else {
+          summary.failed++;
+        }
         continue;
       }
 
@@ -313,44 +353,55 @@ export async function processReceiptEmailOutboxBatch(
       });
 
       if (sendResult.accepted && sendResult.messageId) {
-        await store.finalize({
+        const finalized = await finalizeReceiptEmailOutboxItem(store, {
           outboxId: item.id,
           fencingToken,
           status: 'accepted',
           transportMessageId: sendResult.messageId,
         });
-        summary.accepted++;
+        if (finalized) summary.accepted++;
+        else {
+          summary.failed++;
+          summary.workerError = 'RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED';
+        }
       } else {
         const retryDelaySeconds = Math.min(86_400, 300 * Math.pow(2, item.attempts));
         const willDeadLetter = item.attempts + 1 >= item.max_attempts;
-        await store.finalize({
+        const finalized = await finalizeReceiptEmailOutboxItem(store, {
           outboxId: item.id,
           fencingToken,
           status: willDeadLetter ? 'dead_letter' : 'failed',
           lastError: sanitizeEmailWorkerError(sendResult.error || 'SMTP_TRANSPORT_REJECTED'),
           retryDelaySeconds,
         });
-        if (willDeadLetter) summary.deadLettered++;
-        else summary.failed++;
+        if (!finalized) {
+          summary.failed++;
+          summary.workerError = 'RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED';
+        } else if (willDeadLetter) {
+          summary.deadLettered++;
+        } else {
+          summary.failed++;
+        }
       }
-    } catch (err: any) {
+    } catch {
       const retryDelaySeconds = Math.min(86_400, 300 * Math.pow(2, item.attempts));
       const willDeadLetter = item.attempts + 1 >= item.max_attempts;
-      try {
-        await store.finalize({
-          outboxId: item.id,
-          fencingToken,
-          status: willDeadLetter ? 'dead_letter' : 'failed',
-          lastError: sanitizeEmailWorkerError(err?.message || 'WORKER_PROCESSING_ERROR'),
-          retryDelaySeconds,
-        });
-      } catch {
-        // Lease expires automatically for safe recovery on next worker run
+      const finalized = await finalizeReceiptEmailOutboxItem(store, {
+        outboxId: item.id,
+        fencingToken,
+        status: willDeadLetter ? 'dead_letter' : 'failed',
+        lastError: 'WORKER_PROCESSING_ERROR',
+        retryDelaySeconds,
+      });
+      if (!finalized) {
+        summary.failed++;
+        summary.workerError = 'RECEIPT_EMAIL_OUTBOX_FINALIZE_FAILED';
+      } else if (willDeadLetter) {
+        summary.deadLettered++;
+      } else {
+        summary.failed++;
       }
-      if (willDeadLetter) summary.deadLettered++;
-      else summary.failed++;
     }
   }
-
   return summary;
 }

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
-import { requireAdmin } from '@/lib/admin/auth';
+import { requireAdminPermission } from '@/lib/admin/auth';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import {
   getTelegramBotStatus,
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
   if (errorResponse) return errorResponse;
 
   try {
-    await requireAdmin();
+    await requireAdminPermission('support.telegram.manage');
     const status = getTelegramBotStatus();
     const webhookInfo = await getTelegramWebhookInfo();
     const recentTickets = await listRecentTelegramTickets(30);
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
     let adminEmail = 'setup-key-admin';
 
     if (!isSetupKeyValid) {
-      const { profile: adminProfile } = await requireAdmin();
+      const { profile: adminProfile } = await requireAdminPermission('support.telegram.manage');
       adminUserId = adminProfile.id;
       adminEmail = adminProfile.email;
 

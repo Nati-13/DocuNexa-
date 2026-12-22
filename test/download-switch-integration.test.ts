@@ -5,6 +5,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const component = read('../src/components/ui/AnimatedDownloadButton.tsx');
 const css = read('../src/app/globals.css');
 const resultPanel = read('../src/components/common/ResultPanel.tsx');
+const cutter = read('../src/lib/cutter.ts');
 const completion = read('../src/components/CompletionModal.tsx');
 const account = read('../src/app/account/AccountView.tsx');
 const compare = read('../src/components/tools/ComparePdfTool.tsx');
@@ -59,6 +60,13 @@ assert.ok(pdfa.includes('<AnimatedDownloadButton'), 'PDF/A audit download uses t
 assert.ok(pdfa.includes("downloadFile(new TextEncoder().encode(text), filename, 'txt')"), 'PDF/A audit uses the centralized TXT download pipeline');
 assert.ok(!pdfa.includes('URL.createObjectURL'), 'PDF/A audit must not maintain a separate Blob URL lifecycle');
 assert.ok(!pdfa.includes('URL.revokeObjectURL'), 'PDF/A audit must delegate Blob URL lifecycle to the shared downloader');
+assert.match(cutter, /const baseName = sanitizeDownloadFilename\(item\.filename\);/,
+  'ZIP bundles must infer the native extension for each file rather than forcing every entry to PDF.');
+assert.match(cutter, /let targetName = sanitizeDownloadFilename\(item\.filename\);/,
+  'Save-to-folder must preserve the generated file format rather than forcing every file to PDF.');
+assert.doesNotMatch(cutter, /sanitizeDownloadFilename\(item\.filename,\s*'pdf'\)/,
+  'Shared multi-format output helpers must not rewrite non-PDF extensions as PDF.');
+
 assert.ok(adminPayments.includes('<AnimatedDownloadButton'), 'Admin CSV download uses the reusable button');
 
 // Every standalone download in the multi-tool workspace uses the same animated control.

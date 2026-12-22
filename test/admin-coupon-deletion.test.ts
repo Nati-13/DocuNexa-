@@ -50,7 +50,7 @@ function setupMockDatabase() {
   const serverClient: any = {
     auth: {
       getUser: async () => {
-        if (!mockCurrentUser) return { data: { user: null }, error: new Error('Not logged in') };
+        if (!mockCurrentUser) return { data: { user: null }, error: Object.assign(new Error('Not logged in'), { name: 'AuthSessionMissingError', status: 400 }) };
         return { data: { user: mockCurrentUser }, error: null };
       },
     },
@@ -60,16 +60,15 @@ function setupMockDatabase() {
           eq: (field: string, val: any) => ({
             single: async () => {
               if (table === 'profiles' && mockCurrentUser && mockCurrentUser.id === val) {
-                return {
-                  data: {
-                    id: mockCurrentUser.id,
-                    email: mockCurrentUser.email,
-                    plan: mockCurrentUser.plan,
-                  },
-                  error: null,
-                };
+                return { data: { id: mockCurrentUser.id, email: mockCurrentUser.email, plan: mockCurrentUser.plan }, error: null };
               }
               return { data: null, error: new Error('Not found') };
+            },
+            maybeSingle: async () => {
+              if (table === 'profiles' && mockCurrentUser && mockCurrentUser.id === val) {
+                return { data: { id: mockCurrentUser.id, email: mockCurrentUser.email, plan: mockCurrentUser.plan }, error: null };
+              }
+              return { data: null, error: null };
             },
           }),
         }),
@@ -115,7 +114,7 @@ function setupMockDatabase() {
         single: async () => {
           if (table === 'admin_users') {
             if (mockIsAdmin && mockCurrentUser && filterEq['user_id'] === mockCurrentUser.id) {
-              return { data: { user_id: mockCurrentUser.id }, error: null };
+              return { data: { user_id: mockCurrentUser.id, role: 'owner', permissions: [], is_active: true }, error: null };
             }
             return { data: null, error: new Error('Not admin') };
           }
@@ -126,6 +125,19 @@ function setupMockDatabase() {
             return { data: null, error: new Error('Coupon not found') };
           }
           return { data: null, error: new Error('Not found') };
+        },
+        maybeSingle: async () => {
+          if (table === 'admin_users') {
+            if (mockIsAdmin && mockCurrentUser && filterEq['user_id'] === mockCurrentUser.id) {
+              return { data: { user_id: mockCurrentUser.id, role: 'owner', permissions: [], is_active: true }, error: null };
+            }
+            return { data: null, error: null };
+          }
+          if (table === 'coupons') {
+            const coupon = mockCoupons.get(filterEq['id']);
+            return { data: coupon ? { ...coupon } : null, error: null };
+          }
+          return { data: null, error: null };
         },
         then: (resolve: any) => {
           if (table === 'coupon_redemptions') {

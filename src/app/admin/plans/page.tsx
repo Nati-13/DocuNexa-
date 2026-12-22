@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { getDailyRunLimitSummary } from '@/lib/tools/toolUsagePolicy';
 import Link from 'next/link';
 import {
   Layers,
@@ -93,6 +94,7 @@ export default function AdminPlansPage() {
       </div>
 
       {/* Plan Cards Grid */}
+      <p className="rounded-md border border-border bg-surface p-3 text-xs text-muted">Standard paid accounts use the Standard allowance. Pro accounts use higher Pro allowances. Each tool has a separate daily run cap; all caps reset at 00:00 UTC. {getDailyRunLimitSummary('standard')} · Pro: {getDailyRunLimitSummary('pro')}.</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Free Plan Card */}
         <div className="p-6 sm:p-8 rounded-md bg-surface border border-border shadow-sm space-y-6 flex flex-col justify-between">
@@ -124,7 +126,7 @@ export default function AdminPlansPage() {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={14} className="text-emerald-500" />
-                <span>Full access to 5-Step PDF Unit & Section Cutter</span>
+                <span>Access to all 43 public tools, with per-tool daily run caps</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={14} className="text-emerald-500" />
@@ -166,7 +168,7 @@ export default function AdminPlansPage() {
                 <span className="text-xs font-normal text-muted">upgraded users</span>
               </div>
               <p className="text-xs text-muted mt-1">
-                Verified lifetime entitlement: zero ads, full privacy, and priority operations.
+                Grandfathered lifetime ad-free entitlement. Lifetime status does not mean unlimited processing; per-tool daily caps still apply.
               </p>
             </div>
 
@@ -242,6 +244,12 @@ export default function AdminPlansPage() {
                 <td className="py-3 px-3">Indefinite Free</td>
                 <td className="py-3 px-3 text-emerald-500 font-bold">Lifetime (0 Expired)</td>
                 <td className="py-3 px-3 font-mono text-[11px] text-muted">Permanent profile plan attribution</td>
+              </tr>
+              <tr>
+                <td className="py-3 px-3 font-semibold text-ink">Daily Per-Tool Run Allowance</td>
+                <td className="py-3 px-3">{getDailyRunLimitSummary('free')}</td>
+                <td className="py-3 px-3">{getDailyRunLimitSummary('lifetime')}</td>
+                <td className="py-3 px-3 font-mono text-[11px] text-muted">Persistent server-side counter; each tool has a separate UTC-day allowance</td>
               </tr>
               <tr>
                 <td className="py-3 px-3 font-semibold text-ink">Manual Admin Control</td>

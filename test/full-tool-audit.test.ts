@@ -1,4 +1,5 @@
 import { PDFDocument, rgb } from 'pdf-lib';
+import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
 import { 
   mergePdfs, 
   splitPdfByRanges, 
@@ -11,7 +12,8 @@ import {
   compressPdf, 
   cropPdf, 
   encryptPdfFile, 
-  decryptPdfFile, 
+  decryptPdfFile,
+  checkPdfIsEncrypted, 
   applySignatureToPdf, 
   redactPdfAreas, 
   comparePdfs, 
@@ -39,6 +41,35 @@ async function createTestMultiPagePdf(): Promise<ArrayBuffer> {
   }
   const bytes = await doc.save();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+function toExactArrayBuffer(value: Uint8Array | ArrayBuffer): ArrayBuffer {
+  if (value instanceof ArrayBuffer) return value.slice(0);
+  return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer;
+}
+
+async function extractPdfTextPages(value: Uint8Array | ArrayBuffer): Promise<string[]> {
+  const input = value instanceof Uint8Array ? value : new Uint8Array(value);
+  const pdfjs = await getPdfJs();
+  const task = pdfjs.getDocument(getPdfJsDocumentParams(input));
+  let doc: any = null;
+  try {
+    doc = await task.promise;
+    const pages: string[] = [];
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+      const page = await doc.getPage(pageNumber);
+      try {
+        const content = await page.getTextContent();
+        pages.push((content.items || []).map((item: any) => item.str || '').join(' ').trim());
+      } finally {
+        if (typeof page.cleanup === 'function') page.cleanup();
+      }
+    }
+    return pages;
+  } finally {
+    try { if (doc && typeof doc.destroy === 'function') await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { if (task && typeof task.destroy === 'function') await task.destroy(); } catch { /* best-effort cleanup */ }
+  }
 }
 
 // 1x1 transparent PNG data url for signature testing
@@ -142,8 +173,23 @@ async function runFullAudit() {
 
   // 9. Compress PDF
   console.log('\n--- 9. Testing Compress PDF ---');
-  const compressResult = await compressPdf(basePdfBuf, 'balanced');
-  record('Compress PDF', compressResult.bytes.byteLength > 0, `Optimized document streams (size: ${compressResult.newSize} bytes)`);
+  const metadataInput = await PDFDocument.load(basePdfBuf.slice(0));
+  metadataInput.setTitle('COMPRESSION_METADATA_SENTINEL');
+  metadataInput.setAuthor('Compression QA');
+  const metadataBytes = await metadataInput.save();
+  const compressResult = await compressPdf(metadataBytes.buffer.slice(metadataBytes.byteOffset, metadataBytes.byteOffset + metadataBytes.byteLength) as ArrayBuffer, 'balanced');
+  record('Compress PDF', compressResult.bytes.byteLength > 0, `Re-serialized PDF structure (size: ${compressResult.newSize} bytes)`);
+  const compressedVerification = await PDFDocument.load(compressResult.bytes);
+  record(
+    'Compress PDF Preserves Standard Metadata',
+    compressedVerification.getTitle() === 'COMPRESSION_METADATA_SENTINEL' && compressedVerification.getAuthor() === 'Compression QA',
+    'Title and author metadata remain intact after lossless serialization'
+  );
+  record(
+    'Compress PDF Reports Measured Signed Delta',
+    compressResult.reductionPercent === Math.round(((compressResult.originalSize - compressResult.newSize) / compressResult.originalSize) * 100),
+    'Positive is saved bytes; negative is file growth; no fabricated percentage is returned'
+  );
 
   // 10. Crop PDF
   console.log('\n--- 10. Testing Crop PDF ---');
@@ -160,7 +206,16 @@ async function runFullAudit() {
     allowModifying: false,
   });
 
-  // Verify that protected PDF CANNOT be read without password
+  // Preserve the exact typed-array byte range; never pass a possibly larger backing buffer.
+  const protectedBuffer = toExactArrayBuffer(protectedBytes);
+  const encryptionInfo = await checkPdfIsEncrypted(protectedBuffer);
+  record(
+    'Protect PDF encryption metadata',
+    encryptionInfo.encrypted === true,
+    'The generated document is explicitly detected as encrypted'
+  );
+
+  // Verify that protected PDF CANNOT be read without password.
   let loadFailedAsExpected = false;
   try {
     await PDFDocument.load(protectedBytes);
@@ -169,15 +224,25 @@ async function runFullAudit() {
   }
   record('Protect PDF (AES-256)', loadFailedAsExpected, 'Encrypted document rejects unauthenticated access');
 
-  // Verify that Unlock PDF decrypts the document
-  const decryptedBytes = await decryptPdfFile(protectedBytes.buffer as ArrayBuffer, testPassword);
+  // Verify that Unlock PDF decrypts the document and restores the original text on every page.
+  const decryptedBytes = await decryptPdfFile(protectedBuffer.slice(0), testPassword);
   const unlockedDoc = await PDFDocument.load(decryptedBytes);
   record('Unlock PDF', unlockedDoc.getPageCount() === 5, `Decrypted document opens cleanly without password (${unlockedDoc.getPageCount()} pages)`);
 
-  // Verify wrong password rejection
+  const [originalPageText, unlockedPageText] = await Promise.all([
+    extractPdfTextPages(basePdfBuf),
+    extractPdfTextPages(decryptedBytes),
+  ]);
+  record(
+    'Unlock PDF preserves every page content',
+    JSON.stringify(unlockedPageText) === JSON.stringify(originalPageText),
+    `Recovered the original text and page order for all ${originalPageText.length} pages`
+  );
+
+  // Verify that a wrong password is rejected against the exact encrypted byte range.
   let wrongPasswordRejected = false;
   try {
-    await decryptPdfFile(protectedBytes.buffer as ArrayBuffer, 'WrongPassword123');
+    await decryptPdfFile(protectedBuffer.slice(0), 'WrongPassword123');
   } catch (err) {
     wrongPasswordRejected = true;
   }
@@ -199,7 +264,7 @@ async function runFullAudit() {
 
   // 14. Compare PDF
   console.log('\n--- 14. Testing Compare PDF ---');
-  const compResult = await comparePdfs(basePdfBuf, 'DocA.pdf', redactedBytes.buffer as ArrayBuffer, 'DocB.pdf');
+  const compResult = await comparePdfs(basePdfBuf, 'DocA.pdf', toExactArrayBuffer(redactedBytes), 'DocB.pdf');
   record('Compare PDF', compResult.docA.pageCount === 5 && compResult.docB.pageCount === 5, `Compared Document A (${compResult.docA.pageCount} pages) and Document B (${compResult.docB.pageCount} pages)`);
 
   // 15. ZIP Creation
@@ -213,7 +278,10 @@ async function runFullAudit() {
   // 16. AI Document Intelligence
   console.log('\n--- 16. Testing AI Intelligence Provider ---');
   const aiProvider = getAIProvider();
-  const summary = await aiProvider.summarizeDocument('This is a curriculum text about cellular biology and genetics.', 'Biology.pdf');
+  const summary = await aiProvider.summarizeDocument(
+    'The key function of cellular biology is to explain how cells operate. This important field connects genetics with inherited traits.',
+    'Biology.pdf'
+  );
   record('AI Summarizer', summary.overview.length > 0 && summary.keyPoints.length > 0, `Generated structured summary with ${summary.keyPoints.length} key points`);
 
   console.log('\n================================================================');

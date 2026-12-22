@@ -527,15 +527,23 @@ async function runTests() {
     await test('Customer messages do NOT enqueue replies into telegram_outbox', async () => {
       const ticketRow = mockDb._tables.support_tickets.find((t) => t.ticket_ref === testTicketRecord.ticketRef);
 
+      const outboxBeforeCustomerAttempt = mockDb._tables.telegram_outbox.length;
       const customerReplyRes = await appendTicketMessage({
         ticketId: ticketRow!.id,
         messageText: 'Thank you! The offset works perfectly now.',
         senderRole: 'customer',
         senderChannel: 'telegram',
+        // Telegram-only identities have no verified Supabase Auth user ID.
+        // This web customer-write helper must reject rather than infer ownership.
       });
 
-      assert.strictEqual(customerReplyRes.success, true);
-      assert.strictEqual(customerReplyRes.outboxQueued, false, 'Customer incoming messages must never enqueue outbound replies');
+      assert.strictEqual(customerReplyRes.success, false,
+        'Customer messages without a verified account owner must be rejected.');
+      assert.strictEqual(customerReplyRes.statusCode, 401);
+      assert.strictEqual(customerReplyRes.outboxQueued, undefined,
+        'Rejected unauthenticated customer messages must not enqueue outbound replies.');
+      assert.strictEqual(mockDb._tables.telegram_outbox.length, outboxBeforeCustomerAttempt,
+        'Rejected customer writes must not change the Telegram outbox.');
     });
 
     await test('Outbox idempotency guarantees prevent duplicate queuing for identical message IDs', async () => {

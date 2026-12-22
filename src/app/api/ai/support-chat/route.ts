@@ -1,27 +1,23 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/security/apiGuard';
 import { isWebsiteAiSupportEnabled } from '@/lib/security/killSwitches';
-import { getCurrentProfile } from '@/lib/supabase/server';
-import { AiGateway } from '@/lib/ai/gateway';
-import { AiGatewayError } from '@/lib/ai/types';
+import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
+import { AiUsageLedger } from '@/lib/ai/usageLedger';
+import { SecondaryProviderAdapter } from '@/lib/ai/providers/secondaryAdapter';
+import { AiGatewayError, AiUsageSettlementError } from '@/lib/ai/types';
 import {
+  buildOfflineSupportAnswer,
   buildSupportChatSystemPrompt,
   validateSupportChatOutput,
 } from '@/lib/knowledge/supportKnowledge';
 
 export const dynamic = 'force-dynamic';
 
-interface HistoryMessage {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
 interface SupportChatPayload {
   message?: string;
-  history?: HistoryMessage[];
   language?: string;
-  pageContext?: string;
-  [key: string]: any;
+  [key: string]: unknown;
+  history?: unknown;
 }
 
 const FORBIDDEN_KEYS = [
@@ -37,190 +33,321 @@ const FORBIDDEN_KEYS = [
   'filename',
 ];
 
+function getWebsiteSupportProvider(): SecondaryProviderAdapter | null {
+  const apiKey =
+    process.env.WEBSITE_SUPPORT_API_KEY?.trim() ||
+    process.env.AI_FALLBACK_API_KEY?.trim();
+  const baseUrl =
+    process.env.WEBSITE_SUPPORT_API_BASE_URL?.trim() ||
+    process.env.AI_FALLBACK_BASE_URL?.trim();
+  const model =
+    process.env.WEBSITE_SUPPORT_API_MODEL?.trim() ||
+    process.env.AI_FALLBACK_MODEL?.trim();
+  const inputPrice =
+    process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION?.trim() ||
+    process.env.AI_FALLBACK_PRICE_INPUT_PER_MILLION?.trim() ||
+    process.env.AI_FALLBACK_INPUT_PRICE_PER_MILLION?.trim();
+  const outputPrice =
+    process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION?.trim() ||
+    process.env.AI_FALLBACK_PRICE_OUTPUT_PER_MILLION?.trim() ||
+    process.env.AI_FALLBACK_OUTPUT_PRICE_PER_MILLION?.trim();
+
+  if (!apiKey || !baseUrl || !model || !inputPrice || !outputPrice) return null;
+
+  // Remote API endpoints must use HTTPS; localhost HTTP is permitted only in isolated tests.
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+    const localTestEndpoint =
+      process.env.DOCUNEXA_TEST_ENV === 'true' &&
+      parsed.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if (parsed.protocol !== 'https:' && !localTestEndpoint) return null;
+  } catch {
+    return null;
+  }
+
+  // NVIDIA's API Catalog trial endpoint is restricted to internal testing/evaluation.
+  // It must never be reachable from public visitor chat, even if a future
+  // configuration accidentally supplies non-zero token prices. The separate
+  // Owner-only synthetic evaluation route is the only approved trial path.
+  const isNvidiaApiCatalogTrial =
+    parsed.hostname.toLowerCase() === 'integrate.api.nvidia.com' ||
+    parsed.hostname.toLowerCase().endsWith('.integrate.api.nvidia.com');
+  if (isNvidiaApiCatalogTrial) return null;
+
+  // OpenRouter's openrouter/free route serves only free models. Zero pricing is
+  // allowed only for that exact HTTPS host and free model route/variant.
+  const isOpenRouterFreeModel =
+    parsed.origin === 'https://openrouter.ai' &&
+    parsed.pathname.replace(/\/+$/, '') === '/api/v1' &&
+    (model === 'openrouter/free' || model.endsWith(':free'));
+  if ((Number(inputPrice) === 0 || Number(outputPrice) === 0) && !isOpenRouterFreeModel) {
+    return null;
+  }
+
+  return new SecondaryProviderAdapter({
+    enabled: true,
+    apiKey,
+    baseUrl,
+    model,
+    inputPricePerMillion: inputPrice,
+    outputPricePerMillion: outputPrice,
+    allowZeroPricing: isOpenRouterFreeModel,
+    timeoutMs: 15000,
+  });
+}
+
 export async function POST(req: NextRequest) {
-  // 1. Guard against abuse: 10 requests per minute per IP
   const { errorResponse, requestId } = await guardApiRequest(req, {
     allowedMethods: ['POST'],
-    maxBodyBytes: 16 * 1024, // 16 KB max payload
+    maxBodyBytes: 16 * 1024,
     rateLimitAction: 'ai-support-chat',
     maxRequests: 10,
     windowSeconds: 60,
   });
+  if (errorResponse) return errorResponse;
 
-  if (errorResponse) {
-    return errorResponse;
-  }
-
-  // 2. Operational Feature Flag & Kill Switch Check (Fail-closed)
+  // Dedicated support flag. The global AI gateway/document AI remains separate.
   if (!isWebsiteAiSupportEnabled()) {
     return secureJsonResponse(
       {
         success: false,
         error: 'AI_SUPPORT_UNAVAILABLE',
-        message: 'The DocuNexa AI support assistant is currently offline for scheduled maintenance. Please browse our tool catalog or submit a ticket to our human support team.',
-        fallback: {
-          humanSupportUrl: '/support',
-          telegramSupportUrl: 'https://t.me/docunexa_bot',
-          toolsCatalogUrl: '/tools',
-        },
+        message: 'The DocuNexa support assistant is currently offline. Please submit a human support ticket.',
+        fallback: { humanSupportUrl: '/support', toolsCatalogUrl: '/tools' },
       },
       { status: 503 },
-      requestId
+      requestId,
     );
   }
 
-  // 3. Read and audit request payload with byte-bounded streaming
   const { data: payload, errorResponse: bodyError } = await readBoundedJson<SupportChatPayload>(
     req,
     16 * 1024,
-    requestId
+    requestId,
   );
+  if (bodyError) return bodyError;
 
-  if (bodyError) {
-    return bodyError;
+  // Optional UI history is bounded at ingress, but deliberately never forwarded to any model provider.
+  if (payload?.history !== undefined) {
+    if (!Array.isArray(payload.history)) {
+      return secureJsonResponse(
+        { success: false, error: 'INVALID_HISTORY', message: 'Conversation history must be an array of recent messages.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+    if (payload.history.length > 6) {
+      return secureJsonResponse(
+        { success: false, error: 'HISTORY_TOO_LONG', message: 'Conversation history cannot contain more than 6 recent messages.' },
+        { status: 400 },
+        requestId,
+      );
+    }
+    const invalidHistoryEntry = payload.history.some((entry: unknown) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return true;
+      const item = entry as Record<string, unknown>;
+      return (
+        (item.role !== 'user' && item.role !== 'assistant') ||
+        typeof item.content !== 'string' ||
+        item.content.length > 500
+      );
+    });
+    if (invalidHistoryEntry) {
+      return secureJsonResponse(
+        { success: false, error: 'INVALID_HISTORY', message: 'Each history entry must contain a user/assistant role and a text message of at most 500 characters.' },
+        { status: 400 },
+        requestId,
+      );
+    }
   }
 
-  // 4. Validate message input
-  const message = payload?.message?.trim();
+  const message = typeof payload?.message === 'string' ? payload.message.trim() : '';
   if (!message) {
     return secureJsonResponse(
-      {
-        success: false,
-        error: 'EMPTY_MESSAGE',
-        message: 'Chat message cannot be empty.',
-      },
+      { success: false, error: 'EMPTY_MESSAGE', message: 'Chat message cannot be empty.' },
       { status: 400 },
-      requestId
+      requestId,
     );
   }
-
-  // 5. Message length bounds (prevent prompt stuffing / denial-of-wallet)
   if (message.length > 500) {
     return secureJsonResponse(
-      {
-        success: false,
-        error: 'MESSAGE_TOO_LONG',
-        message: 'Message exceeds maximum allowed length of 500 characters.',
-      },
+      { success: false, error: 'MESSAGE_TOO_LONG', message: 'Message exceeds maximum allowed length of 500 characters.' },
       { status: 400 },
-      requestId
+      requestId,
     );
   }
-
-  // 6. Privacy & Document Ingestion Guards (Reject binary PDF signatures and base64 documents)
   if (message.includes('%PDF-') || /^[A-Za-z0-9+/]{200,}={0,2}$/.test(message)) {
     return secureJsonResponse(
       {
         success: false,
         error: 'PRIVACY_VIOLATION',
-        message: 'Document files or binary data cannot be submitted to the support chat. DocuNexa core PDF tools process files client-side only.',
+        message: 'Document files or binary data cannot be submitted to support chat. Do not paste private document contents.',
       },
       { status: 400 },
-      requestId
+      requestId,
     );
   }
 
-  // 7. Reject forbidden document-content metadata keys
   for (const forbiddenKey of FORBIDDEN_KEYS) {
-    if (payload && payload[forbiddenKey] !== undefined) {
+    if (payload && Object.prototype.hasOwnProperty.call(payload, forbiddenKey)) {
       return secureJsonResponse(
         {
           success: false,
           error: 'FORBIDDEN_DOCUMENT_FIELDS',
-          message: `The field '${forbiddenKey}' is not permitted in support chat inquiries. Documents are never uploaded to DocuNexa servers.`,
+          message: `The field '${forbiddenKey}' is not permitted in support chat inquiries.`,
         },
         { status: 400 },
-        requestId
+        requestId,
       );
     }
   }
 
-  // 8. Validate and bound conversation history (max 4 turns / 2 rounds)
-  const history: HistoryMessage[] = [];
-  if (Array.isArray(payload?.history)) {
-    if (payload.history.length > 6) {
-      return secureJsonResponse(
-        {
-          success: false,
-          error: 'HISTORY_TOO_LONG',
-          message: 'Conversation history exceeds allowed context limit.',
-        },
-        { status: 400 },
-        requestId
-      );
-    }
+  const language = typeof payload?.language === 'string' ? payload.language : 'en';
+  const verifiedAnswer = buildOfflineSupportAnswer(message, language);
 
-    for (const item of payload.history.slice(-4)) {
-      if (
-        (item.role === 'user' || item.role === 'assistant') &&
-        typeof item.content === 'string' &&
-        item.content.trim().length > 0 &&
-        item.content.length <= 500
-      ) {
-        history.push({
-          role: item.role,
-          content: item.content.trim(),
-        });
-      }
-    }
+  // Account/payment/bug reports and unvalidated languages stay out of the
+  // external model API; the verified answer still offers human handoff.
+  if (language !== 'en' || verifiedAnswer.suggestsHumanHandoff) {
+    return secureJsonResponse(
+      {
+        success: true,
+        reply: verifiedAnswer.reply,
+        recommendedTools: verifiedAnswer.recommendedTools.map((tool) => tool.slug),
+        suggestsHumanHandoff: verifiedAnswer.suggestsHumanHandoff,
+        source: 'verified_knowledge_base',
+        latencyMs: 0,
+      },
+      { status: 200 },
+      requestId,
+    );
   }
 
-  // 9. Resolve requester identity and subscription tier
-  const profile = await getCurrentProfile().catch(() => null);
-  const userId = profile?.id;
-  const planId = profile?.plan || 'free';
+  const provider = getWebsiteSupportProvider();
+  if (!provider || !provider.isConfigured()) {
+    return secureJsonResponse(
+      {
+        success: false,
+        error: 'AI_SUPPORT_API_NOT_CONFIGURED',
+        message: 'The support API is not configured. The verified offline guide remains available.',
+        fallback: { humanSupportUrl: '/support', toolsCatalogUrl: '/tools' },
+      },
+      { status: 503 },
+      requestId,
+    );
+  }
 
-  // 10. Construct grounded prompt with strict delimiter boundaries
-  const systemPrompt = buildSupportChatSystemPrompt({ language: payload?.language });
-  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-    { role: 'system', content: systemPrompt },
-    ...history,
-    { role: 'user', content: `<user_inquiry>${message}</user_inquiry>` },
+  const systemPrompt =
+    buildSupportChatSystemPrompt({ language: 'en' }) +
+    '\n\nVERIFIED RETRIEVED ANSWER (the only answer source for this turn):\n' +
+    verifiedAnswer.reply +
+    '\n\nThe original visitor message is not sent to this provider. Rewrite only the verified answer in simple language. Do not add facts, procedures, URLs, prices, guarantees, or capabilities. If the verified answer does not answer the question, direct the visitor to human support at /support.';
+  const messages = [
+    { role: 'system' as const, content: systemPrompt },
+    { role: 'user' as const, content: 'Rewrite the verified retrieved support answer clearly without adding any new information.' },
   ];
 
-  // 11. Dispatch strictly through the unified AI Gateway
+  let requester;
   try {
-    const gateway = AiGateway.getInstance();
-    const chatResponse = await gateway.executeChat({
+    requester = await getAiRequesterEntitlement(req);
+  } catch {
+    return secureJsonResponse(
+      {
+        success: false,
+        error: 'AI_ENTITLEMENT_UNAVAILABLE',
+        message: 'Your account and support allowance could not be verified. No API request was sent.',
+      },
+      { status: 503 },
       requestId,
-      userId,
-      planId,
-      messages,
-      temperature: 0.1, // Near-deterministic factual grounding
-      maxTokens: 400,
-    });
+    );
+  }
 
-    // 12. Validate output before delivering to user
+  const ledger = AiUsageLedger.getInstance();
+  const model = provider.defaultModel;
+  const inputTokens = Math.max(1, Math.ceil(messages.reduce((sum, item) => sum + item.content.length, 0) / 4));
+  const outputTokens = 400;
+  const estimatedTokens = inputTokens + outputTokens;
+  let reservationId: string | undefined;
+  let providerResponded = false;
+
+  try {
+    const estimatedCostUsd = provider.calculateCost(inputTokens, outputTokens, model);
+    const reservation = await ledger.reserve({
+      userId: requester.userId,
+      requestId,
+      tier: requester.planId,
+      estimatedTokens,
+      estimatedCostUsd,
+      provider: provider.id,
+      model,
+    });
+    reservationId = reservation.reservationId;
+
+    const chatResponse = await provider.executeChat({
+      requestId,
+      userId: requester.userId,
+      planId: requester.planId,
+      messages,
+      model,
+      temperature: 0.1,
+      maxTokens: outputTokens,
+      metadata: { task: 'website_support' },
+    });
+    providerResponded = true;
+
+    try {
+      await ledger.settle(reservationId, chatResponse.usage, provider.id, chatResponse.model);
+    } catch {
+      throw new AiUsageSettlementError(
+        'The support API returned an answer, but its token usage could not be saved. The reservation is retained for reconciliation.',
+      );
+    }
+
     const validation = validateSupportChatOutput(chatResponse.content);
+    const rejectedOutput =
+      !validation.sanitizedContent ||
+      validation.sanitizedContent.length > 1600 ||
+      validation.containsSystemPromptLeak ||
+      validation.containsDisallowedPriceClaim;
+    const reply = rejectedOutput ? verifiedAnswer.reply : validation.sanitizedContent;
+    const recommendedTools = rejectedOutput
+      ? verifiedAnswer.recommendedTools.map((tool) => tool.slug)
+      : validation.recommendedToolSlugs;
 
     return secureJsonResponse(
       {
         success: true,
-        reply: validation.sanitizedContent,
-        recommendedTools: validation.recommendedToolSlugs,
-        suggestsHumanHandoff: validation.suggestsHumanHandoff,
+        reply,
+        recommendedTools,
+        suggestsHumanHandoff: rejectedOutput
+          ? verifiedAnswer.suggestsHumanHandoff
+          : validation.suggestsHumanHandoff,
         source: 'verified_knowledge_base',
         latencyMs: chatResponse.latencyMs,
       },
       { status: 200 },
-      requestId
+      requestId,
     );
-  } catch (err: any) {
-    if (err instanceof AiGatewayError) {
-      // Map Gateway-level safety errors to appropriate HTTP status codes
-      const statusCode = err.statusCode || 500;
+  } catch (error: unknown) {
+    if (reservationId && !providerResponded) {
+      try {
+        await ledger.cancel(reservationId);
+      } catch {
+        // Preserve original error; usage reconciliation handles ledger failures.
+      }
+    }
+
+    if (error instanceof AiGatewayError) {
       return secureJsonResponse(
         {
           success: false,
-          error: err.code,
-          message: err.message,
-          fallback: {
-            humanSupportUrl: '/support',
-            toolsCatalogUrl: '/tools',
-          },
+          error: error.code,
+          message: 'The support API could not complete this request. Please retry or contact human support.',
+          fallback: { humanSupportUrl: '/support', toolsCatalogUrl: '/tools' },
         },
-        { status: statusCode },
-        requestId
+        { status: error.statusCode || 503 },
+        requestId,
       );
     }
 
@@ -228,13 +355,11 @@ export async function POST(req: NextRequest) {
       {
         success: false,
         error: 'SUPPORT_CHAT_ERROR',
-        message: 'An error occurred while generating a response. You can connect with our human support team.',
-        fallback: {
-          humanSupportUrl: '/support',
-        },
+        message: 'The support API is temporarily unavailable. Please use the verified guide or contact human support.',
+        fallback: { humanSupportUrl: '/support' },
       },
-      { status: 500 },
-      requestId
+      { status: 503 },
+      requestId,
     );
   }
 }

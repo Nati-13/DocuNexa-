@@ -286,7 +286,7 @@ async function runTests() {
     delete process.env.DOCUNEXA_TEST_ENV;
     (process.env as any).NODE_ENV = 'development';
     process.env.NEXT_PUBLIC_SUPABASE_URL = PROD_URL;
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'synthetic_test_service_key_123';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = `header.${Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url')}.signature`;
 
     assert.throws(
       () => {
@@ -305,7 +305,7 @@ async function runTests() {
   await test('createAdminSupabaseClient() enforces test mock invariant when DOCUNEXA_TEST_ENV=true', () => {
     process.env.DOCUNEXA_TEST_ENV = 'true';
     process.env.NEXT_PUBLIC_SUPABASE_URL = STAGING_URL;
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'synthetic_test_service_key_123';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = `header.${Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url')}.signature`;
 
     assert.throws(
       () => {

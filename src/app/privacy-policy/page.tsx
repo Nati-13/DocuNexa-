@@ -3,11 +3,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
 import { ShieldCheck, Lock, CheckCircle2, EyeOff, ServerOff, Cookie, Megaphone } from 'lucide-react';
+import { ALL_TOOLS } from '@/config/tools';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy — DocuNexa',
   description:
-    'Comprehensive international Privacy Policy for DocuNexa. Learn how client-side in-browser PDF processing ensures zero document uploads and how your personal data is protected.',
+    'Learn how DocuNexa handles local document processing, account and payment data, usage checks, support, analytics, cookies, and consented ads.',
   alternates: {
     canonical: 'https://docunexa.pro.et/privacy-policy',
   },
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 
 const TOC = [
   { id: 'introduction', title: '1. Introduction & Philosophy' },
-  { id: 'zero-uploads', title: '2. Client-Side Processing Guarantee' },
+  { id: 'zero-uploads', title: '2. Browser-Local Processing for Supported Workflows' },
   { id: 'data-collected', title: '3. Information We Collect' },
   { id: 'uploaded-files', title: '4. Handling of Uploaded PDF Files' },
   { id: 'analytics', title: '5. Privacy-Preserving Analytics' },
@@ -35,13 +36,14 @@ const TOC = [
 ];
 
 export default function PrivacyPolicyPage() {
-  const lastUpdated = 'November 24, 2026';
-  const version = '2026.11-rev2';
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
+  const lastUpdated = 'December 20, 2026';
+  const version = '2026.12-rev1';
 
   return (
     <LegalPageLayout
       title="Privacy Policy"
-      subtitle="Complete disclosure of our zero-document-upload architecture, minimal data collection, privacy-preserving analytics, and international rights."
+      subtitle="Disclosure of browser-local document workflows, account and payment records, support data, analytics, cookies, advertising, and international rights."
       badge="Privacy & Trust"
       badgeIcon={ShieldCheck}
       lastUpdated={lastUpdated}
@@ -55,9 +57,7 @@ export default function PrivacyPolicyPage() {
           1. Introduction & Privacy Philosophy
         </h2>
         <p>
-          DocuNexa (&quot;DocuNexa&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) provides an international suite of client-side PDF productivity tools.
-          We believe that privacy is a fundamental human right. Our fundamental engineering principle is simple:
-          <strong> the most secure data is the data we never collect.</strong>
+          DocuNexa (&quot;DocuNexa&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) provides browser-based PDF and document tools. Many supported document transformations run locally in the browser, while account authentication, entitlements, daily-usage accounting, payments, support, analytics, and consented advertising use separate service infrastructure. We aim to collect and retain only the information needed for these operations.
         </p>
         <p>
           This Privacy Policy explains the specific types of data collected when you visit{' '}
@@ -67,23 +67,21 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      {/* 2. Client-Side Processing Guarantee */}
+      {/* 2. Browser-local processing for supported workflows */}
       <section id="zero-uploads" className="space-y-4">
         <h2 className="text-xl sm:text-2xl font-bold text-ink">
-          2. The Client-Side In-Memory Processing Guarantee &amp; Data Movement Taxonomy
+          2. Browser-Local Processing for Supported Workflows
         </h2>
         <div className="p-5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm text-emerald-950 dark:text-emerald-100 space-y-3">
           <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-300">
             <ServerOff size={18} className="shrink-0" />
-            <span>Zero Document Uploads to Cloud Servers</span>
+            <span>Document processing stays in the browser where the tool specifies a local workflow</span>
           </div>
           <p className="leading-relaxed">
-            When you use DocuNexa&apos;s PDF utilities (including PDF Unit Cutter, Merge, Split, Compress, Protect, Unlock, Sign, Redact, OCR, and Conversions),
-            <strong> your PDF documents and file contents are processed entirely inside your local device RAM</strong> via modern WebAssembly (Wasm) and JavaScript.
+            For supported browser-local workflows such as page organization, splitting, merging, conversion, and editing, the selected document is processed in the browser using JavaScript, WebAssembly, and browser workers. The document bytes are not intentionally uploaded to DocuNexa for those local transformations.
           </p>
           <p className="leading-relaxed">
-            DocuNexa does NOT upload, transfer, cache, inspect, or retain your document files on our cloud servers or database.
-            No remote server ever reads or stores your confidential documents.
+            This is not a claim that the entire website is offline or that no network requests occur. Sign-in, entitlement checks, daily-usage accounting, payments, support, analytics, public fonts, and first-use OCR language-model downloads may communicate with DocuNexa or named service providers. Advertising scripts are ordinary page scripts rather than sandboxed iframes and may receive standard request metadata and browser/device signals according to the visitor&apos;s consent and account settings. Review the relevant provider disclosures before processing highly sensitive files.
           </p>
         </div>
       </section>
@@ -94,7 +92,7 @@ export default function PrivacyPolicyPage() {
           3. Information We Collect
         </h2>
         <p>
-          Because our tools run client-side, we collect only the minimal data strictly necessary to operate the website, manage optional user accounts, and prevent fraud:
+          We process information needed to operate the website, manage optional user accounts and entitlements, account for daily tool usage, process payments, respond to support requests, maintain security, and deliver consented advertising:
         </p>
         <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-muted">
           <li>
@@ -121,62 +119,65 @@ export default function PrivacyPolicyPage() {
           4. Handling of Uploaded PDF Files &amp; Technical Data Movement Taxonomy
         </h2>
         <p className="text-xs sm:text-sm text-muted leading-relaxed">
-          To ensure complete technical transparency, DocuNexa strictly classifies all 34 tools into distinct data movement tiers:
+          DocuNexa currently publishes {publicToolCount} public PDF and document tool pages. The categories below describe the main document-processing and network data flows; they are not a promise that every page script or account feature is offline:
         </p>
         <div className="space-y-3 text-xs sm:text-sm">
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Category A: 100% Pure Local In-Memory Tools (33 of 34 Tools)
-            </h4>
+              Category A: Browser-Local Document-Processing Workflows
+            </h3>
             <p className="text-muted leading-relaxed">
-              PDF Unit Cutter, Merge, Split, Remove Pages, Extract Pages, Rotate, Add Page Numbers, Watermark, Compress, Protect, Unlock, Sign, Compare, Crop, Flatten, Repair (Beta), Reorder, Grayscale, Invert, N-Up, Resize, Extract Images, Images to PDF, PDF to Images, PDF Forms, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown, Office to PDF (Beta), Edit PDF / Text Annotation Stamp (Beta), and Extract Text execute 100% inside your local device RAM. Note: Redact PDF has been removed from public navigation pending independent security auditing. <strong>Zero bytes of original files, extracted text, or rendered images are ever transmitted over the network for document processing.</strong>
+              Examples include PDF Unit Cutter, Split PDF, Merge PDF, page organization, supported conversions, compression, editing, protection, signing, and comparison workflows. For these browser-local operations, selected files are processed in browser memory rather than uploaded to DocuNexa for the transformation. Tool availability, output behavior, format support, and page/file caps vary; consult the individual tool page. Account, entitlement, and quota requests are separate network operations.
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-blue-500" />
               Category B: Local WebAssembly with Public Static Model Download (1 Tool: OCR PDF - Beta)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Optical Character Recognition runs locally in a browser Web Worker via Tesseract.js WebAssembly. On first use, the engine downloads public, open-source language dictionary weights (<code>.traineddata.gz</code>) from the public jsDelivr CDN repository into local browser cache. <strong>Crucial Distinction:</strong> This is an inbound download of public static model files. <strong>ZERO user document bytes, canvas pixels, or recognized transcript text are transmitted to jsDelivr or any third-party server.</strong>
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-purple-500" />
               Category C: Natural-Language AI Tool Instruction Assistance (16 Modernized Core Tools)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Sixteen high-volume tools (Split, Extract, Merge, Organize, Remove, Rotate, Add Page Numbers, Watermark, Crop, Compress, JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, and Scan to PDF) feature an optional natural-language instruction bar.
             </p>
             <ul className="list-disc pl-5 space-y-1 text-muted text-xs">
-              <li><strong>Local 0ms Deterministic Evaluation:</strong> Natural-language instructions (e.g. &quot;extract pages 1-5&quot;, &quot;rotate landscape pages 90 degrees&quot;) are parsed 100% client-side inside the browser using a fast regex pattern matcher.</li>
-              <li><strong>Payload Minimization Invariant:</strong> When pre-flight or fallback evaluation is invoked, the transmitted payload contains strictly: <code>&#123; toolId, instruction, totalPages &#125;</code> (or <code>imageCount</code>).</li>
-              <li><strong>Zero Document Content Transmission:</strong> ZERO document bytes, ZERO extracted text characters, ZERO table cell data, ZERO presentation slide notes, ZERO webcam/camera frames, and ZERO filenames are EVER transmitted to any AI engine or server endpoint.</li>
-              <li><strong>Ephemeral Zero-Retention:</strong> AI instruction payloads are evaluated ephemerally and discarded immediately without logging user identity or storing prompt text.</li>
+              <li><strong>Local deterministic evaluation:</strong> Supported simple instructions (e.g. &quot;extract pages 1-5&quot; or &quot;rotate landscape pages 90 degrees&quot;) are parsed in the browser with a local pattern matcher. More complex requests may use the optional remote planning path only when its separate feature flags and provider checks allow it.</li>
+              <li><strong>Payload Minimization Invariant:</strong> When remote planning is invoked, the request contains the tool identifier and user instruction plus only bounded structural metadata required for that operation, such as <code>&#123; toolId, instruction, totalPages &#125;</code>, <code>imageCount</code>, anonymous file indices, merge-file counts, per-file page counts, and per-file byte sizes. It does not contain source filenames or document content.</li>
+              <li><strong>Zero document-content transmission in Category C:</strong> For these instruction-assistance flows, ZERO document bytes, ZERO extracted text characters, ZERO table cell data, ZERO presentation slide notes, ZERO camera frames, and ZERO source filenames are sent to the AI planning provider.</li>
+              <li><strong>Provider retention:</strong> Requests sent to an external provider are subject to that provider’s applicable privacy and retention terms. DocuNexa does not guarantee zero retention by an upstream provider. Do not include sensitive personal information or confidential content in AI instructions.</li>
+              <li><strong>Conditional provider processing:</strong> If a non-production tool-planning feature is explicitly enabled and a provider passes its safety checks, the user&apos;s natural-language instruction and minimum structural metadata may be sent to the configured AI provider. The NVIDIA API Catalog trial endpoint is restricted to synthetic evaluation content and rejects real customer instructions, Telegram chat text, and personal data. Vercel Production AI is hard-disabled; customer traffic requires an approved commercial endpoint and a separate commercial agreement. Telegram AI is separately disabled by default.</li>
+              <li><strong>Separate website support rewrite:</strong> The optional support rewrite route, when its own feature flag and provider credentials are configured outside Production, sends only a verified knowledge-base answer and a fixed rewrite instruction to its configured provider. It does not forward the visitor&apos;s original question or conversation history. Without provider credentials it falls back to the offline guide and human support.</li>
+              <li><strong>Legacy redaction feature:</strong> Redact PDF has been removed from public navigation pending independent security verification. It is not a certified or forensic redaction tool. The separate Secure PDF Redaction beta is a different experimental feature and must not be treated as a certified legal or forensic redaction service.</li>
             </ul>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-brand text-brand-fg" />
               Category D: Local Heuristic Intelligence Tools (Document Summarizer &amp; Translate PDF)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
               Our Document Summarizer and Translate PDF tools operate using 100% deterministic, rule-based heuristics and local dictionary lookup directly in browser memory. <strong>They do NOT transmit document files, extracted text, or prompts to external Large Language Models (LLMs) or third-party cloud AI APIs (such as OpenAI, Anthropic, or Google Gemini).</strong>
             </p>
           </div>
 
           <div className="p-4 rounded-md bg-surface border border-border space-y-1.5">
-            <h4 className="font-bold text-ink flex items-center gap-2">
+            <h3 className="font-bold text-ink flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-slate-400" />
               Category E: Server-Side File Storage &amp; Transmission (Zero Tools)
-            </h4>
+            </h3>
             <p className="text-muted leading-relaxed">
-              DocuNexa maintains <strong>zero cloud storage buckets</strong> for user documents (no Amazon S3, Google Cloud Storage, or Supabase Storage). No server endpoint accepts or logs document file streams. When your browser session terminates, all volatile buffers are permanently reclaimed by your operating system.
+              The standard browser-local document workflows described above do not use a DocuNexa cloud document-storage bucket to retain source files. This does not mean DocuNexa stores no user information: account profiles, entitlement records, payment/order metadata, support messages, and security or operational logs are processed or retained as described in the other sections of this policy. Do not include confidential document contents in support tickets or chat messages.
             </p>
           </div>
         </div>
@@ -214,7 +215,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
           <li><strong>Essential Authentication Cookies:</strong> <code>sb-*-auth-token</code> cookies issued by Supabase Auth to maintain secure authenticated sessions for logged-in users.</li>
           <li><strong>Local Browser Storage:</strong> HTML5 <code>localStorage</code> is used to persist your dark/light theme preference and UI workspace states. No personal trackers are placed in local storage.</li>
-          <li><strong>Advertising Cookies (Free Plan Only):</strong> For non-upgraded users, third-party advertising scripts (Monetag) may place cookies to prevent ad fraud and serve relevant ad impressions. Upgrading to an Ad-Free subscription plan completely disables all advertising scripts. Grandfathered lifetime purchasers retain permanent ad suppression.</li>
+          <li><strong>Advertising (Opt-In):</strong> For visitors who affirmatively enable advertising in Cookie Preferences, third-party Monetag scripts may process standard network request metadata, browser/device signals, and ad impression or interaction signals, and may use cookies or similar storage. Advertising tags are designed to remain off before consent and are suppressed for Ad-Free accounts and excluded sensitive routes. See Section 9 and the Cookie Policy for the execution-boundary disclosure.</li>
         </ul>
       </section>
 
@@ -224,7 +225,7 @@ export default function PrivacyPolicyPage() {
           7. Payment Data & Transaction Records
         </h2>
         <p>
-          When you purchase the Ad-Free upgrade, payment verification occurs on public decentralized blockchains (such as Polygon PoS, TRON, or Aptos Mainnet):
+          When you purchase a paid plan, payment verification occurs using the supported Polygon PoS or Aptos Mainnet USDT rails shown at checkout. Planned or disabled networks are not supported for payment:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted">
           <li><strong>Public Blockchain Immutability:</strong> On-chain cryptocurrency payments are recorded on public decentralized distributed ledgers. Originating wallet addresses, transaction hashes (TXIDs), block timestamps, and transfer amounts are permanently inscribed onto public blockchains. These public network records cannot be modified, erased, or reversed by DocuNexa or any party.</li>
@@ -267,7 +268,8 @@ export default function PrivacyPolicyPage() {
           <li><strong>Google Workspace / SMTP:</strong> Transactional password recovery and security notification dispatch.</li>
           <li><strong>jsDelivr CDN (ProspectOne SP. Z O.O.):</strong> Open-source public CDN utilized solely for client-side download of static OCR dictionary model weights. Zero document data transmitted.</li>
           <li><strong>Google Fonts (Google LLC):</strong> Static web typography asset delivery. Zero document data transmitted.</li>
-          <li><strong>Zero Third-Party AI Subprocessors:</strong> DocuNexa does NOT engage OpenAI, Anthropic, Google Gemini API, or any external generative AI subprocessor to analyze or process user documents.</li>
+          <li><strong>Monetag Advertising Network (scripts served from <code>al5sm.com</code> and <code>quge5.com</code>):</strong> Consent-gated advertising for visitors who opt in on the free plan. The network and its demand partners may receive standard network request metadata, browser/device signals, and ad impression or interaction signals, and may use cookies or similar storage for delivery and fraud prevention. These are ordinary page scripts, not sandboxed iframes; DocuNexa does not claim they are technically isolated from page DOM or application state. Advertising is suppressed before consent, for Ad-Free accounts, and on excluded sensitive routes.</li>
+          <li><strong>Hosted document-AI inference status:</strong> Hosted generative AI inference for public document tools is not enabled for use in the current release. Locally implemented instruction parsing, heuristic summarization, and glossary transformations operate in the browser. Any future hosted model provider, data payload, and retention terms must be disclosed before that feature is enabled for users.</li>
         </ul>
       </section>
 
@@ -371,7 +373,7 @@ export default function PrivacyPolicyPage() {
           16. Security Incidents & Breach Notification
         </h2>
         <p>
-          Because DocuNexa processes documents client-side without storing user files, a cloud server breach cannot expose user documents.
+          A security incident affecting DocuNexa account or payment services is not expected to expose document files that remained in browser-local workflows and were never sent to those services. This statement does not cover files stored or transmitted by a user to another service, browser extensions, compromised devices, third-party page scripts, or other external providers.
           In the event of an incident affecting account credentials or payment metadata, DocuNexa will notify affected users and relevant regulatory authorities within 72 hours of verification, in full accordance with applicable law.
         </p>
       </section>

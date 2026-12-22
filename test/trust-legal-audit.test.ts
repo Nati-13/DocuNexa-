@@ -1,14 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
-import { metadata as aboutMeta } from '../src/app/about/page';
-import { metadata as privacyPolicyMeta } from '../src/app/privacy-policy/page';
-import { metadata as termsOfServiceMeta } from '../src/app/terms-of-service/page';
-import { metadata as contactMeta } from '../src/app/contact/page';
-import { metadata as securityMeta } from '../src/app/security/page';
-import { metadata as legacyPrivacyMeta } from '../src/app/privacy/page';
-import { metadata as legacyTermsMeta } from '../src/app/terms/page';
+import { ALL_TOOLS } from '../src/config/tools';
 
 const CANONICAL_BASE = 'https://docunexa.pro.et';
 
@@ -36,12 +33,57 @@ async function runTrustLegalAudit() {
   // --------------------------------------------------
   console.log('--- 1. PUBLIC TRUST PAGES METADATA INTEGRITY ---');
 
+  function readPageMetadata(slug: string) {
+    const source = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'app', slug, 'page.tsx'),
+      'utf8',
+    );
+    const metadataStart = source.indexOf('export const metadata');
+    const objectStart = metadataStart >= 0 ? source.indexOf('{', metadataStart) : -1;
+    const objectEnd = objectStart >= 0 ? source.indexOf('\n};', objectStart) : -1;
+    if (metadataStart < 0 || objectStart < 0 || objectEnd < 0) return null;
+
+    const block = source.slice(objectStart, objectEnd);
+    const readQuotedValue = (key: string): string | undefined => {
+      const keyIndex = block.indexOf(key + ':');
+      if (keyIndex < 0) return undefined;
+      let cursor = keyIndex + key.length + 1;
+      while (cursor < block.length && /\s/.test(block[cursor])) cursor++;
+      const quote = block[cursor];
+      if (quote !== "'" && quote !== '"') return undefined;
+      cursor++;
+      let value = '';
+      let escaped = false;
+      while (cursor < block.length) {
+        const character = block[cursor++];
+        if (escaped) {
+          value += character;
+          escaped = false;
+        } else if (character === '\\') {
+          escaped = true;
+        } else if (character === quote) {
+          return value;
+        } else {
+          value += character;
+        }
+      }
+      return undefined;
+    };
+
+    return {
+      title: readQuotedValue('title'),
+      description: readQuotedValue('description'),
+      alternates: { canonical: readQuotedValue('canonical') },
+      robots: block.includes('index: false') ? { index: false } : undefined,
+    };
+  }
+
   const trustPages = [
-    { name: 'About', slug: 'about', meta: aboutMeta },
-    { name: 'Privacy Policy', slug: 'privacy-policy', meta: privacyPolicyMeta },
-    { name: 'Terms of Service', slug: 'terms-of-service', meta: termsOfServiceMeta },
-    { name: 'Contact Us', slug: 'contact', meta: contactMeta },
-    { name: 'Security & Architecture', slug: 'security', meta: securityMeta },
+    { name: 'About', slug: 'about', meta: readPageMetadata('about') },
+    { name: 'Privacy Policy', slug: 'privacy-policy', meta: readPageMetadata('privacy-policy') },
+    { name: 'Terms of Service', slug: 'terms-of-service', meta: readPageMetadata('terms-of-service') },
+    { name: 'Contact Us', slug: 'contact', meta: readPageMetadata('contact') },
+    { name: 'Security & Architecture', slug: 'security', meta: readPageMetadata('security') },
   ];
 
   const titles = new Set<string>();
@@ -50,30 +92,32 @@ async function runTrustLegalAudit() {
 
   trustPages.forEach((page) => {
     // Page metadata exists
+    const meta = page.meta;
     assert(
       `/${page.slug} metadata exists`,
-      Boolean(page.meta && page.meta.title && page.meta.description),
+      Boolean(meta && meta.title && meta.description),
       `Title and description defined for /${page.slug}`
     );
+    if (!meta) return;
 
     // Uniqueness
     assert(
       `/${page.slug} has unique title`,
-      !titles.has(page.meta.title as string),
-      `Title: "${page.meta.title}"`
+      !titles.has(meta.title as string),
+      `Title: "${meta.title}"`
     );
-    titles.add(page.meta.title as string);
+    titles.add(meta.title as string);
 
     assert(
       `/${page.slug} has unique description`,
-      !descriptions.has(page.meta.description as string),
-      `Description: "${(page.meta.description as string).slice(0, 70)}..."`
+      !descriptions.has(meta.description as string),
+      `Description: "${(meta.description as string).slice(0, 70)}..."`
     );
-    descriptions.add(page.meta.description as string);
+    descriptions.add(meta.description as string);
 
     // Canonical format
     const expectedCanonical = `${CANONICAL_BASE}/${page.slug}`;
-    const actualCanonical = (page.meta.alternates as any)?.canonical;
+    const actualCanonical = (meta.alternates as any)?.canonical;
     assert(
       `/${page.slug} canonical URL`,
       actualCanonical === expectedCanonical,
@@ -83,8 +127,8 @@ async function runTrustLegalAudit() {
 
     // No accidental noindex
     const isNoindex =
-      (page.meta as any)?.robots?.index === false ||
-      (page.meta as any)?.robots === 'noindex';
+      (meta as any)?.robots?.index === false ||
+      (meta as any)?.robots === 'noindex';
     assert(
       `/${page.slug} is indexable (no accidental noindex)`,
       !isNoindex,
@@ -92,15 +136,17 @@ async function runTrustLegalAudit() {
     );
   });
 
-  // Verify legacy routes re-export canonical metadata
+  // Verify legacy routes re-export canonical metadata without importing page bundles.
+  const legacyPrivacySource = fs.readFileSync(path.join(__dirname, '..', 'src/app/privacy/page.tsx'), 'utf8');
+  const legacyTermsSource = fs.readFileSync(path.join(__dirname, '..', 'src/app/terms/page.tsx'), 'utf8');
   assert(
     '/privacy re-exports canonical metadata',
-    Boolean(legacyPrivacyMeta && (legacyPrivacyMeta.alternates as any)?.canonical === `${CANONICAL_BASE}/privacy-policy`),
+    legacyPrivacySource.includes("export { metadata } from '../privacy-policy/page';"),
     'Legacy /privacy route points to canonical /privacy-policy'
   );
   assert(
     '/terms re-exports canonical metadata',
-    Boolean(legacyTermsMeta && (legacyTermsMeta.alternates as any)?.canonical === `${CANONICAL_BASE}/terms-of-service`),
+    legacyTermsSource.includes("export { metadata } from '../terms-of-service/page';"),
     'Legacy /terms route points to canonical /terms-of-service'
   );
 
@@ -261,9 +307,9 @@ async function runTrustLegalAudit() {
   const privacyPath = path.join(__dirname, '..', 'src', 'app', 'privacy-policy', 'page.tsx');
   const privacyContent = fs.readFileSync(privacyPath, 'utf8');
   assert(
-    'Privacy Policy contains current updated date "November 24, 2026"',
-    privacyContent.includes('November 24, 2026') ||
-      (privacyContent.includes('lastUpdated') && privacyContent.includes("'November 24, 2026'")),
+    'Privacy Policy contains current updated date "December 20, 2026"',
+    privacyContent.includes('December 20, 2026') ||
+      (privacyContent.includes('lastUpdated') && privacyContent.includes("'December 20, 2026'")),
     'Privacy policy date verified at top of page'
   );
 
@@ -271,10 +317,77 @@ async function runTrustLegalAudit() {
   const termsPath = path.join(__dirname, '..', 'src', 'app', 'terms-of-service', 'page.tsx');
   const termsContent = fs.readFileSync(termsPath, 'utf8');
   assert(
-    'Terms of Service contains current updated date "November 24, 2026"',
-    termsContent.includes('November 24, 2026') ||
-      (termsContent.includes('lastUpdated') && termsContent.includes("'November 24, 2026'")),
+    'Terms of Service contains current updated date "December 20, 2026"',
+    termsContent.includes('December 20, 2026') ||
+      (termsContent.includes('lastUpdated') && termsContent.includes("'December 20, 2026'")),
     'Terms date verified at top of page'
+  );
+
+  const refundPath = path.join(__dirname, '..', 'src', 'app', 'refund-policy', 'page.tsx');
+  const refundContent = fs.readFileSync(refundPath, 'utf8');
+
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
+
+  assert(
+    'Privacy policy distinguishes browser-local workflows from network services',
+    privacyContent.includes('Browser-Local Processing for Supported Workflows') &&
+      privacyContent.includes('daily-usage accounting') &&
+      privacyContent.includes('consented advertising') &&
+      !privacyContent.includes('Zero Document Uploads to Cloud Servers'),
+    'The policy explains local document processing without claiming the whole site is offline'
+  );
+  assert(
+    'Privacy policy describes current public tool catalogue without stale 34-tool count',
+    privacyContent.includes('public PDF and document tool pages') &&
+      !/all 34 tools|33 of 34 Tools/i.test(privacyContent),
+    `Privacy taxonomy is count-neutral for ${publicToolCount} current public tools`
+  );
+  assert(
+    'Terms of Service explains current public tools and per-tool free limits',
+    termsContent.includes('public PDF and document tool routes') &&
+      termsContent.includes('daily run allowance for each tool') &&
+      !termsContent.includes('suite of 34 browser-executed PDF utilities'),
+    'Terms align with the current tool directory and free-tier access rules'
+  );
+  assert(
+    'Refund policy explains free-tier allowances rather than unlimited access',
+    refundContent.includes('free, ad-supported tier') &&
+      refundContent.includes('daily run allowance') &&
+      !refundContent.includes('All 34 standard document tools') &&
+      !refundContent.includes('completely free to use'),
+    'Refund policy describes free use within each tool allowance'
+  );
+  assert(
+    'How It Works explains current catalogue, limits, and textbook splitter intent',
+    howItWorksContent.includes('publicToolCount') &&
+      howItWorksContent.includes('/guides/split-textbook-pdf-into-chapters') &&
+      !howItWorksContent.includes('files never touch the internet') &&
+      !howItWorksContent.includes('unlimited parts'),
+    'Workflow guide uses current counts and realistic browser/network boundaries'
+  );
+
+  const securityPagePath = path.join(__dirname, '..', 'src', 'app', 'security', 'page.tsx');
+  const securityPageContent = fs.readFileSync(securityPagePath, 'utf8');
+  assert(
+    'Security page uses dynamic public tool count and current privacy boundary',
+    securityPageContent.includes('publicToolCount') &&
+      securityPageContent.includes('daily-usage accounting') &&
+      securityPageContent.includes('/guides') &&
+      !securityPageContent.includes('Explore All 34 PDF Tools') &&
+      !securityPageContent.includes('Your documents are never uploaded to remote servers for processing.'),
+    'Security page aligns with the current tool registry and separates local processing from network services'
+  );
+
+  const subprocessorsPath = path.join(__dirname, '..', 'src', 'app', 'subprocessors', 'page.tsx');
+  const subprocessorsContent = fs.readFileSync(subprocessorsPath, 'utf8');
+  assert(
+    'Subprocessor directory matches current service boundaries',
+    subprocessorsContent.includes('Hosted generative AI inference is disabled') &&
+      subprocessorsContent.includes('daily-usage accounting') &&
+      !subprocessorsContent.includes('all 34 PDF utilities') &&
+      !subprocessorsContent.includes('When remote AI assistance is enabled') &&
+      !subprocessorsContent.includes('TRON Grid'),
+    'Subprocessor disclosures exclude stale 34-tool, enabled-hosted-AI, and disabled TRON claims'
   );
 
   // Verify OCR and external resource disclosures across /about, /privacy-policy, /security
@@ -353,13 +466,19 @@ async function runTrustLegalAudit() {
   // --------------------------------------------------
   console.log('\n--- 6. SITEMAP & ROBOTS TRUST PAGES INTEGRATION ---');
 
+  const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  const previousVercelEnv = process.env.VERCEL_ENV;
+  const previousVercelBranch = process.env.VERCEL_GIT_COMMIT_REF;
+  process.env.DOCUNEXA_PUBLIC_BETA_MODE = 'false';
+  process.env.VERCEL_ENV = 'production';
+  process.env.VERCEL_GIT_COMMIT_REF = 'main';
   const sitemapItems = sitemap();
   const sitemapUrls = new Set(sitemapItems.map((item) => item.url));
 
   assert(
     'Sitemap includes all core, legal, and tool URLs',
     sitemapItems.length >= 42,
-    `Current sitemap count: ${sitemapItems.length} (core + international legal center + 34 tools)`
+    `Current sitemap count: ${sitemapItems.length} (core, legal, guide, and public tool URLs)`
   );
 
   trustPages.forEach((p) => {
@@ -384,6 +503,12 @@ async function runTrustLegalAudit() {
   );
 
   const robotsData = robots();
+  if (previousBetaMode === undefined) delete process.env.DOCUNEXA_PUBLIC_BETA_MODE;
+  else process.env.DOCUNEXA_PUBLIC_BETA_MODE = previousBetaMode;
+  if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = previousVercelEnv;
+  if (previousVercelBranch === undefined) delete process.env.VERCEL_GIT_COMMIT_REF;
+  else process.env.VERCEL_GIT_COMMIT_REF = previousVercelBranch;
   const rule = Array.isArray(robotsData.rules) ? robotsData.rules[0] : robotsData.rules;
   const allowList = Array.isArray(rule?.allow) ? rule.allow : [rule?.allow];
   assert(

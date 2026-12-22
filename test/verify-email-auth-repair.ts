@@ -25,7 +25,7 @@ import { requestPasswordReset, verifyRecoveryCode } from '../src/lib/auth/passwo
 
 async function runVerification() {
   console.log('\n======================================================');
-  console.log(' DOCUNEXA — EMAIL AUTHENTICATION REPAIR VERIFICATION ');
+  console.log(' DOCUNEXA — EMAIL CODE VERIFICATION REPAIR ');
   console.log('======================================================\n');
 
   let passed = 0;
@@ -35,7 +35,7 @@ async function runVerification() {
   }
 
   // 1. Resend confirmation callback origin validation
-  console.log('--- 1. CONFIRMATION RESEND CALLBACK VALIDATION ---');
+  console.log('--- 1. VERIFICATION-CODE RESEND REQUEST SAFETY ---');
 
   // Test with malicious origin header: should not crash and should reject/ignore untrusted origin
   const untrustedReq = new Request('http://localhost:3000/api/auth/resend-confirmation', {
@@ -50,7 +50,7 @@ async function runVerification() {
   const resUntrusted = await resendConfirmPost(untrustedReq);
   const dataUntrusted = await resUntrusted.json();
   assert(resUntrusted.status === 200 || resUntrusted.status === 429 || resUntrusted.status === 503, 'Resend handled safely without crashing');
-  pass('Untrusted Origin header does not hijack email redirect URL or cause unhandled exceptions');
+  pass('Untrusted Origin header does not change the code-delivery flow or cause unhandled exceptions');
 
   // Test invalid email rejection
   const invalidEmailReq = new Request('http://localhost:3000/api/auth/resend-confirmation', {
@@ -60,7 +60,7 @@ async function runVerification() {
   });
   const resInvalid = await resendConfirmPost(invalidEmailReq);
   assert(resInvalid.status === 400, 'Invalid email returns HTTP 400');
-  pass('Confirmation resend strictly validates email address format');
+  pass('Verification-code resend strictly validates email address format');
 
   // 2. Password reset email handling and enumeration resistance
   console.log('\n--- 2. PASSWORD RESET FAIL-CLOSED & ENUMERATION RESISTANCE ---');

@@ -7,7 +7,7 @@ import { Lock, ShieldCheck, Cpu, Key, AlertTriangle, CheckCircle2, Server, EyeOf
 export const metadata: Metadata = {
   title: 'Security & Vulnerability Disclosure — DocuNexa',
   description:
-    'DocuNexa Security Architecture, Responsible Vulnerability Disclosure Policy, Safe Harbor terms for ethical security researchers, and incident response procedures.',
+    'DocuNexa security architecture, vulnerability disclosure, researcher safe-harbor terms, and incident response procedures.',
   alternates: {
     canonical: 'https://docunexa.pro.et/security-policy',
   },
@@ -72,7 +72,7 @@ export default function SecurityPolicyPage() {
           </ul>
 
           <div className="pt-2 border-t border-border space-y-2">
-            <h4 className="font-bold text-ink">Document Isolation &amp; Data Flow Classification</h4>
+            <h3 className="font-bold text-ink">Document Isolation &amp; Data Flow Classification</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
               <div className="p-3 rounded-md bg-paper border border-border/60 space-y-1">
                 <span className="font-bold text-emerald-600 dark:text-emerald-400 block">Category A: Pure Local Tools (33 of 34)</span>

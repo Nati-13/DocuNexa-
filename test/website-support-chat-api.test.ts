@@ -27,10 +27,13 @@ import {
 import { validateSupportTicketInput, persistSupportTicket } from '../src/lib/support';
 import {
   setMockAdminSupabaseClient,
+  setMockServerSupabaseClient,
   createMockAdminSupabaseClient,
 } from '../src/lib/supabase/server';
 import { AiGateway } from '../src/lib/ai/gateway';
+import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
+import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
 console.log('================================================================');
 console.log('  DOCUNEXA 2.0 — PHASE 4: WEBSITE AI SUPPORT ACCEPTANCE TESTS   ');
@@ -66,10 +69,10 @@ async function runTests() {
     assert.ok(questions.includes('How can I contact human support?'));
   });
 
-  await test('Tool catalog retrieves 34 registered tools and excludes hidden tools', () => {
+  await test('Tool catalog retrieves all 43 public tools and excludes hidden tools', () => {
     const tools = getVerifiedToolsList();
-    // 34 registered tools minus hidden (e.g. redact-pdf isHidden: true)
-    assert.ok(tools.length >= 33 && tools.length <= 34);
+    // 44 registry entries include one hidden tool (redact-pdf).
+    assert.strictEqual(tools.length, 43);
     for (const tool of tools) {
       assert.ok(tool.name, 'Tool must have name');
       assert.ok(tool.slug, 'Tool must have slug');
@@ -105,7 +108,7 @@ async function runTests() {
     const prompt = buildSupportChatSystemPrompt();
     assert.ok(prompt.includes('STRICT BEHAVIORAL INVARIANTS'));
     assert.ok(prompt.includes('PRICING & BILLING RESTRICTIONS'));
-    assert.ok(prompt.includes('Core PDF tools are completely free'));
+    assert.ok(prompt.includes('DocuNexa has a Free tier'));
     assert.ok(prompt.includes('/pricing'));
     assert.ok(prompt.includes('WebAssembly'));
     assert.ok(prompt.includes('<user_inquiry>'));
@@ -239,6 +242,287 @@ async function runTests() {
     assert.strictEqual(data.error, 'HISTORY_TOO_LONG');
   });
 
+  await test('OpenRouter free route accepts zero-cost token pricing without weakening paid-provider validation', () => {
+    const freeProvider = new SecondaryProviderAdapter({
+      enabled: true,
+      apiKey: 'test-openrouter-api-key',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'openrouter/free',
+      inputPricePerMillion: 0,
+      outputPricePerMillion: 0,
+      allowZeroPricing: true,
+    });
+    assert.strictEqual(freeProvider.isConfigured(), true);
+    assert.deepStrictEqual(freeProvider.getPricing(), { inputPricePerM: 0, outputPricePerM: 0 });
+    assert.strictEqual(freeProvider.calculateCost(1200, 400), 0);
+
+    const nonFreeAdapter = new SecondaryProviderAdapter({
+      enabled: true,
+      apiKey: 'test-openrouter-api-key',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'openrouter/free',
+      inputPricePerMillion: 0,
+      outputPricePerMillion: 0,
+    });
+    assert.throws(() => nonFreeAdapter.getPricing());
+  });
+
+  // --- 2B. WEBSITE SUPPORT PROVIDER & OFFLINE FALLBACK CONTRACT ---
+  console.log('\n--- 2B. WEBSITE SUPPORT PROVIDER & OFFLINE FALLBACK CONTRACT ---');
+
+  await test('Enabled support API returns a safe fallback contract when no provider credentials/pricing are configured', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.81' },
+        body: JSON.stringify({ message: 'How do I split a PDF?', language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+
+      assert.strictEqual(res.status, 503);
+      assert.strictEqual(data.success, false);
+      assert.strictEqual(data.error, 'AI_SUPPORT_API_NOT_CONFIGURED');
+      assert.ok(data.fallback.humanSupportUrl === '/support');
+      assert.ok(data.fallback.toolsCatalogUrl === '/tools');
+      assert.doesNotMatch(JSON.stringify(data), /api[_-]?key|secret|password/i);
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Public visitor support never calls the NVIDIA API Catalog trial endpoint, even with configured credentials and positive prices', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const previousFetch = globalThis.fetch;
+    let outboundCalls = 0;
+
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.VERCEL_ENV = 'preview';
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+      process.env.WEBSITE_SUPPORT_API_KEY = 'synthetic-nvidia-support-key';
+      process.env.WEBSITE_SUPPORT_API_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+      process.env.WEBSITE_SUPPORT_API_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+      process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION = '1';
+      process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION = '1';
+
+      globalThis.fetch = (async () => {
+        outboundCalls += 1;
+        return new Response('{}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.86' },
+        body: JSON.stringify({ message: 'How do I split a PDF?', language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+
+      assert.strictEqual(res.status, 503);
+      assert.strictEqual(data.success, false);
+      assert.strictEqual(data.error, 'AI_SUPPORT_API_NOT_CONFIGURED');
+      assert.strictEqual(outboundCalls, 0, 'Public support must never send requests to the NVIDIA trial endpoint.');
+      assert.ok(data.fallback.humanSupportUrl === '/support');
+    } finally {
+      globalThis.fetch = previousFetch;
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Account/payment and non-English inquiries stay on verified offline support without provider access', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+
+      const paymentReq = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.82' },
+        body: JSON.stringify({ message: 'I have a payment problem with my account.', language: 'en' }),
+      });
+      const paymentRes = await supportChatRoute(paymentReq);
+      const paymentData = await paymentRes.json();
+      assert.strictEqual(paymentRes.status, 200);
+      assert.strictEqual(paymentData.success, true);
+      assert.strictEqual(paymentData.source, 'verified_knowledge_base');
+      assert.strictEqual(paymentData.suggestsHumanHandoff, true);
+      assert.match(paymentData.reply, /open a ticket at \/support/i);
+
+      const languageReq = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.83' },
+        body: JSON.stringify({ message: 'Please help me with this tool.', language: 'am' }),
+      });
+      const languageRes = await supportChatRoute(languageReq);
+      const languageData = await languageRes.json();
+      assert.strictEqual(languageRes.status, 200);
+      assert.strictEqual(languageData.success, true);
+      assert.strictEqual(languageData.source, 'verified_knowledge_base');
+      assert.strictEqual(languageData.suggestsHumanHandoff, true);
+      assert.match(languageData.reply, /currently available in English/i);
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Support provider receives only the verified knowledge-base answer, never the raw visitor message', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+      'AI_MONTHLY_SPEND_LIMIT_USD',
+      'AI_DAILY_TOKEN_LIMIT_FREE',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const previousFetch = globalThis.fetch;
+    const ledger = AiUsageLedger.getInstance();
+    let outboundMessages: Array<{ role: string; content: string }> = [];
+    let providerCallCount = 0;
+
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+      process.env.WEBSITE_SUPPORT_API_KEY = 'test-website-support-key';
+      process.env.WEBSITE_SUPPORT_API_BASE_URL = 'http://127.0.0.1:7888/v1';
+      process.env.WEBSITE_SUPPORT_API_MODEL = 'test-support-model';
+      process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION = '1';
+      process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION = '1';
+      process.env.AI_MONTHLY_SPEND_LIMIT_USD = '1000';
+      process.env.AI_DAILY_TOKEN_LIMIT_FREE = '50000';
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
+
+      setMockServerSupabaseClient({
+        auth: {
+          getUser: async () => ({ data: { user: null }, error: null }),
+        },
+      });
+
+      globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        providerCallCount += 1;
+        const body = JSON.parse(String(init?.body || '{}'));
+        outboundMessages = Array.isArray(body.messages) ? body.messages : [];
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: 'Use the verified /tools/split-pdf workflow.' } }],
+          usage: { prompt_tokens: 120, completion_tokens: 12, total_tokens: 132 },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const rawVisitorMessage = 'Can you help me split a PDF? RAW_PRIVATE_MESSAGE_SENTINEL';
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.84' },
+        body: JSON.stringify({ message: rawVisitorMessage, language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+      const serializedOutbound = JSON.stringify(outboundMessages);
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(data.success, true);
+      assert.strictEqual(providerCallCount, 1);
+      assert.ok(outboundMessages.some((item) =>
+        item.role === 'user' &&
+        item.content === 'Rewrite the verified retrieved support answer clearly without adding any new information.'
+      ));
+      assert.doesNotMatch(serializedOutbound, /RAW_PRIVATE_MESSAGE_SENTINEL/);
+      assert.doesNotMatch(serializedOutbound, /Can you help me split a PDF/i);
+      assert.match(serializedOutbound, /\/tools\/split-pdf/);
+    } finally {
+      globalThis.fetch = previousFetch;
+      setMockServerSupabaseClient(null);
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   // --- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---
   console.log('\n--- 3. FEATURE FLAGS, KILL SWITCHES & FAIL-CLOSED SAFETY ---');
 
@@ -259,20 +543,31 @@ async function runTests() {
     assert.ok(data.fallback.humanSupportUrl);
   });
 
-  await test('Fail-closed: Returns HTTP 503 when DOCUNEXA_AI_ENABLED is false even if website flag is true', async () => {
-    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+  await test('Website support API remains independent of the global document-AI gateway flags', () => {
+    const previousVercelEnv = process.env.VERCEL_ENV;
+    const previousAiFlag = process.env.DOCUNEXA_AI_ENABLED;
+    const previousGlobalKill = process.env.DOCUNEXA_KILL_SWITCH_AI;
+    const previousSupportKill = process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
+    const previousSupportFlag = process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    delete process.env.VERCEL_ENV;
     process.env.DOCUNEXA_AI_ENABLED = 'false';
+    process.env.DOCUNEXA_KILL_SWITCH_AI = 'true';
+    delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
 
-    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+    assert.strictEqual(isAiEnabled(), false);
+    assert.strictEqual(isWebsiteAiSupportEnabled(), true);
 
-    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
-      method: 'POST',
-      body: JSON.stringify({ message: 'How do I split a PDF?' }),
-    });
-    const res = await supportChatRoute(req);
-    const data = await res.json();
-    assert.strictEqual(res.status, 503);
-    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
+    if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousVercelEnv;
+    if (previousAiFlag === undefined) delete process.env.DOCUNEXA_AI_ENABLED;
+    else process.env.DOCUNEXA_AI_ENABLED = previousAiFlag;
+    if (previousGlobalKill === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    else process.env.DOCUNEXA_KILL_SWITCH_AI = previousGlobalKill;
+    if (previousSupportKill === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
+    else process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT = previousSupportKill;
+    if (previousSupportFlag === undefined) delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    else process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = previousSupportFlag;
   });
 
   await test('Emergency Kill Switch DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT immediately overrides enablement', async () => {
@@ -295,25 +590,37 @@ async function runTests() {
     delete process.env.DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT;
   });
 
-  await test('Emergency Kill Switch DOCUNEXA_KILL_SWITCH_AI immediately overrides website AI support', async () => {
-    process.env.DOCUNEXA_AI_ENABLED = 'true';
+  await test('Website support API is hard-disabled in Vercel Production', () => {
+    const previousVercelEnv = process.env.VERCEL_ENV;
+    const previousSupportFlag = process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    process.env.VERCEL_ENV = 'production';
     process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+    if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousVercelEnv;
+    if (previousSupportFlag === undefined) delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    else process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = previousSupportFlag;
+  });
+
+  await test('Global document-AI emergency kill switch does not enable or disable the separate website-support API', () => {
+    const previousVercelEnv = process.env.VERCEL_ENV;
+    const previousGlobalKill = process.env.DOCUNEXA_KILL_SWITCH_AI;
+    const previousSupportFlag = process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    delete process.env.VERCEL_ENV;
     process.env.DOCUNEXA_KILL_SWITCH_AI = 'true';
+    process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
 
     assert.strictEqual(isAiEnabled(), false);
-    assert.strictEqual(isWebsiteAiSupportEnabled(), false);
+    assert.strictEqual(isWebsiteAiSupportEnabled(), true);
 
-    const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
-      method: 'POST',
-      body: JSON.stringify({ message: 'How do I split a PDF?' }),
-    });
-    const res = await supportChatRoute(req);
-    const data = await res.json();
-    assert.strictEqual(res.status, 503);
-    assert.strictEqual(data.error, 'AI_SUPPORT_UNAVAILABLE');
-
-    delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousVercelEnv;
+    if (previousGlobalKill === undefined) delete process.env.DOCUNEXA_KILL_SWITCH_AI;
+    else process.env.DOCUNEXA_KILL_SWITCH_AI = previousGlobalKill;
+    if (previousSupportFlag === undefined) delete process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED;
+    else process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = previousSupportFlag;
   });
+
 
   // --- 4. HUMAN SUPPORT TICKET HANDOFF INTEGRATION ---
   console.log('\n--- 4. HUMAN SUPPORT TICKET HANDOFF INTEGRATION ---');
