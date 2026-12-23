@@ -215,6 +215,7 @@ export async function performPdfOcr(
   // pdf-lib does not provide a default page font. Embed Helvetica explicitly so
   // text-layer drawing cannot silently fail inside the per-word error handler.
   const searchableFont = await searchablePdfDoc.embedFont(StandardFonts.Helvetica);
+  let ethiopicFont: Awaited<ReturnType<typeof searchablePdfDoc.embedFont>> | null = null;
   let totalCharsRecognized = 0;
   let fullTranscript = '';
   let hasEthiopicCharacters = false;
@@ -250,6 +251,7 @@ export async function performPdfOcr(
         canvasContext: ctx,
         viewport,
         background: 'rgb(255, 255, 255)',
+        intent: 'print',
       }).promise;
 
       // Perform character recognition with word bounding boxes
@@ -258,9 +260,21 @@ export async function performPdfOcr(
       fullTranscript += `\n--- Page ${p} ---\n` + pageText;
       totalCharsRecognized += pageText.trim().length;
 
-      if (/[\u1200-\u137F]/.test(pageText)) {
+      const hasPageEthiopic = /[\u1200-\u137F]/.test(pageText);
+      if (hasPageEthiopic) {
         hasEthiopicCharacters = true;
+        if (!ethiopicFont) {
+          const fontkit = (await import('@pdf-lib/fontkit')).default;
+          searchablePdfDoc.registerFontkit(fontkit as any);
+          const fontOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+          const fontRes = await fetch(fontOrigin + '/fonts/NotoSansEthiopic-Regular.ttf');
+          if (!fontRes.ok) {
+            throw new Error('Failed to load Ethiopic search-layer font.');
+          }
+          ethiopicFont = await searchablePdfDoc.embedFont(await fontRes.arrayBuffer());
+        }
       }
+      const pageFont = hasPageEthiopic && ethiopicFont ? ethiopicFont : searchableFont;
 
       // Add page to searchable PDF with standard 1.0 visual size.
       const standardViewport = pdfPage.getViewport({ scale: 1.0 });
@@ -295,7 +309,14 @@ export async function performPdfOcr(
       // metadata is absent. The visible raster remains unchanged.
       const searchablePageText = pageText
         .split(/\r?\n/)
-        .map((line) => line.replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim())
+        .map((line) =>
+          (hasPageEthiopic && ethiopicFont
+            ? line.replace(/[^\x20-\x7E\u1200-\u137F]/g, ' ')
+            : line.replace(/[^\x20-\x7E]/g, ' ')
+          )
+            .replace(/\s+/g, ' ')
+            .trim()
+        )
         .filter(Boolean);
       const maxTextWidth = Math.max(1, standardViewport.width - 8);
       const invisibleFontSize = 1;
@@ -307,7 +328,7 @@ export async function performPdfOcr(
         let currentLine = '';
         for (const word of sourceLine.split(' ').filter(Boolean)) {
           const candidate = currentLine ? currentLine + ' ' + word : word;
-          if (currentLine && searchableFont.widthOfTextAtSize(candidate, invisibleFontSize) > maxTextWidth) {
+          if (currentLine && pageFont.widthOfTextAtSize(candidate, invisibleFontSize) > maxTextWidth) {
             textLines.push(currentLine);
             currentLine = word;
           } else {
@@ -324,7 +345,7 @@ export async function performPdfOcr(
           x: 4,
           y,
           size: invisibleFontSize,
-          font: searchableFont,
+          font: pageFont,
           opacity: 0.001,
           color: rgb(0, 0, 0),
         });
