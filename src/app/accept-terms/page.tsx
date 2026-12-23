@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: 'Accept Updated Terms & Privacy Policy | DocuNexa',
+  title: 'Accept Updated Terms & Privacy Policy',
   description: 'Review and accept DocuNexa updated international terms of service and privacy policy to continue.',
   alternates: { canonical: 'https://docunexa.pro.et/accept-terms' },
   robots: {

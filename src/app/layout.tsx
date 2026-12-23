@@ -145,10 +145,11 @@ export default async function RootLayout({
         url: 'https://docunexa.pro.et/',
         logo: {
           '@type': 'ImageObject',
-          url: 'https://docunexa.pro.et/images/docunexa-business-logo.svg',
-          width: 1024,
-          height: 1024,
+          url: 'https://docunexa.pro.et/images/docunexa-brandmark.png',
+          width: 512,
+          height: 512,
         },
+        sameAs: ['https://t.me/docunexa_bot'],
       },
     ],
   };

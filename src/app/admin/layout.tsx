@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: 'Admin Control Center | DocuNexa',
+  title: 'Admin Control Center',
   description: 'Private administrative management for DocuNexa.',
   alternates: { canonical: 'https://docunexa.pro.et/admin' },
   robots: {

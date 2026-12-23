@@ -329,9 +329,9 @@ async function runSeoInventoryAudit() {
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 68 Public URLs',
-    sitemapItems.length === 68,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 user manual + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly 69 Public URLs',
+    sitemapItems.length === 69,
+    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 faq + 1 user manual + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
   );
 
   assert(

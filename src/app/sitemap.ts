@@ -28,6 +28,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: `${CANONICAL_BASE}/faq`,
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.8,
+    },
+    {
       url: `${CANONICAL_BASE}/manual`,
       lastModified: new Date('2026-12-21T00:00:00.000Z'),
       changeFrequency: 'monthly',

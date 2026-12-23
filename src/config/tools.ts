@@ -632,7 +632,11 @@ export function getToolBySlug(slug: string): ToolItem | undefined {
 }
 
 export function getPublicTools(): ToolItem[] {
-  return ALL_TOOLS.filter((t) => !t.isHidden);
+  return ALL_TOOLS.filter((t) => !t.isHidden && t.status !== 'hidden');
+}
+
+export function getPublicToolCount(): number {
+  return getPublicTools().length;
 }
 
 export function getToolsByCategory(cat: ToolCategory, includeHidden = false): ToolItem[] {
