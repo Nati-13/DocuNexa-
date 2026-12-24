@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { ArrowLeft, FileQuestion } from 'lucide-react';
 import type { Metadata } from 'next';
+import { getPublicToolCount } from '@/config/tools';
 
 export const metadata: Metadata = {
-  title: 'Page Not Found | DocuNexa',
+  title: 'Page Not Found',
   description: 'The requested tool or page does not exist in DocuNexa.',
   robots: {
     index: false,
@@ -30,7 +31,7 @@ export default function NotFound() {
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg text-sm font-semibold shadow-subtle transition-colors"
           >
             <ArrowLeft size={16} />
-            <span>Browse All 34 Tools</span>
+            <span>Browse All {getPublicToolCount()} Tools</span>
           </Link>
         </div>
       </div>

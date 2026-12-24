@@ -4,7 +4,7 @@ import { ForgotPasswordForm } from './ForgotPasswordForm';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Forgot Password | DocuNexa',
+  title: 'Forgot Password',
   description: 'Recover your DocuNexa account password using a secure 6-character recovery code.',
   alternates: { canonical: 'https://docunexa.pro.et/forgot-password' },
   robots: {

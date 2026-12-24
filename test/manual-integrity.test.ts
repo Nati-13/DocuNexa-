@@ -89,7 +89,7 @@ async function run() {
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
-  assert.equal(sitemapUrls.length, 68, 'Production sitemap includes the new manual URL');
+  assert.equal(sitemapUrls.length, 69, 'Production sitemap includes the new manual and faq URLs');
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
   const manualClient = readFileSync('src/app/manual/ManualClient.tsx', 'utf8');
