@@ -69,6 +69,11 @@ function run() {
     'llms-full.txt must not link FAQ to homepage',
   );
 
+  console.log('7. Testing homepage links to /faq...');
+  const homeSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
+  assert.match(homeSrc, /href="\/faq"/, 'Homepage must link to /faq');
+  assert.match(homeSrc, /Read all FAQs/, 'Homepage must display Read all FAQs link');
+
   console.log('✅ All seo-brand-discovery checks passed!');
 }
 
