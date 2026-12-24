@@ -1,6 +1,7 @@
 import React from 'react';
 import { ToolItem } from '@/types';
 import { getToolSeoData } from '@/config/seoInventory';
+import { getToolVersion } from '@/config/toolVersions';
 import Link from 'next/link';
 import { 
   CheckCircle2, 
@@ -64,9 +65,14 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ tool }) => {
 
       {/* 1. What the Tool Does & Overview */}
       <div className="space-y-4 max-w-4xl">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-semibold">
-          <Layers size={14} />
-          <span>Documentation & Specifications</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-semibold">
+            <Layers size={14} />
+            <span>Documentation & Specifications</span>
+          </div>
+          <span className="inline-flex items-center px-3 py-1 rounded-full border border-border bg-surface text-xs font-semibold text-muted">
+            Version {getToolVersion(tool.slug)}
+          </span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           What {tool.name} Does
