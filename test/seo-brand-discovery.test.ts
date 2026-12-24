@@ -51,6 +51,23 @@ function run() {
   assert.ok(fs.existsSync(path.join(ROOT, 'src/app/faq/page.tsx')));
   const sitemapSrc = fs.readFileSync(path.join(ROOT, 'src/app/sitemap.ts'), 'utf8');
   assert.match(sitemapSrc, /\/faq/, 'sitemap.ts must include /faq');
+  assert.match(
+    sitemapSrc,
+    /FAQ_LAST_MODIFIED\s*=\s*new Date\('2026-12-23T00:00:00\.000Z'\)/,
+    'sitemap.ts must use 2026-12-23T00:00:00.000Z for FAQ_LAST_MODIFIED',
+  );
+  const faqMatches = sitemapSrc.match(/`\$\{CANONICAL_BASE\}\/faq`/g) ?? [];
+  assert.equal(faqMatches.length, 1, '/faq must appear exactly once in sitemap.ts');
+
+  console.log('6. Testing llms.txt and llms-full.txt /faq links...');
+  const llmsTxtSrc = fs.readFileSync(path.join(ROOT, 'src/app/llms.txt/route.ts'), 'utf8');
+  assert.match(llmsTxtSrc, /https:\/\/docunexa\.pro\.et\/faq/, 'llms.txt must include /faq');
+  const llmsFullSrc = fs.readFileSync(path.join(ROOT, 'src/app/llms-full.txt/route.ts'), 'utf8');
+  assert.match(llmsFullSrc, /https:\/\/docunexa\.pro\.et\/faq/, 'llms-full.txt must link to /faq');
+  assert.ok(
+    !llmsFullSrc.includes('[Frequently asked questions](https://docunexa.pro.et/)'),
+    'llms-full.txt must not link FAQ to homepage',
+  );
 
   console.log('✅ All seo-brand-discovery checks passed!');
 }

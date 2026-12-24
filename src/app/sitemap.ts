@@ -8,6 +8,7 @@ const CANONICAL_BASE = 'https://docunexa.pro.et';
 const RELEASE_DATE = new Date('2026-12-04T00:00:00.000Z');
 const HOMEPAGE_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
 const TOOL_CONTENT_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
+const FAQ_LAST_MODIFIED = new Date('2026-12-23T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   if (isDocuNexaPublicBetaMode()) return [];
@@ -29,7 +30,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${CANONICAL_BASE}/faq`,
-      lastModified,
+      lastModified: FAQ_LAST_MODIFIED,
       changeFrequency: 'monthly',
       priority: 0.8,
     },
