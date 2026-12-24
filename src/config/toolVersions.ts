@@ -25,5 +25,5 @@ export function getToolVersion(slug: string): ToolVersion {
 }
 
 export function isToolVersion(value: string): value is ToolVersion {
-  return /^\\d+\\.\\d{2}\\.\\d{2}$/.test(value);
+  return /^\d+\.\d{2}\.\d{2}$/.test(value);
 }
