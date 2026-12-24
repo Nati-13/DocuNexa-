@@ -259,7 +259,7 @@ export function PdfMetadataEditorTool() {
         doc.setCreator(creator.trim()); doc.setProducer(producer.trim());
       }
       const bytes = await doc.save();
-      const verificationDoc = await PDFDocument.load(bytes);
+      const verificationDoc = await PDFDocument.load(bytes, { updateMetadata: false });
       const savedStandardFields = [
         verificationDoc.getTitle(),
         verificationDoc.getAuthor(),
@@ -272,7 +272,7 @@ export function PdfMetadataEditorTool() {
         throw new Error('The saved PDF still contains standard document information fields. No successful metadata-removal result was produced.');
       }
       if (!removeStandard) {
-        const expectedStandardFields = [title.trim(), author.trim(), subject.trim(), keywords.split(',').map((value) => value.trim()).filter(Boolean).join(', '), creator.trim(), producer.trim()];
+        const expectedStandardFields = [title.trim(), author.trim(), subject.trim(), keywords.split(',').map((value) => value.trim()).filter(Boolean).join(' '), creator.trim(), producer.trim()];
         const actualStandardFields = [
           verificationDoc.getTitle() || '',
           verificationDoc.getAuthor() || '',
