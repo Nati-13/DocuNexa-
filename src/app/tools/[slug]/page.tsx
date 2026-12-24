@@ -1031,9 +1031,11 @@ export default function UniversalToolPage() {
 
         // 17. EXCEL TO PDF
         case 'excel-to-pdf': {
-          setProgress(50);
+          setProgress(10);
           setProcessingStatus('Reconstructing spreadsheet tables into paginated PDF...');
-          const res = await convertExcelToPdf(primaryBuf, baseName);
+          const res = await convertExcelToPdf(primaryBuf, baseName, {
+            onProgress: (pct) => setProgress((prev) => Math.max(prev, pct)),
+          });
           setProgress(100);
           setResultFiles([
             {

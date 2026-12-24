@@ -18,7 +18,10 @@ export const DEFAULT_TOOL_VERSION: ToolVersion = '2.01.01';
  * change materially affects multiple tools.
  */
 export const TOOL_VERSION_OVERRIDES: Readonly<Partial<Record<string, ToolVersion>>> =
-  Object.freeze({});
+  Object.freeze({
+    'pdf-unit-cutter': '2.02.00',
+    'excel-to-pdf': '2.01.02',
+  });
 
 export function getToolVersion(slug: string): ToolVersion {
   return TOOL_VERSION_OVERRIDES[slug] ?? DEFAULT_TOOL_VERSION;
