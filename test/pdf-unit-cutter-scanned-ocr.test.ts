@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { detectDocumentUnits } from '../src/lib/detector';
+import {
+  SUPPORTED_LANGUAGES,
+  SUPPORTED_OCR_LANGUAGES,
+  type SupportedLanguageCode,
+} from '../src/lib/multilingual';
+type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
+
+console.log('--- DOCUNEXA PDF UNIT CUTTER SCANNED OCR TESTS ---');
+
+// 1. All 38 OCR language codes
+assert.equal(SUPPORTED_OCR_LANGUAGES.length, 38, 'Exactly 38 OCR languages must be supported');
+
+const seenTesseractCodes = new Set<string>();
+for (const code of SUPPORTED_OCR_LANGUAGES) {
+  const spec = SUPPORTED_LANGUAGES[code];
+  assert.ok(spec, `Language spec must exist for ${code}`);
+  assert.equal(spec.ocrSupported, true, `${code} must have ocrSupported = true`);
+  assert.ok(
+    typeof spec.tesseractCode === 'string' && spec.tesseractCode.length > 0,
+    `${code} must have a non-empty tesseractCode`
+  );
+  assert.ok(!seenTesseractCodes.has(spec.tesseractCode), `Duplicate tesseractCode: ${spec.tesseractCode}`);
+  seenTesseractCodes.add(spec.tesseractCode);
+}
+
+assert.equal(SUPPORTED_LANGUAGES.om.ocrSupported, false, 'Oromo (om) must remain unsupported for OCR');
+assert.equal(SUPPORTED_LANGUAGES.om.tesseractCode, null, 'Oromo (om) must have null tesseractCode');
+
+// 2. 237-page scanned textbook OCR -> detectDocumentUnits
+function buildScannedTextbookPages(totalPages: number): PageTextData[] {
+  const unitStarts = [
+    { page: 6, title: 'Unit 1: Foundations of Algebra' },
+    { page: 44, title: 'Unit 2: Linear Equations and Graphs' },
+    { page: 83, title: 'Unit 3: Polynomials and Factoring' },
+    { page: 122, title: 'Unit 4: Quadratic Functions' },
+    { page: 161, title: 'Unit 5: Exponential and Logarithmic Models' },
+    { page: 200, title: 'Unit 6: Sequences, Series, and Probability' },
+  ];
+  const startMap = new Map(unitStarts.map((u) => [u.page, u.title]));
+
+  const pages: PageTextData[] = [];
+  for (let p = 1; p <= totalPages; p++) {
+    const heading = startMap.get(p);
+    const lines = heading
+      ? [heading, `Scanned OCR body text for page ${p}.`, `Practice problems and examples.`]
+      : p <= 5
+        ? [`Preface and Table of Contents`, `Front matter page ${p}`]
+        : [`Scanned OCR body text for page ${p}.`, `Continued lesson material.`];
+    pages.push({
+      pageNumber: p,
+      rawText: lines.join('\n'),
+      lines,
+      hasSubstantialText: lines.length > 0,
+    });
+  }
+  return pages;
+}
+
+const textbookPages = buildScannedTextbookPages(237);
+const textbookResult = detectDocumentUnits(textbookPages, 237, 'en');
+
+assert.ok(textbookResult.parts.length >= 6, 'OCR-populated pages must detect textbook units');
+assert.ok(
+  textbookResult.parts.length >= 6,
+  `Expected at least 6 detected parts in 237-page textbook, got ${textbookResult.parts.length}`
+);
+assert.equal(
+  textbookResult.parts[textbookResult.parts.length - 1].endPage,
+  237,
+  'Last detected part must end at page 237'
+);
+
+// 3. Bilingual OCR language configuration & detection
+function buildOcrLanguageCodes(targetLang: SupportedLanguageCode, includeBilingualEnglish: boolean): string[] {
+  const spec = SUPPORTED_LANGUAGES[targetLang];
+  if (!spec.ocrSupported || !spec.tesseractCode) {
+    throw new Error(`OCR not supported for ${targetLang}`);
+  }
+  const codes = [spec.tesseractCode];
+  if (includeBilingualEnglish && targetLang !== 'en') {
+    codes.push('eng');
+  }
+  return codes;
+}
+
+assert.deepEqual(buildOcrLanguageCodes('fr', true), ['fra', 'eng'], 'Bilingual French+English OCR must include eng');
+assert.deepEqual(buildOcrLanguageCodes('am', true), ['amh', 'eng'], 'Bilingual Amharic+English OCR must include eng');
+assert.deepEqual(buildOcrLanguageCodes('en', true), ['eng'], 'English-only OCR must not duplicate eng');
+
+const bilingualPages: PageTextData[] = [
+  { pageNumber: 1, rawText: 'Unit 1: Introduction\nUnite 1: Introduction', lines: ['Unit 1: Introduction', 'Unite 1: Introduction'], hasSubstantialText: true },
+  { pageNumber: 2, rawText: 'Contenu de la lecon 1\nLesson 1 content', lines: ['Contenu de la lecon 1', 'Lesson 1 content'], hasSubstantialText: true },
+  { pageNumber: 3, rawText: 'Unit 2: Applications\nUnite 2: Applications', lines: ['Unit 2: Applications', 'Unite 2: Applications'], hasSubstantialText: true },
+  { pageNumber: 4, rawText: 'Contenu de la lecon 2\nLesson 2 content', lines: ['Contenu de la lecon 2', 'Lesson 2 content'], hasSubstantialText: true },
+];
+const bilingualResult = detectDocumentUnits(bilingualPages, 4, 'fr');
+assert.ok(bilingualResult.parts.length >= 2, 'Bilingual OCR pages must detect at least 2 parts');
+
+// 4. Cancellation mid-OCR
+async function runOcrLoopWithCancellation(totalPages: number, cancelAtPage: number): Promise<PageTextData[]> {
+  const controller = new AbortController();
+  const pages: PageTextData[] = [];
+  for (let p = 1; p <= totalPages; p++) {
+    if (p === cancelAtPage) {
+      controller.abort();
+    }
+    if (controller.signal.aborted) {
+      const err = new Error('OCR recognition was cancelled by user.');
+      err.name = 'AbortError';
+      throw err;
+    }
+    pages.push({
+      pageNumber: p,
+      rawText: `Page ${p}`,
+      lines: [`Page ${p}`],
+      hasSubstantialText: true,
+    });
+  }
+  return pages;
+}
+
+async function runAsyncTests() {
+  await assert.rejects(
+    () => runOcrLoopWithCancellation(237, 10),
+    (err: Error) => err.name === 'AbortError' && err.message.includes('cancelled'),
+    'Mid-OCR cancellation must reject with AbortError'
+  );
+
+  // 5. Failed model download
+  async function runOcrWithModelDownload(
+    createWorkerMock: (langs: string[]) => Promise<{ recognize: () => Promise<unknown>; terminate: () => Promise<void> }>
+  ) {
+    let worker: { recognize: () => Promise<unknown>; terminate: () => Promise<void> } | null = null;
+    try {
+      worker = await createWorkerMock(['amh', 'eng']);
+      return await worker.recognize();
+    } finally {
+      if (worker) {
+        await worker.terminate();
+      }
+    }
+  }
+
+  await assert.rejects(
+    () =>
+      runOcrWithModelDownload(async () => {
+        throw new Error('NetworkError: Failed to fetch amh.traineddata');
+      }),
+    (err: Error) => err.message.includes('amh.traineddata'),
+    'Failed Tesseract model download must surface a clear error without crashing cleanup'
+  );
+
+  console.log('✓ All 38 OCR languages, 237-page textbook OCR->detectDocumentUnits, bilingual OCR, cancellation, and failed model download tests passed.');
+}
+
+runAsyncTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

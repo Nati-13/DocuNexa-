@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, notFound } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -129,6 +129,7 @@ export default function UniversalToolPage() {
   const [fileBuffers, setFileBuffers] = useState<ArrayBuffer[]>([]);
   const [totalPages, setTotalPages] = useState<number>(0);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const excelAbortControllerRef = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<number>(0);
   const [processingStatus, setProcessingStatus] = useState<string>('');
   const [resultFiles, setResultFiles] = useState<ResultFileItem[] | null>(null);
@@ -1031,9 +1032,14 @@ export default function UniversalToolPage() {
 
         // 17. EXCEL TO PDF
         case 'excel-to-pdf': {
-          setProgress(50);
+          const controller = new AbortController();
+          excelAbortControllerRef.current = controller;
+          setProgress(10);
           setProcessingStatus('Reconstructing spreadsheet tables into paginated PDF...');
-          const res = await convertExcelToPdf(primaryBuf, baseName);
+          const res = await convertExcelToPdf(primaryBuf, baseName, {
+            onProgress: (pct) => setProgress((prev) => Math.max(prev, pct)),
+            signal: controller.signal,
+          });
           setProgress(100);
           setResultFiles([
             {
@@ -1220,9 +1226,14 @@ export default function UniversalToolPage() {
         }
       }
     } catch (err: any) {
-      console.error('Processing error:', err);
-      alert(`Operation failed: ${err.message || err}`);
+      if (err?.name === 'AbortError') {
+        setProcessingStatus('Conversion cancelled.');
+      } else {
+        console.error('Processing error:', err);
+        alert(`Operation failed: ${err.message || err}`);
+      }
     } finally {
+      excelAbortControllerRef.current = null;
       setIsProcessing(false);
     }
   };
@@ -2447,10 +2458,25 @@ export default function UniversalToolPage() {
 
             {/* Progress Display */}
             {isProcessing && (
-              <ProcessingProgress
-                progress={progress}
-                statusText={processingStatus || 'Analyzing document stream...'}
-              />
+              <div className="space-y-3">
+                <ProcessingProgress
+                  progress={progress}
+                  statusText={processingStatus || 'Analyzing document stream...'}
+                />
+                {tool.id === 'excel-to-pdf' && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        excelAbortControllerRef.current?.abort();
+                      }}
+                      className="px-4 py-2 text-sm font-medium rounded-md border border-border bg-surface text-ink hover:bg-muted/20 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* ----------------- RESULT VIEWS ----------------- */}

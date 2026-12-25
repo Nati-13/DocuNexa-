@@ -1,18 +1,25 @@
 /**
- * DocuNexa — 10-Language Support Engine for PDF Unit Cutter
+ * DocuNexa — Multilingual Support Engine for PDF Unit Cutter
  *
- * Supported Languages:
- * 1. English (en)
- * 2. Amharic / አማርኛ (am)
- * 3. Afaan Oromo (om)
- * 4. Tigrinya / ትግርኛ (ti)
- * 5. Arabic / العربية (ar)
- * 6. French / Français (fr)
- * 7. Spanish / Español (es)
- * 8. Swahili / Kiswahili (sw)
- * 9. Hindi / हिन्दी (hi)
- * 10. Simplified Chinese / 简体中文 (zh)
+ * Supports 38 verified Tesseract OCR languages plus Afaan Oromo (om) for
+ * searchable PDF text detection and manual splitting.
  */
+
+export type ScriptType =
+  | 'latin'
+  | 'ethiopic'
+  | 'arabic'
+  | 'devanagari'
+  | 'han'
+  | 'cyrillic'
+  | 'greek'
+  | 'hebrew'
+  | 'bengali'
+  | 'tamil'
+  | 'telugu'
+  | 'thai'
+  | 'hangul'
+  | 'japanese';
 
 export type SupportedLanguageCode =
   | 'en'
@@ -24,13 +31,42 @@ export type SupportedLanguageCode =
   | 'es'
   | 'sw'
   | 'hi'
-  | 'zh';
+  | 'zh'
+  | 'zh_tw'
+  | 'de'
+  | 'pt'
+  | 'it'
+  | 'nl'
+  | 'ru'
+  | 'uk'
+  | 'pl'
+  | 'cs'
+  | 'sk'
+  | 'sv'
+  | 'no'
+  | 'da'
+  | 'fi'
+  | 'tr'
+  | 'el'
+  | 'he'
+  | 'bn'
+  | 'ta'
+  | 'te'
+  | 'vi'
+  | 'th'
+  | 'ko'
+  | 'ja'
+  | 'fa'
+  | 'ur'
+  | 'id'
+  | 'af'
+  | 'mr';
 
 export interface LanguageSpec {
   code: SupportedLanguageCode;
   name: string;
   nativeName: string;
-  script: 'latin' | 'ethiopic' | 'arabic' | 'devanagari' | 'han';
+  script: ScriptType;
   tesseractCode: string | null; // Tesseract OCR language code (null if no official model exists)
   ocrSupported: boolean;
   ocrNotes?: string;
@@ -163,6 +199,354 @@ export const SUPPORTED_LANGUAGES: Record<SupportedLanguageCode, LanguageSpec> = 
     tocKeywords: ['目录', '目次', '内容'],
     sampleTitle: '第一单元 - 导论',
   },
+  zh_tw: {
+    code: 'zh_tw',
+    name: 'Traditional Chinese',
+    nativeName: '繁體中文',
+    script: 'han',
+    tesseractCode: 'chi_tra',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['單元', '章', '課', '部分', '章節'],
+    tocKeywords: ['目錄', '目次', '內容'],
+    sampleTitle: '第一單元 - 導論',
+  },
+  de: {
+    code: 'de',
+    name: 'German',
+    nativeName: 'Deutsch',
+    script: 'latin',
+    tesseractCode: 'deu',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['KAPITEL', 'EINHEIT', 'MODUL', 'LEKTION', 'TEIL'],
+    tocKeywords: ['INHALTSVERZEICHNIS', 'INHALT'],
+    sampleTitle: 'Kapitel 1 - Einführung',
+  },
+  pt: {
+    code: 'pt',
+    name: 'Portuguese',
+    nativeName: 'Português',
+    script: 'latin',
+    tesseractCode: 'por',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['CAPÍTULO', 'UNIDADE', 'MÓDULO', 'LIÇÃO', 'PARTE'],
+    tocKeywords: ['ÍNDICE', 'SUMÁRIO', 'CONTEÚDO'],
+    sampleTitle: 'Capítulo 1 - Introdução',
+  },
+  it: {
+    code: 'it',
+    name: 'Italian',
+    nativeName: 'Italiano',
+    script: 'latin',
+    tesseractCode: 'ita',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['CAPITOLO', 'UNITÀ', 'MODULO', 'LEZIONE', 'PARTE'],
+    tocKeywords: ['INDICE', 'SOMMARIO', 'CONTENUTI'],
+    sampleTitle: 'Capitolo 1 - Introduzione',
+  },
+  nl: {
+    code: 'nl',
+    name: 'Dutch',
+    nativeName: 'Nederlands',
+    script: 'latin',
+    tesseractCode: 'nld',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['HOOFDSTUK', 'EENHEID', 'MODULE', 'LES', 'DEEL'],
+    tocKeywords: ['INHOUDSOPGAVE', 'INHOUD'],
+    sampleTitle: 'Hoofdstuk 1 - Inleiding',
+  },
+  ru: {
+    code: 'ru',
+    name: 'Russian',
+    nativeName: 'Русский',
+    script: 'cyrillic',
+    tesseractCode: 'rus',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['ГЛАВА', 'РАЗДЕЛ', 'ЧАСТЬ', 'УРОК', 'МОДУЛЬ'],
+    tocKeywords: ['СОДЕРЖАНИЕ', 'ОГЛАВЛЕНИЕ'],
+    sampleTitle: 'Глава 1 - Введение',
+  },
+  uk: {
+    code: 'uk',
+    name: 'Ukrainian',
+    nativeName: 'Українська',
+    script: 'cyrillic',
+    tesseractCode: 'ukr',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['РОЗДІЛ', 'ГЛАВА', 'ЧАСТИНА', 'УРОК', 'МОДУЛЬ'],
+    tocKeywords: ['ЗМІСТ', 'ПЕРЕЛІК'],
+    sampleTitle: 'Розділ 1 - Вступ',
+  },
+  pl: {
+    code: 'pl',
+    name: 'Polish',
+    nativeName: 'Polski',
+    script: 'latin',
+    tesseractCode: 'pol',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['ROZDZIAŁ', 'JEDNOSTKA', 'MODUŁ', 'LEKCJA', 'CZĘŚĆ'],
+    tocKeywords: ['SPIS TREŚCI', 'TREŚĆ'],
+    sampleTitle: 'Rozdział 1 - Wstęp',
+  },
+  cs: {
+    code: 'cs',
+    name: 'Czech',
+    nativeName: 'Čeština',
+    script: 'latin',
+    tesseractCode: 'ces',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'LEKCE', 'ČÁST'],
+    tocKeywords: ['OBSAH', 'REJSTŘÍK'],
+    sampleTitle: 'Kapitola 1 - Úvod',
+  },
+  sk: {
+    code: 'sk',
+    name: 'Slovak',
+    nativeName: 'Slovenčina',
+    script: 'latin',
+    tesseractCode: 'slk',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'LEKCIA', 'ČASŤ'],
+    tocKeywords: ['OBSAH', 'REGISTER'],
+    sampleTitle: 'Kapitola 1 - Úvod',
+  },
+  sv: {
+    code: 'sv',
+    name: 'Swedish',
+    nativeName: 'Svenska',
+    script: 'latin',
+    tesseractCode: 'swe',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['KAPITEL', 'ENHET', 'MODUL', 'LEKTION', 'DEL'],
+    tocKeywords: ['INNEHÅLLSFÖRTECKNING', 'INNEHÅLL'],
+    sampleTitle: 'Kapitel 1 - Inledning',
+  },
+  no: {
+    code: 'no',
+    name: 'Norwegian',
+    nativeName: 'Norsk',
+    script: 'latin',
+    tesseractCode: 'nor',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['KAPITTEL', 'ENHET', 'MODUL', 'LEKSJON', 'DEL'],
+    tocKeywords: ['INNHOLDSFORTEGNELSE', 'INNHOLD'],
+    sampleTitle: 'Kapittel 1 - Innledning',
+  },
+  da: {
+    code: 'da',
+    name: 'Danish',
+    nativeName: 'Dansk',
+    script: 'latin',
+    tesseractCode: 'dan',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['KAPITEL', 'ENHED', 'MODUL', 'LEKTION', 'DEL'],
+    tocKeywords: ['INDHOLDSFORTEGNELSE', 'INDHOLD'],
+    sampleTitle: 'Kapitel 1 - Indledning',
+  },
+  fi: {
+    code: 'fi',
+    name: 'Finnish',
+    nativeName: 'Suomi',
+    script: 'latin',
+    tesseractCode: 'fin',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['LUKU', 'YKSIKKÖ', 'MODUULI', 'OPPITUNTI', 'OSA'],
+    tocKeywords: ['SISÄLLYSLUETTELO', 'SISÄLTÖ'],
+    sampleTitle: 'Luku 1 - Johdanto',
+  },
+  tr: {
+    code: 'tr',
+    name: 'Turkish',
+    nativeName: 'Türkçe',
+    script: 'latin',
+    tesseractCode: 'tur',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['ÜNİTE', 'BÖLÜM', 'MODÜL', 'DERS', 'KISIM'],
+    tocKeywords: ['İÇİNDEKİLER', 'FİHRİST'],
+    sampleTitle: 'Bölüm 1 - Giriş',
+  },
+  el: {
+    code: 'el',
+    name: 'Greek',
+    nativeName: 'Ελληνικά',
+    script: 'greek',
+    tesseractCode: 'ell',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['ΚΕΦΑΛΑΙΟ', 'ΕΝΟΤΗΤΑ', 'ΜΕΡΟΣ', 'ΜΑΘΗΜΑ'],
+    tocKeywords: ['ΠΕΡΙΕΧΟΜΕΝΑ', 'ΠΙΝΑΚΑΣ ΠΕΡΙΕΧΟΜΕΝΩΝ'],
+    sampleTitle: 'Κεφάλαιο 1 - Εισαγωγή',
+  },
+  he: {
+    code: 'he',
+    name: 'Hebrew',
+    nativeName: 'עברית',
+    script: 'hebrew',
+    tesseractCode: 'heb',
+    ocrSupported: true,
+    rtl: true,
+    headingPrefixes: ['פרק', 'יחידה', 'חלק', 'שיעור'],
+    tocKeywords: ['תוכן עניינים', 'תוכן'],
+    sampleTitle: 'פרק 1 - מבוא',
+  },
+  bn: {
+    code: 'bn',
+    name: 'Bengali',
+    nativeName: 'বাংলা',
+    script: 'bengali',
+    tesseractCode: 'ben',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['অধ্যায়', 'একক', 'পাঠ', 'অংশ'],
+    tocKeywords: ['সূচিপত্র', 'বিষয়বস্তু'],
+    sampleTitle: 'অধ্যায় ১ - ভূমিকা',
+  },
+  ta: {
+    code: 'ta',
+    name: 'Tamil',
+    nativeName: 'தமிழ்',
+    script: 'tamil',
+    tesseractCode: 'tam',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['அத்தியாயம்', 'அலகு', 'பாடம்', 'பகுதி'],
+    tocKeywords: ['பொருளடக்கம்', 'உள்ளடக்கம்'],
+    sampleTitle: 'அத்தியாயம் 1 - அறிமுகம்',
+  },
+  te: {
+    code: 'te',
+    name: 'Telugu',
+    nativeName: 'తెలుగు',
+    script: 'telugu',
+    tesseractCode: 'tel',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['అధ్యాయం', 'యూనిట్', 'పాఠం', 'భాగం'],
+    tocKeywords: ['విషయ సూచిక', 'సూచిక'],
+    sampleTitle: 'అధ్యాయం 1 - పరిచయం',
+  },
+  vi: {
+    code: 'vi',
+    name: 'Vietnamese',
+    nativeName: 'Tiếng Việt',
+    script: 'latin',
+    tesseractCode: 'vie',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['CHƯƠNG', 'BÀI', 'PHẦN', 'ĐƠN VỊ'],
+    tocKeywords: ['MỤC LỤC', 'NỘI DUNG'],
+    sampleTitle: 'Chương 1 - Giới thiệu',
+  },
+  th: {
+    code: 'th',
+    name: 'Thai',
+    nativeName: 'ไทย',
+    script: 'thai',
+    tesseractCode: 'tha',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['บทที่', 'หน่วยที่', 'ส่วนที่', 'บทเรียน'],
+    tocKeywords: ['สารบัญ', 'เนื้อหา'],
+    sampleTitle: 'บทที่ 1 - บทนำ',
+  },
+  ko: {
+    code: 'ko',
+    name: 'Korean',
+    nativeName: '한국어',
+    script: 'hangul',
+    tesseractCode: 'kor',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['단원', '장', '과', '부'],
+    tocKeywords: ['목차', '차례'],
+    sampleTitle: '제1단원 - 서론',
+  },
+  ja: {
+    code: 'ja',
+    name: 'Japanese',
+    nativeName: '日本語',
+    script: 'japanese',
+    tesseractCode: 'jpn',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['単元', '章', '課', '部'],
+    tocKeywords: ['目次', '内容'],
+    sampleTitle: '第1章 - 序論',
+  },
+  fa: {
+    code: 'fa',
+    name: 'Persian',
+    nativeName: 'فارسی',
+    script: 'arabic',
+    tesseractCode: 'fas',
+    ocrSupported: true,
+    rtl: true,
+    headingPrefixes: ['فصل', 'بخش', 'درس', 'واحد'],
+    tocKeywords: ['فهرست', 'فهرست مطالب'],
+    sampleTitle: 'فصل ۱ - مقدمه',
+  },
+  ur: {
+    code: 'ur',
+    name: 'Urdu',
+    nativeName: 'اردو',
+    script: 'arabic',
+    tesseractCode: 'urd',
+    ocrSupported: true,
+    rtl: true,
+    headingPrefixes: ['باب', 'یونٹ', 'سبق', 'حصہ'],
+    tocKeywords: ['فہرست', 'مضامین'],
+    sampleTitle: 'باب 1 - تعارف',
+  },
+  id: {
+    code: 'id',
+    name: 'Indonesian',
+    nativeName: 'Bahasa Indonesia',
+    script: 'latin',
+    tesseractCode: 'ind',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['BAB', 'UNIT', 'MODUL', 'PELAJARAN', 'BAGIAN'],
+    tocKeywords: ['DAFTAR ISI', 'ISI'],
+    sampleTitle: 'Bab 1 - Pendahuluan',
+  },
+  af: {
+    code: 'af',
+    name: 'Afrikaans',
+    nativeName: 'Afrikaans',
+    script: 'latin',
+    tesseractCode: 'afr',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['HOOFSTUK', 'EENHEID', 'MODULE', 'LES', 'DEEL'],
+    tocKeywords: ['INHOUDSOPGAWE', 'INHOUD'],
+    sampleTitle: 'Hoofstuk 1 - Inleiding',
+  },
+  mr: {
+    code: 'mr',
+    name: 'Marathi',
+    nativeName: 'मराठी',
+    script: 'devanagari',
+    tesseractCode: 'mar',
+    ocrSupported: true,
+    rtl: false,
+    headingPrefixes: ['प्रकरण', 'घटक', 'पाठ', 'भाग'],
+    tocKeywords: ['अनुक्रमणिका', 'विषय सूची'],
+    sampleTitle: 'प्रकरण १ - परिचय',
+  },
 };
 
 /**
@@ -178,6 +562,35 @@ export const SUPPORTED_OCR_LANGUAGES: SupportedLanguageCode[] = [
   'sw',
   'hi',
   'zh',
+  'zh_tw',
+  'de',
+  'pt',
+  'it',
+  'nl',
+  'ru',
+  'uk',
+  'pl',
+  'cs',
+  'sk',
+  'sv',
+  'no',
+  'da',
+  'fi',
+  'tr',
+  'el',
+  'he',
+  'bn',
+  'ta',
+  'te',
+  'vi',
+  'th',
+  'ko',
+  'ja',
+  'fa',
+  'ur',
+  'id',
+  'af',
+  'mr',
 ];
 
 // ==============================================================================
@@ -425,14 +838,14 @@ export function parseMultilingualNumber(raw: string): number | null {
 export interface LanguageDetectionResult {
   detectedLanguage: SupportedLanguageCode | null;
   confidence: 'High' | 'Medium' | 'Low' | 'None';
-  script: 'latin' | 'ethiopic' | 'arabic' | 'devanagari' | 'han' | 'unknown';
+  script: ScriptType | 'unknown';
   scores: Record<SupportedLanguageCode, number>;
   insufficientText?: boolean;
 }
 
 /**
  * Accurately detects document language from sample text using script inspection
- * and distinctive lexical tokens across all 10 supported languages.
+ * and distinctive lexical tokens across supported languages.
  * An empty or near-empty text sample is NEVER treated as English.
  */
 export function detectDocumentLanguage(sampleText: string): LanguageDetectionResult {
@@ -447,6 +860,35 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
     sw: 0,
     hi: 0,
     zh: 0,
+    zh_tw: 0,
+    de: 0,
+    pt: 0,
+    it: 0,
+    nl: 0,
+    ru: 0,
+    uk: 0,
+    pl: 0,
+    cs: 0,
+    sk: 0,
+    sv: 0,
+    no: 0,
+    da: 0,
+    fi: 0,
+    tr: 0,
+    el: 0,
+    he: 0,
+    bn: 0,
+    ta: 0,
+    te: 0,
+    vi: 0,
+    th: 0,
+    ko: 0,
+    ja: 0,
+    fa: 0,
+    ur: 0,
+    id: 0,
+    af: 0,
+    mr: 0,
   };
 
   const cleanChars = sampleText ? sampleText.trim().replace(/\s/g, '').length : 0;
