@@ -27,11 +27,11 @@
 - **Completed & Verified Tests:**
   - `test/batch1-performance-and-multi-pdf.test.ts` (`npx tsx test/batch1-performance-and-multi-pdf.test.ts`, exit `0`):
     - Tool versions: 43 public tools, `DEFAULT_TOOL_VERSION === '2.01.01'`, `pdf-unit-cutter === '2.02.00'`, `excel-to-pdf === '2.01.02'`, `merge-pdf === '2.01.01'`.
-    - Denied batch access: `assertToolExecutionAccess('pdf-unit-cutter')` failing closed (`429` / `TOOL_DAILY_LIMIT_REACHED`) blocks batch processing (`0` jobs processed).
+    - Denied batch access: `assertToolExecutionAccess('pdf-unit-cutter')` failing closed (`429` / `TOOL_DAILY_LIMIT_REACHED` and network error) blocks batch processing (`0` jobs processed).
     - Concurrency & pool isolation: `computeRecommendedConcurrency` caps at `3`; `runBatchPool` respects concurrency cap `<= 3` and isolates failures.
     - `convertExcelToPdf` (200 rows): `247 ms`, `10 pages`, `15,771 bytes`, `onProgress` fires, pre-aborted & mid-conversion `AbortSignal` throw `AbortError`.
     - Real E2E 3, 5, and 10 PDF batches (`analyzeBatchJob` + `cutBatchJob` + `buildCombinedBatchZip`): collision-free ZIP entries, every generated PDF slice verified for `%PDF-` header and `PDFDocument.load` page count (`>= 1`).
-    - Damaged PDF isolation & cancellation: damaged PDFs fail with `error` while valid jobs finish; per-file cancel during extraction (`analyzeBatchJob`) and cutting (`cutBatchJob`) and whole-batch cancel leave other valid jobs completing into the ZIP.
+    - Damaged PDF isolation & cancellation: damaged PDFs fail with `error` while valid jobs finish; real mid-extraction (`analyzeBatchJob`, abort inside progress callback after `>=1` page) and mid-cutting (`cutBatchJob`, abort inside progress callback after `>=1` chapter) cancellations set `status = 'cancelled'`, clear `slices = []`, and exclude partial outputs from `buildCombinedBatchZip` while other valid jobs finish with exact page counts.
   - `test/tool-versioning.test.ts`: Verifies `getToolVersion('pdf-unit-cutter') === '2.02.00'` and `getToolVersion('excel-to-pdf') === '2.01.02'`.
   - `test/phase5-tools-browser.mjs`: Real browser e2e coverage across tool routes.
 

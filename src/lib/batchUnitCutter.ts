@@ -190,16 +190,39 @@ export async function cutBatchJob(
       { isUncertain: job.isUncertain, isConfirmed: job.isBoundariesConfirmed },
     );
 
-    job.slices = slices
-      .filter((s) => Boolean(s.bytes))
-      .map((s) => ({
+    if (job.abortController.signal.aborted) {
+      job.status = 'cancelled';
+      job.slices = [];
+      onUpdate({ ...job });
+      return;
+    }
+
+    const completedItems = slices.filter(
+      (s) => s.status === 'done' && Boolean(s.bytes && s.bytes.length > 0),
+    );
+
+    if (
+      slices.length === job.parts.length &&
+      completedItems.length === job.parts.length
+    ) {
+      job.slices = completedItems.map((s) => ({
         filename: `${job.baseName}/${s.filename}`,
         bytes: s.bytes!,
       }));
-    job.status = 'done';
-    job.progress = 100;
+      job.status = 'done';
+      job.progress = 100;
+    } else {
+      const failedItem = slices.find((s) => s.status === 'error' && s.error);
+      const failedCount = Math.max(1, job.parts.length - completedItems.length);
+      job.slices = [];
+      job.status = 'error';
+      job.error =
+        failedItem?.error ??
+        `Failed to cut ${failedCount} of ${job.parts.length} chapters.`;
+    }
     onUpdate({ ...job });
   } catch (err) {
+    job.slices = [];
     if (job.abortController.signal.aborted) {
       job.status = 'cancelled';
     } else {

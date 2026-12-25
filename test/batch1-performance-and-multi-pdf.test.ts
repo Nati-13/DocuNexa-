@@ -70,6 +70,13 @@ async function run() {
     }
     assert.equal(processedCount, 0, 'Batch processing must not run when access is denied');
     assert.ok(blockedJobs.every((j) => j.status === 'queued' && j.slices.length === 0));
+
+    // Also verify fail-closed behavior when the access endpoint fails (network error / 500)
+    globalThis.fetch = (async () => {
+      throw new Error('Network unreachable');
+    }) as typeof fetch;
+    const networkDenied = await assertToolExecutionAccess('pdf-unit-cutter');
+    assert.equal(networkDenied.allowed, false, 'Network failure must fail closed with allowed=false');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -241,16 +248,18 @@ async function run() {
   assert.ok(mixedEntries.some((n) => n.includes('Good2')), `ZIP must contain Good2 entries (got: ${mixedEntries.join(', ')})`);
   assert.ok(!mixedEntries.some((n) => n.includes('Corrupt')), `ZIP must not contain Corrupt entries (got: ${mixedEntries.join(', ')})`);
 
-  console.log('9. Testing per-file & whole-batch cancellation...');
+  console.log('9. Testing real mid-extraction & whole-batch cancellation...');
   const perFileJobs = createBatchJobs([
     new File([validPdf.slice().buffer as ArrayBuffer], 'Keep1.pdf', { type: 'application/pdf' }),
     new File([validPdf.slice().buffer as ArrayBuffer], 'CancelMe.pdf', { type: 'application/pdf' }),
     new File([validPdf.slice().buffer as ArrayBuffer], 'Keep2.pdf', { type: 'application/pdf' }),
   ]);
+  let midExtractObservedProgress = 0;
   await runBatchPool(perFileJobs, 2, async (job) => {
     if (job.baseName === 'CancelMe') {
       await analyzeBatchJob(job, (updated) => {
-        if (updated.status === 'analyzing' && !job.abortController.signal.aborted) {
+        if (updated.status === 'analyzing' && updated.progress > 20 && !job.abortController.signal.aborted) {
+          midExtractObservedProgress = updated.progress;
           job.abortController.abort();
         }
       });
@@ -258,8 +267,10 @@ async function run() {
       await analyzeBatchJob(job, () => {});
     }
   });
+  assert.ok(midExtractObservedProgress > 20, `Mid-extraction abort must trigger after >=1 page (progress=${midExtractObservedProgress})`);
   assert.equal(perFileJobs[0].status, 'ready');
   assert.equal(perFileJobs[1].status, 'cancelled');
+  assert.equal(perFileJobs[1].slices.length, 0);
   assert.equal(perFileJobs[2].status, 'ready');
 
   await runBatchPool(perFileJobs, 2, async (job) => {
@@ -267,6 +278,7 @@ async function run() {
   });
   assert.equal(perFileJobs[0].status, 'done');
   assert.equal(perFileJobs[1].status, 'cancelled');
+  assert.equal(perFileJobs[1].slices.length, 0);
   assert.equal(perFileJobs[2].status, 'done');
 
   const perFileZip = await buildCombinedBatchZip(perFileJobs);
@@ -275,8 +287,18 @@ async function run() {
   assert.ok(perFileEntries.some((n) => n.includes('Keep1')));
   assert.ok(perFileEntries.some((n) => n.includes('Keep2')));
   assert.ok(!perFileEntries.some((n) => n.includes('CancelMe')));
+  let keepTotalPages = 0;
+  for (const entryName of perFileEntries) {
+    const doc = await PDFDocument.load(await parsedPerFileZip.files[entryName].async('uint8array'));
+    keepTotalPages += doc.getPageCount();
+  }
+  const expectedKeepPages = [...perFileJobs[0].parts, ...perFileJobs[2].parts].reduce(
+    (sum, p) => sum + (p.endPage - p.startPage + 1),
+    0,
+  );
+  assert.equal(keepTotalPages, expectedKeepPages, `Keep1 + Keep2 must total ${expectedKeepPages} pages in combined ZIP`);
 
-  console.log('9b. Testing cancellation during cutting (cutBatchJob)...');
+  console.log('9b. Testing real mid-cutting cancellation (cutBatchJob after >=1 chapter)...');
   const multiUnitPdf = await createDeterministicUnitPdf('MultiUnitBook', 4);
   const cutCancelJobs = createBatchJobs([
     new File([multiUnitPdf.slice().buffer as ArrayBuffer], 'CutKeep1.pdf', { type: 'application/pdf' }),
@@ -286,15 +308,23 @@ async function run() {
   await runBatchPool(cutCancelJobs, 2, async (job) => {
     await analyzeBatchJob(job, () => {});
   });
+  let midCutObservedProgress = 0;
   await runBatchPool(cutCancelJobs, 2, async (job) => {
     if (job.baseName === 'CancelCut') {
-      job.abortController.abort();
+      await cutBatchJob(job, (updated) => {
+        if (updated.status === 'cutting' && updated.progress > 10 && !job.abortController.signal.aborted) {
+          midCutObservedProgress = updated.progress;
+          job.abortController.abort();
+        }
+      });
+    } else {
+      await cutBatchJob(job, () => {});
     }
-    await cutBatchJob(job, () => {});
   });
+  assert.ok(midCutObservedProgress > 10, `Mid-cutting abort must trigger after >=1 chapter (progress=${midCutObservedProgress})`);
   assert.equal(cutCancelJobs[0].status, 'done');
-  assert.notEqual(cutCancelJobs[1].status, 'done');
-  assert.equal(cutCancelJobs[1].slices.length, 0);
+  assert.equal(cutCancelJobs[1].status, 'cancelled');
+  assert.equal(cutCancelJobs[1].slices.length, 0, 'Partial slices must be cleared on mid-cutting cancel');
   assert.equal(cutCancelJobs[2].status, 'done');
   const cutCancelZip = await buildCombinedBatchZip(cutCancelJobs);
   const parsedCutCancelZip = await JSZip.loadAsync(await cutCancelZip.arrayBuffer());
@@ -302,6 +332,16 @@ async function run() {
   assert.ok(cutCancelEntries.some((n) => n.includes('CutKeep1')));
   assert.ok(cutCancelEntries.some((n) => n.includes('CutKeep2')));
   assert.ok(!cutCancelEntries.some((n) => n.includes('CancelCut')));
+  let cutKeepTotalPages = 0;
+  for (const entryName of cutCancelEntries) {
+    const doc = await PDFDocument.load(await parsedCutCancelZip.files[entryName].async('uint8array'));
+    cutKeepTotalPages += doc.getPageCount();
+  }
+  const expectedCutKeepPages = [...cutCancelJobs[0].parts, ...cutCancelJobs[2].parts].reduce(
+    (sum, p) => sum + (p.endPage - p.startPage + 1),
+    0,
+  );
+  assert.equal(cutKeepTotalPages, expectedCutKeepPages, `CutKeep1 + CutKeep2 must total ${expectedCutKeepPages} pages in combined ZIP`);
 
   const wholeBatchJobs = createBatchJobs(
     Array.from({ length: 5 }, (_, i) => new File([validPdf.slice().buffer as ArrayBuffer], `Batch_${i}.pdf`, { type: 'application/pdf' })),
