@@ -1542,13 +1542,17 @@ export function buildPartsForLevel(
       freq.set(off, (freq.get(off) || 0) + 1);
     }
     let maxCount = 0;
+    let tieAtMax = false;
     for (const [off, count] of freq.entries()) {
       if (count > maxCount) {
         maxCount = count;
         consensusOffset = off;
+        tieAtMax = false;
+      } else if (count === maxCount && count > 0) {
+        tieAtMax = true;
       }
     }
-    if (maxCount >= Math.ceil(offsetEvidence.length * 0.6)) {
+    if (!tieAtMax && maxCount >= 2 && maxCount >= Math.ceil(offsetEvidence.length * 0.6)) {
       isOffsetReliable = true;
     }
   }
@@ -1582,6 +1586,12 @@ export function buildPartsForLevel(
   let isUncertain = false;
   let uncertaintyReason = '';
 
+  if (offsetEvidence.length >= 2 && !isOffsetReliable) {
+    isUncertain = true;
+    uncertaintyReason =
+      'Conflicting Table of Contents page offsets were detected against physical document headings. Please verify the unit page ranges.';
+  }
+
   for (const toc of eligibleTocEntries) {
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
     if (candidateMap.has(key)) {
@@ -1611,18 +1621,7 @@ export function buildPartsForLevel(
       } else {
         isUncertain = true;
         uncertaintyReason =
-          'Printed page numbers in the Table of Contents could not be conclusively verified against physical document headings. Please verify the unit page ranges.';
-        if (toc.printedPage <= totalPages) {
-          candidateMap.set(key, {
-            prefix: toc.prefix,
-            numberValue: toc.numberValue,
-            title: toc.title,
-            physicalPage: toc.printedPage,
-            confidence: 'Low',
-            source: 'toc',
-            originalHeading: toc.matchedLine,
-          });
-        }
+          'Printed page numbers in the Table of Contents could not be conclusively verified against physical document headings (requires at least 2 agreeing matches without conflict). Please verify the unit page ranges.';
       }
     }
   }

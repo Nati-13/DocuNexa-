@@ -376,7 +376,7 @@ export async function executeCutPlan(
     onProgress({ ...state, items: [...items] });
 
     // Yield control to UI thread
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 15));
 
     if (cancelCheck()) {
       abortRemaining(i);
@@ -404,7 +404,7 @@ export async function executeCutPlan(
 
       items[i].progress = 50;
       onProgress({ ...state, items: [...items] });
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 10));
 
       if (cancelCheck()) {
         abortRemaining(i);
@@ -417,7 +417,7 @@ export async function executeCutPlan(
 
       items[i].progress = 85;
       onProgress({ ...state, items: [...items] });
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 10));
 
       if (cancelCheck()) {
         abortRemaining(i);

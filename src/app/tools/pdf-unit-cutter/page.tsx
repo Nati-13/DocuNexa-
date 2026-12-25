@@ -61,16 +61,6 @@ import { ToolLayout } from '@/components/tools/ToolLayout';
 import { getToolBySlug } from '@/config/tools';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { applyInstructionToParts, InstructionParseResult } from '@/lib/instructionParser';
-import {
-  BatchUnitCutterJob,
-  BatchJobStatus,
-  computeRecommendedConcurrency,
-  createBatchJobs,
-  runBatchPool,
-  analyzeBatchJob,
-  cutBatchJob,
-  buildCombinedBatchZip,
-} from '@/lib/batchUnitCutter';
 
 export default function PdfUnitCutterPage() {
   const tool = getToolBySlug('pdf-unit-cutter')!;
@@ -156,144 +146,6 @@ export default function PdfUnitCutterPage() {
     completedCount: 0,
     isCancelled: false,
   });
-
-  // Batch Mode State
-  const [batchJobs, setBatchJobs] = useState<BatchUnitCutterJob[]>([]);
-  const [isBatchAnalyzing, setIsBatchAnalyzing] = useState<boolean>(false);
-  const [isBatchCutting, setIsBatchCutting] = useState<boolean>(false);
-  const [reviewingJobId, setReviewingJobId] = useState<string | null>(null);
-  const [batchError, setBatchError] = useState<string | null>(null);
-  const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
-  const isBatchCancelledRef = useRef<boolean>(false);
-
-  const overallBatchProgress = useMemo(() => {
-    if (batchJobs.length === 0) return 0;
-    const total = batchJobs.reduce((sum, job) => sum + job.progress, 0);
-    return Math.round(total / batchJobs.length);
-  }, [batchJobs]);
-
-  const reviewingJob = useMemo(
-    () => batchJobs.find((j) => j.id === reviewingJobId) ?? null,
-    [batchJobs, reviewingJobId],
-  );
-
-  const reviewingValidation = useMemo(() => {
-    if (!reviewingJob) return null;
-    return validateParts(reviewingJob.parts, reviewingJob.pageCount);
-  }, [reviewingJob]);
-
-  const updateBatchJob = (updated: BatchUnitCutterJob) => {
-    setBatchJobs((prev) => prev.map((j) => (j.id === updated.id ? { ...updated } : j)));
-  };
-
-  const handleFilesSelect = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList).filter(
-      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
-    );
-    if (files.length === 0) return;
-
-    if (files.length === 1 && batchJobs.length === 0) {
-      await handleFileSelect(files[0]);
-      return;
-    }
-
-    const newJobs = createBatchJobs(files);
-    setFileInfo(null);
-    setFileBuffer(null);
-    setBatchJobs((prev) => [...prev, ...newJobs]);
-  };
-
-  const handleStartBatchAnalysis = async () => {
-    const queued = batchJobs.filter((j) => j.status === 'queued');
-    if (queued.length === 0) return;
-    setBatchError(null);
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      setBatchError(access.error || 'Tool access or daily usage could not be verified.');
-      return;
-    }
-    isBatchCancelledRef.current = false;
-    setIsBatchAnalyzing(true);
-    const concurrency = computeRecommendedConcurrency();
-    try {
-      await runBatchPool(
-        queued,
-        concurrency,
-        async (job) => {
-          await analyzeBatchJob(job, updateBatchJob);
-        },
-        () => isBatchCancelledRef.current,
-      );
-    } finally {
-      setIsBatchAnalyzing(false);
-    }
-  };
-
-  const handleStartBatchCut = async () => {
-    const ready = batchJobs.filter((j) => j.status === 'ready');
-    if (ready.length === 0) return;
-    isBatchCancelledRef.current = false;
-    setIsBatchCutting(true);
-    const concurrency = computeRecommendedConcurrency();
-    try {
-      await runBatchPool(
-        ready,
-        concurrency,
-        async (job) => {
-          await cutBatchJob(job, updateBatchJob);
-        },
-        () => isBatchCancelledRef.current,
-      );
-    } finally {
-      setIsBatchCutting(false);
-    }
-  };
-
-  const handleCancelBatchJob = (jobId: string) => {
-    setBatchJobs((prev) =>
-      prev.map((j) => {
-        if (j.id !== jobId) return j;
-        j.abortController.abort();
-        if (j.status === 'queued' || j.status === 'analyzing' || j.status === 'cutting' || j.status === 'ready') {
-          return { ...j, status: 'cancelled' as BatchJobStatus };
-        }
-        return j;
-      }),
-    );
-  };
-
-  const handleCancelAllBatch = () => {
-    isBatchCancelledRef.current = true;
-    setBatchJobs((prev) =>
-      prev.map((j) => {
-        j.abortController.abort();
-        if (j.status === 'queued' || j.status === 'analyzing' || j.status === 'cutting' || j.status === 'ready') {
-          return { ...j, status: 'cancelled' as BatchJobStatus };
-        }
-        return j;
-      }),
-    );
-    setIsBatchAnalyzing(false);
-    setIsBatchCutting(false);
-  };
-
-  const handleDownloadJobZip = async (job: BatchUnitCutterJob) => {
-    if (job.slices.length === 0) return;
-    const blob = await createZipBundle(job.slices);
-    downloadFile(blob, sanitizeDownloadFilename(`${job.baseName}_units.zip`));
-  };
-
-  const handleDownloadCombinedZip = async () => {
-    const blob = await buildCombinedBatchZip(batchJobs);
-    downloadFile(blob, sanitizeDownloadFilename('batch_pdf_units.zip'));
-  };
-
-  const handleResetBatch = () => {
-    handleCancelAllBatch();
-    setBatchJobs([]);
-    setReviewingJobId(null);
-    setBatchError(null);
-  };
 
   useEffect(() => {
     setIsFolderSupported(isFileSystemAccessSupported());
@@ -1118,50 +970,32 @@ export default function PdfUnitCutterPage() {
           className="hidden"
         />
 
-        {/* Step 1: Upload Zone or Batch Queue if no single file loaded */}
-        {!fileInfo && batchJobs.length === 0 ? (
+        {/* Step 1: Upload Zone if no file loaded */}
+        {!fileInfo ? (
           <div className="space-y-4">
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingOver(true);
-              }}
-              onDragLeave={() => setIsDraggingOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingOver(false);
-                if (e.dataTransfer.files?.length) {
-                  handleFilesSelect(e.dataTransfer.files);
-                }
-              }}
-              className={`rounded-md border-2 border-dashed p-8 md:p-12 text-center transition-colors ${
-                isDraggingOver
-                  ? 'border-brand bg-brand/5'
-                  : 'border-border bg-surface hover:border-brand/60'
-              }`}
-            >
+            <div className="rounded-md border-2 border-dashed border-border bg-surface hover:border-brand/60 p-8 md:p-12 text-center transition-colors">
               <div className="max-w-md mx-auto space-y-4">
                 <div className="w-12 h-12 mx-auto rounded-md bg-paper border border-border text-brand flex items-center justify-center">
                   <UploadCloud size={32} />
                 </div>
                 <div>
                   <h3 className="text-xl font-bold text-ink">
-                    Upload Your Textbook or Document(s)
+                    Upload Your Textbook or Document
                   </h3>
                   <p className="text-sm text-ink mt-1">
-                    Select or drag 1 PDF for single-document mode, or multiple PDFs (3, 5, 10+) for batch cutting.
+                    Select a multi-unit textbook, syllabus, or course document to detect units.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <label className="px-5 py-2.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold text-sm cursor-pointer inline-flex items-center gap-2 transition-colors">
-                    Choose PDF Document(s)
+                    Choose PDF Document
                     <input
                       type="file"
-                      multiple
                       accept=".pdf,application/pdf"
                       onChange={(e) => {
-                        if (e.target.files?.length) handleFilesSelect(e.target.files);
+                        const file = e.target.files?.[0];
+                        if (file) handleFileSelect(file);
                       }}
                       className="hidden"
                     />
@@ -1191,301 +1025,7 @@ export default function PdfUnitCutterPage() {
               </div>
             </div>
           </div>
-        ) : !fileInfo && batchJobs.length > 0 ? (
-          /* Batch Queue Mode */
-          <div className="space-y-6">
-            <div className="p-5 rounded-md bg-surface border border-border shadow-subtle space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-bold text-base text-ink">
-                    Batch PDF Queue ({batchJobs.length} {batchJobs.length === 1 ? 'file' : 'files'})
-                  </h3>
-                  <p className="text-xs text-muted">
-                    Overall Progress: {overallBatchProgress}% ·{' '}
-                    {batchJobs.filter((j) => j.status === 'done').length} done,{' '}
-                    {batchJobs.filter((j) => j.status === 'ready').length} ready
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="px-3 py-2 rounded-md bg-paper hover:bg-surface border border-border text-ink text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
-                    <Plus size={14} />
-                    Add PDFs
-                    <input
-                      type="file"
-                      multiple
-                      accept=".pdf,application/pdf"
-                      onChange={(e) => {
-                        if (e.target.files?.length) handleFilesSelect(e.target.files);
-                      }}
-                      className="hidden"
-                    />
-                  </label>
-
-                  {batchJobs.some((j) => j.status === 'queued') && (
-                    <button
-                      onClick={handleStartBatchAnalysis}
-                      disabled={isBatchAnalyzing}
-                      className="px-3 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-                    >
-                      {isBatchAnalyzing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                      Analyze Queued
-                    </button>
-                  )}
-
-                  {batchJobs.some((j) => j.status === 'ready') && (
-                    <button
-                      onClick={handleStartBatchCut}
-                      disabled={isBatchCutting}
-                      className="px-3 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-                    >
-                      {isBatchCutting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
-                      Cut Ready PDFs
-                    </button>
-                  )}
-
-                  {(isBatchAnalyzing || isBatchCutting) && (
-                    <button
-                      onClick={handleCancelAllBatch}
-                      className="px-3 py-2 rounded-md bg-red-500/10 hover:bg-red-500/20 text-red-600 text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <XCircle size={14} />
-                      Cancel Batch
-                    </button>
-                  )}
-
-                  {batchJobs.some((j) => j.status === 'done') && (
-                    <button
-                      onClick={handleDownloadCombinedZip}
-                      className="px-3 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <FolderDown size={14} />
-                      Download Combined ZIP
-                    </button>
-                  )}
-
-                  <button
-                    onClick={handleResetBatch}
-                    className="px-3 py-2 rounded-md bg-paper hover:bg-surface border border-border text-ink text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <RotateCcw size={14} />
-                    Clear Batch
-                  </button>
-                </div>
-              </div>
-
-              <div className="w-full h-2 bg-paper rounded-full overflow-hidden border border-border">
-                <div
-                  className="h-full bg-brand transition-all duration-300"
-                  style={{ width: `${overallBatchProgress}%` }}
-                />
-              </div>
-
-              {batchError && (
-                <div className="p-3 rounded-md bg-red-500/10 border border-red-500/30 text-red-700 text-xs flex items-center gap-2">
-                  <AlertTriangle size={14} className="shrink-0" />
-                  <span>{batchError}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              {batchJobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="p-4 rounded-md bg-surface border border-border flex flex-wrap items-center justify-between gap-4"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <FileText size={16} className="text-brand shrink-0" />
-                      <span className="font-semibold text-sm text-ink truncate">{job.file.name}</span>
-                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold uppercase bg-paper border border-border text-ink">
-                        {job.status}
-                      </span>
-                      {job.isUncertain && job.status === 'ready' && !job.isBoundariesConfirmed && (
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/10 text-amber-700">
-                          Review Recommended
-                        </span>
-                      )}
-                      {job.isExtractionIncomplete && (
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-red-500/10 text-red-700">
-                          Incomplete Extraction ({job.failedPages?.length ?? 0} failed)
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-muted">
-                      {job.pageCount > 0 ? `${job.pageCount} pages` : 'Pending inspection'}
-                      {job.parts.length > 0 ? ` · ${job.parts.length} units detected` : ''}
-                      {job.error ? ` · Error: ${job.error}` : ''}
-                    </div>
-                    <div className="w-full max-w-md h-1.5 bg-paper rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-brand transition-all duration-200"
-                        style={{ width: `${job.progress}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {job.status === 'ready' && (
-                      <button
-                        onClick={() => setReviewingJobId(reviewingJobId === job.id ? null : job.id)}
-                        className="px-3 py-1.5 rounded-md bg-paper hover:bg-surface border border-border text-ink text-xs font-semibold"
-                      >
-                        {reviewingJobId === job.id ? 'Close Review' : 'Review Chapters'}
-                      </button>
-                    )}
-
-                    {(job.status === 'queued' ||
-                      job.status === 'analyzing' ||
-                      job.status === 'ready' ||
-                      job.status === 'cutting') && (
-                      <button
-                        onClick={() => handleCancelBatchJob(job.id)}
-                        className="px-3 py-1.5 rounded-md bg-red-500/10 hover:bg-red-500/20 text-red-600 text-xs font-semibold"
-                      >
-                        Cancel
-                      </button>
-                    )}
-
-                    {job.status === 'done' && (
-                      <button
-                        onClick={() => handleDownloadJobZip(job)}
-                        className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
-                      >
-                        <Download size={14} />
-                        ZIP ({job.slices.length})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {reviewingJob && (
-              <div className="p-5 rounded-md bg-surface border border-brand/40 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h4 className="font-bold text-sm text-ink">
-                      Chapter Boundary Review: {reviewingJob.file.name}
-                    </h4>
-                    <p className="text-xs text-muted">
-                      Adjust unit names or page ranges independently for this PDF before cutting.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (reviewingValidation && !reviewingValidation.isValid) return;
-                      updateBatchJob({ ...reviewingJob, isBoundariesConfirmed: true });
-                      setReviewingJobId(null);
-                    }}
-                    disabled={Boolean(reviewingValidation && !reviewingValidation.isValid)}
-                    className="px-3 py-1.5 rounded-md bg-brand text-brand-fg text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <CheckCircle2 size={14} />
-                    Confirm Boundaries
-                  </button>
-                </div>
-
-                {reviewingJob.isExtractionIncomplete && (
-                  <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-800 text-xs flex items-center gap-2">
-                    <AlertTriangle size={14} className="shrink-0" />
-                    <span>
-                      Text extraction was incomplete ({reviewingJob.failedPages?.length ?? 0} failed page(s):{' '}
-                      {reviewingJob.failedPages?.join(', ')}). Please verify chapter boundaries before cutting.
-                    </span>
-                  </div>
-                )}
-
-                {reviewingValidation && (!reviewingValidation.isValid || reviewingValidation.warnings.length > 0) && (
-                  <div className="p-3 rounded-md bg-red-500/10 border border-red-500/30 text-red-700 text-xs space-y-1">
-                    {reviewingValidation.errors.map((err, idx) => (
-                      <div key={`err-${idx}`} className="flex items-center gap-1.5">
-                        <AlertTriangle size={13} className="shrink-0" />
-                        <span>{err}</span>
-                      </div>
-                    ))}
-                    {reviewingValidation.warnings.map((warn, idx) => (
-                      <div key={`warn-${idx}`} className="flex items-center gap-1.5 text-amber-700">
-                        <AlertTriangle size={13} className="shrink-0" />
-                        <span>{warn}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {reviewingJob.parts.map((part) => (
-                    <div
-                      key={part.id}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-md border border-border bg-paper p-2.5 text-xs"
-                    >
-                      <input
-                        type="text"
-                        value={part.title}
-                        aria-label={`Title for ${part.title}`}
-                        onChange={(e) =>
-                          updateBatchJob({
-                            ...reviewingJob,
-                            isBoundariesConfirmed: false,
-                            parts: reviewingJob.parts.map((p) =>
-                              p.id === part.id ? { ...p, title: e.target.value } : p,
-                            ),
-                          })
-                        }
-                        className="sm:col-span-6 rounded border border-border bg-surface px-2 py-1 text-ink"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={reviewingJob.pageCount}
-                        value={part.startPage}
-                        aria-label={`Start page for ${part.title}`}
-                        onChange={(e) =>
-                          updateBatchJob({
-                            ...reviewingJob,
-                            isBoundariesConfirmed: false,
-                            parts: reviewingJob.parts.map((p) =>
-                              p.id === part.id
-                                ? { ...p, startPage: Math.max(1, Number(e.target.value) || 1) }
-                                : p,
-                            ),
-                          })
-                        }
-                        className="sm:col-span-3 rounded border border-border bg-surface px-2 py-1 text-ink"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={reviewingJob.pageCount}
-                        value={part.endPage}
-                        aria-label={`End page for ${part.title}`}
-                        onChange={(e) =>
-                          updateBatchJob({
-                            ...reviewingJob,
-                            isBoundariesConfirmed: false,
-                            parts: reviewingJob.parts.map((p) =>
-                              p.id === part.id
-                                ? {
-                                    ...p,
-                                    endPage: Math.min(
-                                      reviewingJob.pageCount,
-                                      Math.max(p.startPage, Number(e.target.value) || p.startPage),
-                                    ),
-                                  }
-                                : p,
-                            ),
-                          })
-                        }
-                        className="sm:col-span-3 rounded border border-border bg-surface px-2 py-1 text-ink"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : fileInfo ? (
+        ) : (
           /* Step 2: File Loaded - Inspection & Control Bar */
           <div className="space-y-6">
             {/* File Info Bar */}
@@ -1794,7 +1334,7 @@ export default function PdfUnitCutterPage() {
               </div>
             )}
           </div>
-        ) : null}
+        )}
 
         {/* Canvas Page Preview Modal */}
         {previewPart && (
