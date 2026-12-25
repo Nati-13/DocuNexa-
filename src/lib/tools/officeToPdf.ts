@@ -202,7 +202,9 @@ export async function convertExcelToPdf(
       drawRow(headerRow, true);
       for (let rowIndex = 1; rowIndex < rawData.length; rowIndex += 1) {
         if (options.signal?.aborted) {
-          throw new Error('Excel conversion was cancelled.');
+          const err = new Error('Excel conversion was cancelled.');
+          err.name = 'AbortError';
+          throw err;
         }
         const row = rawData[rowIndex];
         if (!Array.isArray(row)) continue;

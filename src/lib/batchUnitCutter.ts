@@ -24,6 +24,8 @@ export interface BatchUnitCutterJob {
   parts: BatchPart[];
   isUncertain: boolean;
   isBoundariesConfirmed: boolean;
+  failedPages?: number[];
+  isExtractionIncomplete?: boolean;
   slices: BatchSlice[];
   error?: string;
   abortController: AbortController;
@@ -69,6 +71,8 @@ export function createBatchJobs(files: File[]): BatchUnitCutterJob[] {
       parts: [],
       isUncertain: false,
       isBoundariesConfirmed: false,
+      failedPages: [],
+      isExtractionIncomplete: false,
       slices: [],
       abortController: new AbortController(),
     };
@@ -144,9 +148,11 @@ export async function analyzeBatchJob(
       job.file.name,
       extraction.outlines ?? undefined,
     );
+    job.failedPages = extraction.failedPages ?? [];
+    job.isExtractionIncomplete = Boolean(extraction.isExtractionIncomplete);
     job.parts = detected.parts;
-    job.isUncertain = detected.isUncertain;
-    job.isBoundariesConfirmed = !detected.isUncertain;
+    job.isUncertain = detected.isUncertain || job.isExtractionIncomplete;
+    job.isBoundariesConfirmed = !job.isUncertain;
     job.status = 'ready';
     job.progress = 100;
     onUpdate({ ...job });

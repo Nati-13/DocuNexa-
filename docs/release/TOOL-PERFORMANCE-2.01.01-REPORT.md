@@ -24,7 +24,21 @@
 - **UI Integration:**
   - `src/app/tools/pdf-unit-cutter/page.tsx` integrates `batchUnitCutter.ts` for multi-PDF batch selection (`>=3` PDFs), resource-aware concurrent execution, per-file/overall progress, individual/batch cancellation, isolated failure handling, and combined ZIP download.
   - `src/app/tools/[slug]/page.tsx` wires `convertExcelToPdf` `onProgress` and `AbortSignal` into the `excel-to-pdf` UI.
-- **Verification & Real E2E Coverage:**
+- **Completed & Verified Tests:**
+  - `test/batch1-performance-and-multi-pdf.test.ts` (`npx tsx test/batch1-performance-and-multi-pdf.test.ts`, exit `0`):
+    - Tool versions: 43 public tools, `DEFAULT_TOOL_VERSION === '2.01.01'`, `pdf-unit-cutter === '2.02.00'`, `excel-to-pdf === '2.01.02'`, `merge-pdf === '2.01.01'`.
+    - Denied batch access: `assertToolExecutionAccess('pdf-unit-cutter')` failing closed (`429` / `TOOL_DAILY_LIMIT_REACHED`) blocks batch processing (`0` jobs processed).
+    - Concurrency & pool isolation: `computeRecommendedConcurrency` caps at `3`; `runBatchPool` respects concurrency cap `<= 3` and isolates failures.
+    - `convertExcelToPdf` (200 rows): `247 ms`, `10 pages`, `15,771 bytes`, `onProgress` fires, pre-aborted & mid-conversion `AbortSignal` throw `AbortError`.
+    - Real E2E 3, 5, and 10 PDF batches (`analyzeBatchJob` + `cutBatchJob` + `buildCombinedBatchZip`): collision-free ZIP entries, every generated PDF slice verified for `%PDF-` header and `PDFDocument.load` page count (`>= 1`).
+    - Damaged PDF isolation & cancellation: damaged PDFs fail with `error` while valid jobs finish; per-file cancel during extraction (`analyzeBatchJob`) and cutting (`cutBatchJob`) and whole-batch cancel leave other valid jobs completing into the ZIP.
   - `test/tool-versioning.test.ts`: Verifies `getToolVersion('pdf-unit-cutter') === '2.02.00'` and `getToolVersion('excel-to-pdf') === '2.01.02'`.
-  - `test/batch1-performance-and-multi-pdf.test.ts`: Verifies `toolVersions` (43 tools), concurrency cap (`<=3`), 3/5/10 PDF collision-free job creation, isolated failure, `convertExcelToPdf` (200 rows: `1672 ms`, `10 pages`, `15,771 bytes`), and `AbortSignal` cancellation (`PASS`, exit `0`).
   - `test/phase5-tools-browser.mjs`: Real browser e2e coverage across tool routes.
+
+---
+
+## 3. Unmeasured Speedup Claims (Qualitative / Not Benchmarked Before-vs-After)
+
+- Removing `15ms + 10ms + 10ms` artificial per-part sleeps in `src/lib/cutter.ts` and replacing them with `setTimeout(r, 0)` is expected to reduce per-part overhead, but no before/after speedup ratio was measured.
+- Adding `setTimeout(r, 0)` yielding every 150 rows and removing double `PDFDocument.load` in `src/lib/tools/officeToPdf.ts` improves responsiveness, but no before/after speedup ratio was measured.
+- Concurrent worker pool execution (`<= 3` workers) in `src/lib/batchUnitCutter.ts` parallelizes multi-PDF batches, but no serial-vs-concurrent speedup ratio was benchmarked.

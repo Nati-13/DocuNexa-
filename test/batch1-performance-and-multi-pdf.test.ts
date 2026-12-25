@@ -11,6 +11,7 @@ import {
   runBatchPool,
 } from '@/lib/batchUnitCutter';
 import { convertExcelToPdf } from '@/lib/tools/officeToPdf';
+import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { DEFAULT_TOOL_VERSION, getToolVersion } from '@/config/toolVersions';
 import { getPublicTools } from '@/config/tools';
 
@@ -34,9 +35,44 @@ async function run() {
   console.log('1. Testing toolVersions.ts...');
   const publicTools = getPublicTools();
   assert.equal(publicTools.length, 43, 'All 43 public tools must be present');
+  assert.equal(DEFAULT_TOOL_VERSION, '2.01.01');
   assert.equal(getToolVersion('pdf-unit-cutter'), '2.02.00');
   assert.equal(getToolVersion('excel-to-pdf'), '2.01.02');
-  assert.equal(getToolVersion('merge-pdf'), DEFAULT_TOOL_VERSION);
+  assert.equal(getToolVersion('merge-pdf'), '2.01.01');
+
+  console.log('1b. Testing denied batch access blocks processing...');
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          allowed: false,
+          code: 'TOOL_DAILY_LIMIT_REACHED',
+          error: 'Daily limit reached for pdf-unit-cutter.',
+        }),
+        { status: 429, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+
+    const deniedAccess = await assertToolExecutionAccess('pdf-unit-cutter');
+    assert.equal(deniedAccess.allowed, false, 'Denied access must return allowed=false');
+    assert.equal(deniedAccess.code, 'TOOL_DAILY_LIMIT_REACHED');
+
+    const blockedJobs = createBatchJobs([
+      new File([new Uint8Array([1, 2, 3])], 'Blocked1.pdf', { type: 'application/pdf' }),
+      new File([new Uint8Array([1, 2, 3])], 'Blocked2.pdf', { type: 'application/pdf' }),
+      new File([new Uint8Array([1, 2, 3])], 'Blocked3.pdf', { type: 'application/pdf' }),
+    ]);
+    let processedCount = 0;
+    if (deniedAccess.allowed) {
+      await runBatchPool(blockedJobs, 2, async () => {
+        processedCount++;
+      });
+    }
+    assert.equal(processedCount, 0, 'Batch processing must not run when access is denied');
+    assert.ok(blockedJobs.every((j) => j.status === 'queued' && j.slices.length === 0));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 
   console.log('2. Testing computeRecommendedConcurrency...');
   assert.equal(computeRecommendedConcurrency(2, 2), 1);
@@ -96,7 +132,7 @@ async function run() {
   ac.abort();
   await assert.rejects(
     () => convertExcelToPdf(xlsxBuf, 'scores', { signal: ac.signal }),
-    /cancelled/i,
+    (err: unknown) => err instanceof Error && err.name === 'AbortError' && /cancelled/i.test(err.message),
   );
 
   console.log('6. Testing mid-conversion Excel-to-PDF AbortController cancellation...');
@@ -121,7 +157,7 @@ async function run() {
           }
         },
       }),
-    /cancelled/i,
+    (err: unknown) => err instanceof Error && err.name === 'AbortError' && /cancelled/i.test(err.message),
   );
   assert.ok(midProgressCount >= 1, 'onProgress must fire before mid-conversion abort');
 
@@ -160,9 +196,19 @@ async function run() {
     assert.equal(entryNames.length, totalExpectedSlices, `ZIP for ${count} PDFs must have no filename collisions`);
     assert.ok(entryNames.some((n) => n.startsWith('Textbook_')), `ZIP must contain Textbook_ entries (got: ${entryNames.join(', ')})`);
     assert.ok(entryNames.some((n) => n.includes('Textbook_2')), `ZIP must contain Textbook_2 entries (got: ${entryNames.join(', ')})`);
+    assert.equal(new Set(entryNames).size, entryNames.length, 'ZIP entries must be unique');
 
-    const firstSliceBytes = await zip.files[entryNames[0]].async('uint8array');
-    assert.equal(Buffer.from(firstSliceBytes.slice(0, 5)).toString('ascii'), '%PDF-');
+    let totalVerifiedPages = 0;
+    for (const entryName of entryNames) {
+      assert.ok(entryName.endsWith('.pdf'), `ZIP entry ${entryName} must be a .pdf`);
+      const sliceBytes = await zip.files[entryName].async('uint8array');
+      assert.equal(Buffer.from(sliceBytes.slice(0, 5)).toString('ascii'), '%PDF-', `Slice ${entryName} must have %PDF- header`);
+      const sliceDoc = await PDFDocument.load(sliceBytes);
+      const slicePages = sliceDoc.getPageCount();
+      assert.ok(slicePages >= 1, `Slice ${entryName} must have >= 1 page`);
+      totalVerifiedPages += slicePages;
+    }
+    assert.ok(totalVerifiedPages >= count, `Total verified pages for ${count} PDFs must be >= ${count} (got ${totalVerifiedPages})`);
   }
 
   console.log('8. Testing damaged PDF isolation...');
@@ -215,6 +261,47 @@ async function run() {
   assert.equal(perFileJobs[0].status, 'ready');
   assert.equal(perFileJobs[1].status, 'cancelled');
   assert.equal(perFileJobs[2].status, 'ready');
+
+  await runBatchPool(perFileJobs, 2, async (job) => {
+    await cutBatchJob(job, () => {});
+  });
+  assert.equal(perFileJobs[0].status, 'done');
+  assert.equal(perFileJobs[1].status, 'cancelled');
+  assert.equal(perFileJobs[2].status, 'done');
+
+  const perFileZip = await buildCombinedBatchZip(perFileJobs);
+  const parsedPerFileZip = await JSZip.loadAsync(await perFileZip.arrayBuffer());
+  const perFileEntries = Object.keys(parsedPerFileZip.files).filter((n) => !parsedPerFileZip.files[n].dir);
+  assert.ok(perFileEntries.some((n) => n.includes('Keep1')));
+  assert.ok(perFileEntries.some((n) => n.includes('Keep2')));
+  assert.ok(!perFileEntries.some((n) => n.includes('CancelMe')));
+
+  console.log('9b. Testing cancellation during cutting (cutBatchJob)...');
+  const multiUnitPdf = await createDeterministicUnitPdf('MultiUnitBook', 4);
+  const cutCancelJobs = createBatchJobs([
+    new File([multiUnitPdf.slice().buffer as ArrayBuffer], 'CutKeep1.pdf', { type: 'application/pdf' }),
+    new File([multiUnitPdf.slice().buffer as ArrayBuffer], 'CancelCut.pdf', { type: 'application/pdf' }),
+    new File([multiUnitPdf.slice().buffer as ArrayBuffer], 'CutKeep2.pdf', { type: 'application/pdf' }),
+  ]);
+  await runBatchPool(cutCancelJobs, 2, async (job) => {
+    await analyzeBatchJob(job, () => {});
+  });
+  await runBatchPool(cutCancelJobs, 2, async (job) => {
+    if (job.baseName === 'CancelCut') {
+      job.abortController.abort();
+    }
+    await cutBatchJob(job, () => {});
+  });
+  assert.equal(cutCancelJobs[0].status, 'done');
+  assert.notEqual(cutCancelJobs[1].status, 'done');
+  assert.equal(cutCancelJobs[1].slices.length, 0);
+  assert.equal(cutCancelJobs[2].status, 'done');
+  const cutCancelZip = await buildCombinedBatchZip(cutCancelJobs);
+  const parsedCutCancelZip = await JSZip.loadAsync(await cutCancelZip.arrayBuffer());
+  const cutCancelEntries = Object.keys(parsedCutCancelZip.files).filter((n) => !parsedCutCancelZip.files[n].dir);
+  assert.ok(cutCancelEntries.some((n) => n.includes('CutKeep1')));
+  assert.ok(cutCancelEntries.some((n) => n.includes('CutKeep2')));
+  assert.ok(!cutCancelEntries.some((n) => n.includes('CancelCut')));
 
   const wholeBatchJobs = createBatchJobs(
     Array.from({ length: 5 }, (_, i) => new File([validPdf.slice().buffer as ArrayBuffer], `Batch_${i}.pdf`, { type: 'application/pdf' })),

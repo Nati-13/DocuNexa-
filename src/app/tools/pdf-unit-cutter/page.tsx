@@ -162,6 +162,7 @@ export default function PdfUnitCutterPage() {
   const [isBatchAnalyzing, setIsBatchAnalyzing] = useState<boolean>(false);
   const [isBatchCutting, setIsBatchCutting] = useState<boolean>(false);
   const [reviewingJobId, setReviewingJobId] = useState<string | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const isBatchCancelledRef = useRef<boolean>(false);
 
@@ -175,6 +176,11 @@ export default function PdfUnitCutterPage() {
     () => batchJobs.find((j) => j.id === reviewingJobId) ?? null,
     [batchJobs, reviewingJobId],
   );
+
+  const reviewingValidation = useMemo(() => {
+    if (!reviewingJob) return null;
+    return validateParts(reviewingJob.parts, reviewingJob.pageCount);
+  }, [reviewingJob]);
 
   const updateBatchJob = (updated: BatchUnitCutterJob) => {
     setBatchJobs((prev) => prev.map((j) => (j.id === updated.id ? { ...updated } : j)));
@@ -200,6 +206,12 @@ export default function PdfUnitCutterPage() {
   const handleStartBatchAnalysis = async () => {
     const queued = batchJobs.filter((j) => j.status === 'queued');
     if (queued.length === 0) return;
+    setBatchError(null);
+    const access = await assertToolExecutionAccess('pdf-unit-cutter');
+    if (!access.allowed) {
+      setBatchError(access.error || 'Tool access or daily usage could not be verified.');
+      return;
+    }
     isBatchCancelledRef.current = false;
     setIsBatchAnalyzing(true);
     const concurrency = computeRecommendedConcurrency();
@@ -280,6 +292,7 @@ export default function PdfUnitCutterPage() {
     handleCancelAllBatch();
     setBatchJobs([]);
     setReviewingJobId(null);
+    setBatchError(null);
   };
 
   useEffect(() => {
@@ -1267,6 +1280,13 @@ export default function PdfUnitCutterPage() {
                   style={{ width: `${overallBatchProgress}%` }}
                 />
               </div>
+
+              {batchError && (
+                <div className="p-3 rounded-md bg-red-500/10 border border-red-500/30 text-red-700 text-xs flex items-center gap-2">
+                  <AlertTriangle size={14} className="shrink-0" />
+                  <span>{batchError}</span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -1285,6 +1305,11 @@ export default function PdfUnitCutterPage() {
                       {job.isUncertain && job.status === 'ready' && !job.isBoundariesConfirmed && (
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/10 text-amber-700">
                           Review Recommended
+                        </span>
+                      )}
+                      {job.isExtractionIncomplete && (
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-red-500/10 text-red-700">
+                          Incomplete Extraction ({job.failedPages?.length ?? 0} failed)
                         </span>
                       )}
                     </div>
@@ -1350,15 +1375,44 @@ export default function PdfUnitCutterPage() {
                   </div>
                   <button
                     onClick={() => {
+                      if (reviewingValidation && !reviewingValidation.isValid) return;
                       updateBatchJob({ ...reviewingJob, isBoundariesConfirmed: true });
                       setReviewingJobId(null);
                     }}
-                    className="px-3 py-1.5 rounded-md bg-brand text-brand-fg text-xs font-semibold inline-flex items-center gap-1.5"
+                    disabled={Boolean(reviewingValidation && !reviewingValidation.isValid)}
+                    className="px-3 py-1.5 rounded-md bg-brand text-brand-fg text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
                   >
                     <CheckCircle2 size={14} />
                     Confirm Boundaries
                   </button>
                 </div>
+
+                {reviewingJob.isExtractionIncomplete && (
+                  <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-800 text-xs flex items-center gap-2">
+                    <AlertTriangle size={14} className="shrink-0" />
+                    <span>
+                      Text extraction was incomplete ({reviewingJob.failedPages?.length ?? 0} failed page(s):{' '}
+                      {reviewingJob.failedPages?.join(', ')}). Please verify chapter boundaries before cutting.
+                    </span>
+                  </div>
+                )}
+
+                {reviewingValidation && (!reviewingValidation.isValid || reviewingValidation.warnings.length > 0) && (
+                  <div className="p-3 rounded-md bg-red-500/10 border border-red-500/30 text-red-700 text-xs space-y-1">
+                    {reviewingValidation.errors.map((err, idx) => (
+                      <div key={`err-${idx}`} className="flex items-center gap-1.5">
+                        <AlertTriangle size={13} className="shrink-0" />
+                        <span>{err}</span>
+                      </div>
+                    ))}
+                    {reviewingValidation.warnings.map((warn, idx) => (
+                      <div key={`warn-${idx}`} className="flex items-center gap-1.5 text-amber-700">
+                        <AlertTriangle size={13} className="shrink-0" />
+                        <span>{warn}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="space-y-2 max-h-72 overflow-y-auto">
                   {reviewingJob.parts.map((part) => (
@@ -1373,6 +1427,7 @@ export default function PdfUnitCutterPage() {
                         onChange={(e) =>
                           updateBatchJob({
                             ...reviewingJob,
+                            isBoundariesConfirmed: false,
                             parts: reviewingJob.parts.map((p) =>
                               p.id === part.id ? { ...p, title: e.target.value } : p,
                             ),
@@ -1389,6 +1444,7 @@ export default function PdfUnitCutterPage() {
                         onChange={(e) =>
                           updateBatchJob({
                             ...reviewingJob,
+                            isBoundariesConfirmed: false,
                             parts: reviewingJob.parts.map((p) =>
                               p.id === part.id
                                 ? { ...p, startPage: Math.max(1, Number(e.target.value) || 1) }
@@ -1407,6 +1463,7 @@ export default function PdfUnitCutterPage() {
                         onChange={(e) =>
                           updateBatchJob({
                             ...reviewingJob,
+                            isBoundariesConfirmed: false,
                             parts: reviewingJob.parts.map((p) =>
                               p.id === part.id
                                 ? {
