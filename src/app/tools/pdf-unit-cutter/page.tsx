@@ -34,6 +34,7 @@ import { extractPdfTextPages, getPdfJs, getPdfJsDocumentParams, inspectPdfDocume
 import { detectDocumentUnits } from '@/lib/detector';
 import {
   SUPPORTED_LANGUAGES,
+  SUPPORTED_OCR_LANGUAGES,
   SupportedLanguageCode,
   detectDocumentLanguage
 } from '@/lib/multilingual';
@@ -692,16 +693,50 @@ export default function PdfUnitCutterPage() {
         fileInfo.name,
         documentOutlinesRef.current
       );
-      setParts(result.parts);
-      setOriginalParts(JSON.parse(JSON.stringify(result.parts)));
+
+      const l1 = result.level1Parts || [];
+      const l2 = result.level2Parts || [];
+      const hasGenuineL1 = l1.length > 0;
+      const hasGenuineL2 = l2.length > 0;
+      const initialLevel: 1 | 2 = hasGenuineL1 ? 1 : hasGenuineL2 ? 2 : 1;
+
+      setLevel1Parts(l1);
+      setLevel2Parts(l2);
+      setHierarchyLevel(initialLevel);
+
+      const activeParts =
+        initialLevel === 1
+          ? hasGenuineL1
+            ? l1
+            : result.parts
+          : hasGenuineL2
+          ? l2
+          : result.parts;
+
+      const noHeadingsFound =
+        activeParts.length === 0 ||
+        (activeParts.length === 1 &&
+          (activeParts[0].id === 'fallback-whole-doc' || result.isUncertain));
+
+      setParts(activeParts);
+      setOriginalParts(JSON.parse(JSON.stringify(activeParts)));
+      setOverallConfidenceScore(result.overallConfidenceScore);
+      setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
       setDetectionSummary({
-        isUncertain: result.isUncertain,
-        uncertaintyReason: result.uncertaintyReason,
+        isUncertain: result.isUncertain || noHeadingsFound,
+        uncertaintyReason:
+          result.uncertaintyReason ||
+          (noHeadingsFound
+            ? 'OCR completed, but no unit or chapter headings were found. The whole-document range is unverified—please verify or use Manual Split.'
+            : undefined),
         overallConfidence: result.overallConfidence,
+        failedPages: result.failedPages,
+        isExtractionIncomplete: result.isExtractionIncomplete,
       });
       setIsBoundariesConfirmed(false);
+      setHasAnalyzed(true);
       setFileInfo((prev) =>
         prev
           ? {
@@ -1100,17 +1135,18 @@ export default function PdfUnitCutterPage() {
                   onChange={(e) => setSelectedLanguage(e.target.value as any)}
                   className="px-2.5 py-1.5 rounded-md border border-border bg-surface text-ink font-medium focus:border-brand focus:outline-hidden"
                 >
-                  <option value="auto">Auto Detect (All 10 Languages)</option>
-                  <option value="en">English (English)</option>
-                  <option value="am">Amharic (አማርኛ)</option>
-                  <option value="om">Afaan Oromo (Afaan Oromoo)</option>
-                  <option value="ti">Tigrinya (ትግርኛ)</option>
-                  <option value="ar">Arabic (العربية)</option>
-                  <option value="fr">French (Français)</option>
-                  <option value="es">Spanish (Español)</option>
-                  <option value="sw">Swahili (Kiswahili)</option>
-                  <option value="hi">Hindi (हिन्दी)</option>
-                  <option value="zh">Simplified Chinese (简体中文)</option>
+                  <option value="auto">Select Language (Auto for Text PDFs)</option>
+                  {SUPPORTED_OCR_LANGUAGES.map((code) => {
+                    const lang = SUPPORTED_LANGUAGES[code];
+                    return (
+                      <option key={code} value={code}>
+                        {lang.name} ({lang.nativeName})
+                      </option>
+                    );
+                  })}
+                  <option value="om">
+                    {SUPPORTED_LANGUAGES.om.name} ({SUPPORTED_LANGUAGES.om.nativeName}) — No OCR
+                  </option>
                 </select>
 
                 {detectedLanguage && (
@@ -1124,12 +1160,12 @@ export default function PdfUnitCutterPage() {
               </div>
 
               <span className="text-[11px] text-muted hidden md:inline">
-                Supports English, Amharic, Oromo, Tigrinya, Arabic, French, Spanish, Swahili, Hindi &amp; Chinese
+                Supports {SUPPORTED_OCR_LANGUAGES.length}+ verified OCR languages with optional bilingual (+ English)
               </span>
             </div>
 
             {/* Scanned Document Alert & OCR Trigger */}
-            {fileInfo.isScanned && parts.length === 0 && (
+            {fileInfo.isScanned && (
               <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-amber-800 dark:text-amber-200">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -1138,7 +1174,9 @@ export default function PdfUnitCutterPage() {
                     <p className="text-muted">
                       {selectedLanguage === 'om'
                         ? 'Tesseract OCR does not have an official model for Afaan Oromo. Scanned OCR is not supported, but searchable PDFs and Manual Split are fully functional.'
-                        : 'This PDF has very few selectable text characters. Select your document language above to run client-side OCR text recognition, or use Manual Split.'}
+                        : selectedLanguage === 'auto' && !detectedLanguage?.code
+                        ? 'This image-only scan has no selectable text. Please pick your document language from the "Document Language" dropdown above to run client-side OCR recognition, or use Manual Split.'
+                        : 'This PDF has very few selectable text characters. Run client-side OCR text recognition to detect unit boundaries, or use Manual Split.'}
                     </p>
                     {selectedLanguage !== 'en' && selectedLanguage !== 'om' && (
                       <label className="flex items-center gap-1.5 pt-1 cursor-pointer text-ink font-medium">
@@ -1276,6 +1314,27 @@ export default function PdfUnitCutterPage() {
                 </button>
               </div>
             )}
+
+            {/* Unverified Whole-Document Fallback Range Banner */}
+            {hasAnalyzed &&
+              !isAnalyzing &&
+              parts.length === 1 &&
+              (parts[0].id === 'fallback-whole-doc' || detectionSummary.isUncertain) && (
+                <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold block">
+                        Unverified Whole-Document Range
+                      </span>
+                      <p className="text-muted mt-0.5">
+                        {detectionSummary.uncertaintyReason ||
+                          'No unit or chapter headings were detected. The single range below is an unverified whole-document fallback—run OCR (for scans) or use Manual Split to define custom ranges.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
             {/* Step 3: Detected Units & Parts Table */}
             {parts.length > 0 && (

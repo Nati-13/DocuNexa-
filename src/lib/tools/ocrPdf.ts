@@ -1,6 +1,12 @@
 import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { imagesToPdf } from '../pdfEngine';
+import { PageTextData } from '@/types';
+
+export interface OcrOptions {
+  signal?: AbortSignal;
+  bilingual?: boolean;
+}
 
 export interface OcrResult {
   filename: string;
@@ -16,6 +22,7 @@ export interface OcrResult {
   hasReadableText: boolean;
   disclaimer: string;
   recommendation?: string;
+  pages: PageTextData[];
 }
 
 export interface PreparedOcrInput {
@@ -89,15 +96,37 @@ export async function prepareOcrPdfInput(
  * If zero characters are recognized, honestly reports failure and scan recommendations
  * without throwing unhandled exceptions or generating fake OCR results.
  */
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    const err = new Error('OCR cancelled by user.');
+    err.name = 'AbortError';
+    throw err;
+  }
+}
+
+function computeSafeOcrScale(baseWidth: number, baseHeight: number): number {
+  const TARGET_SCALE = 2.0;
+  const MAX_SIDE = 4096;
+  const MAX_PIXELS = 12_000_000;
+  if (baseWidth <= 0 || baseHeight <= 0) return TARGET_SCALE;
+  const maxSideScale = Math.min(MAX_SIDE / baseWidth, MAX_SIDE / baseHeight);
+  const maxPixelScale = Math.sqrt(MAX_PIXELS / (baseWidth * baseHeight));
+  return Math.max(0.25, Math.min(TARGET_SCALE, maxSideScale, maxPixelScale));
+}
+
 export async function performPdfOcr(
   inputBuffer: ArrayBuffer,
   baseName: string,
-  lang: 'eng' | 'amh' = 'eng',
-  onProgress?: (percent: number, status: string) => void
+  lang: 'eng' | 'amh' | 'amh+eng' = 'eng',
+  onProgress?: (percent: number, status: string) => void,
+  options?: OcrOptions
 ): Promise<OcrResult> {
+  const signal = options?.signal;
+  throwIfAborted(signal);
   onProgress?.(5, 'Analyzing input document stream...');
 
   const preparedInput = await prepareOcrPdfInput(inputBuffer, baseName);
+  throwIfAborted(signal);
   const pdfBuffer = preparedInput.pdfBuffer;
   if (preparedInput.inputWasImage) {
     onProgress?.(8, 'Image verified and prepared as a one-page PDF for OCR...');
@@ -115,68 +144,34 @@ export async function performPdfOcr(
   }
 
   const totalPages = doc.numPages;
-  const MAX_OCR_PAGES = 80;
-  if (totalPages > MAX_OCR_PAGES) {
-    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
-    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
-    throw new Error('This browser OCR beta supports up to 80 PDF pages per run. Split the document into smaller parts so pages are not silently omitted.');
-  }
 
-  // Preflight canvas dimensions before loading the OCR WebAssembly worker.
-  // OCR canvases use 2x scale and can otherwise allocate hundreds of MB.
-  const MAX_OCR_CANVAS_SIDE = 8_000;
-  const MAX_OCR_PAGE_PIXELS = 20_000_000;
-  const MAX_OCR_TOTAL_PIXELS = 100_000_000;
-  let estimatedTotalPixels = 0;
-  try {
-    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
-      const page = await doc.getPage(pageNumber);
-      try {
-        const viewport = page.getViewport({ scale: 2.0 });
-        const width = Math.ceil(viewport.width);
-        const height = Math.ceil(viewport.height);
-        const pixels = width * height;
-        if (
-          !Number.isSafeInteger(pixels) ||
-          width > MAX_OCR_CANVAS_SIDE ||
-          height > MAX_OCR_CANVAS_SIDE ||
-          pixels > MAX_OCR_PAGE_PIXELS
-        ) {
-          throw new Error(
-            'OCR page ' + pageNumber + ' at 2x exceeds the safe canvas size (' +
-            width + '×' + height + ' pixels). Reduce the page dimensions or render it at a lower resolution before OCR.'
-          );
-        }
-        estimatedTotalPixels += pixels;
-        if (estimatedTotalPixels > MAX_OCR_TOTAL_PIXELS) {
-          throw new Error(
-            'OCR document exceeds the 100-million-pixel total processing budget at 2x. Split the document into smaller parts before OCR.'
-          );
-        }
-      } finally {
-        if (typeof page.cleanup === 'function') page.cleanup();
-      }
-    }
-  } catch (cause: any) {
-    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
-    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
-    throw cause;
-  }
+  // Resolve effective Tesseract language (optional bilingual amh+eng)
+  const effectiveLang: 'eng' | 'amh' | 'amh+eng' =
+    lang === 'amh' && options?.bilingual ? 'amh+eng' : lang;
+  const langLabel =
+    effectiveLang === 'amh+eng'
+      ? 'Amharic + English'
+      : effectiveLang === 'amh'
+        ? 'Amharic'
+        : 'English';
 
   // Lazy-load Tesseract.js in a Web Worker. Release the PDF.js document if
   // the worker or its first-use language data cannot be initialized.
-  onProgress?.(15, `Initializing OCR WebAssembly engine (${lang === 'amh' ? 'Amharic' : 'English'})...`);
+  onProgress?.(12, `Initializing OCR WebAssembly engine (${langLabel})...`);
   let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>;
   try {
+    throwIfAborted(signal);
     const { createWorker } = await import('tesseract.js');
     const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     if (!appOrigin) throw new Error('OCR must be started from a browser page.');
     const languageDataPath =
-      'https://cdn.jsdelivr.net/npm/@tesseract.js-data/' +
-      lang +
-      '@1.0.0/4.0.0_best_int';
+      effectiveLang === 'amh+eng'
+        ? 'https://tessdata.projectnaptha.com/4.0.0'
+        : 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/' +
+          effectiveLang +
+          '@1.0.0/4.0.0_best_int';
 
-    worker = await createWorker(lang, 1, {
+    worker = await createWorker(effectiveLang, 1, {
       // Use same-origin worker/core assets copied during prebuild; do not rely
       // on resolving the worker from a hashed Next.js client chunk URL.
       workerPath: appOrigin + '/ocr/worker.min.js',
@@ -189,7 +184,7 @@ export async function performPdfOcr(
           ? Math.max(0, Math.min(1, Number(message.progress)))
           : null;
         const percent = fraction === null ? '' : ` (${Math.round(fraction * 100)}%)`;
-        onProgress?.(16, `OCR engine: ${status}${percent}`);
+        onProgress?.(14, `OCR engine: ${status}${percent}`);
       },
       errorHandler: (error: unknown) => {
         console.error('Tesseract OCR worker error:', error);
@@ -198,6 +193,7 @@ export async function performPdfOcr(
   } catch (cause: any) {
     try { await doc.destroy(); } catch { /* best-effort cleanup */ }
     try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+    if (cause?.name === 'AbortError') throw cause;
     throw new Error(
       'The OCR worker or its public language data could not be initialized. Check your connection and retry. ' +
       (cause?.message || String(cause))
@@ -218,22 +214,26 @@ export async function performPdfOcr(
   let totalCharsRecognized = 0;
   let fullTranscript = '';
   let hasEthiopicCharacters = false;
+  const pages: PageTextData[] = [];
 
   try {
     for (let p = 1; p <= totalPages; p++) {
-      const pagePct = Math.round(20 + (p / totalPages) * 60);
+      throwIfAborted(signal);
+      const pagePct = Math.round(15 + (p / totalPages) * 75);
       onProgress?.(pagePct, `Running OCR on page ${p} of ${totalPages}...`);
 
       const pdfPage = await doc.getPage(p);
       let canvas: HTMLCanvasElement | null = null;
       try {
-      const viewport = pdfPage.getViewport({ scale: 2.0 }); // 2x scale for crisp OCR recognition
+      const baseViewport = pdfPage.getViewport({ scale: 1.0 });
+      const safeScale = computeSafeOcrScale(baseViewport.width, baseViewport.height);
+      const viewport = pdfPage.getViewport({ scale: safeScale });
       let ctx: CanvasRenderingContext2D | null = null;
 
       if (typeof document !== 'undefined') {
         canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
         ctx = canvas.getContext('2d');
         if (ctx) {
           // Pre-fill solid white background to eliminate transparent-to-black canvas JPEG conversion
@@ -251,12 +251,24 @@ export async function performPdfOcr(
         viewport,
         background: 'rgb(255, 255, 255)',
       }).promise;
+      throwIfAborted(signal);
 
       // Perform character recognition with word bounding boxes
       const ocrResult = await worker.recognize(canvas);
+      throwIfAborted(signal);
       const pageText = ocrResult.data.text || '';
       fullTranscript += `\n--- Page ${p} ---\n` + pageText;
       totalCharsRecognized += pageText.trim().length;
+      const lines = pageText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      pages.push({
+        pageNumber: p,
+        rawText: pageText,
+        lines,
+        hasSubstantialText: pageText.trim().length > 20,
+      });
 
       if (/[\u1200-\u137F]/.test(pageText)) {
         hasEthiopicCharacters = true;
@@ -363,6 +375,7 @@ export async function performPdfOcr(
       disclaimer: 'Zero readable characters could be recognized from this document.',
       recommendation:
         'The OCR engine could not identify any readable characters. Please ensure the scan has sufficient resolution (150–300 DPI), clear contrast, upright orientation, and is not a blank sheet.',
+      pages,
     };
   }
 
@@ -417,5 +430,6 @@ export async function performPdfOcr(
       : verifiedSearchable
         ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
         : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.',
+    pages,
   };
 }

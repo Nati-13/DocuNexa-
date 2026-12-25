@@ -7,7 +7,7 @@ import { getPublicTools } from '@/config/tools';
 async function run() {
   console.log('1. Testing toolVersions.ts...');
   assert.equal(getPublicTools().length, 43);
-  assert.equal(getToolVersion('pdf-unit-cutter'), '2.01.01');
+  assert.equal(getToolVersion('pdf-unit-cutter'), '2.01.02');
   assert.equal(getToolVersion('excel-to-pdf'), '2.01.02');
   assert.equal(getToolVersion('merge-pdf'), DEFAULT_TOOL_VERSION);
 
