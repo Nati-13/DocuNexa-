@@ -1,13 +1,34 @@
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import {
+  analyzeBatchJob,
+  buildCombinedBatchZip,
   computeRecommendedConcurrency,
   createBatchJobs,
+  cutBatchJob,
   runBatchPool,
 } from '@/lib/batchUnitCutter';
 import { convertExcelToPdf } from '@/lib/tools/officeToPdf';
 import { DEFAULT_TOOL_VERSION, getToolVersion } from '@/config/toolVersions';
 import { getPublicTools } from '@/config/tools';
+
+async function createDeterministicUnitPdf(title: string, unitCount = 2): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+
+  for (let u = 1; u <= unitCount; u++) {
+    const p1 = doc.addPage([612, 792]);
+    p1.drawText(`${title} - Unit ${u}: Topic ${u}`, { x: 50, y: 720, size: 18, font });
+    p1.drawText(`This is the opening page of Unit ${u} for ${title}.`, { x: 50, y: 680, size: 12, font });
+
+    const p2 = doc.addPage([612, 792]);
+    p2.drawText(`Unit ${u} continued - exercises and summary for ${title}.`, { x: 50, y: 720, size: 12, font });
+  }
+
+  return doc.save();
+}
 
 async function run() {
   console.log('1. Testing toolVersions.ts...');
@@ -76,6 +97,151 @@ async function run() {
   await assert.rejects(
     () => convertExcelToPdf(xlsxBuf, 'scores', { signal: ac.signal }),
     /cancelled/i,
+  );
+
+  console.log('6. Testing mid-conversion Excel-to-PDF AbortController cancellation...');
+  const largeRows = [['Name', 'Score', 'Notes']];
+  for (let i = 1; i <= 500; i++) {
+    largeRows.push([`Student ${i}`, String(i * 10), `Row ${i} notes`]);
+  }
+  const largeWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(largeWb, XLSX.utils.aoa_to_sheet(largeRows), 'LargeScores');
+  const largeXlsxBuf = XLSX.write(largeWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+
+  const midAc = new AbortController();
+  let midProgressCount = 0;
+  await assert.rejects(
+    () =>
+      convertExcelToPdf(largeXlsxBuf, 'large-scores', {
+        signal: midAc.signal,
+        onProgress: () => {
+          midProgressCount++;
+          if (midProgressCount >= 1 && !midAc.signal.aborted) {
+            midAc.abort();
+          }
+        },
+      }),
+    /cancelled/i,
+  );
+  assert.ok(midProgressCount >= 1, 'onProgress must fire before mid-conversion abort');
+
+  console.log('7. Testing real E2E 3, 5, and 10 PDF batches (analyzeBatchJob + cutBatchJob + buildCombinedBatchZip + duplicate names)...');
+  const samplePdfBytes = await createDeterministicUnitPdf('SampleTextbook', 2);
+  for (const count of [3, 5, 10]) {
+    const files = Array.from({ length: count }, (_, i) => {
+      const name = i < 2 ? 'Textbook.pdf' : `Book_${i}.pdf`;
+      return new File([samplePdfBytes.slice().buffer as ArrayBuffer], name, { type: 'application/pdf' });
+    });
+    const jobs = createBatchJobs(files);
+    const uniqueBases = new Set(jobs.map((j) => j.baseName));
+    assert.equal(uniqueBases.size, count, `All ${count} jobs must have unique baseName`);
+
+    await runBatchPool(jobs, 3, async (job) => {
+      await analyzeBatchJob(job, () => {});
+    });
+    for (const job of jobs) {
+      assert.equal(job.status, 'ready', `Job ${job.baseName} should be ready after analysis (error: ${job.error})`);
+      assert.equal(job.pageCount, 4);
+      assert.ok(job.parts.length >= 1, `Job ${job.baseName} should detect at least 1 part`);
+    }
+
+    await runBatchPool(jobs, 3, async (job) => {
+      await cutBatchJob(job, () => {});
+    });
+    for (const job of jobs) {
+      assert.equal(job.status, 'done', `Job ${job.baseName} should be done after cutting (error: ${job.error})`);
+      assert.ok(job.slices.length >= 1, `Job ${job.baseName} should produce slices`);
+    }
+
+    const zipBlob = await buildCombinedBatchZip(jobs);
+    const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
+    const entryNames = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
+    const totalExpectedSlices = jobs.reduce((sum, j) => sum + j.slices.length, 0);
+    assert.equal(entryNames.length, totalExpectedSlices, `ZIP for ${count} PDFs must have no filename collisions`);
+    assert.ok(entryNames.some((n) => n.startsWith('Textbook_')), `ZIP must contain Textbook_ entries (got: ${entryNames.join(', ')})`);
+    assert.ok(entryNames.some((n) => n.includes('Textbook_2')), `ZIP must contain Textbook_2 entries (got: ${entryNames.join(', ')})`);
+
+    const firstSliceBytes = await zip.files[entryNames[0]].async('uint8array');
+    assert.equal(Buffer.from(firstSliceBytes.slice(0, 5)).toString('ascii'), '%PDF-');
+  }
+
+  console.log('8. Testing damaged PDF isolation...');
+  const validPdf = await createDeterministicUnitPdf('ValidBook', 2);
+  const damagedBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0xff, 0x00, 0xfe, 0x12, 0x34]);
+  const mixedFiles = [
+    new File([validPdf.slice().buffer as ArrayBuffer], 'Good1.pdf', { type: 'application/pdf' }),
+    new File([damagedBytes.slice().buffer as ArrayBuffer], 'Corrupt.pdf', { type: 'application/pdf' }),
+    new File([validPdf.slice().buffer as ArrayBuffer], 'Good2.pdf', { type: 'application/pdf' }),
+  ];
+  const mixedJobs = createBatchJobs(mixedFiles);
+  await runBatchPool(mixedJobs, 2, async (job) => {
+    await analyzeBatchJob(job, () => {});
+  });
+  assert.equal(mixedJobs[0].status, 'ready');
+  assert.equal(mixedJobs[1].status, 'error', 'Damaged PDF must fail with error status');
+  assert.ok(mixedJobs[1].error && mixedJobs[1].error.length > 0);
+  assert.equal(mixedJobs[2].status, 'ready');
+
+  await runBatchPool(mixedJobs, 2, async (job) => {
+    await cutBatchJob(job, () => {});
+  });
+  assert.equal(mixedJobs[0].status, 'done');
+  assert.equal(mixedJobs[1].status, 'error');
+  assert.equal(mixedJobs[2].status, 'done');
+  const mixedZip = await buildCombinedBatchZip(mixedJobs);
+  const parsedMixedZip = await JSZip.loadAsync(await mixedZip.arrayBuffer());
+  const mixedEntries = Object.keys(parsedMixedZip.files).filter((n) => !parsedMixedZip.files[n].dir);
+  assert.ok(mixedEntries.some((n) => n.includes('Good1')), `ZIP must contain Good1 entries (got: ${mixedEntries.join(', ')})`);
+  assert.ok(mixedEntries.some((n) => n.includes('Good2')), `ZIP must contain Good2 entries (got: ${mixedEntries.join(', ')})`);
+  assert.ok(!mixedEntries.some((n) => n.includes('Corrupt')), `ZIP must not contain Corrupt entries (got: ${mixedEntries.join(', ')})`);
+
+  console.log('9. Testing per-file & whole-batch cancellation...');
+  const perFileJobs = createBatchJobs([
+    new File([validPdf.slice().buffer as ArrayBuffer], 'Keep1.pdf', { type: 'application/pdf' }),
+    new File([validPdf.slice().buffer as ArrayBuffer], 'CancelMe.pdf', { type: 'application/pdf' }),
+    new File([validPdf.slice().buffer as ArrayBuffer], 'Keep2.pdf', { type: 'application/pdf' }),
+  ]);
+  await runBatchPool(perFileJobs, 2, async (job) => {
+    if (job.baseName === 'CancelMe') {
+      await analyzeBatchJob(job, (updated) => {
+        if (updated.status === 'analyzing' && !job.abortController.signal.aborted) {
+          job.abortController.abort();
+        }
+      });
+    } else {
+      await analyzeBatchJob(job, () => {});
+    }
+  });
+  assert.equal(perFileJobs[0].status, 'ready');
+  assert.equal(perFileJobs[1].status, 'cancelled');
+  assert.equal(perFileJobs[2].status, 'ready');
+
+  const wholeBatchJobs = createBatchJobs(
+    Array.from({ length: 5 }, (_, i) => new File([validPdf.slice().buffer as ArrayBuffer], `Batch_${i}.pdf`, { type: 'application/pdf' })),
+  );
+  let batchCancelled = false;
+  await runBatchPool(
+    wholeBatchJobs,
+    2,
+    async (job) => {
+      await analyzeBatchJob(job, (updated) => {
+        if (!batchCancelled && updated.status === 'analyzing') {
+          batchCancelled = true;
+          for (const j of wholeBatchJobs) {
+            j.abortController.abort();
+          }
+        }
+      });
+    },
+    () => batchCancelled,
+  );
+  assert.ok(
+    wholeBatchJobs.some((j) => j.status === 'cancelled'),
+    'At least one job must be marked cancelled on whole-batch cancel',
+  );
+  assert.ok(
+    wholeBatchJobs.every((j) => j.status === 'cancelled' || j.status === 'queued' || j.status === 'ready'),
+    'No job should be in error state on whole-batch cancel',
   );
 
   console.log('✅ All Batch 1 performance & multi-PDF tests passed!');
