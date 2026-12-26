@@ -858,7 +858,7 @@ export function inferOcrLanguageFromFilename(fileName: string): SupportedLanguag
       .replace(/\s+/g, ' ')
       .trim();
 
-  const normalizedFilename = \` \${normalize(fileName)} \`;
+  const normalizedFilename = ` ${normalize(fileName)} `;
   if (normalizedFilename.trim().length === 0) return null;
 
   const matches: Array<{ code: SupportedLanguageCode; length: number }> = [];
@@ -872,7 +872,7 @@ export function inferOcrLanguageFromFilename(fileName: string): SupportedLanguag
     for (const name of names) {
       const normalizedName = normalize(name);
       if (normalizedName.length < 3) continue;
-      if (normalizedFilename.includes(\` \${normalizedName} \`)) {
+      if (normalizedFilename.includes(` ${normalizedName} `)) {
         matches.push({ code, length: normalizedName.length });
       }
     }
