@@ -1158,7 +1158,7 @@ export default function PdfUnitCutterPage() {
                   {selectedLanguage !== 'om' && (
                     <button
                       type="button"
-                      onClick={handleRunOcr}
+                      onClick={() => { void handleRunOcr(); }}
                       disabled={isOcrProcessing}
                       className="px-3.5 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold transition-colors cursor-pointer disabled:opacity-50"
                     >
