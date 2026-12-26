@@ -3,6 +3,17 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { imagesToPdf } from '../pdfEngine';
 import { PageTextData } from '@/types';
 
+/** Apply an explicit Tesseract parameter set to a worker. Kept injectable so
+ * the Unit Cutter's page-layout configuration can be regression-tested without
+ * downloading traineddata or starting a browser worker.
+ */
+export async function applyUnitCutterOcrParameters<TParameters extends Record<string, unknown>>(
+  worker: { setParameters: (parameters: TParameters) => Promise<unknown> },
+  parameters: TParameters
+): Promise<void> {
+  await worker.setParameters(parameters);
+}
+
 export interface OcrOptions {
   signal?: AbortSignal;
   bilingual?: boolean;
@@ -212,7 +223,7 @@ export async function performPdfOcr(
   let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>;
   try {
     throwIfAborted(signal);
-    const { createWorker } = await import('tesseract.js');
+    const { createWorker, PSM } = await import('tesseract.js');
     const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     if (!appOrigin) throw new Error('OCR must be started from a browser page.');
     const languageDataPath =
@@ -529,6 +540,14 @@ export async function recognizePdfPages(
         onProgress?.(0, doc.numPages, `OCR engine: ${status}${suffix}`);
       },
       errorHandler: (error: unknown) => console.error('Tesseract OCR worker error:', error),
+    });
+
+    // Textbooks have mixed content regions, columns, and dotted TOC leaders.
+    // Sparse-text mode (PSM 11) is more reliable than Tesseract.js's default
+    // SINGLE_BLOCK mode for these pages and retains separate TOC rows.
+    await applyUnitCutterOcrParameters(worker, {
+      tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+      preserve_interword_spaces: '1',
     });
 
     const pages: PageTextData[] = [];
