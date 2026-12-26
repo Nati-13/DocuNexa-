@@ -95,6 +95,9 @@ if (exactUnitCutterOcrValidationPreview) {
   run(process.execPath, [tsxCli, 'test/make-sample-files.ts'], 'Generate synthetic document fixtures for full offline regression');
   run(process.execPath, ['scripts/run-tests.mjs'], 'Run complete sanitized offline regression suite');
   console.log('[Release prebuild gate] PASS: all focused regressions and the complete sanitized offline regression suite passed.');
+  assertAuditClean('Full dependency audit (PR Preview)', ['audit', '--json']);
+  assertAuditClean('Production dependency audit (PR Preview)', ['audit', '--omit=dev', '--json']);
+  console.log('[Release prebuild gate] PASS: full and production dependency audits completed without vulnerabilities.');
   process.exit(0);
 }
 
