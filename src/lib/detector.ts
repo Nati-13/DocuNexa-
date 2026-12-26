@@ -529,7 +529,7 @@ export function isGenuineHeading(
 
   // Language Heuristic A: Chinese circumfix pattern e.g. "第一单元 导论" or "第1章 细胞结构"
   const chineseMatch = trimmed.match(
-    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节)[:.\-–—\s]*(.*)$/
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*)$/
   );
   if (chineseMatch) {
     const rawNum = chineseMatch[1].trim();
@@ -538,13 +538,39 @@ export function isGenuineHeading(
     const numVal = parseUnitNumber(rawNum);
     if (numVal !== null) {
       title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
-      const isLevel1 = prefixName === '单元' || prefixName === '章';
+      const isLevel1 = ['单元', '章', '單元', '部'].includes(prefixName);
       return {
         pageNumber: 0,
         prefix: `第${prefixName}`,
         numberValue: numVal,
         numberRaw: rawNum,
         title: title ? `第${rawNum}${prefixName} – ${title}` : `第${rawNum}${prefixName}`,
+        confidence: 'High',
+        matchedLine: trimmed,
+        lineIndex,
+        source: 'heading',
+        level: isLevel1 ? 1 : 2,
+      };
+    }
+  }
+
+  // Korean textbook headings commonly use the "제1단원" / "제1장" form.
+  const koreanMatch = trimmed.match(
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*)$/
+  );
+  if (koreanMatch) {
+    const rawNum = koreanMatch[1].trim();
+    const prefix = koreanMatch[2].trim();
+    const numVal = parseUnitNumber(rawNum);
+    if (numVal !== null) {
+      const title = (koreanMatch[3] || '').trim();
+      const isLevel1 = /^(단원|장|부)$/.test(prefix);
+      return {
+        pageNumber: 0,
+        prefix,
+        numberValue: numVal,
+        numberRaw: rawNum,
+        title: title ? \`제\${rawNum}\${prefix} – \${title}\` : \`제\${rawNum}\${prefix}\`,
         confidence: 'High',
         matchedLine: trimmed,
         lineIndex,
@@ -659,9 +685,16 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
     if (!lines || lines.length === 0) continue;
 
     // Check top 15 lines for TOC title across all 10 supported languages
+    const catalogTocTitles = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.tocKeywords);
     const hasExplicitTitle = lines.slice(0, 15).some((l) => {
-      const upper = l.trim().toUpperCase();
-      return /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
+      const upper = l.trim().normalize('NFKC').toLocaleUpperCase();
+      const matchesCatalog = catalogTocTitles.some((keyword) => {
+        const normalized = keyword.normalize('NFKC').toLocaleUpperCase();
+        return upper === normalized || upper.startsWith(normalized + ' ') ||
+          upper.startsWith(normalized + ':') || upper.startsWith(normalized + '：');
+      });
+      const matchesLegacy = /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
+      return matchesCatalog || matchesLegacy;
     });
 
     const isContinuedTitle = lines.slice(0, 12).some((l) => {
