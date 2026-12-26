@@ -854,7 +854,7 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
   ) as Record<SupportedLanguageCode, number>;
 
   const cleanText = (sampleText || '').normalize('NFKC').trim();
-  const compactLength = cleanText.replace(/\\s/g, '').length;
+  const compactLength = cleanText.replace(/\s/g, '').length;
   if (!cleanText || compactLength < 15) {
     return {
       detectedLanguage: null,
@@ -867,24 +867,24 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
 
   const upperText = cleanText.toLocaleUpperCase();
   const lowerText = cleanText.toLocaleLowerCase();
-  const lines = upperText.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = upperText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const count = (pattern: RegExp) => (cleanText.match(pattern) || []).length;
 
   const scriptCounts: Record<ScriptType, number> = {
     latin: count(/[A-Za-zÀ-ɏ]/g),
-    ethiopic: count(/[\\u1200-\\u137F]/g),
-    arabic: count(/[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF]/g),
-    devanagari: count(/[\\u0900-\\u097F]/g),
-    han: count(/[\\u4E00-\\u9FFF]/g),
-    cyrillic: count(/[\\u0400-\\u04FF]/g),
-    greek: count(/[\\u0370-\\u03FF]/g),
-    hebrew: count(/[\\u0590-\\u05FF]/g),
-    bengali: count(/[\\u0980-\\u09FF]/g),
-    tamil: count(/[\\u0B80-\\u0BFF]/g),
-    telugu: count(/[\\u0C00-\\u0C7F]/g),
-    thai: count(/[\\u0E00-\\u0E7F]/g),
-    hangul: count(/[\\uAC00-\\uD7AF]/g),
-    japanese: count(/[\\u3040-\\u30FF]/g),
+    ethiopic: count(/[\u1200-\u137F]/g),
+    arabic: count(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g),
+    devanagari: count(/[\u0900-\u097F]/g),
+    han: count(/[\u4E00-\u9FFF]/g),
+    cyrillic: count(/[\u0400-\u04FF]/g),
+    greek: count(/[\u0370-\u03FF]/g),
+    hebrew: count(/[\u0590-\u05FF]/g),
+    bengali: count(/[\u0980-\u09FF]/g),
+    tamil: count(/[\u0B80-\u0BFF]/g),
+    telugu: count(/[\u0C00-\u0C7F]/g),
+    thai: count(/[\u0E00-\u0E7F]/g),
+    hangul: count(/[\uAC00-\uD7AF]/g),
+    japanese: count(/[\u3040-\u30FF]/g),
   };
 
   const dominantScript = (Object.entries(scriptCounts) as [ScriptType, number][])
@@ -906,7 +906,7 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
       const matched = lines.some((line) => {
         if (!line.startsWith(normalizedPrefix)) return false;
         const next = line.charAt(normalizedPrefix.length);
-        return !next || /[\\s0-9:：.\\-–—፡]/u.test(next);
+        return !next || /[\s0-9:：.\-–—፡]/u.test(next);
       });
       if (matched) headingHits++;
     }
@@ -953,7 +953,7 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
 
   // Japanese is distinguishable from Chinese by Kana, even when most
   // characters in a short sample are shared Han ideographs.
-  const kanaCount = count(/[\\u3040-\\u30FF]/g);
+  const kanaCount = count(/[\u3040-\u30FF]/g);
   if (kanaCount >= 3) {
     scores.ja += kanaCount * 2;
     return {
@@ -1010,21 +1010,21 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
   if (script === 'latin') {
     // Preserve proven language-specific lexical signals while adding
     // metadata-driven coverage for the remaining Latin-script catalogue.
-    const oromoMatches = (lowerText.match(/\\b(boqonnaa|kutaa|barnoota|mata duree|baafata|qabiyyee|seensa|fuula|tokko|lama|sadii|afur|shan|kudhan|gara|fi|kan|itti|keessatti)\\b/g) || []).length;
+    const oromoMatches = (lowerText.match(/\b(boqonnaa|kutaa|barnoota|mata duree|baafata|qabiyyee|seensa|fuula|tokko|lama|sadii|afur|shan|kudhan|gara|fi|kan|itti|keessatti)\b/g) || []).length;
     scores.om += oromoMatches * 4;
 
-    const swahiliMatches = (lowerText.match(/\\b(sura|sehemu|kitengo|somo|yaliyomo|utangulizi|ukurasa|moja|mbili|tatu|nne|tano|kumi|katika|kwa|kitabu)\\b/g) || []).length;
+    const swahiliMatches = (lowerText.match(/\b(sura|sehemu|kitengo|somo|yaliyomo|utangulizi|ukurasa|moja|mbili|tatu|nne|tano|kumi|katika|kwa|kitabu)\b/g) || []).length;
     scores.sw += swahiliMatches * 4;
 
     const frenchAccents = count(/[éèêëàâîïôûùçœæ]/gi);
-    const frenchMatches = (lowerText.match(/\\b(chapitre|unité|module|leçon|partie|sommaire|matières|introduction|premier|deuxième|troisième|dans|avec|pour|les|des|une?)\\b/g) || []).length;
+    const frenchMatches = (lowerText.match(/\b(chapitre|unité|module|leçon|partie|sommaire|matières|introduction|premier|deuxième|troisième|dans|avec|pour|les|des|une?)\b/g) || []).length;
     scores.fr += frenchAccents * 2 + frenchMatches * 3;
 
     const spanishAccents = count(/[áéíóúüñ¿¡]/gi);
-    const spanishMatches = (lowerText.match(/\\b(capítulo|capitulo|unidad|módulo|modulo|lección|leccion|parte|índice|indice|contenido|introducción|introduccion|página|primero|segundo|tercero|para|los|las)\\b/g) || []).length;
+    const spanishMatches = (lowerText.match(/\b(capítulo|capitulo|unidad|módulo|modulo|lección|leccion|parte|índice|indice|contenido|introducción|introduccion|página|primero|segundo|tercero|para|los|las)\b/g) || []).length;
     scores.es += spanishAccents * 2 + spanishMatches * 3;
 
-    const englishMatches = (lowerText.match(/\\b(unit|chapter|module|lesson|part|section|contents|introduction|overview|summary|exercises|review|page|first|second|third|the|and|for|with|in|to)\\b/g) || []).length;
+    const englishMatches = (lowerText.match(/\b(unit|chapter|module|lesson|part|section|contents|introduction|overview|summary|exercises|review|page|first|second|third|the|and|for|with|in|to)\b/g) || []).length;
     scores.en += englishMatches * 2;
 
     const candidates = (Object.keys(SUPPORTED_LANGUAGES) as SupportedLanguageCode[])
