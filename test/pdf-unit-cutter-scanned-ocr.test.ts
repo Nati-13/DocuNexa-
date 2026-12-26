@@ -42,6 +42,19 @@ assert.ok(
   unitCutterPageSource.includes("'Run OCR & Detect Units'"),
   'The primary action must tell users that scanned documents run OCR and unit detection together'
 );
+assert.ok(
+  unitCutterPageSource.includes("onAutoDetect={") &&
+    unitCutterPageSource.includes("parts[0].id === 'fallback-whole-doc' || detectionSummary.isUncertain"),
+  'The unverified scanned whole-document fallback must expose Auto Detect as a real OCR retry action'
+);
+const partsTableSource = readFileSync(
+  resolve(process.cwd(), 'src/components/PartsTable.tsx'),
+  'utf8'
+);
+assert.ok(
+  partsTableSource.includes('if (onAutoDetect && !isAutoDetecting) onAutoDetect();'),
+  'Auto Detect Units must run the OCR retry callback when a scanned fallback is unverified'
+);
 
 // 1. All 38 OCR language codes
 assert.equal(SUPPORTED_OCR_LANGUAGES.length, 38, 'Exactly 38 OCR languages must be supported');
