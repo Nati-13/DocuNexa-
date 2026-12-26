@@ -14,6 +14,90 @@ export async function applyUnitCutterOcrParameters<TParameters extends Record<st
   await worker.setParameters(parameters);
 }
 
+/** Maximum time allowed for an on-demand Tesseract language model to initialize. */
+export const OCR_WORKER_STARTUP_TIMEOUT_MS = 120_000;
+
+type TerminableOcrWorker = { terminate: () => Promise<unknown> };
+
+/**
+ * Bound the worker/model startup wait and make cancellation effective while
+ * Tesseract downloads traineddata. Tesseract's createWorker startup is not
+ * directly abortable, so a worker that resolves after timeout/cancellation is
+ * immediately terminated instead of being left running in the background.
+ */
+export async function awaitOcrWorkerStartup<TWorker extends TerminableOcrWorker>(
+  workerPromise: Promise<TWorker>,
+  signal?: AbortSignal,
+  timeoutMs = OCR_WORKER_STARTUP_TIMEOUT_MS
+): Promise<TWorker> {
+  const makeAbortError = () => {
+    const error = new Error('OCR was cancelled while loading the language model.');
+    error.name = 'AbortError';
+    return error;
+  };
+
+  if (signal?.aborted) throw makeAbortError();
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new Error('OCR worker startup timeout must be a positive finite number.');
+  }
+
+  let timedOut = false;
+  let cancelled = false;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let abortListener: (() => void) | undefined;
+
+  const monitoredWorkerPromise = workerPromise.then(async (worker) => {
+    if (timedOut || cancelled || signal?.aborted) {
+      try {
+        await worker.terminate();
+      } catch {
+        // Cleanup is best-effort; preserve the timeout/cancellation result.
+      }
+      if (timedOut) {
+        throw new Error(
+          `OCR language model download did not finish within ${timeoutMs} ms. Check your internet connection and retry.`
+        );
+      }
+      throw makeAbortError();
+    }
+    return worker;
+  });
+
+  const startupGates: Array<Promise<TWorker>> = [
+    monitoredWorkerPromise,
+    new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        reject(
+          new Error(
+            `OCR language model download did not finish within ${timeoutMs} ms. Check your internet connection and retry.`
+          )
+        );
+      }, timeoutMs);
+    }),
+  ];
+
+  if (signal) {
+    startupGates.push(
+      new Promise<never>((_, reject) => {
+        abortListener = () => {
+          cancelled = true;
+          reject(makeAbortError());
+        };
+        signal.addEventListener('abort', abortListener, { once: true });
+        if (signal.aborted) abortListener();
+      })
+    );
+  }
+
+  try {
+    return await Promise.race(startupGates);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    if (signal && abortListener) signal.removeEventListener('abort', abortListener);
+  }
+}
+
 export interface OcrOptions {
   signal?: AbortSignal;
   bilingual?: boolean;
@@ -526,11 +610,15 @@ export async function recognizePdfPages(
     const { createWorker, PSM } = await import('tesseract.js');
     const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     if (!appOrigin) throw new Error('OCR must be started from a browser page.');
-    worker = await createWorker(languages, 1, {
+    // Leave langPath unset so Tesseract.js resolves each requested language
+    // to its versioned @tesseract.js-data package on jsDelivr. This is the
+    // maintained per-language model source and is explicitly allowed by the
+    // application's connect-src policy. The legacy ProjectNaptha host is
+    // deprecated and blocked by this site's CSP, which stalls traineddata at 0%.
+    const workerStartup = createWorker(languages, 1, {
       workerPath: appOrigin + '/ocr/worker.min.js',
       corePath: appOrigin + '/ocr/core',
       workerBlobURL: false,
-      langPath: 'https://tessdata.projectnaptha.com/4.0.0',
       logger: (message: { status?: string; progress?: number }) => {
         const status = (message?.status || 'Preparing OCR engine').trim();
         const fraction = Number.isFinite(message?.progress)
@@ -541,6 +629,7 @@ export async function recognizePdfPages(
       },
       errorHandler: (error: unknown) => console.error('Tesseract OCR worker error:', error),
     });
+    worker = await awaitOcrWorkerStartup(workerStartup, signal);
 
     // Textbooks have mixed content regions, columns, and dotted TOC leaders.
     // Sparse-text mode (PSM 11) is more reliable than Tesseract.js's default
