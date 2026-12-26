@@ -672,7 +672,7 @@ export default function PdfUnitCutterPage() {
           ? {
               ...prev,
               // Keep the OCR action available when recognition produced too little text.
-              isScanned: averageCharsPerPage < 20,
+              isScanned: averageCharsPerPage < 20 || noHeadingsFound,
               avgCharsPerPage: Math.round(averageCharsPerPage),
             }
           : null
