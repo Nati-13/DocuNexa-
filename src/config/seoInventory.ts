@@ -30,7 +30,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     isFlagship: true,
     title: 'PDF Unit Cutter — Split Textbooks into Chapters | DocuNexa',
     description:
-      'Split searchable or scanned textbook PDFs into chapter and unit files. Run in-tool OCR for image-only scans, detect bookmarks, tables of contents, and headings, review physical page boundaries, and export PDFs or ZIP.',
+      'Split scanned or searchable textbook PDFs into units. OCR images, detect contents and headings, review page ranges, and export chapter PDFs or ZIPs.',
     h1: 'PDF Unit Cutter',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-unit-cutter`,
     inputFormat: 'PDF (.pdf)',
