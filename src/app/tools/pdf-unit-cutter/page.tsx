@@ -325,6 +325,18 @@ export default function PdfUnitCutterPage() {
           : null
       );
 
+      // A scan has no useful text for heading detection yet. Route the first
+      // Auto Detect action directly into OCR instead of producing a false
+      // whole-document fallback and asking the user to click a second button.
+      if (isScanned || avgCharsPerPage < 20) {
+        setHasAnalyzed(false);
+        setParts([]);
+        setOriginalParts([]);
+        setDetectionSummary({});
+        await handleRunOcr(activeBuf, true);
+        return;
+      }
+
       // Detect document language from extracted pages
       const sampleText = pages.slice(0, 15).map((p) => p.rawText).join('\n');
       const langResult = detectDocumentLanguage(sampleText);
@@ -576,10 +588,15 @@ export default function PdfUnitCutterPage() {
     setHasFrontMatter(false);
   };
 
-  // OCR Enhancement for Scanned Documents
-  const handleRunOcr = async () => {
+  // OCR Enhancement for Scanned Documents. The buffer and access-check
+  // options let the initial Analyze action hand off to OCR without consuming
+  // a second daily run or re-reading the same 78 MB document.
+  async function handleRunOcr(
+    inputBuffer?: ArrayBuffer,
+    accessAlreadyChecked = false
+  ) {
     if (!fileInfo || isOcrProcessing) return;
-    const activeBuf = await getActiveBuffer();
+    const activeBuf = inputBuffer || await getActiveBuffer();
     if (!activeBuf) {
       alert('Cannot access PDF document data.');
       return;
@@ -601,10 +618,12 @@ export default function PdfUnitCutterPage() {
       return;
     }
 
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
+    if (!accessAlreadyChecked) {
+      const access = await assertToolExecutionAccess('pdf-unit-cutter');
+      if (!access.allowed) {
+        alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+        return;
+      }
     }
 
     const activeCodes = [spec.tesseractCode];
@@ -705,7 +724,7 @@ export default function PdfUnitCutterPage() {
       setIsAnalyzing(false);
       setIsCancellingAnalysis(false);
     }
-  };
+  }
 
   // Download Single Part
   const handleDownloadSinglePart = async (part: DetectedPart) => {
@@ -1043,7 +1062,9 @@ export default function PdfUnitCutterPage() {
                           ? analysisProgress.stage === 'detecting'
                             ? `Scanning headings (${analysisProgress.current}/${analysisProgress.total})...`
                             : `Extracting (${analysisProgress.current}/${analysisProgress.total})...`
-                          : 'Analyze & Detect Units'}
+                          : fileInfo.isScanned
+                            ? 'Run OCR & Detect Units'
+                            : 'Analyze & Detect Units'}
                       </span>
                     </button>
                     <button
