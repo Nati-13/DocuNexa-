@@ -1034,9 +1034,9 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
                 prefix: 'Unit',
                 numberValue,
                 numberRaw: parentNumberRaw,
-                title: \`Unit \${parentNumberRaw} – \${cleanTitle}\`,
+                title: `Unit ${parentNumberRaw} – ${cleanTitle}`,
                 printedPage: separatePrintedPage,
-                matchedLine: \`\${line} \${cleanTitle} ... \${separatePrintedPage}\`,
+                matchedLine: `${line} ${cleanTitle} ... ${separatePrintedPage}`,
                 sourcePageNumber: page.pageNumber,
                 level: 1,
               });
@@ -1426,14 +1426,14 @@ export function detectDocumentUnits(
   const recoveredKeys = new Set(
     rawHeadings
       .filter((heading) => heading.level === 1)
-      .map((heading) => \`\${heading.prefix.toLocaleLowerCase()}_\${heading.numberValue}\`)
+      .map((heading) => `${heading.prefix.toLocaleLowerCase()}_${heading.numberValue}`)
   );
 
   for (const toc of parentTocEntries) {
-    const key = \`\${toc.prefix.toLocaleLowerCase()}_\${toc.numberValue}\`;
+    const key = `${toc.prefix.toLocaleLowerCase()}_${toc.numberValue}`;
     if (recoveredKeys.has(key)) continue;
 
-    const prefixAndNumber = \`\${toc.prefix} \${toc.numberRaw}\`;
+    const prefixAndNumber = `${toc.prefix} ${toc.numberRaw}`;
     const titleOnly = toc.title
       .slice(prefixAndNumber.length)
       .replace(/^[:.\-–—\s]+/, '')
