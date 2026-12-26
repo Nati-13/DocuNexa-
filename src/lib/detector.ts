@@ -570,7 +570,7 @@ export function isGenuineHeading(
         prefix,
         numberValue: numVal,
         numberRaw: rawNum,
-        title: title ? \`제\${rawNum}\${prefix} – \${title}\` : \`제\${rawNum}\${prefix}\`,
+        title: title ? `제${rawNum}${prefix} – ${title}` : `제${rawNum}${prefix}`,
         confidence: 'High',
         matchedLine: trimmed,
         lineIndex,
@@ -772,9 +772,9 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
   );
 
   const TOC_CHINESE_REGEX =
-    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
   const TOC_CHINESE_ALT =
-    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
 
   for (const page of pages) {
     if (!targetTocPages.has(page.pageNumber)) continue;
