@@ -1721,9 +1721,54 @@ export function buildPartsForLevel(
           });
         }
       } else {
-        isUncertain = true;
-        uncertaintyReason =
-          'Printed page numbers in the Table of Contents could not be conclusively verified against physical document headings (requires at least 2 agreeing matches without conflict). Please verify the unit page ranges.';
+        // When a Level 2 TOC entry cannot use a trusted printed-page offset,
+        // allow a conservative title-only physical-page match. This is useful
+        // for textbooks that repeat a section title as a running header on
+        // several pages. Choose the first exact match, mark the result uncertain,
+        // and require the user to confirm its boundaries before cutting.
+        let matchedPhysicalPage: number | null = null;
+        if (targetLevel === 2) {
+          const prefixAndNumber = `${toc.prefix} ${toc.numberRaw}`;
+          const titleOnly = toc.title.startsWith(prefixAndNumber)
+            ? toc.title.slice(prefixAndNumber.length).replace(/^[:.\\-–—\\s]+/, '').trim()
+            : '';
+          const normalizeComparableTitle = (value: string) =>
+            value.normalize('NFKC').toLocaleLowerCase()
+              .replace(/[\\p{P}\\p{S}]+/gu, ' ')
+              .replace(/\\s+/g, ' ')
+              .trim();
+          const expectedTitle = normalizeComparableTitle(titleOnly);
+          if (expectedTitle.length >= 4) {
+            for (const physicalPage of pages) {
+              if (tocPages.has(physicalPage.pageNumber)) continue;
+              const exactMatch = physicalPage.lines.some(
+                (line) => normalizeComparableTitle(line) === expectedTitle
+              );
+              if (exactMatch && (matchedPhysicalPage === null || physicalPage.pageNumber < matchedPhysicalPage)) {
+                matchedPhysicalPage = physicalPage.pageNumber;
+              }
+            }
+          }
+        }
+
+        if (matchedPhysicalPage !== null) {
+          candidateMap.set(key, {
+            prefix: toc.prefix,
+            numberValue: toc.numberValue,
+            title: toc.title,
+            physicalPage: matchedPhysicalPage,
+            confidence: 'Medium',
+            source: 'toc',
+            originalHeading: toc.matchedLine,
+          });
+          isUncertain = true;
+          uncertaintyReason =
+            'A section start was inferred by matching its Table of Contents title on a physical page because a reliable page-number offset was unavailable. Please review and confirm the boundary before cutting.';
+        } else {
+          isUncertain = true;
+          uncertaintyReason =
+            'Printed page numbers in the Table of Contents could not be conclusively verified against physical document headings (requires at least 2 agreeing matches without conflict). Please verify the unit page ranges.';
+        }
       }
     }
   }
