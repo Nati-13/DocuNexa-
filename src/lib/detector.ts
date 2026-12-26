@@ -200,6 +200,8 @@ export interface TocEntry {
   numberRaw: string;
   title: string;
   printedPage: number;
+  /** True when inferred from a child section rather than printed explicitly. */
+  pageNumberInferred?: boolean;
   matchedLine: string;
   sourcePageNumber: number;
   level: HeadingHierarchyLevel;
@@ -948,33 +950,42 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         }
       }
 
-      // Scanned TOCs often separate a parent row's dotted leader and printed page
-      // number onto following lines (e.g. "1. Living in Urban Areas." then "1").
-      // Tesseract sparse-text segmentation can also split "10." / "The Internet" / "203".
-      if (!/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line)) {
+      // Scanned TOCs may separate the unit number, title, dotted leader and
+      // printed page across several OCR lines. Page numbers are occasionally
+      // emitted before their title row, so inspect both directions.
+      if (!/\\s+[0-9٠-٩०-९\\d]{1,4}\\s*$/.test(line)) {
         let parentNumberRaw: string | null = null;
         let parentTitle = '';
         let titleEndIndex = l;
+        let separatePrintedPage: number | null = null;
+        let printedPageLineIndex = -1;
 
-        const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
-        const inlineParentTitle = (inlineParent?.[2] || '').replace(/[.\s_]+$/, '').trim();
-        if (inlineParent && inlineParentTitle && !/^\s*[0-9]+\.[0-9]/.test(line)) {
+        const inlineParent = line.match(/^\\s*([0-9]{1,3})\\s*\\.\\s*(.*?)\\s*$/);
+        if (inlineParent && !/^\\s*[0-9]+\\.[0-9]/.test(line)) {
           parentNumberRaw = inlineParent[1];
-          parentTitle = inlineParentTitle;
+          parentTitle = (inlineParent[2] || '').replace(/[.\\s_]+$/, '').trim();
         } else {
-          const numberOnlyParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*$/);
+          const numberOnlyParent = line.match(/^\\s*([0-9]{1,3})\\s*\\.\\s*$/);
           if (numberOnlyParent) {
             parentNumberRaw = numberOnlyParent[1];
             for (let titleIndex = l + 1; titleIndex < Math.min(page.lines.length, l + 4); titleIndex++) {
               const candidate = page.lines[titleIndex]
                 .normalize('NFKC')
-                .replace(/[\u2010-\u2015]/g, '-')
+                .replace(/[\\u2010-\\u2015]/g, '-')
                 .trim();
-              if (!candidate || /^[.\s_…]+$/.test(candidate)) continue;
-              if (/^\s*[0-9]{1,3}\s*\./.test(candidate) || /^\s*[0-9٠-٩०-९\d]{1,4}\s*$/.test(candidate)) {
+              if (!candidate || /^[.\\s_…]+$/.test(candidate)) continue;
+              if (/^\\s*[0-9]{1,3}\\s*\\./.test(candidate) || /^\\s*[0-9٠-٩०-९\\d]{1,4}\\s*$/.test(candidate)) {
                 break;
               }
-              parentTitle = candidate.replace(/[.\s_]+$/, '').trim();
+
+              const trailingPage = candidate.match(/^(.*?)[.\\s_]{2,}\\s*([0-9٠-٩०-९\\d]{1,4})\\s*$/);
+              if (trailingPage) {
+                parentTitle = trailingPage[1].replace(/[.\\s_]+$/, '').trim();
+                separatePrintedPage = parseMultilingualNumber(trailingPage[2]);
+                printedPageLineIndex = titleIndex;
+              } else {
+                parentTitle = candidate.replace(/[.\\s_]+$/, '').trim();
+              }
               titleEndIndex = titleIndex;
               break;
             }
@@ -987,33 +998,78 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
           parentTitle.length <= 100 &&
           !isExerciseOrReviewLine(parentTitle)
         ) {
-          let separatePrintedPage: number | null = null;
-          let printedPageLineIndex = -1;
-          for (
-            let look = titleEndIndex + 1;
-            look < Math.min(page.lines.length, titleEndIndex + 7);
-            look++
-          ) {
-            const nextLine = page.lines[look]
-              .normalize('NFKC')
-              .replace(/[\u2010-\u2015]/g, '-')
-              .trim();
-            if (!nextLine) continue;
-            if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]/.test(nextLine)) break;
-            if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(nextLine)) break;
+          // A page number may follow the title after a dotted leader.
+          if (separatePrintedPage === null) {
+            for (
+              let look = titleEndIndex + 1;
+              look < Math.min(page.lines.length, titleEndIndex + 7);
+              look++
+            ) {
+              const nextLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\\u2010-\\u2015]/g, '-')
+                .trim();
+              if (!nextLine) continue;
+              if (/^\\s*[0-9]{1,3}\\s*\\.\\s*[0-9]/.test(nextLine)) break;
+              if (/^\\s*[0-9]{1,3}\\s*\\.\\s*[A-Za-z]/.test(nextLine)) break;
 
-            const pageOnlyMatch = nextLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
-            if (pageOnlyMatch) {
-              const parsedPage = parseMultilingualNumber(pageOnlyMatch[1]);
-              if (parsedPage !== null && parsedPage > 0) {
-                separatePrintedPage = parsedPage;
+              const pageOnlyMatch = nextLine.match(/^[.\\s_]*([0-9٠-٩०-९\\d]{1,4})[.\\s_]*$/);
+              if (pageOnlyMatch) {
+                separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
                 printedPageLineIndex = look;
                 break;
               }
+              if (/^[.\\s_…]+$/.test(nextLine)) continue;
+              if (nextLine.length <= 2 && !/[\\p{L}\\p{N}]/u.test(nextLine)) continue;
+              break;
             }
-            if (/^[.\s_…]+$/.test(nextLine)) continue;
-            if (nextLine.length <= 2 && !/[\p{L}\p{N}]/u.test(nextLine)) continue;
-            break;
+          }
+
+          // Some PDF text extractors place a row's page number immediately
+          // before its title rather than after it (as happened with Unit 2).
+          if (separatePrintedPage === null && titleEndIndex === l) {
+            for (let look = l - 1; look >= Math.max(0, l - 4); look--) {
+              const previousLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\\u2010-\\u2015]/g, '-')
+                .trim();
+              if (!previousLine) continue;
+              const pageOnlyMatch = previousLine.match(/^[.\\s_]*([0-9٠-٩०-९\\d]{1,4})[.\\s_]*$/);
+              if (pageOnlyMatch) {
+                separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
+                break;
+              }
+              if (previousLine.length > 20) break;
+            }
+          }
+
+          let pageNumberInferred = false;
+          // If the parent title survived OCR but its page number did not,
+          // infer only a provisional page from the first numbered child row.
+          // This supports title recovery but is explicitly excluded from
+          // printed-to-physical offset calibration below.
+          if (separatePrintedPage === null) {
+            const childPrefix = new RegExp(
+              `^\\\\s*${parentNumberRaw}\\\\.[0-9]+\\\\b`
+            );
+            for (
+              let look = titleEndIndex + 1;
+              look < Math.min(page.lines.length, titleEndIndex + 28);
+              look++
+            ) {
+              const childLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\\u2010-\\u2015]/g, '-')
+                .trim();
+              if (!childPrefix.test(childLine)) continue;
+              const childPageMatch = childLine.match(/[.\\s_]{2,}\\s*([0-9٠-٩०-९\\d]{1,4})\\s*$/);
+              const childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
+              if (childPage !== null && childPage > 1) {
+                separatePrintedPage = childPage - 1;
+                pageNumberInferred = true;
+              }
+              break;
+            }
           }
 
           const numberValue = parseInt(parentNumberRaw, 10);
@@ -1021,9 +1077,9 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
             separatePrintedPage !== null &&
             numberValue > 0 &&
             numberValue <= 100 &&
-            !/^\.\d+/.test(parentTitle)
+            separatePrintedPage > 0
           ) {
-            const cleanTitle = parentTitle.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+            const cleanTitle = parentTitle.replace(/^[:.\\-–—\\s]+/, '').replace(/[:.\\-–—\\s]+$/, '');
             const alreadyAdded = entries.some(
               (entry) =>
                 entry.level === 1 &&
@@ -1037,12 +1093,13 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
                 numberRaw: parentNumberRaw,
                 title: `Unit ${parentNumberRaw} – ${cleanTitle}`,
                 printedPage: separatePrintedPage,
+                pageNumberInferred,
                 matchedLine: `${line} ${cleanTitle} ... ${separatePrintedPage}`,
                 sourcePageNumber: page.pageNumber,
                 level: 1,
               });
             }
-            l = printedPageLineIndex;
+            if (printedPageLineIndex >= 0) l = printedPageLineIndex;
             continue;
           }
         }
