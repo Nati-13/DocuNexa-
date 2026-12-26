@@ -690,7 +690,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
       const upper = l.trim().normalize('NFKC').toLocaleUpperCase();
       const matchesCatalog = catalogTocTitles.some((keyword) => {
         const normalized = keyword.normalize('NFKC').toLocaleUpperCase();
-        const compactScriptKeyword = /[\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF]/u.test(normalized);
+        const compactScriptKeyword = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/u.test(normalized);
         return upper === normalized || (compactScriptKeyword && upper.startsWith(normalized)) ||
           upper.startsWith(normalized + ' ') || upper.startsWith(normalized + ':') ||
           upper.startsWith(normalized + '：');
