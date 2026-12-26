@@ -665,13 +665,15 @@ export default function PdfUnitCutterPage() {
         isExtractionIncomplete: result.isExtractionIncomplete,
       });
       setIsBoundariesConfirmed(false);
+      const averageCharsPerPage = recognizedTotalChars / Math.max(1, fileInfo.totalPages);
       setHasAnalyzed(true);
       setFileInfo((prev) =>
         prev
           ? {
               ...prev,
-              isScanned: false,
-              avgCharsPerPage: Math.round(recognizedTotalChars / Math.max(1, fileInfo.totalPages)),
+              // Keep the OCR action available when recognition produced too little text.
+              isScanned: averageCharsPerPage < 20,
+              avgCharsPerPage: Math.round(averageCharsPerPage),
             }
           : null
       );
