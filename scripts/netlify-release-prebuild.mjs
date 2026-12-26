@@ -74,6 +74,25 @@ const exactVercelReleasePreview =
   process.env.VERCEL_ENV === 'preview' &&
   process.env.VERCEL_GIT_COMMIT_REF === betaBranch;
 
+// Run only the affected Unit Cutter/Excel regression groups on this isolated
+// PR Preview. The full release audits remain restricted to the public Beta branch.
+const exactUnitCutterOcrValidationPreview =
+  process.env.VERCEL === '1' &&
+  process.env.VERCEL_ENV === 'preview' &&
+  process.env.VERCEL_GIT_COMMIT_REF === 'perf/docunexa-2.01.01-batch1';
+
+if (exactUnitCutterOcrValidationPreview) {
+  console.log('[Release prebuild gate] Exact Unit Cutter OCR validation Preview detected. Running focused offline regressions.');
+  run(process.execPath, ['scripts/run-tests.mjs', 'unit-cutter'], 'Run Unit Cutter regression group');
+  run(process.execPath, ['scripts/run-tests.mjs', 'multilingual-pdf-cutter'], 'Run multilingual language and TOC regression');
+  run(process.execPath, ['scripts/run-tests.mjs', 'textbook-detection-regression'], 'Run textbook boundary regression');
+  run(process.execPath, ['scripts/run-tests.mjs', 'grade10'], 'Run Grade 10 textbook regression');
+  run(process.execPath, ['scripts/run-tests.mjs', 'ethiopic-pdf-cutter'], 'Run Ethiopic PDF Unit Cutter regression');
+  run(process.execPath, ['scripts/run-tests.mjs', 'excel-to-pdf-progress-cancel'], 'Run Excel-to-PDF progress/cancel regression');
+  console.log('[Release prebuild gate] PASS: focused Unit Cutter OCR and Excel offline regression groups passed.');
+  process.exit(0);
+}
+
 if (!exactNetlifyBetaBuild && !exactVercelReleasePreview) {
   console.log('[Release prebuild gate] Offline tests and dependency audits are skipped outside the exact public Beta branch deployment.');
   process.exit(0);
