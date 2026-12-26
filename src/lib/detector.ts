@@ -963,12 +963,15 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
         if (numVal !== null && printedPage !== null && printedPage > 0) {
           title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+          const isKorean = ['단원', '장', '과', '부'].includes(prefixName);
           const isLevel1 = ['单元', '章', '單元', '部', '단원', '장', '부'].includes(prefixName);
+          const localizedPrefix = isKorean ? `제${prefixName}` : `第${prefixName}`;
+          const localizedHeading = isKorean ? `제${rawNum}${prefixName}` : `第${rawNum}${prefixName}`;
           entries.push({
-            prefix: `第${prefixName}`,
+            prefix: localizedPrefix,
             numberValue: numVal,
             numberRaw: rawNum,
-            title: title ? `第${rawNum}${prefixName} – ${title}` : `第${rawNum}${prefixName}`,
+            title: title ? `${localizedHeading} – ${title}` : localizedHeading,
             printedPage,
             matchedLine: line,
             sourcePageNumber: page.pageNumber,
