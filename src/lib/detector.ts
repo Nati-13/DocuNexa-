@@ -953,38 +953,38 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       // Scanned TOCs may separate the unit number, title, dotted leader and
       // printed page across several OCR lines. Page numbers are occasionally
       // emitted before their title row, so inspect both directions.
-      if (!/\\s+[0-9٠-٩०-९\\d]{1,4}\\s*$/.test(line)) {
+      if (!/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line)) {
         let parentNumberRaw: string | null = null;
         let parentTitle = '';
         let titleEndIndex = l;
         let separatePrintedPage: number | null = null;
         let printedPageLineIndex = -1;
 
-        const inlineParent = line.match(/^\\s*([0-9]{1,3})\\s*\\.\\s*(.*?)\\s*$/);
-        if (inlineParent && !/^\\s*[0-9]+\\.[0-9]/.test(line)) {
+        const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
+        if (inlineParent && !/^\s*[0-9]+\.[0-9]/.test(line)) {
           parentNumberRaw = inlineParent[1];
-          parentTitle = (inlineParent[2] || '').replace(/[.\\s_]+$/, '').trim();
+          parentTitle = (inlineParent[2] || '').replace(/[.\s_]+$/, '').trim();
         } else {
-          const numberOnlyParent = line.match(/^\\s*([0-9]{1,3})\\s*\\.\\s*$/);
+          const numberOnlyParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*$/);
           if (numberOnlyParent) {
             parentNumberRaw = numberOnlyParent[1];
             for (let titleIndex = l + 1; titleIndex < Math.min(page.lines.length, l + 4); titleIndex++) {
               const candidate = page.lines[titleIndex]
                 .normalize('NFKC')
-                .replace(/[\\u2010-\\u2015]/g, '-')
+                .replace(/[\u2010-\u2015]/g, '-')
                 .trim();
-              if (!candidate || /^[.\\s_…]+$/.test(candidate)) continue;
-              if (/^\\s*[0-9]{1,3}\\s*\\./.test(candidate) || /^\\s*[0-9٠-٩०-९\\d]{1,4}\\s*$/.test(candidate)) {
+              if (!candidate || /^[.\s_…]+$/.test(candidate)) continue;
+              if (/^\s*[0-9]{1,3}\s*\./.test(candidate) || /^\s*[0-9٠-٩०-९\d]{1,4}\s*$/.test(candidate)) {
                 break;
               }
 
-              const trailingPage = candidate.match(/^(.*?)[.\\s_]{2,}\\s*([0-9٠-٩०-९\\d]{1,4})\\s*$/);
+              const trailingPage = candidate.match(/^(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
               if (trailingPage) {
-                parentTitle = trailingPage[1].replace(/[.\\s_]+$/, '').trim();
+                parentTitle = trailingPage[1].replace(/[.\s_]+$/, '').trim();
                 separatePrintedPage = parseMultilingualNumber(trailingPage[2]);
                 printedPageLineIndex = titleIndex;
               } else {
-                parentTitle = candidate.replace(/[.\\s_]+$/, '').trim();
+                parentTitle = candidate.replace(/[.\s_]+$/, '').trim();
               }
               titleEndIndex = titleIndex;
               break;
@@ -1007,20 +1007,20 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
             ) {
               const nextLine = page.lines[look]
                 .normalize('NFKC')
-                .replace(/[\\u2010-\\u2015]/g, '-')
+                .replace(/[\u2010-\u2015]/g, '-')
                 .trim();
               if (!nextLine) continue;
-              if (/^\\s*[0-9]{1,3}\\s*\\.\\s*[0-9]/.test(nextLine)) break;
-              if (/^\\s*[0-9]{1,3}\\s*\\.\\s*[A-Za-z]/.test(nextLine)) break;
+              if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]/.test(nextLine)) break;
+              if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(nextLine)) break;
 
-              const pageOnlyMatch = nextLine.match(/^[.\\s_]*([0-9٠-٩०-९\\d]{1,4})[.\\s_]*$/);
+              const pageOnlyMatch = nextLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
               if (pageOnlyMatch) {
                 separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
                 printedPageLineIndex = look;
                 break;
               }
-              if (/^[.\\s_…]+$/.test(nextLine)) continue;
-              if (nextLine.length <= 2 && !/[\\p{L}\\p{N}]/u.test(nextLine)) continue;
+              if (/^[.\s_…]+$/.test(nextLine)) continue;
+              if (nextLine.length <= 2 && !/[\p{L}\p{N}]/u.test(nextLine)) continue;
               break;
             }
           }
@@ -1031,10 +1031,10 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
             for (let look = l - 1; look >= Math.max(0, l - 4); look--) {
               const previousLine = page.lines[look]
                 .normalize('NFKC')
-                .replace(/[\\u2010-\\u2015]/g, '-')
+                .replace(/[\u2010-\u2015]/g, '-')
                 .trim();
               if (!previousLine) continue;
-              const pageOnlyMatch = previousLine.match(/^[.\\s_]*([0-9٠-٩०-९\\d]{1,4})[.\\s_]*$/);
+              const pageOnlyMatch = previousLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
               if (pageOnlyMatch) {
                 separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
                 break;
@@ -1050,7 +1050,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
           // printed-to-physical offset calibration below.
           if (separatePrintedPage === null) {
             const childPrefix = new RegExp(
-              `^\\\\s*${parentNumberRaw}\\\\.[0-9]+\\\\b`
+              `^\\s*${parentNumberRaw}\\.[0-9]+\\b`
             );
             for (
               let look = titleEndIndex + 1;
@@ -1059,10 +1059,10 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
             ) {
               const childLine = page.lines[look]
                 .normalize('NFKC')
-                .replace(/[\\u2010-\\u2015]/g, '-')
+                .replace(/[\u2010-\u2015]/g, '-')
                 .trim();
               if (!childPrefix.test(childLine)) continue;
-              const childPageMatch = childLine.match(/[.\\s_]{2,}\\s*([0-9٠-٩०-९\\d]{1,4})\\s*$/);
+              const childPageMatch = childLine.match(/[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
               const childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
               if (childPage !== null && childPage > 1) {
                 separatePrintedPage = childPage - 1;
@@ -1079,7 +1079,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
             numberValue <= 100 &&
             separatePrintedPage > 0
           ) {
-            const cleanTitle = parentTitle.replace(/^[:.\\-–—\\s]+/, '').replace(/[:.\\-–—\\s]+$/, '');
+            const cleanTitle = parentTitle.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
             const alreadyAdded = entries.some(
               (entry) =>
                 entry.level === 1 &&
@@ -1948,6 +1948,7 @@ export function buildPartsForLevel(
   // Offset calibration
   const offsetEvidence: number[] = [];
   for (const toc of eligibleTocEntries) {
+    if (toc.pageNumberInferred) continue;
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
     if (physicalMap.has(key)) {
       const physHeading = physicalMap.get(key)!;
