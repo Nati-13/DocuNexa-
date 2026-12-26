@@ -961,9 +961,14 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         let printedPageLineIndex = -1;
 
         const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
-        if (inlineParent && !/^\s*[0-9]+\.[0-9]/.test(line)) {
+        const inlineParentTitle = (inlineParent?.[2] || '').replace(/[.\s_]+$/, '').trim();
+        if (
+          inlineParent &&
+          inlineParentTitle.length > 0 &&
+          !/^\s*[0-9]+\.[0-9]/.test(line)
+        ) {
           parentNumberRaw = inlineParent[1];
-          parentTitle = (inlineParent[2] || '').replace(/[.\s_]+$/, '').trim();
+          parentTitle = inlineParentTitle;
         } else {
           const numberOnlyParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*$/);
           if (numberOnlyParent) {
