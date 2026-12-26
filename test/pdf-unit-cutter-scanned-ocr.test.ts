@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
-import { recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { PSM } from 'tesseract.js';
 import {
   SUPPORTED_LANGUAGES,
   SUPPORTED_OCR_LANGUAGES,
@@ -171,6 +172,27 @@ async function runOcrLoopWithCancellation(totalPages: number, cancelAtPage: numb
 }
 
 async function runAsyncTests() {
+  // Unit Cutter pages use sparse-text segmentation because contents pages
+  // contain independent columns/rows and dotted leaders rather than one text block.
+  let configuredWorkerParameters: Record<string, unknown> | null = null;
+  await applyUnitCutterOcrParameters(
+    {
+      setParameters: async (parameters: Record<string, unknown>) => {
+        configuredWorkerParameters = parameters;
+      },
+    },
+    {
+      tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+      preserve_interword_spaces: '1',
+    }
+  );
+  assert.equal(PSM.SPARSE_TEXT, '11', 'Tesseract sparse-text PSM must be 11');
+  assert.deepEqual(
+    configuredWorkerParameters,
+    { tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' },
+    'Unit Cutter OCR must set sparse-text segmentation and preserve TOC spacing'
+  );
+
   // The page-only OCR engine validates language configuration and honors an
   // already-aborted signal before attempting PDF parsing or worker/model loads.
   await assert.rejects(
