@@ -86,7 +86,7 @@ export type HeadingHierarchyLevel = 1 | 2 | 3;
  * silently create a top-level PDF boundary without an explicit classification.
  */
 const CATALOG_LEVEL1_BY_LANGUAGE: Record<string, string[]> = {
-  en: ['UNIT', 'CHAPTER', 'MODULE', 'PART'],
+  en: ['UNIT', 'CHAPTER', 'MODULE'],
   am: ['ምዕራፍ', 'አሃድ'],
   om: ['BOQONNAA'],
   ti: ['ምዕራፍ'],
@@ -142,7 +142,7 @@ const catalogLevel2Prefixes = catalogPrefixes.filter(
 
 /** Level 1 prefixes may create separate PDF outputs. */
 export const LEVEL1_PREFIXES = [
-  'UNIT|CHAPTER|MODULE|PART',
+  'UNIT|CHAPTER|MODULE',
   'ምዕራፍ|አሃድ|ክፍሊ',
   'BOQONNAA',
   'الوحدة|وحدة|الفصل|فصل|الباب|باب',
