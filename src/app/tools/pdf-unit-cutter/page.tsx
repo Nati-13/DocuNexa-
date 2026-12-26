@@ -641,6 +641,12 @@ export default function PdfUnitCutterPage() {
         throw new Error('OCR recognized no readable characters. The document remains marked as scanned so you can retry with a different language or scan quality.');
       }
 
+      setAnalysisProgress({
+        current: fileInfo.totalPages,
+        total: fileInfo.totalPages,
+        stage: 'detecting',
+        status: 'OCR complete. Detecting textbook units and chapters...',
+      });
       const result = detectDocumentUnits(ocrPages, fileInfo.totalPages, fileInfo.name, documentOutlinesRef.current);
       const l1 = result.level1Parts || [];
       const l2 = result.level2Parts || [];
@@ -1192,7 +1198,9 @@ export default function PdfUnitCutterPage() {
                     className="h-full bg-brand rounded-full transition-all duration-300"
                     style={{
                       width:
-                        analysisProgress.stage === 'extracting'
+                        analysisProgress.stage === 'ocr'
+                          ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 95}%`
+                          : analysisProgress.stage === 'extracting'
                           ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 75}%`
                           : `${75 + (analysisProgress.current / Math.max(1, analysisProgress.total)) * 25}%`,
                     }}
