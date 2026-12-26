@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { detectDocumentUnits } from '@/lib/detector';
+import { detectDocumentUnits, extractTocEntries, findTocPageNumbers } from '@/lib/detector';
 import { executeCutPlan } from '@/lib/cutter';
 type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
 
