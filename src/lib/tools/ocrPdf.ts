@@ -523,7 +523,7 @@ export async function recognizePdfPages(
   try {
     doc = await loadingTask.promise;
     throwIfAborted(signal);
-    const { createWorker } = await import('tesseract.js');
+    const { createWorker, PSM } = await import('tesseract.js');
     const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     if (!appOrigin) throw new Error('OCR must be started from a browser page.');
     worker = await createWorker(languages, 1, {
