@@ -433,3 +433,105 @@ export async function performPdfOcr(
     pages,
   };
 }
+
+
+/**
+ * Page-text-only OCR for PDF Unit Cutter. Unlike performPdfOcr, this path does
+ * not rasterize/rebuild a second PDF or retain a full-document image layer.
+ * It processes one page at a time and releases each canvas/page immediately.
+ */
+export async function recognizePdfPages(
+  inputBuffer: ArrayBuffer,
+  languages: string[],
+  onProgress?: (current: number, total: number, status: string) => void,
+  signal?: AbortSignal
+): Promise<PageTextData[]> {
+  if (!inputBuffer || inputBuffer.byteLength === 0) {
+    throw new Error('OCR input is empty.');
+  }
+  if (!languages.length || languages.some((code) => !/^[a-z_]+$/.test(code))) {
+    throw new Error('A valid Tesseract language configuration is required.');
+  }
+  throwIfAborted(signal);
+
+  const pdfjs = await getPdfJs();
+  const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(inputBuffer));
+  let doc: any;
+  let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>> | null = null;
+  try {
+    doc = await loadingTask.promise;
+    throwIfAborted(signal);
+    const { createWorker } = await import('tesseract.js');
+    const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    if (!appOrigin) throw new Error('OCR must be started from a browser page.');
+    worker = await createWorker(languages, 1, {
+      workerPath: appOrigin + '/ocr/worker.min.js',
+      corePath: appOrigin + '/ocr/core',
+      workerBlobURL: false,
+      langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+      logger: (message: { status?: string; progress?: number }) => {
+        const status = (message?.status || 'Preparing OCR engine').trim();
+        const fraction = Number.isFinite(message?.progress)
+          ? Math.max(0, Math.min(1, Number(message.progress)))
+          : null;
+        const suffix = fraction === null ? '' : ` (${Math.round(fraction * 100)}%)`;
+        onProgress?.(0, doc.numPages, `OCR engine: ${status}${suffix}`);
+      },
+      errorHandler: (error: unknown) => console.error('Tesseract OCR worker error:', error),
+    });
+
+    const pages: PageTextData[] = [];
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+      throwIfAborted(signal);
+      onProgress?.(pageNumber, doc.numPages, `Recognizing page ${pageNumber} of ${doc.numPages}...`);
+      const page = await doc.getPage(pageNumber);
+      let canvas: HTMLCanvasElement | null = null;
+      try {
+        const baseViewport = page.getViewport({ scale: 1 });
+        const scale = computeSafeOcrScale(baseViewport.width, baseViewport.height);
+        const viewport = page.getViewport({ scale });
+        canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas rendering context is not available.');
+        context.fillStyle = '#FFFFFF';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({
+          canvasContext: context,
+          viewport,
+          background: 'rgb(255, 255, 255)',
+        }).promise;
+        throwIfAborted(signal);
+        const result = await worker.recognize(canvas);
+        throwIfAborted(signal);
+        const rawText = result.data.text || '';
+        const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        pages.push({
+          pageNumber,
+          rawText,
+          lines,
+          hasSubstantialText: rawText.trim().length > 20,
+        });
+      } finally {
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        if (typeof page.cleanup === 'function') page.cleanup();
+      }
+    }
+    return pages;
+  } catch (error: any) {
+    if (error?.name === 'AbortError') throw error;
+    throw new Error(`PDF OCR failed: ${error?.message || String(error)}`);
+  } finally {
+    if (worker) {
+      try { await worker.terminate(); } catch { /* best-effort worker cleanup */ }
+    }
+    if (doc) {
+      try { await doc.destroy(); } catch { /* best-effort document cleanup */ }
+    }
+    try { await loadingTask.destroy(); } catch { /* best-effort loading-task cleanup */ }
+  }
+}
