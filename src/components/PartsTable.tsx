@@ -34,6 +34,8 @@ interface PartsTableProps {
   setSplitMode: (mode: 'auto' | 'manual') => void;
   hierarchyLevel?: 1 | 2;
   onSelectHierarchy?: (level: 1 | 2) => void;
+  onAutoDetect?: () => void;
+  isAutoDetecting?: boolean;
   level1Count?: number;
   level2Count?: number;
   overallConfidenceScore?: number;
@@ -71,6 +73,8 @@ export const PartsTable: React.FC<PartsTableProps> = ({
   setSplitMode,
   hierarchyLevel = 1,
   onSelectHierarchy,
+  onAutoDetect,
+  isAutoDetecting = false,
   level1Count,
   level2Count,
   overallConfidenceScore,
@@ -230,14 +234,22 @@ export const PartsTable: React.FC<PartsTableProps> = ({
           <div className="bg-paper p-1 rounded-md flex items-center space-x-1 border border-border">
             <button
               type="button"
-              onClick={() => setSplitMode('auto')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              onClick={() => {
+                setSplitMode('auto');
+                if (onAutoDetect && !isAutoDetecting) onAutoDetect();
+              }}
+              disabled={isAutoDetecting}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                 splitMode === 'auto'
                   ? 'bg-brand text-brand-fg font-bold shadow-subtle'
                   : 'text-muted hover:text-ink hover:bg-surface'
               }`}
             >
-              Auto Detect Units
+              {onAutoDetect
+                ? isAutoDetecting
+                  ? 'Recognizing Scanned Pages...'
+                  : 'Run OCR & Detect Units'
+                : 'Auto Detect Units'}
             </button>
             <button
               type="button"
