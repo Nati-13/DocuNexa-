@@ -279,6 +279,43 @@ async function runMultilingualSuite() {
     assert.strictEqual(result.confidence, 'None');
   });
 
+  await test('Catalogue-driven detector recognizes new Level 1 and Level 2 headings', () => {
+    const germanChapter = isGenuineHeading('KAPITEL 1: Einführung', 0, 12);
+    const germanLesson = isGenuineHeading('LEKTION 1: Grundlagen', 2, 12);
+    assert.ok(germanChapter);
+    assert.equal(germanChapter?.level, 1);
+    assert.ok(germanLesson);
+    assert.equal(germanLesson?.level, 2);
+  });
+
+  await test('Recognizes Korean and Traditional Chinese heading styles', () => {
+    const korean = isGenuineHeading('제1단원: 서론', 0, 12);
+    const traditionalChinese = isGenuineHeading('第1章: 導論', 0, 12);
+    assert.equal(korean?.level, 1);
+    assert.equal(traditionalChinese?.level, 1);
+  });
+
+  await test('Catalogue TOC keywords and headings identify a German contents page', () => {
+    const pages: PageTextData[] = [
+      {
+        pageNumber: 1,
+        rawText: 'INHALTSVERZEICHNIS\\nKAPITEL 1: Einführung .... 1\\nKAPITEL 2: Grundlagen .... 12',
+        lines: [
+          'INHALTSVERZEICHNIS',
+          'KAPITEL 1: Einführung .... 1',
+          'KAPITEL 2: Grundlagen .... 12',
+        ],
+        hasSubstantialText: true,
+      },
+    ];
+    const tocPages = findTocPageNumbers(pages);
+    assert.ok(tocPages.has(1));
+    const entries = extractTocEntries(pages, tocPages);
+    assert.ok(entries.length >= 2);
+    assert.equal(entries[0].level, 1);
+    assert.equal(entries[1].level, 1);
+  });
+
   // --------------------------------------------------------------------------
   // SECTION 4: TABLE OF CONTENTS CALIBRATION FOR 10 LANGUAGES
   // --------------------------------------------------------------------------
