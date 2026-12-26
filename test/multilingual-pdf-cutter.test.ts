@@ -1,7 +1,7 @@
 /**
- * DocuNexa — 10-Language PDF Unit Cutter Verification Suite
+ * DocuNexa — Multilingual PDF Unit Cutter Verification Suite
  *
- * Verifies complete, end-to-end functionality across all 10 supported languages:
+ * Verifies the original 10-language workflow and catalogue-driven detection across all 39 language entries:
  * 1. English (en)
  * 2. Amharic / አማርኛ (am)
  * 3. Afaan Oromo (om)
@@ -61,7 +61,7 @@ function test(description: string, fn: () => void | Promise<void>) {
 
 async function runMultilingualSuite() {
   console.log('================================================================');
-  console.log(' DOCUNEXA — 10-LANGUAGE PDF UNIT CUTTER VERIFICATION SUITE      ');
+  console.log(' DOCUNEXA — MULTILINGUAL PDF UNIT CUTTER VERIFICATION SUITE     ');
   console.log('================================================================\n');
 
   // --------------------------------------------------------------------------
