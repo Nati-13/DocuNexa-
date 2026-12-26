@@ -887,7 +887,6 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
     japanese: count(/[\\u3040-\\u30FF]/g),
   };
 
-  const totalScriptChars = Object.values(scriptCounts).reduce((sum, value) => sum + value, 0);
   const dominantScript = (Object.entries(scriptCounts) as [ScriptType, number][])
     .filter(([script]) => script !== 'latin')
     .sort((a, b) => b[1] - a[1])[0];
