@@ -576,7 +576,9 @@ async function runSeoInventoryAudit() {
 
   assert(
     'Scanned-PDF Instructions Use The In-Tool OCR Flow',
-    unitCutterSeo.howToSteps.some((step) => step.includes('Run OCR Recognition')) &&
+    unitCutterSeo.howToSteps.some((step) =>
+        step.includes('Analyze & Detect Units') && step.includes('Run OCR & Detect Units')
+      ) &&
       unitCutterSeo.limitations.some((limit) => limit.includes('downloaded on demand')) &&
       !unitCutterSeo.limitations.some((limit) => limit.includes('OCR PDF first')),
     'Scanned documents are directed to the Unit Cutter OCR flow, with model-download and quality limits disclosed'
