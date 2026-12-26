@@ -1068,7 +1068,15 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
                 .trim();
               if (!childPrefix.test(childLine)) continue;
               const childPageMatch = childLine.match(/[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
-              const childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
+              let childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
+              // Sparse-text OCR often emits a child row and its printed page
+              // number as separate lines (for example "1.1 Listening Skills" / "2").
+              if (childPage === null) {
+                const followingLine = page.lines[look + 1]?.normalize('NFKC').trim() || '';
+                if (/^[0-9٠-٩०-९\d]{1,4}$/.test(followingLine)) {
+                  childPage = parseMultilingualNumber(followingLine);
+                }
+              }
               if (childPage !== null && childPage > 1) {
                 separatePrintedPage = childPage - 1;
                 pageNumberInferred = true;
