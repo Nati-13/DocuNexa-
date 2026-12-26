@@ -91,6 +91,10 @@ if (exactUnitCutterOcrValidationPreview) {
   run(process.execPath, ['scripts/run-tests.mjs', 'excel-to-pdf-progress-cancel'], 'Run Excel-to-PDF progress/cancel regression');
   run(process.execPath, ['scripts/run-tests.mjs', 'tool-versioning'], 'Run per-tool version contract regression');
   console.log('[Release prebuild gate] PASS: focused Unit Cutter OCR, Excel, and tool-versioning offline regression groups passed.');
+  run(process.execPath, [tsxCli, 'test/make-sample-images.ts'], 'Generate synthetic image fixtures for full offline regression');
+  run(process.execPath, [tsxCli, 'test/make-sample-files.ts'], 'Generate synthetic document fixtures for full offline regression');
+  run(process.execPath, ['scripts/run-tests.mjs'], 'Run complete sanitized offline regression suite');
+  console.log('[Release prebuild gate] PASS: all focused regressions and the complete sanitized offline regression suite passed.');
   process.exit(0);
 }
 
