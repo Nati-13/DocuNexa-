@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import {
   SUPPORTED_LANGUAGES,
@@ -63,6 +63,27 @@ assert.ok(
   ocrEngineSource.includes("const { createWorker, PSM } = await import('tesseract.js')") &&
     ocrEngineSource.includes('tessedit_pageseg_mode: PSM.SPARSE_TEXT'),
   'The OCR engine must import and apply Tesseract sparse-text page segmentation mode'
+);
+const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
+const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
+const cspSource = readFileSync(resolve(process.cwd(), 'src/lib/security/csp.ts'), 'utf8');
+assert.ok(
+  pageOnlyOcrSource.includes('awaitOcrWorkerStartup(workerStartup, signal)'),
+  'Page-only OCR must bound model startup and make cancellation effective while traineddata loads'
+);
+assert.ok(
+  !pageOnlyOcrSource.includes('tessdata.projectnaptha.com') &&
+    !pageOnlyOcrSource.includes('langPath:'),
+  'Page-only OCR must not override Tesseract.js language-specific jsDelivr model resolution with the deprecated ProjectNaptha host'
+);
+assert.ok(
+  cspSource.includes("'https://cdn.jsdelivr.net'"),
+  'The default Tesseract.js language-data CDN must be permitted by the application connect-src policy'
+);
+assert.equal(
+  OCR_WORKER_STARTUP_TIMEOUT_MS,
+  120_000,
+  'A stalled OCR language-model download must time out instead of waiting indefinitely'
 );
 
 // 1. All 38 OCR language codes
@@ -236,7 +257,57 @@ async function runAsyncTests() {
     'Mid-OCR cancellation must reject with AbortError'
   );
 
-  // 5. Failed model download
+  // 5. Worker startup timeout and cancellation while language traineddata loads.
+  const timeoutWorker = {
+    terminateCalls: 0,
+    async terminate() { this.terminateCalls += 1; },
+  };
+  let resolveTimedOutWorker!: (worker: typeof timeoutWorker) => void;
+  const slowWorkerStartup = new Promise<typeof timeoutWorker>((resolve) => {
+    resolveTimedOutWorker = resolve;
+  });
+  await assert.rejects(
+    () => awaitOcrWorkerStartup(slowWorkerStartup, undefined, 10),
+    /did not finish within 10 ms/,
+    'A stalled language-model download must fail with a bounded, actionable timeout'
+  );
+  resolveTimedOutWorker(timeoutWorker);
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  assert.equal(
+    timeoutWorker.terminateCalls,
+    1,
+    'A Tesseract worker that resolves after the startup timeout must be terminated'
+  );
+
+  const startupAbortController = new AbortController();
+  const cancelledWorker = {
+    terminateCalls: 0,
+    async terminate() { this.terminateCalls += 1; },
+  };
+  let resolveCancelledWorker!: (worker: typeof cancelledWorker) => void;
+  const cancellableWorkerStartup = new Promise<typeof cancelledWorker>((resolve) => {
+    resolveCancelledWorker = resolve;
+  });
+  const cancellableStartup = awaitOcrWorkerStartup(
+    cancellableWorkerStartup,
+    startupAbortController.signal,
+    1_000
+  );
+  startupAbortController.abort();
+  await assert.rejects(
+    () => cancellableStartup,
+    (err: Error) => err.name === 'AbortError' && err.message.includes('cancelled'),
+    'Cancel OCR must stop waiting immediately while the language model is downloading'
+  );
+  resolveCancelledWorker(cancelledWorker);
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  assert.equal(
+    cancelledWorker.terminateCalls,
+    1,
+    'A Tesseract worker that resolves after startup cancellation must be terminated'
+  );
+
+  // 6. Failed model download
   async function runOcrWithModelDownload(
     createWorkerMock: (langs: string[]) => Promise<{ recognize: () => Promise<unknown>; terminate: () => Promise<void> }>
   ) {
