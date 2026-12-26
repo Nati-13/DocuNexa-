@@ -734,6 +734,15 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
           return false;
         }).length;
 
+    // Sparse-text OCR may keep the decimal numbering but emit printed page
+    // numbers on separate lines. On a page immediately following a known TOC,
+    // multiple numbered child rows are sufficient to mark a continued TOC.
+    const decimalTocEntryCount = lines.filter((line) => {
+      const normalized = line.trim().normalize('NFKC');
+      return /^\s*[0-9]{1,3}\.[0-9]{1,2}\b\s*[\p{L}]/u.test(normalized) &&
+        !isExerciseOrReviewLine(normalized);
+    }).length;
+
     // Check if page contains unit headers inside a TOC (e.g. "UNIT 3 : APPLICATION SOFTWARE")
     const hasTocUnitHeader = lines.some((l) => {
       const line = l.trim();
@@ -746,7 +755,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
       !isBodyChapterOpening &&
       (hasExplicitTitle ||
         (isContinuedTitle && (tocEntryCount >= 1 || prevPageWasToc)) ||
-        (prevPageWasToc && (tocEntryCount >= 2 || (hasTocUnitHeader && tocEntryCount >= 1))) ||
+        (prevPageWasToc && (tocEntryCount >= 2 || decimalTocEntryCount >= 2 || (hasTocUnitHeader && tocEntryCount >= 1))) ||
         tocEntryCount >= 3)
     ) {
       tocPages.add(page.pageNumber);
