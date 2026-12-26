@@ -55,6 +55,15 @@ assert.ok(
   partsTableSource.includes('if (onAutoDetect && !isAutoDetecting) onAutoDetect();'),
   'Auto Detect Units must run the OCR retry callback when a scanned fallback is unverified'
 );
+const ocrEngineSource = readFileSync(
+  resolve(process.cwd(), 'src/lib/tools/ocrPdf.ts'),
+  'utf8'
+);
+assert.ok(
+  ocrEngineSource.includes("const { createWorker, PSM } = await import('tesseract.js')") &&
+    ocrEngineSource.includes('tessedit_pageseg_mode: PSM.SPARSE_TEXT'),
+  'The OCR engine must import and apply Tesseract sparse-text page segmentation mode'
+);
 
 // 1. All 38 OCR language codes
 assert.equal(SUPPORTED_OCR_LANGUAGES.length, 38, 'Exactly 38 OCR languages must be supported');
