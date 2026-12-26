@@ -1730,12 +1730,12 @@ export function buildPartsForLevel(
         if (targetLevel === 2) {
           const prefixAndNumber = `${toc.prefix} ${toc.numberRaw}`;
           const titleOnly = toc.title.startsWith(prefixAndNumber)
-            ? toc.title.slice(prefixAndNumber.length).replace(/^[:.\\-–—\\s]+/, '').trim()
+            ? toc.title.slice(prefixAndNumber.length).replace(/^[:.\-–—\s]+/, '').trim()
             : '';
           const normalizeComparableTitle = (value: string) =>
             value.normalize('NFKC').toLocaleLowerCase()
-              .replace(/[\\p{P}\\p{S}]+/gu, ' ')
-              .replace(/\\s+/g, ' ')
+              .replace(/[\p{P}\p{S}]+/gu, ' ')
+              .replace(/\s+/g, ' ')
               .trim();
           const expectedTitle = normalizeComparableTitle(titleOnly);
           if (expectedTitle.length >= 4) {
