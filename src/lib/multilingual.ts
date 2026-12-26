@@ -1024,6 +1024,12 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
     const spanishMatches = (lowerText.match(/\b(capítulo|capitulo|unidad|módulo|modulo|lección|leccion|parte|índice|indice|contenido|introducción|introduccion|página|primero|segundo|tercero|para|los|las)\b/g) || []).length;
     scores.es += spanishAccents * 2 + spanishMatches * 3;
 
+    // Portuguese-specific nasal vowels and textbook vocabulary distinguish it
+    // from Spanish in short, otherwise-shared headings such as CAPÍTULO.
+    const portugueseNasalVowels = count(/[ãõ]/gi);
+    const portugueseMatches = (lowerText.match(/\\b(introdução|sumário|conteúdo|não|educação|também|lição|unidade|capítulo)\\b/g) || []).length;
+    scores.pt += portugueseNasalVowels * 4 + portugueseMatches * 3;
+
     const englishMatches = (lowerText.match(/\b(unit|chapter|module|lesson|part|section|contents|introduction|overview|summary|exercises|review|page|first|second|third|the|and|for|with|in|to)\b/g) || []).length;
     scores.en += englishMatches * 2;
 
