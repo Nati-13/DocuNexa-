@@ -1324,6 +1324,15 @@ export default function PdfUnitCutterPage() {
                   originalFileName={fileInfo.name}
                   splitMode={splitMode}
                   setSplitMode={setSplitMode}
+                  onAutoDetect={
+                    fileInfo.isScanned &&
+                    hasAnalyzed &&
+                    parts.length === 1 &&
+                    (parts[0].id === 'fallback-whole-doc' || detectionSummary.isUncertain)
+                      ? () => { void handleRunOcr(); }
+                      : undefined
+                  }
+                  isAutoDetecting={isOcrProcessing}
                   hierarchyLevel={hierarchyLevel}
                   onSelectHierarchy={handleSelectHierarchy}
                   level1Count={level1Parts.length}
