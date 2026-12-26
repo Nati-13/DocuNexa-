@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { detectDocumentUnits } from '../src/lib/detector';
+import { recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import {
   SUPPORTED_LANGUAGES,
   SUPPORTED_OCR_LANGUAGES,
@@ -28,7 +29,7 @@ for (const code of SUPPORTED_OCR_LANGUAGES) {
 assert.equal(SUPPORTED_LANGUAGES.om.ocrSupported, false, 'Oromo (om) must remain unsupported for OCR');
 assert.equal(SUPPORTED_LANGUAGES.om.tesseractCode, null, 'Oromo (om) must have null tesseractCode');
 
-// 2. 237-page scanned textbook OCR -> detectDocumentUnits
+// 2. Synthetic 237-page OCR transcript fixture -> detector (not a real OCR/model-download test)
 function buildScannedTextbookPages(totalPages: number): PageTextData[] {
   const unitStarts = [
     { page: 6, title: 'Unit 1: Foundations of Algebra' },
@@ -122,6 +123,21 @@ async function runOcrLoopWithCancellation(totalPages: number, cancelAtPage: numb
 }
 
 async function runAsyncTests() {
+  // The page-only OCR engine validates language configuration and honors an
+  // already-aborted signal before attempting PDF parsing or worker/model loads.
+  await assert.rejects(
+    () => recognizePdfPages(new ArrayBuffer(1), []),
+    /valid Tesseract language configuration/,
+    'Empty OCR language configuration must be rejected before worker initialization'
+  );
+  const alreadyAborted = new AbortController();
+  alreadyAborted.abort();
+  await assert.rejects(
+    () => recognizePdfPages(new ArrayBuffer(1), ['eng'], undefined, alreadyAborted.signal),
+    (err: Error) => err.name === 'AbortError',
+    'OCR must honor cancellation before starting PDF parsing or worker initialization'
+  );
+
   await assert.rejects(
     () => runOcrLoopWithCancellation(237, 10),
     (err: Error) => err.name === 'AbortError' && err.message.includes('cancelled'),
@@ -152,7 +168,7 @@ async function runAsyncTests() {
     'Failed Tesseract model download must surface a clear error without crashing cleanup'
   );
 
-  console.log('✓ All 38 OCR languages, 237-page textbook OCR->detectDocumentUnits, bilingual OCR, cancellation, and failed model download tests passed.');
+  console.log('✓ 38-language catalog, synthetic 237-page detector fixture, bilingual configuration, OCR preflight cancellation/validation, and mocked model-download cleanup tests passed.');
 }
 
 runAsyncTests().catch((err) => {
