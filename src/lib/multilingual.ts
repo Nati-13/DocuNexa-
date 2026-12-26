@@ -835,6 +835,58 @@ export function parseMultilingualNumber(raw: string): number | null {
 // AUTOMATIC LANGUAGE DETECTION
 // ==============================================================================
 
+const OCR_FILENAME_LANGUAGE_ALIASES: Partial<Record<SupportedLanguageCode, string[]>> = {
+  zh: ['simplified chinese', 'chinese simplified'],
+  zh_tw: ['traditional chinese', 'chinese traditional'],
+  bn: ['bangla'],
+  fa: ['farsi', 'persian'],
+  id: ['bahasa indonesia', 'indonesian'],
+};
+
+/**
+ * Infers an OCR language only from an explicit language name in the filename.
+ * It deliberately does not guess from two-letter codes or ambiguous words.
+ */
+export function inferOcrLanguageFromFilename(fileName: string): SupportedLanguageCode | null {
+  const normalize = (value: string) =>
+    (value || '')
+      .normalize('NFKC')
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const normalizedFilename = \` \${normalize(fileName)} \`;
+  if (normalizedFilename.trim().length === 0) return null;
+
+  const matches: Array<{ code: SupportedLanguageCode; length: number }> = [];
+  for (const code of SUPPORTED_OCR_LANGUAGES) {
+    const spec = SUPPORTED_LANGUAGES[code];
+    const names = [
+      spec.name,
+      spec.nativeName,
+      ...(OCR_FILENAME_LANGUAGE_ALIASES[code] || []),
+    ];
+    for (const name of names) {
+      const normalizedName = normalize(name);
+      if (normalizedName.length < 3) continue;
+      if (normalizedFilename.includes(\` \${normalizedName} \`)) {
+        matches.push({ code, length: normalizedName.length });
+      }
+    }
+  }
+
+  matches.sort((a, b) => b.length - a.length);
+  if (matches.length === 0) return null;
+  const best = matches[0];
+  const tiedDifferentLanguage = matches.some(
+    (candidate) => candidate.length === best.length && candidate.code !== best.code
+  );
+  return tiedDifferentLanguage ? null : best.code;
+}
+
 export interface LanguageDetectionResult {
   detectedLanguage: SupportedLanguageCode | null;
   confidence: 'High' | 'Medium' | 'Low' | 'None';

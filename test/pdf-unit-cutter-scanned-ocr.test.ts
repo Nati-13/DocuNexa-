@@ -4,6 +4,7 @@ import { recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import {
   SUPPORTED_LANGUAGES,
   SUPPORTED_OCR_LANGUAGES,
+  inferOcrLanguageFromFilename,
   type SupportedLanguageCode,
 } from '../src/lib/multilingual';
 type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
@@ -28,6 +29,22 @@ for (const code of SUPPORTED_OCR_LANGUAGES) {
 
 assert.equal(SUPPORTED_LANGUAGES.om.ocrSupported, false, 'Oromo (om) must remain unsupported for OCR');
 assert.equal(SUPPORTED_LANGUAGES.om.tesseractCode, null, 'Oromo (om) must have null tesseractCode');
+
+assert.equal(
+  inferOcrLanguageFromFilename('grade-9-english.pdf'),
+  'en',
+  'A scanned Grade 9 English PDF must infer English from its explicit filename hint'
+);
+assert.equal(
+  inferOcrLanguageFromFilename('grade-9-amharic-textbook.pdf'),
+  'am',
+  'An explicit Amharic filename hint must select the Amharic model'
+);
+assert.equal(
+  inferOcrLanguageFromFilename('untitled-textbook-scan.pdf'),
+  null,
+  'Ambiguous filenames must not be represented as language detection'
+);
 
 // 2. Synthetic 237-page OCR transcript fixture -> detector (not a real OCR/model-download test)
 function buildScannedTextbookPages(totalPages: number): PageTextData[] {

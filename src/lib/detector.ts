@@ -948,6 +948,105 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         }
       }
 
+      // Scanned TOCs often separate a parent row's dotted leader and printed page
+      // number onto following lines (e.g. "1. Living in Urban Areas." then "1").
+      // Tesseract sparse-text segmentation can also split "10." / "The Internet" / "203".
+      if (!/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line)) {
+        let parentNumberRaw: string | null = null;
+        let parentTitle = '';
+        let titleEndIndex = l;
+
+        const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
+        if (inlineParent && !/^\s*[0-9]+\.[0-9]/.test(line)) {
+          parentNumberRaw = inlineParent[1];
+          parentTitle = (inlineParent[2] || '').replace(/[.\s_]+$/, '').trim();
+        } else {
+          const numberOnlyParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*$/);
+          if (numberOnlyParent) {
+            parentNumberRaw = numberOnlyParent[1];
+            for (let titleIndex = l + 1; titleIndex < Math.min(page.lines.length, l + 4); titleIndex++) {
+              const candidate = page.lines[titleIndex]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!candidate || /^[.\s_…]+$/.test(candidate)) continue;
+              if (/^\s*[0-9]{1,3}\s*\./.test(candidate) || /^\s*[0-9٠-٩०-९\d]{1,4}\s*$/.test(candidate)) {
+                break;
+              }
+              parentTitle = candidate.replace(/[.\s_]+$/, '').trim();
+              titleEndIndex = titleIndex;
+              break;
+            }
+          }
+        }
+
+        if (
+          parentNumberRaw &&
+          parentTitle.length >= 2 &&
+          parentTitle.length <= 100 &&
+          !isExerciseOrReviewLine(parentTitle)
+        ) {
+          let separatePrintedPage: number | null = null;
+          let printedPageLineIndex = -1;
+          for (
+            let look = titleEndIndex + 1;
+            look < Math.min(page.lines.length, titleEndIndex + 7);
+            look++
+          ) {
+            const nextLine = page.lines[look]
+              .normalize('NFKC')
+              .replace(/[\u2010-\u2015]/g, '-')
+              .trim();
+            if (!nextLine) continue;
+            if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]/.test(nextLine)) break;
+            if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(nextLine)) break;
+
+            const pageOnlyMatch = nextLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
+            if (pageOnlyMatch) {
+              const parsedPage = parseMultilingualNumber(pageOnlyMatch[1]);
+              if (parsedPage !== null && parsedPage > 0) {
+                separatePrintedPage = parsedPage;
+                printedPageLineIndex = look;
+                break;
+              }
+            }
+            if (/^[.\s_…]+$/.test(nextLine)) continue;
+            if (nextLine.length <= 2 && !/[\p{L}\p{N}]/u.test(nextLine)) continue;
+            break;
+          }
+
+          const numberValue = parseInt(parentNumberRaw, 10);
+          if (
+            separatePrintedPage !== null &&
+            numberValue > 0 &&
+            numberValue <= 100 &&
+            !/^\.\d+/.test(parentTitle)
+          ) {
+            const cleanTitle = parentTitle.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+            const alreadyAdded = entries.some(
+              (entry) =>
+                entry.level === 1 &&
+                entry.numberValue === numberValue &&
+                entry.printedPage === separatePrintedPage
+            );
+            if (!alreadyAdded) {
+              entries.push({
+                prefix: 'Unit',
+                numberValue,
+                numberRaw: parentNumberRaw,
+                title: \`Unit \${parentNumberRaw} – \${cleanTitle}\`,
+                printedPage: separatePrintedPage,
+                matchedLine: \`\${line} \${cleanTitle} ... \${separatePrintedPage}\`,
+                sourcePageNumber: page.pageNumber,
+                level: 1,
+              });
+            }
+            l = printedPageLineIndex;
+            continue;
+          }
+        }
+      }
+
       if (isSectionOrSubheadingLine(line)) continue;
 
       // Check Chinese, Japanese, and Korean ordinal heading forms first.
@@ -1310,6 +1409,70 @@ export function detectDocumentUnits(
       match.pageNumber = page.pageNumber;
       rawHeadings.push(match);
       seenUnits.set(key, page.pageNumber);
+    }
+  }
+
+  // OCR may miss a vertical "Unit" ribbon or misread the leading unit number.
+  // Corroborate TOC parent titles on genuine opening pages that contain the
+  // textbook's learning-outcomes marker, then use the existing 2+ offset rule.
+  const normalizePhysicalTitle = (value: string) =>
+    value
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const recoveredKeys = new Set(
+    rawHeadings
+      .filter((heading) => heading.level === 1)
+      .map((heading) => \`\${heading.prefix.toLocaleLowerCase()}_\${heading.numberValue}\`)
+  );
+
+  for (const toc of parentTocEntries) {
+    const key = \`\${toc.prefix.toLocaleLowerCase()}_\${toc.numberValue}\`;
+    if (recoveredKeys.has(key)) continue;
+
+    const prefixAndNumber = \`\${toc.prefix} \${toc.numberRaw}\`;
+    const titleOnly = toc.title
+      .slice(prefixAndNumber.length)
+      .replace(/^[:.\-–—\s]+/, '')
+      .trim();
+    const expectedTitle = normalizePhysicalTitle(titleOnly);
+    if (expectedTitle.length < 5) continue;
+
+    for (const physicalPage of pages) {
+      if (tocPages.has(physicalPage.pageNumber)) continue;
+      const topLines = physicalPage.lines.slice(0, 24);
+      const hasLearningOutcomesMarker = topLines.some((candidate) =>
+        /\b(?:LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES?|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT|UNIT\s+OBJECTIVES?)\b/i.test(
+          candidate.trim()
+        )
+      );
+      if (!hasLearningOutcomesMarker) continue;
+
+      const normalizedTopText = normalizePhysicalTitle(topLines.join(' '));
+      if (!normalizedTopText.includes(expectedTitle)) continue;
+
+      const matchedLine =
+        topLines.find((candidate) =>
+          normalizePhysicalTitle(candidate).includes(expectedTitle)
+        ) || topLines.join(' ');
+      const lineIndex = physicalPage.lines.indexOf(matchedLine);
+      rawHeadings.push({
+        pageNumber: physicalPage.pageNumber,
+        prefix: toc.prefix,
+        numberValue: toc.numberValue,
+        numberRaw: toc.numberRaw,
+        title: toc.title,
+        confidence: 'High',
+        matchedLine,
+        lineIndex: lineIndex >= 0 ? lineIndex : 0,
+        source: 'heading',
+        level: 1,
+      });
+      recoveredKeys.add(key);
+      break;
     }
   }
 

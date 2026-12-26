@@ -85,6 +85,99 @@ async function run() {
   assert.equal(d1.getPageCount(), 2);
   assert.equal(d2.getPageCount(), 4);
 
+  console.log('5. Testing scanned Grade 9 English textbook TOC + printed-page offset (+13)...');
+  const grade9Pages: PageTextData[] = Array.from({ length: 237 }, (_, index) =>
+    makePage(index + 1, [\`Scanned textbook page \${index + 1}\`])
+  );
+
+  grade9Pages[8] = makePage(9, [
+    'Contents',
+    '1. Living in Urban Areas.',
+    '..............',
+    '1',
+    '1.1 Listening Skills ........ 2',
+    '1.2 Reading Skills ........ 4',
+    '2. Study Skills',
+    '..............',
+    '32',
+    '2.1 Listening Skills ........ 33',
+    '3. Traffic Accident',
+    '..............',
+    '60',
+    '3.1 Listening Skills ........ 61',
+    '4. National Parks',
+    '..............',
+    '86',
+    '4.1 Listening Skills ........ 87',
+  ]);
+  grade9Pages[9] = makePage(10, [
+    '5. Horticulture',
+    '..............',
+    '106',
+    '5.1 Listening Skills ........ 107',
+    '6. Poverty in Ethiopia',
+    '..............',
+    '123',
+    '6.1 Listening Skills ........ 124',
+    '7. Community Services',
+    '..............',
+    '141',
+    '7.1 Listening skills: Community Services ........ 142',
+    '8. Communicable Diseases',
+    '..............',
+    '160',
+    '8.1 Listening Skills ........ 161',
+  ]);
+  grade9Pages[10] = makePage(11, [
+    '9. Fairness and Equity',
+    '..............',
+    '180',
+    '9.1 Listening Skills ........ 181',
+    '10.',
+    'The Internet',
+    '..............',
+    '203',
+    '10.1 Listening Skills ........ 204',
+    '10.2 Reading Skills ........ 205',
+  ]);
+
+  // These selected opening-page strings intentionally preserve OCR artifacts
+  // observed when the actual PDF was rendered and recognized locally.
+  const grade9OpeningPages: Array<[number, string]> = [
+    [14, '1, Living in Urban Areas'],
+    [45, '5 2, Study Skills'],
+    [73, '~v, Traffic Accident'],
+    [99, '= 4, National Parks'],
+    [119, '5 0, Horticulture'],
+    [136, 'VU, overty in Ethiopia'],
+    [154, 'Communitity services'],
+    [173, 'COMMUNICADIE LSeases'],
+    [193, 'Faimess and Equity'],
+    [216, '5 1U, The Internet'],
+  ];
+  for (const [physicalPage, recognizedTitle] of grade9OpeningPages) {
+    grade9Pages[physicalPage - 1] = makePage(physicalPage, [
+      recognizedTitle,
+      'Learning Outcomes',
+      'At the end of this unit, learners are expected to:',
+    ]);
+  }
+
+  const grade9Result = detectDocumentUnits(grade9Pages, 237, 'grade-9-english.pdf');
+  assert.equal(grade9Result.parts.length, 10, 'The Grade 9 scan must produce all 10 textbook units');
+  assert.deepEqual(
+    grade9Result.parts.map((part) => part.startPage),
+    [14, 45, 73, 99, 119, 136, 154, 173, 193, 216],
+    'Scanned TOC printed pages must calibrate to the verified physical unit-opening pages'
+  );
+  assert.deepEqual(
+    grade9Result.parts.map((part) => part.endPage),
+    [44, 72, 98, 118, 135, 153, 172, 192, 215, 237],
+    'Each Grade 9 unit must end immediately before the next physical unit opening'
+  );
+  assert.equal(grade9Result.isUncertain, false, 'Six agreeing OCR/title matches must validate the +13 offset');
+  assert.deepEqual(grade9Result.frontMatterRange, { start: 1, end: 13 });
+
   console.log('✅ All PDF Unit Cutter accuracy tests passed!');
 }
 

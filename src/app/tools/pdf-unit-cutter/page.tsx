@@ -36,7 +36,8 @@ import {
   SUPPORTED_LANGUAGES,
   SUPPORTED_OCR_LANGUAGES,
   SupportedLanguageCode,
-  detectDocumentLanguage
+  detectDocumentLanguage,
+  inferOcrLanguageFromFilename
 } from '@/lib/multilingual';
 import { validateParts, sanitizeFilename, sanitizePageRange } from '@/lib/validator';
 import {
@@ -151,6 +152,8 @@ export default function PdfUnitCutterPage() {
   useEffect(() => {
     setIsFolderSupported(isFileSystemAccessSupported());
   }, []);
+
+  const filenameLanguageHint = fileInfo ? inferOcrLanguageFromFilename(fileInfo.name) : null;
 
   // Compute reactive validation
   const validation: ValidationResult = useMemo(() => {
@@ -581,8 +584,10 @@ export default function PdfUnitCutterPage() {
     if (selectedLanguage !== 'auto') targetLang = selectedLanguage;
     else if (detectedLanguage?.code) targetLang = detectedLanguage.code;
     else {
-      alert('Automatic language detection cannot determine the language of this scanned/image document because no selectable text exists. Please select your document language from the "Document Language" dropdown before starting OCR recognition.');
-      return;
+      // A scan has no selectable text to classify before OCR. Use an explicit
+      // filename language hint when present; otherwise start with English and
+      // keep the scanned retry action available if recognition is weak.
+      targetLang = inferOcrLanguageFromFilename(fileInfo.name) ?? 'en';
     }
 
     const spec = SUPPORTED_LANGUAGES[targetLang];
@@ -1057,7 +1062,7 @@ export default function PdfUnitCutterPage() {
                   onChange={(e) => setSelectedLanguage(e.target.value as any)}
                   className="px-2.5 py-1.5 rounded-md border border-border bg-surface text-ink font-medium focus:border-brand focus:outline-hidden"
                 >
-                  <option value="auto">Select Language (Auto for Text PDFs)</option>
+                  <option value="auto">Auto (text PDFs; filename hint / English fallback for scans)</option>
                   {SUPPORTED_OCR_LANGUAGES.map((code) => {
                     const lang = SUPPORTED_LANGUAGES[code];
                     return (
@@ -1082,7 +1087,7 @@ export default function PdfUnitCutterPage() {
               </div>
 
               <span className="text-[11px] text-muted hidden md:inline">
-                Supports {SUPPORTED_OCR_LANGUAGES.length}+ verified OCR languages with optional bilingual (+ English)
+                Supports {SUPPORTED_OCR_LANGUAGES.length} on-demand OCR language models with optional bilingual (+ English)
               </span>
             </div>
 
@@ -1097,7 +1102,9 @@ export default function PdfUnitCutterPage() {
                       {selectedLanguage === 'om'
                         ? 'Tesseract OCR does not have an official model for Afaan Oromo. Scanned OCR is not supported, but searchable PDFs and Manual Split are fully functional.'
                         : selectedLanguage === 'auto' && !detectedLanguage?.code
-                        ? 'This image-only scan has no selectable text. Please pick your document language from the "Document Language" dropdown above to run client-side OCR recognition, or use Manual Split.'
+                        ? filenameLanguageHint
+                          ? `No selectable text is available for language detection. OCR will use ${SUPPORTED_LANGUAGES[filenameLanguageHint].name}, inferred from the filename.`
+                          : 'No selectable text is available for language detection. OCR will start with English; choose another language above when the scan uses a different language.'
                         : 'This PDF has very few selectable text characters. Run client-side OCR text recognition to detect unit boundaries, or use Manual Split.'}
                     </p>
                     {selectedLanguage !== 'en' && selectedLanguage !== 'om' && (
