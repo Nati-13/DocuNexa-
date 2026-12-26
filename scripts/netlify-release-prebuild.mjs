@@ -89,7 +89,8 @@ if (exactUnitCutterOcrValidationPreview) {
   run(process.execPath, ['scripts/run-tests.mjs', 'grade10'], 'Run Grade 10 textbook regression');
   run(process.execPath, ['scripts/run-tests.mjs', 'ethiopic-pdf-cutter'], 'Run Ethiopic PDF Unit Cutter regression');
   run(process.execPath, ['scripts/run-tests.mjs', 'excel-to-pdf-progress-cancel'], 'Run Excel-to-PDF progress/cancel regression');
-  console.log('[Release prebuild gate] PASS: focused Unit Cutter OCR and Excel offline regression groups passed.');
+  run(process.execPath, ['scripts/run-tests.mjs', 'tool-versioning'], 'Run per-tool version contract regression');
+  console.log('[Release prebuild gate] PASS: focused Unit Cutter OCR, Excel, and tool-versioning offline regression groups passed.');
   process.exit(0);
 }
 
