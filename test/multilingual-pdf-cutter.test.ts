@@ -282,10 +282,13 @@ async function runMultilingualSuite() {
   await test('Catalogue-driven detector recognizes new Level 1 and Level 2 headings', () => {
     const germanChapter = isGenuineHeading('KAPITEL 1: Einführung', 0, 12);
     const germanLesson = isGenuineHeading('LEKTION 1: Grundlagen', 2, 12);
+    const partHeading = isGenuineHeading('PART 1: Foundations', 2, 12);
     assert.ok(germanChapter);
     assert.equal(germanChapter?.level, 1);
     assert.ok(germanLesson);
     assert.equal(germanLesson?.level, 2);
+    assert.ok(partHeading);
+    assert.equal(partHeading?.level, 2, 'PART remains a subsection, matching the previous hierarchy');
   });
 
   await test('Recognizes Korean and Traditional Chinese heading styles', () => {
