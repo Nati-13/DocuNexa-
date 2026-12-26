@@ -571,6 +571,13 @@ export async function recognizePdfPages(
         }
         if (typeof page.cleanup === 'function') page.cleanup();
       }
+
+      // Large scans such as the 237-page textbook should not retain PDF.js
+      // page caches indefinitely or starve the browser's paint/input queue.
+      if (pageNumber % 20 === 0 && typeof doc.cleanup === 'function') {
+        try { doc.cleanup(); } catch { /* best-effort PDF.js cache release */ }
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     return pages;
   } catch (error: any) {
