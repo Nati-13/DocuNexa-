@@ -199,6 +199,20 @@ async function run() {
   }
 
   const grade9Result = detectDocumentUnits(grade9Pages, 237, 'grade-9-english.pdf');
+  console.log('Grade 9 OCR TOC diagnostics:', JSON.stringify({
+    tocPages: [...findTocPageNumbers(grade9Pages)],
+    parentEntries: extractTocEntries(grade9Pages).filter((entry) => entry.level === 1).map((entry) => ({
+      number: entry.numberValue,
+      title: entry.title,
+      printedPage: entry.printedPage,
+      inferred: Boolean(entry.pageNumberInferred),
+    })),
+    detectedParts: grade9Result.parts.map((part) => ({
+      title: part.title,
+      startPage: part.startPage,
+      endPage: part.endPage,
+    })),
+  }));
   assert.equal(grade9Result.parts.length, 10, 'The Grade 9 scan must produce all 10 textbook units');
   assert.deepEqual(
     grade9Result.parts.map((part) => part.startPage),
