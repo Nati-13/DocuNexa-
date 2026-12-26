@@ -128,7 +128,7 @@ const CATALOG_LEVEL1_BY_LANGUAGE: Record<string, string[]> = {
 };
 
 const escapeHeadingPrefix = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\s+/g, '\\\\s+');
+  value.replace(/\s+/g, '\\s+');
 
 const catalogEntries = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.headingPrefixes);
 const catalogPrefixes = Array.from(new Set(catalogEntries));
@@ -166,7 +166,7 @@ export const LEVEL2_PREFIXES = [
   ...catalogLevel2Prefixes.map(escapeHeadingPrefix),
 ].join('|');
 
-export const HEADING_PREFIXES = `(?:${LEVEL1_PREFIXES}| ${LEVEL2_PREFIXES})`.replace(/\\| /g, '|');
+export const HEADING_PREFIXES = `(?:${LEVEL1_PREFIXES}|${LEVEL2_PREFIXES})`;
 
 export const HEADING_NUMBERS =
   '[0-9]{1,4}|[IVXLCDM]{1,6}|[፩-፳]+|[٠-٩]+|[०-९]+|[一二三四五六七八九十百]+|' +
