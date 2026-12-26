@@ -252,7 +252,7 @@ async function runMultilingualSuite() {
     { code: 'te', text: 'అధ్యాయం 1: పరిచయం\nవిషయ సూచిక' },
     { code: 'vi', text: 'CHƯƠNG 1: Giới thiệu\nMỤC LỤC' },
     { code: 'th', text: 'บทที่ 1: บทนำ\nสารบัญ' },
-    { code: 'ko', text: '단원 1: 서론\n목차와 차례' },
+    { code: 'ko', text: '단원 1: 서론\n목차와 차례가 포함된 한국어 교과서의 단원별 소개입니다.' },
     { code: 'ja', text: '第1章 序論。これは日本語の目次と内容です。' },
     { code: 'fa', text: 'فصل ۱: پژوهش و پیکره\nفهرست مطالب' },
     { code: 'ur', text: 'باب ۱: ٹیکنالوجی اور تعلیم\nفہرست مضامین' },
