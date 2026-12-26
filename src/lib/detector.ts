@@ -1615,7 +1615,20 @@ export function detectDocumentUnits(
 
   const titleSimilarity = (left: string, right: string): number => {
     if (!left || !right) return 0;
-    return 1 - levenshteinDistance(left, right) / Math.max(left.length, right.length);
+    const editScore = 1 - levenshteinDistance(left, right) / Math.max(left.length, right.length);
+
+    // OCR and TOC extraction can truncate the final word(s) of an otherwise
+    // distinctive unit title. Accept a shared prefix only when it contains at
+    // least three words and 12 characters; the learning-outcomes marker on the
+    // physical page supplies the independent chapter-opening corroboration.
+    const isDistinctivePrefix = (shorter: string, longer: string) =>
+      shorter.length >= 12 &&
+      shorter.split(' ').filter(Boolean).length >= 3 &&
+      longer.startsWith(`${shorter} `);
+
+    return isDistinctivePrefix(left, right) || isDistinctivePrefix(right, left)
+      ? Math.max(editScore, 0.86)
+      : editScore;
   };
 
   const titleMatchedByPage = new Map<number, TocEntry>();
@@ -2140,7 +2153,18 @@ export function buildPartsForLevel(
         const existing = candidateMap.get(key)!;
         // If physical candidate was recorded on a later page (e.g. running header on an odd page),
         // reconcile to the consensus-calibrated chapter opening page
-        if (existing.physicalPage > calibratedPage && calibratedPage >= 1 && calibratedPage <= totalPages) {
+        const physicalHeadingGap = existing.physicalPage - calibratedPage;
+        // Never let a noisy TOC page number move a corroborated physical
+        // chapter opening dozens of pages earlier. OCR can confuse a printed
+        // page with a nearby row number (e.g. 60 -> 3); keep the physical
+        // heading when the discrepancy is larger than a small scan/layout
+        // tolerance, while still allowing a 1–3 page running-header correction.
+        if (
+          physicalHeadingGap > 0 &&
+          physicalHeadingGap <= 3 &&
+          calibratedPage >= 1 &&
+          calibratedPage <= totalPages
+        ) {
           existing.physicalPage = calibratedPage;
         }
       }
