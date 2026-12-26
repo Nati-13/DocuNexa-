@@ -1176,6 +1176,97 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
     }
   }
 
+  // Sparse-text OCR can recognize a TOC title and its child section numbers
+  // while dropping the parent unit number (for example "National Parks" then
+  // "4.1 Listening Skills"). Recover only when at least two child rows confirm
+  // the same major number and a nearby plausible title is present.
+  const recoveredParentNumbers = new Set(
+    entries.filter((entry) => entry.level === 1).map((entry) => entry.numberValue)
+  );
+
+  for (const page of pages) {
+    if (!targetTocPages.has(page.pageNumber)) continue;
+
+    const childRowsByMajor = new Map<number, Array<{ index: number; raw: string; printedPage: number | null }>>();
+    for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex++) {
+      const raw = page.lines[lineIndex].normalize('NFKC').trim();
+      const child = raw.match(/^\s*([0-9]{1,3})\s*\.\s*([0-9]{1,2})(?=$|[\s.])/);
+      if (!child) continue;
+      const major = Number.parseInt(child[1], 10);
+      const minor = Number.parseInt(child[2], 10);
+      if (major <= 0 || major > 100 || minor <= 0 || minor > 30) continue;
+      const trailingPage = raw.match(/[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+      let printedPage = trailingPage ? parseMultilingualNumber(trailingPage[1]) : null;
+      if (printedPage === null) {
+        const next = page.lines[lineIndex + 1]?.normalize('NFKC').trim() || '';
+        if (/^[0-9٠-٩०-९\d]{1,4}$/.test(next)) printedPage = parseMultilingualNumber(next);
+      }
+      const rows = childRowsByMajor.get(major) || [];
+      rows.push({ index: lineIndex, raw, printedPage });
+      childRowsByMajor.set(major, rows);
+    }
+
+    for (const [major, childRows] of childRowsByMajor.entries()) {
+      if (recoveredParentNumbers.has(major) || childRows.length < 2) continue;
+      const firstChild = childRows[0];
+      let title = '';
+      let titleLineIndex = -1;
+      let titleLinePrintedPage: number | null = null;
+      for (let candidateIndex = firstChild.index - 1; candidateIndex >= Math.max(0, firstChild.index - 7); candidateIndex--) {
+        const raw = page.lines[candidateIndex].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+        if (!raw || isExerciseOrReviewLine(raw)) continue;
+        if (/^[0-9٠-٩०-९\d]{1,4}$/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.?\s*$/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.\s+\S/.test(raw)) continue;
+        if (/^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|CONTENTS\s*\(CONTINUED\))\b/i.test(raw)) continue;
+        if (/^[.\s_…]+$/.test(raw)) continue;
+        const titleWithPage = raw.match(/^(.+?)[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+        const cleanedTitle = (titleWithPage ? titleWithPage[1] : raw).replace(/[.\s_…]+$/, '').replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '').trim();
+        const letterCount = (cleanedTitle.match(/\p{L}/gu) || []).length;
+        if (cleanedTitle.length < 4 || cleanedTitle.length > 100 || letterCount < 3) continue;
+        if (/^(?:LISTENING|READING|VOCABULARY|GRAMMAR|SPEAKING|WRITING)\s+SKILLS?$/i.test(cleanedTitle)) continue;
+        title = cleanedTitle;
+        titleLineIndex = candidateIndex;
+        titleLinePrintedPage = titleWithPage ? parseMultilingualNumber(titleWithPage[2]) : null;
+        break;
+      }
+      if (!title || titleLineIndex < 0) continue;
+
+      let explicitPrintedPage = titleLinePrintedPage;
+      if (explicitPrintedPage === null) {
+        const nearbyPages: Array<{ page: number; distance: number }> = [];
+        const start = Math.max(0, titleLineIndex - 2);
+        const end = Math.min(firstChild.index - 1, titleLineIndex + 2);
+        for (let nearbyIndex = start; nearbyIndex <= end; nearbyIndex++) {
+          const candidate = page.lines[nearbyIndex].normalize('NFKC').trim();
+          if (!/^[0-9٠-٩०-९\d]{1,4}$/.test(candidate)) continue;
+          const parsed = parseMultilingualNumber(candidate);
+          if (parsed !== null && parsed > 0) nearbyPages.push({ page: parsed, distance: Math.abs(nearbyIndex - titleLineIndex) });
+        }
+        nearbyPages.sort((a, b) => a.distance - b.distance);
+        explicitPrintedPage = nearbyPages[0]?.page ?? null;
+      }
+
+      const childPrintedPage = firstChild.printedPage ?? childRows.find((row) => row.printedPage !== null)?.printedPage ?? null;
+      const pageNumberInferred = explicitPrintedPage === null;
+      const printedPage = explicitPrintedPage ?? (childPrintedPage !== null ? childPrintedPage - 1 : null);
+      if (printedPage === null || printedPage <= 0) continue;
+
+      entries.push({
+        prefix: 'Unit',
+        numberValue: major,
+        numberRaw: String(major),
+        title: 'Unit ' + major + ' – ' + title,
+        printedPage,
+        pageNumberInferred,
+        matchedLine: page.lines[titleLineIndex] + ' (parent number corroborated by ' + childRows.length + ' child rows)',
+        sourcePageNumber: page.pageNumber,
+        level: 1,
+      });
+      recoveredParentNumbers.add(major);
+    }
+  }
   return entries;
 }
 
