@@ -81,37 +81,92 @@ export const ETHIOPIC_NUMERALS: Record<string, number> = {
 export type HeadingHierarchyLevel = 1 | 2 | 3;
 
 /**
- * Level 1 prefixes: Top-level units and chapters eligible for separate PDF output.
- * Across English and all 9 supported localized languages.
+ * The language catalogue is the source of truth for localized heading
+ * vocabulary. Unknown catalogue prefixes default to Level 2 so they cannot
+ * silently create a top-level PDF boundary without an explicit classification.
  */
-export const LEVEL1_PREFIXES =
-  'UNIT|CHAPTER|MODULE|' +
-  'ምዕራፍ|አሃድ|' +
-  'ክፍሊ|' +
-  'BOQONNAA|' +
-  'الوحدة|وحدة|الفصل|فصل|الباب|باب|' +
-  'CHAPITRE|UNITÉ|UNITE|' +
-  'CAPÍTULO|CAPITULO|UNIDAD|MÓDULO|MODULO|' +
-  'SURA|KITENGO|' +
-  'इकाई|अध्याय|' +
-  '单元|章';
+const CATALOG_LEVEL1_BY_LANGUAGE: Record<string, string[]> = {
+  en: ['UNIT', 'CHAPTER', 'MODULE', 'PART'],
+  am: ['ምዕራፍ', 'አሃድ'],
+  om: ['BOQONNAA'],
+  ti: ['ምዕራፍ'],
+  ar: ['الوحدة', 'وحدة', 'الفصل', 'فصل', 'الباب', 'باب'],
+  fr: ['CHAPITRE', 'UNITÉ'],
+  es: ['CAPÍTULO', 'CAPITULO', 'UNIDAD', 'MÓDULO', 'MODULO'],
+  sw: ['SURA', 'KITENGO'],
+  hi: ['इकाई', 'अध्याय'],
+  zh: ['单元', '章'],
+  zh_tw: ['單元', '章'],
+  de: ['KAPITEL', 'EINHEIT', 'MODUL', 'TEIL'],
+  pt: ['CAPÍTULO', 'UNIDADE', 'MÓDULO', 'MODULO', 'PARTE'],
+  it: ['CAPITOLO', 'UNITÀ', 'MODULO', 'PARTE'],
+  nl: ['HOOFDSTUK', 'EENHEID', 'MODULE', 'DEEL'],
+  ru: ['ГЛАВА', 'ЧАСТЬ', 'МОДУЛЬ'],
+  uk: ['РОЗДІЛ', 'ГЛАВА', 'ЧАСТИНА'],
+  pl: ['ROZDZIAŁ', 'JEDNOSTKA', 'MODUŁ', 'CZĘŚĆ'],
+  cs: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'ČÁST'],
+  sk: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'ČASŤ'],
+  sv: ['KAPITEL', 'ENHET', 'MODUL', 'DEL'],
+  no: ['KAPITTEL', 'ENHET', 'MODUL', 'DEL'],
+  da: ['KAPITEL', 'ENHED', 'MODUL', 'DEL'],
+  fi: ['LUKU', 'YKSIKKÖ', 'MODUULI', 'OSA'],
+  tr: ['ÜNİTE', 'BÖLÜM', 'MODÜL', 'KISIM'],
+  el: ['ΚΕΦΑΛΑΙΟ', 'ΕΝΟΤΗΤΑ', 'ΜΕΡΟΣ'],
+  he: ['פרק', 'יחידה', 'חלק'],
+  bn: ['অধ্যায়', 'একক', 'অংশ'],
+  ta: ['அத்தியாயம்', 'அலகு', 'பகுதி'],
+  te: ['అధ్యాయం', 'యూనిట్', 'భాగం'],
+  vi: ['CHƯƠNG', 'PHẦN', 'ĐƠN VỊ'],
+  th: ['บทที่', 'หน่วยที่', 'ส่วนที่'],
+  ko: ['단원', '장', '부'],
+  ja: ['単元', '章', '部'],
+  fa: ['فصل', 'بخش', 'واحد'],
+  ur: ['باب', 'یونٹ', 'حصہ'],
+  id: ['BAB', 'UNIT', 'MODUL', 'BAGIAN'],
+  af: ['HOOFSTUK', 'EENHEID', 'MODULE', 'DEEL'],
+  mr: ['प्रकरण', 'घटक', 'भाग'],
+};
 
-/**
- * Level 2 prefixes: Sections, subsections, topics, and lessons that belong inside a parent unit.
- */
-export const LEVEL2_PREFIXES =
-  'SECTION|SUBSECTION|TOPIC|SUBTOPIC|LESSON|PART|' +
-  'ክፍል|ትምህርት|ርዕስ|' +
-  'ትምህርቲ|ኣርእስቲ|' +
-  'KUTAA|BARNOOTA|MATA\\s+DUREE|' +
-  'الدرس|درس|الجزء|جزء|' +
-  'LEÇON|LECON|PARTIE|' +
-  'LECCIÓN|LECCION|PARTE|' +
-  'SEHEMU|SOMO|' +
-  'पाठ|भाग|खण्ड|' +
-  '课|部分|节|章节';
+const escapeHeadingPrefix = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\s+/g, '\\\\s+');
 
-export const HEADING_PREFIXES = `${LEVEL1_PREFIXES}|${LEVEL2_PREFIXES}`;
+const catalogEntries = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.headingPrefixes);
+const catalogPrefixes = Array.from(new Set(catalogEntries));
+const catalogLevel1Prefixes = Array.from(
+  new Set(Object.values(CATALOG_LEVEL1_BY_LANGUAGE).flat())
+);
+const catalogLevel1Set = new Set(catalogLevel1Prefixes.map((value) => value.toLocaleUpperCase()));
+const catalogLevel2Prefixes = catalogPrefixes.filter(
+  (value) => !catalogLevel1Set.has(value.toLocaleUpperCase())
+);
+
+/** Level 1 prefixes may create separate PDF outputs. */
+export const LEVEL1_PREFIXES = [
+  'UNIT|CHAPTER|MODULE|PART',
+  'ምዕራፍ|አሃድ|ክፍሊ',
+  'BOQONNAA',
+  'الوحدة|وحدة|الفصل|فصل|الباب|باب',
+  'CHAPITRE|UNITÉ|UNITE|CAPÍTULO|CAPITULO|UNIDAD|MÓDULO|MODULO',
+  'SURA|KITENGO',
+  'इकाई|अध्याय',
+  '单元|章',
+  ...catalogLevel1Prefixes.map(escapeHeadingPrefix),
+].join('|');
+
+/** Level 2 headings are retained for hierarchy but do not cut the top-level document. */
+export const LEVEL2_PREFIXES = [
+  'SECTION|SUBSECTION|TOPIC|SUBTOPIC|LESSON|PART',
+  'ክፍል|ትምህርት|ርዕስ|ትምህርቲ|ኣርእስቲ',
+  'KUTAA|BARNOOTA|MATA\\s+DUREE',
+  'الدرس|درس|الجزء|جزء',
+  'LEÇON|LECON|PARTIE|LECCIÓN|LECCION|PARTE',
+  'SEHEMU|SOMO',
+  'पाठ|भाग|खण्ड',
+  '课|部分|节|章节',
+  ...catalogLevel2Prefixes.map(escapeHeadingPrefix),
+].join('|');
+
+export const HEADING_PREFIXES = `(?:${LEVEL1_PREFIXES}| ${LEVEL2_PREFIXES})`.replace(/\\| /g, '|');
 
 export const HEADING_NUMBERS =
   '[0-9]{1,4}|[IVXLCDM]{1,6}|[፩-፳]+|[٠-٩]+|[०-९]+|[一二三四五六七八九十百]+|' +
