@@ -57,7 +57,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     howToSteps: [
       'Upload your textbook or course PDF document into the workspace.',
-      'For a scanned/image-only PDF, confirm the Document Language (or choose a language from the dropdown) and click "Run OCR Recognition". The Unit Cutter then detects textbook units and chapters from the recognized text.',
+      'For a scanned/image-only PDF, confirm the Document Language and click "Analyze & Detect Units"; the Unit Cutter automatically runs browser OCR before detecting chapter boundaries. If a scan already shows an unverified whole-document range, choose "Run OCR & Detect Units" to retry recognition and detection.',
       'For a searchable PDF, click "Analyze & Detect Units" to run multi-engine structure detection.',
       'Review detected units, confidence scores, and physical page boundaries in the visual workspace.',
       'Adjust, split, or merge sections as needed, confirm the displayed page ranges, then click "CUT PDF" to export.',
