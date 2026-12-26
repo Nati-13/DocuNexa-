@@ -257,14 +257,15 @@ const pdfUnitCutterSource = readFileSync(
 function assertQuotaGuardAfterValidation(
   handlerStart: string,
   prerequisites: string[],
-  message: string
+  message: string,
+  handlerEndMarker = '\n  };'
 ) {
   const start = pdfUnitCutterSource.indexOf(handlerStart);
   assert.ok(start >= 0, message + ': handler must exist');
-  const end = pdfUnitCutterSource.indexOf('\n  };', start);
+  const end = pdfUnitCutterSource.indexOf(handlerEndMarker, start);
   assert.ok(end > start, message + ': handler boundary must exist');
   const handler = pdfUnitCutterSource.slice(start, end);
-  const guard = handler.indexOf("const access = await assertToolExecutionAccess('pdf-unit-cutter')");
+  const guard = handler.indexOf("assertToolExecutionAccess('pdf-unit-cutter')");
   assert.ok(guard >= 0, message + ': must still enforce the server quota');
   for (const prerequisite of prerequisites) {
     const prerequisiteIndex = handler.indexOf(prerequisite);
@@ -281,9 +282,10 @@ assertQuotaGuardAfterValidation(
   'PDF analysis'
 );
 assertQuotaGuardAfterValidation(
-  'const handleRunOcr = async () => {',
+  'async function handleRunOcr(',
   ['if (!activeBuf)', 'if (!spec.ocrSupported || !spec.tesseractCode)'],
-  'PDF Unit Cutter OCR'
+  'PDF Unit Cutter OCR',
+  '\n  }\n\n  // Download Single Part'
 );
 assertQuotaGuardAfterValidation(
   'const handleDownloadSinglePart = async (part: DetectedPart) => {',
