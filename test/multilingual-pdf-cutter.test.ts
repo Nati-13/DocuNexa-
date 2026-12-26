@@ -316,6 +316,37 @@ async function runMultilingualSuite() {
     assert.equal(entries[1].level, 1);
   });
 
+  await test('Catalogue TOC parsing preserves Korean and Traditional Chinese labels', () => {
+    const koreanPages: PageTextData[] = [
+      {
+        pageNumber: 1,
+        rawText: '목차\\n제1단원: 서론 .... 1\\n제2단원: 기초 .... 10',
+        lines: ['목차', '제1단원: 서론 .... 1', '제2단원: 기초 .... 10'],
+        hasSubstantialText: true,
+      },
+    ];
+    const koreanToc = findTocPageNumbers(koreanPages);
+    assert.ok(koreanToc.has(1));
+    const koreanEntries = extractTocEntries(koreanPages, koreanToc);
+    assert.equal(koreanEntries.length, 2);
+    assert.equal(koreanEntries[0].prefix, '제단원');
+    assert.equal(koreanEntries[0].title.startsWith('제1단원'), true);
+
+    const traditionalPages: PageTextData[] = [
+      {
+        pageNumber: 1,
+        rawText: '目錄\\n第1章: 導論 .... 1\\n第2章: 基礎 .... 10',
+        lines: ['目錄', '第1章: 導論 .... 1', '第2章: 基礎 .... 10'],
+        hasSubstantialText: true,
+      },
+    ];
+    const traditionalToc = findTocPageNumbers(traditionalPages);
+    assert.ok(traditionalToc.has(1));
+    const traditionalEntries = extractTocEntries(traditionalPages, traditionalToc);
+    assert.equal(traditionalEntries.length, 2);
+    assert.equal(traditionalEntries[0].level, 1);
+  });
+
   // --------------------------------------------------------------------------
   // SECTION 4: TABLE OF CONTENTS CALIBRATION FOR 10 LANGUAGES
   // --------------------------------------------------------------------------
