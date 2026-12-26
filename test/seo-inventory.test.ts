@@ -568,6 +568,22 @@ async function runSeoInventoryAudit() {
   );
 
   assert(
+    'Scanned-PDF OCR Is Documented As A Built-In Capability',
+    unitCutterSeo.capabilities.some((c) => c.toLowerCase().includes('client-side ocr')) &&
+      unitCutterSeo.capabilities.some((c) => c.includes('38 on-demand')),
+    'The flagship SEO record accurately explains the built-in scanned-PDF OCR language choices'
+  );
+
+  assert(
+    'Scanned-PDF Instructions Use The In-Tool OCR Flow',
+    unitCutterSeo.howToSteps.some((step) => step.includes('Run OCR Recognition')) &&
+      unitCutterSeo.limitations.some((limit) => limit.includes('downloaded on demand')) &&
+      !unitCutterSeo.limitations.some((limit) => limit.includes('OCR PDF first')),
+    'Scanned documents are directed to the Unit Cutter OCR flow, with model-download and quality limits disclosed'
+  );
+
+
+  assert(
     'No Fabricated AI Claims in Unit Cutter Description',
     !unitCutterSeo.description.toLowerCase().includes('ai-powered'),
     'PDF Unit Cutter honestly presents structure detection without false AI claims'
