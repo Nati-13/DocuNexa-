@@ -981,7 +981,7 @@ export function detectDocumentLanguage(sampleText: string): LanguageDetectionRes
   if (script === 'arabic') {
     // These characters are useful discriminators between Arabic, Persian,
     // and Urdu alphabets; where they are absent, use the language catalogue.
-    const persianLetters = count(/[پچژگکی]/g);
+    const persianLetters = count(/[پچژگ]/g);
     const urduLetters = count(/[ٹڈڑںھہے]/g);
     scores.fa += persianLetters * 5;
     scores.ur += urduLetters * 5;
