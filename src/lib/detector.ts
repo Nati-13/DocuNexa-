@@ -2018,6 +2018,9 @@ export function buildPartsForLevel(
 
   for (const toc of eligibleTocEntries) {
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
+    // Inferred parent pages only locate possible titles; never use them as
+    // physical cut positions without an independent physical-heading match.
+    if (toc.pageNumberInferred) continue;
     if (candidateMap.has(key)) {
       if (isOffsetReliable && consensusOffset !== null) {
         const calibratedPage = toc.printedPage + consensusOffset;
