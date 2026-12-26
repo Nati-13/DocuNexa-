@@ -77,7 +77,8 @@ export default function PdfUnitCutterPage() {
   const [analysisProgress, setAnalysisProgress] = useState<{
     current: number;
     total: number;
-    stage?: 'extracting' | 'detecting';
+    stage?: 'extracting' | 'detecting' | 'ocr';
+    status?: string;
   }>({
     current: 0,
     total: 0,
@@ -261,8 +262,12 @@ export default function PdfUnitCutterPage() {
   // User cancellation handler for document analysis
   const handleCancelAnalysis = () => {
     if (isCancellingAnalysis || !isAnalyzing) return;
-    isAnalysisCancelledRef.current = true;
     setIsCancellingAnalysis(true);
+    if (isOcrProcessing) {
+      ocrAbortControllerRef.current?.abort();
+      return;
+    }
+    isAnalysisCancelledRef.current = true;
   };
 
   // Analyze PDF Page-by-Page
@@ -606,18 +611,19 @@ export default function PdfUnitCutterPage() {
     if (includeBilingualEnglish && targetLang !== 'en') activeCodes.push('eng');
     const controller = new AbortController();
     ocrAbortControllerRef.current = controller;
+    setIsCancellingAnalysis(false);
     setIsOcrProcessing(true);
     setIsAnalyzing(true);
-    setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'extracting' });
+    setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'ocr', status: 'Initializing OCR worker...' });
 
     try {
       const { recognizePdfPages } = await import('@/lib/tools/ocrPdf');
       const ocrPages = await recognizePdfPages(
         activeBuf,
         activeCodes,
-        (current, total) => {
-          if (!controller.signal.aborted && current > 0) {
-            setAnalysisProgress({ current, total, stage: 'extracting' });
+        (current, total, status) => {
+          if (!controller.signal.aborted) {
+            setAnalysisProgress({ current, total, stage: 'ocr', status });
           }
         },
         controller.signal
@@ -691,6 +697,7 @@ export default function PdfUnitCutterPage() {
       if (ocrAbortControllerRef.current === controller) ocrAbortControllerRef.current = null;
       setIsOcrProcessing(false);
       setIsAnalyzing(false);
+      setIsCancellingAnalysis(false);
     }
   };
 
@@ -1134,10 +1141,10 @@ export default function PdfUnitCutterPage() {
                   {isOcrProcessing && (
                     <button
                       type="button"
-                      onClick={() => ocrAbortControllerRef.current?.abort()}
+                      onClick={handleCancelAnalysis}
                       className="px-3 py-2 rounded-md bg-surface border border-border text-accent hover:bg-paper font-semibold transition-colors cursor-pointer"
                     >
-                      Cancel OCR
+                      {isCancellingAnalysis ? 'Cancelling OCR...' : 'Cancel OCR'}
                     </button>
                   )}
                 </div>
@@ -1153,6 +1160,8 @@ export default function PdfUnitCutterPage() {
                     <span>
                       {isCancellingAnalysis
                         ? 'Cancelling analysis and releasing document resources...'
+                        : analysisProgress.stage === 'ocr'
+                        ? (analysisProgress.status || 'Recognizing scanned pages...')
                         : analysisProgress.stage === 'extracting'
                         ? 'Extracting document text page-by-page...'
                         : 'Scanning page headings & Table of Contents...'}
@@ -1162,6 +1171,8 @@ export default function PdfUnitCutterPage() {
                     <span className="text-muted text-xs sm:text-sm">
                       {isCancellingAnalysis
                         ? 'Stopping...'
+                        : analysisProgress.stage === 'ocr' && analysisProgress.current === 0
+                        ? 'Preparing OCR model...'
                         : `Page ${analysisProgress.current} of ${analysisProgress.total}`}
                     </span>
                     <button
@@ -1169,7 +1180,7 @@ export default function PdfUnitCutterPage() {
                       onClick={handleCancelAnalysis}
                       disabled={isCancellingAnalysis}
                       className="px-2.5 py-1 text-xs font-medium rounded border border-border bg-paper hover:bg-surface text-danger transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      title="Cancel document analysis"
+                      title={isOcrProcessing ? 'Cancel OCR recognition' : 'Cancel document analysis'}
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>{isCancellingAnalysis ? 'Cancelling...' : 'Cancel'}</span>
