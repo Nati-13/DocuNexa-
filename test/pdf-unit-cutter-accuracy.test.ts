@@ -87,7 +87,7 @@ async function run() {
 
   console.log('5. Testing scanned Grade 9 English textbook TOC + printed-page offset (+13)...');
   const grade9Pages: PageTextData[] = Array.from({ length: 237 }, (_, index) =>
-    makePage(index + 1, [\`Scanned textbook page \${index + 1}\`])
+    makePage(index + 1, [`Scanned textbook page ${index + 1}`])
   );
 
   grade9Pages[8] = makePage(9, [
