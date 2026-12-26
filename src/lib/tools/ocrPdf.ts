@@ -114,6 +114,30 @@ function computeSafeOcrScale(baseWidth: number, baseHeight: number): number {
   return Math.max(0.25, Math.min(TARGET_SCALE, maxSideScale, maxPixelScale));
 }
 
+/**
+ * Searchable-PDF OCR must reject pages whose standard 2x raster would exceed
+ * the tested canvas budget. The Unit Cutter page-text-only engine may instead
+ * adaptively downscale each page through computeSafeOcrScale.
+ */
+function assertSafeOcrCanvasSize(baseWidth: number, baseHeight: number): void {
+  const TARGET_SCALE = 2.0;
+  const MAX_SIDE = 4096;
+  const MAX_PIXELS = 12_000_000;
+  const width = Math.ceil(baseWidth * TARGET_SCALE);
+  const height = Math.ceil(baseHeight * TARGET_SCALE);
+  if (
+    baseWidth <= 0 ||
+    baseHeight <= 0 ||
+    width > MAX_SIDE ||
+    height > MAX_SIDE ||
+    width * height > MAX_PIXELS
+  ) {
+    throw new Error(
+      `OCR page render ${width}x${height} exceeds the safe canvas size. Reduce the scan resolution or split the document into smaller pages.`
+    );
+  }
+}
+
 export async function performPdfOcr(
   inputBuffer: ArrayBuffer,
   baseName: string,
@@ -144,6 +168,33 @@ export async function performPdfOcr(
   }
 
   const totalPages = doc.numPages;
+
+  // Enforce searchable-PDF OCR resource limits before loading WebAssembly or
+  // downloading language data. Always release PDF.js resources on preflight failure.
+  const releasePdfResources = async () => {
+    try { await doc.destroy(); } catch { /* best-effort cleanup */ }
+    try { await loadingTask.destroy(); } catch { /* best-effort cleanup */ }
+  };
+  if (totalPages > 80) {
+    await releasePdfResources();
+    throw new Error('OCR supports up to 80 PDF pages per run. Split the document into smaller parts and retry.');
+  }
+
+  try {
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
+      throwIfAborted(signal);
+      const page = await doc.getPage(pageNumber);
+      try {
+        const viewport = page.getViewport({ scale: 1.0 });
+        assertSafeOcrCanvasSize(viewport.width, viewport.height);
+      } finally {
+        if (typeof page.cleanup === 'function') page.cleanup();
+      }
+    }
+  } catch (error) {
+    await releasePdfResources();
+    throw error;
+  }
 
   // Resolve effective Tesseract language (optional bilingual amh+eng)
   const effectiveLang: 'eng' | 'amh' | 'amh+eng' =
