@@ -684,7 +684,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
     const lines = page.lines;
     if (!lines || lines.length === 0) continue;
 
-    // Check top 15 lines for TOC title across all 10 supported languages
+    // Check top 15 lines against all language-catalogue TOC titles.
     const catalogTocTitles = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.tocKeywords);
     const hasExplicitTitle = lines.slice(0, 15).some((l) => {
       const upper = l.trim().normalize('NFKC').toLocaleUpperCase();
@@ -731,9 +731,13 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
         }).length;
 
     // Check if page contains unit headers inside a TOC (e.g. "UNIT 3 : APPLICATION SOFTWARE")
-    const hasTocUnitHeader = lines.some((l) =>
-      /^\s*(?:UNIT|CHAPTER|MODULE|ምዕራፍ|ክፍል|BOQONNAA|الوحدة)\s+[0-9IVXLCDM]+\b/i.test(l.trim())
-    );
+    const hasTocUnitHeader = lines.some((l) => {
+      const line = l.trim();
+      return new RegExp(
+        \`^(?:\${LEVEL1_PREFIXES})(?:\\\\s+(?:ya|cha|la))?\\\\s+(?:\${HEADING_NUMBERS})(?:\\\\b|(?=[^a-zA-Z0-9]))\`,
+        'i'
+      ).test(line);
+    });
 
     if (
       !isBodyChapterOpening &&
