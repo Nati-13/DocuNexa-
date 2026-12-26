@@ -1413,9 +1413,9 @@ export function detectDocumentUnits(
     }
   }
 
-  // OCR may miss a vertical "Unit" ribbon or misread the leading unit number.
-  // Corroborate TOC parent titles on genuine opening pages that contain the
-  // textbook's learning-outcomes marker, then use the existing 2+ offset rule.
+  // OCR may miss a vertical "Unit" ribbon, split the title over lines, or
+  // misread one or more letters/numbers. Corroborate the TOC title on physical
+  // unit-opening pages with the textbook's learning-outcomes marker.
   const normalizePhysicalTitle = (value: string) =>
     value
       .normalize('NFKC')
@@ -1424,16 +1424,35 @@ export function detectDocumentUnits(
       .replace(/\s+/g, ' ')
       .trim();
 
-  const recoveredKeys = new Set(
-    rawHeadings
-      .filter((heading) => heading.level === 1)
-      .map((heading) => `${heading.prefix.toLocaleLowerCase()}_${heading.numberValue}`)
-  );
+  const levenshteinDistance = (left: string, right: string): number => {
+    if (left === right) return 0;
+    if (!left.length) return right.length;
+    if (!right.length) return left.length;
+    let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    for (let row = 1; row <= left.length; row++) {
+      const current = [row];
+      for (let column = 1; column <= right.length; column++) {
+        current[column] = Math.min(
+          current[column - 1] + 1,
+          previous[column] + 1,
+          previous[column - 1] + (left[row - 1] === right[column - 1] ? 0 : 1)
+        );
+      }
+      previous = current;
+    }
+    return previous[right.length];
+  };
+
+  const titleSimilarity = (left: string, right: string): number => {
+    if (!left || !right) return 0;
+    return 1 - levenshteinDistance(left, right) / Math.max(left.length, right.length);
+  };
+
+  const titleMatchedByPage = new Map<number, TocEntry>();
+  const matchedUnitNumbers = new Set<number>();
 
   for (const toc of parentTocEntries) {
-    const key = `${toc.prefix.toLocaleLowerCase()}_${toc.numberValue}`;
-    if (recoveredKeys.has(key)) continue;
-
+    if (matchedUnitNumbers.has(toc.numberValue)) continue;
     const prefixAndNumber = `${toc.prefix} ${toc.numberRaw}`;
     const titleOnly = toc.title
       .slice(prefixAndNumber.length)
@@ -1442,8 +1461,14 @@ export function detectDocumentUnits(
     const expectedTitle = normalizePhysicalTitle(titleOnly);
     if (expectedTitle.length < 5) continue;
 
+    let bestMatch:
+      | { pageNumber: number; line: string; score: number }
+      | null = null;
+
     for (const physicalPage of pages) {
-      if (tocPages.has(physicalPage.pageNumber)) continue;
+      if (tocPages.has(physicalPage.pageNumber) || titleMatchedByPage.has(physicalPage.pageNumber)) {
+        continue;
+      }
       const topLines = physicalPage.lines.slice(0, 24);
       const hasLearningOutcomesMarker = topLines.some((candidate) =>
         /\b(?:LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES?|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT|UNIT\s+OBJECTIVES?)\b/i.test(
@@ -1452,29 +1477,104 @@ export function detectDocumentUnits(
       );
       if (!hasLearningOutcomesMarker) continue;
 
-      const normalizedTopText = normalizePhysicalTitle(topLines.join(' '));
-      if (!normalizedTopText.includes(expectedTitle)) continue;
+      // OCR sometimes separates a title into adjacent lines. Compare short
+      // one-to-three-line windows, excluding the outcomes marker itself.
+      const titleLines = topLines.filter(
+        (candidate) =>
+          candidate.trim().length >= 3 &&
+          candidate.trim().length <= 100 &&
+          !/\b(?:LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES?|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT|UNIT\s+OBJECTIVES?)\b/i.test(
+            candidate.trim()
+          )
+      );
+      const candidates: string[] = [];
+      for (let lineIndex = 0; lineIndex < titleLines.length; lineIndex++) {
+        for (let width = 1; width <= 3 && lineIndex + width <= titleLines.length; width++) {
+          candidates.push(titleLines.slice(lineIndex, lineIndex + width).join(' '));
+        }
+      }
 
-      const matchedLine =
-        topLines.find((candidate) =>
-          normalizePhysicalTitle(candidate).includes(expectedTitle)
-        ) || topLines.join(' ');
-      const lineIndex = physicalPage.lines.indexOf(matchedLine);
-      rawHeadings.push({
-        pageNumber: physicalPage.pageNumber,
-        prefix: toc.prefix,
-        numberValue: toc.numberValue,
-        numberRaw: toc.numberRaw,
-        title: toc.title,
-        confidence: 'High',
-        matchedLine,
-        lineIndex: lineIndex >= 0 ? lineIndex : 0,
-        source: 'heading',
-        level: 1,
-      });
-      recoveredKeys.add(key);
-      break;
+      let pageBestScore = 0;
+      let pageBestLine = '';
+      for (const candidate of candidates) {
+        const normalized = normalizePhysicalTitle(candidate);
+        if (normalized.length < 4 || normalized.length > 140) continue;
+
+        const variants = [normalized];
+        let tokens = normalized.split(' ');
+        // Leading OCR noise such as "5 2," / "VU," / "~v," is not part of
+        // the chapter title. Keep the unmodified form as a candidate too.
+        while (
+          tokens.length > 1 &&
+          (tokens[0].length <= 2 || /^\d{1,3}$/.test(tokens[0]))
+        ) {
+          tokens = tokens.slice(1);
+          variants.push(tokens.join(' '));
+        }
+
+        const score = Math.max(...variants.map((variant) => titleSimilarity(variant, expectedTitle)));
+        if (score > pageBestScore) {
+          pageBestScore = score;
+          pageBestLine = candidate;
+        }
+      }
+
+      if (
+        pageBestScore >= 0.78 &&
+        (!bestMatch || pageBestScore > bestMatch.score)
+      ) {
+        bestMatch = {
+          pageNumber: physicalPage.pageNumber,
+          line: pageBestLine,
+          score: pageBestScore,
+        };
+      }
     }
+
+    // A strong title match plus a learning-outcomes marker is independent
+    // evidence of a real unit opening. The 0.78 threshold tolerates observed
+    // scan OCR errors (for example "Faimess" / "Fairness") while rejecting
+    // loosely related page text.
+    if (!bestMatch) continue;
+
+    const matchedHeading: RawHeadingMatch = {
+      pageNumber: bestMatch.pageNumber,
+      prefix: toc.prefix,
+      numberValue: toc.numberValue,
+      numberRaw: toc.numberRaw,
+      title: toc.title,
+      confidence: bestMatch.score >= 0.9 ? 'High' : 'Medium',
+      matchedLine: bestMatch.line,
+      lineIndex: pages.find((page) => page.pageNumber === bestMatch!.pageNumber)?.lines.indexOf(bestMatch.line) ?? 0,
+      source: 'heading',
+      level: 1,
+    };
+
+    titleMatchedByPage.set(bestMatch.pageNumber, toc);
+    matchedUnitNumbers.add(toc.numberValue);
+
+    const existingHeadingIndex = rawHeadings.findIndex(
+      (heading) =>
+        heading.level === 1 &&
+        heading.pageNumber === bestMatch!.pageNumber &&
+        heading.numberValue === toc.numberValue
+    );
+    if (existingHeadingIndex >= 0) {
+      rawHeadings[existingHeadingIndex] = matchedHeading;
+    } else {
+      rawHeadings.push(matchedHeading);
+    }
+  }
+
+  // If a physical opening's number was misread by OCR, the TOC title match
+  // supersedes that numeric heading on the same page; retain its other levels.
+  if (titleMatchedByPage.size > 0) {
+    const correctedHeadings = rawHeadings.filter((heading) => {
+      if (heading.level !== 1) return true;
+      const verifiedToc = titleMatchedByPage.get(heading.pageNumber);
+      return !verifiedToc || heading.numberValue === verifiedToc.numberValue;
+    });
+    rawHeadings.splice(0, rawHeadings.length, ...correctedHeadings);
   }
 
   // Build Level 1 (Chapters/Units) and Level 2 (Sections/Topics) structures
