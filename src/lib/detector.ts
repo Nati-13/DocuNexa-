@@ -690,8 +690,10 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
       const upper = l.trim().normalize('NFKC').toLocaleUpperCase();
       const matchesCatalog = catalogTocTitles.some((keyword) => {
         const normalized = keyword.normalize('NFKC').toLocaleUpperCase();
-        return upper === normalized || upper.startsWith(normalized + ' ') ||
-          upper.startsWith(normalized + ':') || upper.startsWith(normalized + '：');
+        const compactScriptKeyword = /[\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF]/u.test(normalized);
+        return upper === normalized || (compactScriptKeyword && upper.startsWith(normalized)) ||
+          upper.startsWith(normalized + ' ') || upper.startsWith(normalized + ':') ||
+          upper.startsWith(normalized + '：');
       });
       const matchesLegacy = /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
       return matchesCatalog || matchesLegacy;
@@ -778,6 +780,11 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
     /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
   const TOC_CHINESE_ALT =
     /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
+
+  const TOC_KOREAN_REGEX =
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
+  const TOC_KOREAN_ALT =
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
 
   for (const page of pages) {
     if (!targetTocPages.has(page.pageNumber)) continue;
@@ -943,8 +950,9 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
       if (isSectionOrSubheadingLine(line)) continue;
 
-      // Check Chinese TOC pattern first
+      // Check Chinese, Japanese, and Korean ordinal heading forms first.
       let chMatch = line.match(TOC_CHINESE_REGEX) || line.match(TOC_CHINESE_ALT);
+      if (!chMatch) chMatch = line.match(TOC_KOREAN_REGEX) || line.match(TOC_KOREAN_ALT);
       if (chMatch) {
         const rawNum = chMatch[1].trim();
         const prefixName = chMatch[2].trim();
@@ -955,7 +963,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
         if (numVal !== null && printedPage !== null && printedPage > 0) {
           title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
-          const isLevel1 = prefixName === '单元' || prefixName === '章';
+          const isLevel1 = ['单元', '章', '單元', '部', '단원', '장', '부'].includes(prefixName);
           entries.push({
             prefix: `第${prefixName}`,
             numberValue: numVal,
