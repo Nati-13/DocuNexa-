@@ -733,10 +733,9 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
     // Check if page contains unit headers inside a TOC (e.g. "UNIT 3 : APPLICATION SOFTWARE")
     const hasTocUnitHeader = lines.some((l) => {
       const line = l.trim();
-      return new RegExp(
-        \`^(?:\${LEVEL1_PREFIXES})(?:\\\\s+(?:ya|cha|la))?\\\\s+(?:\${HEADING_NUMBERS})(?:\\\\b|(?=[^a-zA-Z0-9]))\`,
-        'i'
-      ).test(line);
+      const headingPattern =
+        '^(?:' + LEVEL1_PREFIXES + ')(?:\\s+(?:ya|cha|la))?\\s+(?:' + HEADING_NUMBERS + ')(?:\\b|(?=[^a-zA-Z0-9]))';
+      return new RegExp(headingPattern, 'i').test(line);
     });
 
     if (
