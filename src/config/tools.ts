@@ -73,7 +73,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'PDF Unit Cutter',
     slug: 'pdf-unit-cutter',
     category: 'organize',
-    description: 'Automatically detect textbook units, chapters, and TOC to split into structured PDFs.',
+    description: 'Detect textbook units and chapters in searchable or scanned PDFs with built-in OCR, then review and split them into structured files.',
     iconName: 'Scissors',
     badge: 'Featured',
     isFlagship: true,
