@@ -176,7 +176,7 @@ async function run() {
     [44, 72, 98, 118, 135, 153, 172, 192, 215, 237],
     'Each Grade 9 unit must end immediately before the next physical unit opening'
   );
-  assert.equal(grade9Result.isUncertain, false, 'Six agreeing OCR/title matches must validate the +13 offset');
+  assert.equal(grade9Result.isUncertain, false, 'Nine independent printed-page matches must validate the +13 offset');
   assert.deepEqual(grade9Result.frontMatterRange, { start: 1, end: 13 });
 
   console.log('✅ All PDF Unit Cutter accuracy tests passed!');
