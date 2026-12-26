@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
 import { recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import {
@@ -10,6 +12,35 @@ import {
 type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
 
 console.log('--- DOCUNEXA PDF UNIT CUTTER SCANNED OCR TESTS ---');
+
+// 0. Auto Detect must hand scanned PDFs to OCR on the first action.
+// This source-level integration contract protects the UI orchestration so the
+// text-only detector cannot run first and publish a false 1-part fallback.
+const unitCutterPageSource = readFileSync(
+  resolve(process.cwd(), 'src/app/tools/pdf-unit-cutter/page.tsx'),
+  'utf8'
+);
+const scannedHandoff = unitCutterPageSource.indexOf(
+  'if (isScanned || avgCharsPerPage < 20)'
+);
+const scannedHandoffEnd = unitCutterPageSource.indexOf(
+  '// Detect document language from extracted pages',
+  scannedHandoff
+);
+assert.ok(scannedHandoff >= 0, 'Analyze workflow must branch when initial text extraction identifies a scan');
+assert.ok(
+  scannedHandoffEnd > scannedHandoff &&
+    unitCutterPageSource.slice(scannedHandoff, scannedHandoffEnd).includes('await handleRunOcr(activeBuf, true)'),
+  'The first Analyze action must hand the existing PDF buffer to OCR before text-only heading detection'
+);
+assert.ok(
+  unitCutterPageSource.includes('if (!accessAlreadyChecked)'),
+  'Automatic OCR handoff must reuse the first daily access check and must not charge twice'
+);
+assert.ok(
+  unitCutterPageSource.includes("'Run OCR & Detect Units'"),
+  'The primary action must tell users that scanned documents run OCR and unit detection together'
+);
 
 // 1. All 38 OCR language codes
 assert.equal(SUPPORTED_OCR_LANGUAGES.length, 38, 'Exactly 38 OCR languages must be supported');
