@@ -90,10 +90,11 @@ assert.ok(
 );
 
 assert.ok(
-  pageOnlyOcrSource.includes('getUnitCutterOcrRectangle(pageNumber, canvas.width, canvas.height)') &&
+  pageOnlyOcrSource.includes('rectangleRatioForPage?.(pageNumber)') &&
     pageOnlyOcrSource.includes('isUnitCutterOcrHeadingCandidate(rawText)') &&
-    pageOnlyOcrSource.includes('rectangle ? { rectangle } : undefined'),
-  'Unit Cutter must OCR a reduced body-page region first and expand likely chapter openings to full-page OCR'
+    pageOnlyOcrSource.includes('item.rectangle ? { rectangle: item.rectangle } : undefined') &&
+    pageOnlyOcrSource.includes('confirmHeadingCandidates'),
+  'The all-page fallback must retain upper-region-first OCR and full-page confirmation for likely physical headings'
 );
 assert.equal(UNIT_CUTTER_OCR_FULL_PAGE_COUNT, 40, 'The first 40 pages must retain full-page OCR for front matter and contents');
 assert.equal(UNIT_CUTTER_OCR_UPPER_REGION_RATIO, 0.65, 'Body-page first pass must limit recognition to the upper 65%');
