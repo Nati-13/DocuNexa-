@@ -1454,8 +1454,8 @@ try {
       acceptDownloads: true,
     });
     await manualContext.addInitScript(() => {
-      (window as any).__docunexaPrintCalls = 0;
-      window.print = () => { (window as any).__docunexaPrintCalls += 1; };
+      window.__docunexaPrintCalls = 0;
+      window.print = () => { window.__docunexaPrintCalls += 1; };
     });
     const manualPage = await manualContext.newPage();
     const manualResponse = await manualPage.goto(baseUrl + '/manual', { waitUntil: 'domcontentloaded' });
@@ -1494,11 +1494,11 @@ try {
     assert.match(standaloneHtml, /@media\s*print/i);
     assert.match(standaloneHtml, /PDF Unit Cutter/);
     assert.match(standaloneHtml, /application\/ld\+json/i);
-    assert.match(standaloneHtml, /</html>/i);
+    assert.ok(standaloneHtml.trimEnd().toLowerCase().endsWith('</html>'));
 
     await manualPage.getByRole('button', { name: 'Print manual' }).click();
     assert.equal(
-      await manualPage.evaluate(() => (window as any).__docunexaPrintCalls),
+      await manualPage.evaluate(() => window.__docunexaPrintCalls),
       1,
       'Print manual button must invoke the browser print action',
     );
