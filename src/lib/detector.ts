@@ -1075,23 +1075,10 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
             }
           }
 
-          // Some PDF text extractors place a row's page number immediately
-          // before its title rather than after it (as happened with Unit 2).
-          if (separatePrintedPage === null && titleEndIndex === l) {
-            for (let look = l - 1; look >= Math.max(0, l - 4); look--) {
-              const previousLine = page.lines[look]
-                .normalize('NFKC')
-                .replace(/[\u2010-\u2015]/g, '-')
-                .trim();
-              if (!previousLine) continue;
-              const pageOnlyMatch = previousLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
-              if (pageOnlyMatch) {
-                separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
-                break;
-              }
-              if (previousLine.length > 20) break;
-            }
-          }
+          // Do not attach a preceding numeric line to this parent row: on sparse
+          // textbook TOCs it is often the final subsection page of the previous unit.
+          // When a parent's own printed page is absent, the first child's page below
+          // is the only safe provisional source; later child pages are never borrowed.
 
           let pageNumberInferred = false;
           // If the parent title survived OCR but its page number did not,
