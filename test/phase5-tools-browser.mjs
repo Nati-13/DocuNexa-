@@ -1509,7 +1509,7 @@ try {
       'Screen-only manual controls must be hidden in print mode',
     );
     assert.equal(
-      await manualPage.locator('.manual-print-details').first().locator('div').evaluate((element) => getComputedStyle(element).display),
+      await manualPage.locator('.manual-print-details').first().locator('div').first().evaluate((element) => getComputedStyle(element).display),
       'block',
       'Tool instructions and limitations must expand for print',
     );
