@@ -80,3 +80,17 @@ The page-only Unit Cutter OCR path now uses a contents-guided scan for textbooks
 - The new regression fixture reproduces the supplied Grade 9 English scan’s +13 offset and its ten physical unit starts: `[14, 45, 73, 99, 119, 136, 154, 173, 193, 216]`.
 
 For that known 237-page layout, the fast path targets 20 discovery pages plus the ten contents-listed unit pages (some are already in the discovery pass), rather than recognizing all 237 pages. This is a **target-page reduction estimate**, not a measured wall-clock duration. The requested under-45-second browser runtime remains unclaimed until the complete 82.5 MB PDF is measured in the deployed browser on representative hardware. Searchable-PDF OCR is unchanged. Production remains unchanged.
+
+
+## Integration addendum — Ethiopic searchable OCR and document-tool fixes — 2026-12-27
+
+The current candidate also includes the compatible repair set previously tracked separately:
+- Noto Sans Ethiopic searchable text layer for OCR-generated PDFs, with `@pdf-lib/fontkit` and the bundled base64 font asset in `public/fonts/NotoSansEthiopic-Regular.ttf.b64`.
+- Numeric/currency text normalization for PDF-to-Excel spreadsheet cells.
+- Print-intent rendering for PDF-to-PowerPoint and searchable PDF OCR.
+- Non-mutating PDF metadata verification and normalized keyword joining.
+- Integration regression coverage for embedded Ethiopic font output, metadata round-trip, Excel cell data types, and valid PPTX output.
+
+Tool-specific versions: OCR PDF, PDF-to-Excel, PDF-to-PowerPoint and PDF Metadata Editor **2.01.02**; PDF Unit Cutter remains **2.01.16**.
+
+This integration was applied to the Draft candidate on branch `perf/docunexa-2.01.01-batch1`, now based directly on `main`. The exact integrated head still requires a clean CI/build and READY Preview. Earlier separate PR #38 tests and the prior timer-only PR #41 test results are not substituted for exact-head validation.
