@@ -772,7 +772,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
  * Extracts structured entries from identified TOC pages.
  */
 function isOcrDottedLeaderArtifact(value: string): boolean {
-  const token = value.normalize('NFKC').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+  const token = value.normalize('NFKC').toLocaleLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
   if (!/^[a-z]+$/.test(token) || token.length < 10) return false;
   const counts = new Map<string, number>();
   for (const character of token) counts.set(character, (counts.get(character) || 0) + 1);
