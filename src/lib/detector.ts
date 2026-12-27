@@ -679,6 +679,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
     const prevPageWasToc = tocPages.has(page.pageNumber - 1);
+    const priorTocWithinThreePages = [1, 2, 3].some((distance) => tocPages.has(page.pageNumber - distance));
     // If beyond scanLimit and previous page wasn't TOC, stop scanning
     if (i >= scanLimit && !prevPageWasToc) {
       break;
@@ -757,6 +758,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
       (hasExplicitTitle ||
         (isContinuedTitle && (tocEntryCount >= 1 || prevPageWasToc)) ||
         (prevPageWasToc && (tocEntryCount >= 2 || decimalTocEntryCount >= 2 || (hasTocUnitHeader && tocEntryCount >= 1))) ||
+        (priorTocWithinThreePages && decimalTocEntryCount >= 4) ||
         tocEntryCount >= 3)
     ) {
       tocPages.add(page.pageNumber);
@@ -769,6 +771,39 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
 /**
  * Extracts structured entries from identified TOC pages.
  */
+function isOcrDottedLeaderArtifact(value: string): boolean {
+  const token = value.normalize('NFKC').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+  if (!/^[a-z]+$/.test(token) || token.length < 10) return false;
+  const counts = new Map<string, number>();
+  for (const character of token) counts.set(character, (counts.get(character) || 0) + 1);
+  const dominantRatio = Math.max(...counts.values()) / token.length;
+  const leaderLetterRatio = Array.from(token).filter((character) => 'ceors'.includes(character)).length / token.length;
+  return (counts.size <= 7 && dominantRatio >= 0.32) ||
+    (token.length >= 16 && dominantRatio >= 0.45) ||
+    (token.length >= 16 && leaderLetterRatio >= 0.75 && counts.size <= 9);
+}
+
+function cleanOcrTocTitle(value: string): string {
+  const parts = value.normalize('NFKC').replace(/[.\s_…]+$/g, '').trim().split(/\s+/).filter(Boolean);
+  while (parts.length > 0 && isOcrDottedLeaderArtifact(parts[parts.length - 1])) parts.pop();
+  return parts.join(' ').replace(/^[.:\-–—\s]+|[.:\-–—\s]+$/g, '').trim();
+}
+
+function pageNumberFollowingTocChild(lines: string[], lineIndex: number, maxLookAhead = 5): number | null {
+  for (let index = lineIndex + 1; index < Math.min(lines.length, lineIndex + maxLookAhead + 1); index++) {
+    const candidate = lines[index].normalize('NFKC').trim();
+    if (!candidate) continue;
+    if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(candidate)) break;
+    if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(candidate)) break;
+    const pageOnly = candidate.match(/^[.\s_\-–—]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
+    if (pageOnly) {
+      const parsed = parseMultilingualNumber(pageOnly[1]);
+      if (parsed !== null && parsed > 0) return parsed;
+    }
+  }
+  return null;
+}
+
 export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<number>): TocEntry[] {
   const targetTocPages = tocPageNumbers || findTocPageNumbers(pages);
   const entries: TocEntry[] = [];
@@ -817,7 +852,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         const rawNum = decMatch[2];
         const majorNum = parseInt(rawNum.split('.')[0], 10);
         const numVal = Math.floor(parseFloat(rawNum) * 10);
-        let title = decMatch[3]?.trim() || '';
+        let title = cleanOcrTocTitle(decMatch[3]?.trim() || '');
         const rawPageStr = decMatch[4]?.trim();
         const printedPage = parseMultilingualNumber(rawPageStr);
         if (
@@ -856,7 +891,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       if (prefixOnlyMatch) {
         const rawPrefix = prefixOnlyMatch[1].trim();
         const rawNum = prefixOnlyMatch[2].trim();
-        let title = prefixOnlyMatch[3]?.trim() || '';
+        let title = cleanOcrTocTitle(prefixOnlyMatch[3]?.trim() || '');
         const numVal = parseUnitNumber(rawNum);
 
         // Verify this line doesn't already have a trailing page number:
@@ -931,7 +966,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       if (intParentMatch && !/^\s*[0-9]+\.[0-9]/.test(candidateParentLine)) {
         const rawNum = intParentMatch[1].trim();
         const numVal = parseInt(rawNum, 10);
-        let title = intParentMatch[2]?.trim() || '';
+        let title = cleanOcrTocTitle(intParentMatch[2]?.trim() || '');
         const rawPageStr = intParentMatch[3]?.trim();
         const printedPage = parseMultilingualNumber(rawPageStr);
 
@@ -971,7 +1006,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         let printedPageLineIndex = -1;
 
         const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
-        const inlineParentTitle = (inlineParent?.[2] || '').replace(/[.\s_]+$/, '').trim();
+        const inlineParentTitle = cleanOcrTocTitle(inlineParent?.[2] || '');
         if (
           inlineParent &&
           inlineParentTitle.length > 0 &&
@@ -995,11 +1030,11 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
               const trailingPage = candidate.match(/^(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
               if (trailingPage) {
-                parentTitle = trailingPage[1].replace(/[.\s_]+$/, '').trim();
+                parentTitle = cleanOcrTocTitle(trailingPage[1]);
                 separatePrintedPage = parseMultilingualNumber(trailingPage[2]);
                 printedPageLineIndex = titleIndex;
               } else {
-                parentTitle = candidate.replace(/[.\s_]+$/, '').trim();
+                parentTitle = cleanOcrTocTitle(candidate);
               }
               titleEndIndex = titleIndex;
               break;
@@ -1081,12 +1116,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
               let childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
               // Sparse-text OCR often emits a child row and its printed page
               // number as separate lines (for example "1.1 Listening Skills" / "2").
-              if (childPage === null) {
-                const followingLine = page.lines[look + 1]?.normalize('NFKC').trim() || '';
-                if (/^[0-9٠-٩०-९\d]{1,4}$/.test(followingLine)) {
-                  childPage = parseMultilingualNumber(followingLine);
-                }
-              }
+              if (childPage === null) childPage = pageNumberFollowingTocChild(page.lines, look);
               if (childPage !== null && childPage > 1) {
                 separatePrintedPage = childPage - 1;
                 pageNumberInferred = true;
@@ -1172,7 +1202,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
       const prefix = match[1].trim();
       const rawNum = match[2].trim();
-      let title = match[3] ? match[3].trim() : '';
+      let title = cleanOcrTocTitle(match[3] ? match[3].trim() : '');
       const rawPageStr = match[4].trim();
       const printedPage = parseMultilingualNumber(rawPageStr);
       const numVal = parseUnitNumber(rawNum);
@@ -1214,11 +1244,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       const minor = Number.parseInt(child[2], 10);
       if (major <= 0 || major > 100 || minor <= 0 || minor > 30) continue;
       const trailingPage = raw.match(/[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
-      let printedPage = trailingPage ? parseMultilingualNumber(trailingPage[1]) : null;
-      if (printedPage === null) {
-        const next = page.lines[lineIndex + 1]?.normalize('NFKC').trim() || '';
-        if (/^[0-9٠-٩०-९\d]{1,4}$/.test(next)) printedPage = parseMultilingualNumber(next);
-      }
+      const printedPage = trailingPage ? parseMultilingualNumber(trailingPage[1]) : pageNumberFollowingTocChild(page.lines, lineIndex);
       const rows = childRowsByMajor.get(major) || [];
       rows.push({ index: lineIndex, raw, printedPage });
       childRowsByMajor.set(major, rows);
@@ -1238,9 +1264,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         // Prefer the matching integer parent TOC row before nearby OCR leader noise.
         const parentPrefix = String(major) + '.';
         if (raw.startsWith(parentPrefix)) {
-          let parentTitle = raw.slice(parentPrefix.length).trim();
-          const leaderStart = parentTitle.indexOf('...');
-          if (leaderStart >= 0) parentTitle = parentTitle.slice(0, leaderStart).trim();
+          const parentTitle = cleanOcrTocTitle(raw.slice(parentPrefix.length));
           const parentLetterCount = Array.from(parentTitle).filter((ch) => ch.toLocaleLowerCase() !== ch.toLocaleUpperCase()).length;
           if (parentTitle.length >= 4 && parentTitle.length <= 100 && parentLetterCount >= 3) {
             title = parentTitle;
@@ -1257,7 +1281,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         if (/^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|CONTENTS\s*\(CONTINUED\))\b/i.test(raw)) continue;
         if (/^[.\s_…]+$/.test(raw)) continue;
         const titleWithPage = raw.match(/^(.+?)[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
-        const cleanedTitle = (titleWithPage ? titleWithPage[1] : raw).replace(/[.\s_…]+$/, '').replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '').trim();
+        const cleanedTitle = cleanOcrTocTitle(titleWithPage ? titleWithPage[1] : raw);
         const letterCount = (cleanedTitle.match(/\p{L}/gu) || []).length;
         if (cleanedTitle.length < 4 || cleanedTitle.length > 100 || letterCount < 3) continue;
         if (/^(?:LISTENING|READING|VOCABULARY|GRAMMAR|SPEAKING|WRITING)\s+SKILLS?$/i.test(cleanedTitle)) continue;
