@@ -1073,6 +1073,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
                 break;
               }
               if (/^[.\s_…]+$/.test(nextLine)) continue;
+              if (isOcrDottedLeaderArtifact(nextLine)) continue;
               if (nextLine.length <= 2 && !/[\p{L}\p{N}]/u.test(nextLine)) continue;
               break;
             }
