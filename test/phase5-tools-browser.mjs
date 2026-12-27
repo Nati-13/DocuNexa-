@@ -1460,7 +1460,7 @@ try {
     const manualPage = await manualContext.newPage();
     const manualResponse = await manualPage.goto(baseUrl + '/manual', { waitUntil: 'domcontentloaded' });
     assert.equal(manualResponse?.status(), 200, 'Customer manual should load successfully');
-    assert.match(await manualPage.title(), /DocuNexa User Manual/i);
+    assert.equal(await manualPage.title(), 'User Manual — PDF Tools, Plans & Support | DocuNexa');
     const manualMain = manualPage.locator('main');
     await manualMain.waitFor({ state: 'visible' });
     assert.equal(await manualMain.locator('h1').innerText(), 'DocuNexa User Manual');
