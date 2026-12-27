@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { detectDocumentUnits } from '../src/lib/detector';
+import { detectDocumentUnits, extractTocEntries, findTocPageNumbers } from '../src/lib/detector';
 import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import {
@@ -204,6 +204,171 @@ assert.deepEqual(
   contentsPlan?.candidatePages,
   [14, 45, 73, 99, 119, 136, 154, 173, 193, 216],
   'The 237-page Grade 9 contents must schedule only its ten physical unit-opening pages'
+);
+
+/**
+ * Regression replaying sparse-text OCR captured from the actual supplied
+ * Grade 9 scan. "Contents" is truncated to "Conten", parent titles are
+ * separated from numeric page rows, and OCR leader marks appear as letters.
+ */
+const noisyGrade9Pages: PageTextData[] = Array.from({ length: 20 }, (_, index) => ({
+  pageNumber: index + 1,
+  rawText: 'Front matter page ' + (index + 1),
+  lines: ['Front matter page ' + (index + 1)],
+  hasSubstantialText: true,
+}));
+const setNoisyGrade9Page = (pageNumber: number, lines: string[]) => {
+  noisyGrade9Pages[pageNumber - 1] = {
+    pageNumber,
+    rawText: lines.join('\\n'),
+    lines,
+    hasSubstantialText: true,
+  };
+};
+setNoisyGrade9Page(9, [
+  'Conten',
+  '1. Living in Urban',
+  'ee:',
+  '1.1 Listening Skills .',
+  '1.2 Reading Skills',
+  '1.3 Vocabulary Development',
+  '1.4 Grammar...',
+  '1.5 Speaking Skill:',
+  '26',
+  '1.6 Writing Skills..',
+  'QQDSHOS NNSHOSODSOHSHORSIONIGNO',
+  '32',
+  'Study Skills',
+  '2.1 Listening Skills',
+  '33',
+  '2.2 Reading Skills...',
+  '2.3 Vocabulary Developmen:',
+  '2.4 Grammar',
+  '2.5 Speaking Sk',
+  '2.6 Writing Skills....',
+  '57',
+  '3',
+  'Traffic Accident',
+  '60',
+  '3.1 Listening Skills ....',
+  '61',
+  '3.2. Reading Skills......',
+  '63',
+  '3.3 Vocabulary Development',
+  '3.4 Grammar...',
+  '3.5 Speaking skills',
+  '3.6 Writing Skills',
+  'National Parks',
+  '86',
+  '4.1 Listening Skills',
+  '4.2 Reading skills..',
+]);
+setNoisyGrade9Page(10, [
+  '5. Horticulture .....',
+  'seeeeees',
+  'eseescesceee',
+  '106',
+  '5.1 Listening skill:',
+  '107',
+  '5.2 Reading Skills',
+  '109',
+  '5.3 Vocabulary Development..',
+  '112',
+  '5.4 Grammar ...',
+  '113',
+  '5.5 Speaking Sk',
+  '118',
+  '5.6 Writing Skills.',
+  '121',
+  '123',
+  'Poverty in Ethiopia.',
+  '6.1',
+  'Listening skills..',
+  '124',
+  '6.2',
+  'Reading Skills',
+  '126',
+  '6.3',
+  'Vocabulary Development.',
+  '129',
+  '6.4',
+  'Grammar ..',
+  '132',
+  '6.5',
+  '137',
+  'Speaking Ski',
+  '6.6',
+  'Writing Skills ..',
+  '139',
+  'Communitity Services .....',
+  '141',
+  '142',
+  '7.1 Listening skills:',
+  'Community Services',
+  '7.2',
+  'Reading Skills...',
+  '144',
+  'Communicable Diseases ...........',
+  '160',
+  '8.1',
+  'Listening Skills',
+  '161',
+  '8.2',
+  'Reading Skills...',
+  '162',
+]);
+setNoisyGrade9Page(11, [
+  '9. Fairness and Equit:',
+  '9.1 Listening Skills ..',
+  '181',
+  '9.2 Reading Skills',
+  '183',
+  '9.3 Vocabulary Development',
+  '189',
+  '9.4 Grammar',
+  '190',
+  '9.5 Speaking Skill',
+  '197',
+  '9.6 Writing Skills...',
+  '200',
+  '10.',
+  'The Internet ..',
+  '203',
+  '10.1 Listening Skills',
+  '204',
+  '10.2 Reading Skill',
+  '205',
+  '10.3 Vocabulary Development',
+  '210',
+  '10.4 Grammar',
+  '212',
+]);
+setNoisyGrade9Page(14, [
+  'L ving in Urban Areas',
+  'At the end of this unit, learners are expected to:',
+]);
+const noisyGrade9TocPages = findTocPageNumbers(noisyGrade9Pages);
+assert.deepEqual(
+  Array.from(noisyGrade9TocPages).sort((a, b) => a - b),
+  [9, 10, 11],
+  'The truncated contents heading and sparse continuation rows must identify all three TOC pages'
+);
+const noisyGrade9Entries = extractTocEntries(noisyGrade9Pages, noisyGrade9TocPages)
+  .filter((entry) => entry.level === 1);
+const noisyGrade9ByUnit = new Map(noisyGrade9Entries.map((entry) => [entry.numberValue, entry]));
+assert.equal(noisyGrade9ByUnit.get(5)?.printedPage, 106, 'OCR dotted-leader noise must not hide Unit 5 printed page 106');
+assert.equal(noisyGrade9ByUnit.get(6)?.printedPage, 123, 'Unit 6 parent row must recover its printed page');
+assert.equal(noisyGrade9ByUnit.get(7)?.printedPage, 141, 'Unit 7 must use its own parent page rather than the following child');
+assert.equal(noisyGrade9ByUnit.get(8)?.printedPage, 160, 'Unit 8 parent row must recover its printed page');
+assert.equal(noisyGrade9ByUnit.get(9)?.printedPage, 180, 'Unit 9 must infer the parent page only from its first child row');
+assert.equal(noisyGrade9ByUnit.get(9)?.pageNumberInferred, true, 'Unit 9 first-child page must remain marked as inferred');
+const noisyGrade9Plan = createUnitCutterTocOcrPlan(noisyGrade9Pages, 237);
+assert.ok(noisyGrade9Plan, 'Sparse OCR from the real Grade 9 TOC must produce a contents-guided plan');
+assert.equal(noisyGrade9Plan?.offset, 13, 'Physical Unit 1 opening must anchor printed-to-physical offset +13');
+assert.deepEqual(
+  noisyGrade9Plan?.candidatePages,
+  [14, 45, 73, 99, 119, 136, 154, 173, 193, 216],
+  'The real noisy TOC must schedule all ten physical unit openings, including missed Unit 5'
 );
 assert.equal(
   hasUnitCutterLearningOutcomesMarker(contentsDiscoveryPages[13].rawText),
