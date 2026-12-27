@@ -257,20 +257,32 @@ function buildContentsDiscoveryPages(): PageTextData[] {
 const grade11Pages: PageTextData[] = Array.from({ length: 290 }, (_, index) => ({
   pageNumber: index + 1, rawText: '', lines: [], hasSubstantialText: false,
 }));
+// Mirrors the actual PDF.js text extraction shape: unit title and printed
+// page number are separate lines, while A-F section rows carry page numbers.
 const grade11TocFive = [
-  'Table of Contents','Environmental Hazards 1',
+  'Table of Contents',
+  'Environmental Hazards','1',
   '1A Listening Skills . . 2','1B Speaking Skills . . 4','1C Reading Skills . . 9','1D Vocabulary Skills . . 13','1E Grammar Skills . . 18','1F Writing Skills . . 27',
-  'Civilization 33','2A Listening Skills . . 34','2B Speaking Skills . . 38','2C Reading Skills . . 43','2D Vocabulary Skills . . 46','2E Grammar Skills . . 50','2F Writing Skills . . 60',
-  'Causes of Road Traffic Accidents 64','3A Listening Skills . . 64','3B Speaking Skills . . 66','3C Reading Skills . . 71','3D Vocabulary Skills . . 74','3E Grammar Skills . . 79','3F Writing Skills . . 82',
-  'People and Natural Resources 91','4A Listening Skills . . 92','4B Speaking Skills . . 93','4C Reading Skills . . 99','4D Vocabulary Skills . . 102','4E Grammar Skills . . 108','4F Writing Skills . . 112',
-  'Irrigation 116','5A Listening Skills . . 116','5B Speaking Skills . . 118','5C Reading Skills . . 122','5D Vocabulary Skills . . 126','5E Grammar Skills . . 127','5F Writing Skills . . 132',
+  'Civilization','33',
+  '2A Listening Skills . . 34','2B Speaking Skills . . 38','2C Reading Skills . . 43','2D Vocabulary Skills . . 46','2E Grammar Skills . . 50','2F Writing Skills . . 60',
+  'Causes of Road Traffic Accidents','64',
+  '3A Listening Skills . . 64','3B Speaking Skills . . 66','3C Reading Skills . . 71','3D Vocabulary Skills . . 74','3E Grammar Skills . . 79','3F Writing Skills . . 82',
+  'People and Natural Resources','91',
+  '4A Listening Skills . . 92','4B Speaking Skills . . 93','4C Reading Skills . . 99','4D Vocabulary Skills . . 102','4E Grammar Skills . . 108','4F Writing Skills . . 112',
+  'Irrigation','116',
+  '5A Listening Skills . . 116','5B Speaking Skills . . 118','5C Reading Skills . . 122','5D Vocabulary Skills . . 126','5E Grammar Skills . . 127','5F Writing Skills . . 132',
 ];
 const grade11TocSix = [
-  'Global Warming 141','6A Listening Skills . . 142','6B Speaking Skills . . 143','6C Reading Skills . . 149','6D Vocabulary Skills . . 152','6E Grammar Skills . . 153','6F Writing Skills . . 163',
-  'Patriotism 165','7A Listening Skills . . 165','7B Speaking Skills . . 167','7C Reading Skills . . 172','7D Vocabulary Skills . . 176','7E Grammar Skills . . 179','7F Writing Skills . . 200',
-  'Efficiency of Health Services 204','8A Listening Skills . . 204','8B Speaking Skills . . 205','8C Reading Skills . . 207','8D Vocabulary Skills . . 209','8E Grammar Skills . . 210','8F Writing Skills . . 217',
-  'Indigenous Conflict Resolution 225','9A Listening Skills . . 226','9B Speaking Skills . . 229','9C Reading Skills . . 234','9D Vocabulary Skills . . 238','9E Grammar Skills . . 243','9F Writing Skills . . 249',
-  'Artificial Intelligence 253','10A Listening Skills . . 253','10B Speaking Skills . . 256','10C Reading Skills . . 258','10D Vocabulary Skills . . 260','10E Grammar Skills . . 263','10F Writing Skills . . 269',
+  'Global Warming','141',
+  '6A Listening Skills . . 142','6B Speaking Skills . . 143','6C Reading Skills . . 149','6D Vocabulary Skills . . 152','6E Grammar Skills . . 153','6F Writing Skills . . 163',
+  'Patriotism','165',
+  '7A Listening Skills . . 165','7B Speaking Skills . . 167','7C Reading Skills . . 172','7D Vocabulary Skills . . 176','7E Grammar Skills . . 179','7F Writing Skills . . 200',
+  'Efficiency of Health Services','204',
+  '8A Listening Skills . . 204','8B Speaking Skills . . 205','8C Reading Skills . . 207','8D Vocabulary Skills . . 209','8E Grammar Skills . . 210','8F Writing Skills . . 217',
+  'Indigenous Conflict Resolution','225',
+  '9A Listening Skills . . 226','9B Speaking Skills . . 229','9C Reading Skills . . 234','9D Vocabulary Skills . . 238','9E Grammar Skills . . 243','9F Writing Skills . . 249',
+  'Artificial Intelligence','253',
+  '10A Listening Skills . . 253','10B Speaking Skills . . 256','10C Reading Skills . . 258','10D Vocabulary Skills . . 260','10E Grammar Skills . . 263','10F Writing Skills . . 269',
 ];
 grade11Pages[4] = { pageNumber: 5, rawText: grade11TocFive.join('\n'), lines: grade11TocFive, hasSubstantialText: true };
 grade11Pages[5] = { pageNumber: 6, rawText: grade11TocSix.join('\n'), lines: grade11TocSix, hasSubstantialText: true };
