@@ -144,6 +144,7 @@ export default function PdfUnitCutterPage() {
   const [selectedFolderText, setSelectedFolderText] = useState<string>('');
   const selectedDirHandleRef = useRef<any>(null);
   const documentOutlinesRef = useRef<DocumentSection[] | null>(null);
+  const extractedPagesRef = useRef<PageTextData[] | null>(null);
 
   // Project file hidden input
   const projectInputRef = useRef<HTMLInputElement>(null);
@@ -215,6 +216,7 @@ export default function PdfUnitCutterPage() {
       return;
     }
 
+    extractedPagesRef.current = null;
     const startedAt = performance.now();
     setUploadStartedAt(startedAt);
     setUploadDurationMs(null);
@@ -275,6 +277,7 @@ export default function PdfUnitCutterPage() {
     setOcrDurationMs(null);
     setOcrRunOutcome(null);
     setFileBuffer(null);
+    extractedPagesRef.current = null;
     setHasAnalyzed(false);
     setParts([]);
     setOriginalParts([]);
@@ -345,6 +348,7 @@ export default function PdfUnitCutterPage() {
 
       if (isAnalysisCancelledRef.current) return;
 
+      extractedPagesRef.current = pages;
       documentOutlinesRef.current = outlines || null;
 
       setFileInfo((prev) =>
@@ -683,7 +687,8 @@ export default function PdfUnitCutterPage() {
             setAnalysisProgress({ current, total, stage: 'ocr', status });
           }
         },
-        controller.signal
+        controller.signal,
+        extractedPagesRef.current || []
       );
       if (controller.signal.aborted) {
         runOutcome = 'cancelled';

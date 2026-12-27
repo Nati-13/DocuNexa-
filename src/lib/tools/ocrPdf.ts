@@ -17,6 +17,7 @@ export async function applyUnitCutterOcrParameters<TParameters extends Record<st
 
 /** Maximum time allowed for an on-demand Tesseract language model to initialize. */
 export const OCR_WORKER_STARTUP_TIMEOUT_MS = 120_000;
+export const UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS = 90_000;
 
 /**
  * Tesseract emits phase-local progress events that can restart from zero.
@@ -221,6 +222,47 @@ function throwIfAborted(signal?: AbortSignal): void {
   }
 }
 
+export async function awaitUnitCutterOcrPage<T>(
+  jobPromise: Promise<T>,
+  pageNumber: number,
+  signal?: AbortSignal,
+  timeoutMs = UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS
+): Promise<T> {
+  throwIfAborted(signal);
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let abortListener: (() => void) | undefined;
+  const gates: Promise<T>[] = [jobPromise];
+  gates.push(new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(
+      'OCR recognition timed out on physical page ' + pageNumber +
+      ' after ' + timeoutMs + ' ms. Cancel OCR and retry, or use Manual Split for this document.'
+    )), timeoutMs);
+  }));
+  if (signal) {
+    gates.push(new Promise<never>((_, reject) => {
+      abortListener = () => {
+        const err = new Error('OCR cancelled by user.');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      signal.addEventListener('abort', abortListener, { once: true });
+      if (signal.aborted) abortListener();
+    }));
+  }
+  try {
+    return await Promise.race(gates);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    if (signal && abortListener) signal.removeEventListener('abort', abortListener);
+  }
+}
+
+function hasUsableExtractedPageText(page: PageTextData | undefined): boolean {
+  if (!page || !page.hasSubstantialText) return false;
+  const text = (page.rawText || page.lines.join('\n')).replace(/\s/g, '');
+  return text.length >= 20;
+}
+
 export const UNIT_CUTTER_OCR_FULL_PAGE_COUNT = 40;
 export const UNIT_CUTTER_OCR_UPPER_REGION_RATIO = 0.65;
 export const UNIT_CUTTER_OCR_BODY_SCALE = 1.6;
@@ -258,6 +300,7 @@ export function getUnitCutterOcrRectangle(
 export function isUnitCutterOcrHeadingCandidate(rawText: string): boolean {
   const lines = rawText.split(/\r?\n/).map((line) => line.normalize('NFKC').trim()).filter(Boolean);
   if (lines.some((line, index) => isGenuineHeading(line, index, lines.length))) return true;
+  if (lines.some((line) => /^UNIT\s+OBJECTIVES?\b/i.test(line))) return true;
 
   // Unit-opening pages in the supplied Grade 9 scan often place a standard
   // Learning Outcomes lead directly below an OCR-damaged/partly missing title.
@@ -290,7 +333,7 @@ export interface UnitCutterTocOcrCandidate {
 /** Stable unit-opening text used when the chapter title itself is OCR-damaged. */
 export function hasUnitCutterLearningOutcomesMarker(rawText: string): boolean {
   return rawText.split(/\r?\n/).some((line) =>
-    /^(?:AT\s+THE\s+END\s+OF\s+(?:THIS\s+)?UNIT|UNIT\s+OUTCOMES?|LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES)\b/i.test(
+    /^(?:AT\s+THE\s+END\s+OF\s+(?:THIS\s+)?UNIT|UNIT\s+OUTCOMES?|UNIT\s+OBJECTIVES?|LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES)\b/i.test(
       line.normalize('NFKC').trim()
     )
   );
@@ -308,6 +351,62 @@ function hasTocTitleEvidence(rawText: string, tocTitle: string, numberRaw: strin
   const normalizedText = rawText.normalize('NFKC').toLocaleLowerCase();
   const matched = tokens.filter((token) => normalizedText.includes(token)).length;
   return matched >= Math.min(2, tokens.length);
+}
+
+/**
+ * Some textbooks list unit titles without a "Unit 1" prefix and follow each
+ * title with lettered rows such as "1A Listening Skills". Use only on known
+ * TOC pages and only when at least two child rows corroborate one unit number.
+ */
+function extractUnnumberedUnitTocEntries(
+  pages: PageTextData[],
+  tocPages: Set<number>
+): ReturnType<typeof extractTocEntries> {
+  const entries: ReturnType<typeof extractTocEntries> = [];
+  for (const page of pages) {
+    if (!tocPages.has(page.pageNumber)) continue;
+    for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex += 1) {
+      const line = page.lines[lineIndex].normalize('NFKC').trim();
+      const match = line.match(/^(.+?)\s+([0-9]{1,4})\s*$/);
+      if (!match) continue;
+      const title = match[1].replace(/[.\s_…]+$/g, '').trim();
+      const printedPage = Number(match[2]);
+      if (
+        title.length < 4 || title.length > 100 ||
+        !Number.isInteger(printedPage) || printedPage < 1 ||
+        /^\s*[0-9]/.test(title) ||
+        /^(?:UNIT|CHAPTER|MODULE|LESSON|PART|APPENDIX)\b/i.test(title)
+      ) continue;
+      const childSuffixes = new Set<string>();
+      let unitNumber: number | null = null;
+      for (let look = lineIndex + 1; look < Math.min(page.lines.length, lineIndex + 15); look += 1) {
+        const childLine = page.lines[look].normalize('NFKC').trim();
+        const lettered = childLine.match(/^([0-9]{1,2})([A-F])\b/i);
+        const decimal = childLine.match(/^([0-9]{1,2})\.([0-9]{1,2})\b/);
+        const child = lettered || decimal;
+        if (!child) continue;
+        const childNumber = Number(child[1]);
+        if (!Number.isInteger(childNumber) || childNumber < 1 || childNumber > 100) continue;
+        if (unitNumber === null) unitNumber = childNumber;
+        if (unitNumber !== childNumber) break;
+        childSuffixes.add(lettered ? lettered[2].toUpperCase() : child[2]);
+      }
+      if (unitNumber === null || childSuffixes.size < 2) continue;
+      const numberRaw = String(unitNumber);
+      entries.push({
+        prefix: 'Unit',
+        numberValue: unitNumber,
+        numberRaw,
+        title: 'Unit ' + numberRaw + ' – ' + title,
+        printedPage,
+        pageNumberInferred: false,
+        matchedLine: line,
+        sourcePageNumber: page.pageNumber,
+        level: 1,
+      });
+    }
+  }
+  return entries;
 }
 
 /**
@@ -330,7 +429,11 @@ export function createUnitCutterTocOcrPlan(
   const tocPages = findTocPageNumbers(discoveryPages);
   if (tocPages.size === 0) return null;
 
-  const entries = extractTocEntries(discoveryPages, tocPages)
+  const numberedEntries = extractTocEntries(discoveryPages, tocPages);
+  const numberedUnitIds = new Set(numberedEntries.filter((entry) => entry.level === 1).map((entry) => entry.numberValue));
+  const unnumberedEntries = extractUnnumberedUnitTocEntries(discoveryPages, tocPages)
+    .filter((entry) => !numberedUnitIds.has(entry.numberValue));
+  const entries = [...numberedEntries, ...unnumberedEntries]
     .filter((entry) =>
       entry.level === 1 &&
       entry.numberValue > 0 &&
@@ -441,8 +544,17 @@ export function confirmUnitCutterTocPhysicalHeading(
   return true;
 }
 
-/** Keep one CPU core available for PDF rendering, React, and the browser UI. */
-export function getUnitCutterOcrWorkerCount(hardwareConcurrency: number): number {
+/** Use one worker for large/complex scans to protect browser memory. */
+export function getUnitCutterOcrWorkerCount(
+  hardwareConcurrency: number,
+  totalPages = 0,
+  inputBytes = 0
+): number {
+  if (totalPages >= 200 || inputBytes >= 80 * 1024 * 1024) return 1;
+  if (totalPages >= 120 || inputBytes >= 40 * 1024 * 1024) {
+    if (!Number.isFinite(hardwareConcurrency) || hardwareConcurrency <= 2) return 1;
+    return Math.max(1, Math.min(2, Math.floor(hardwareConcurrency) - 1));
+  }
   if (!Number.isFinite(hardwareConcurrency) || hardwareConcurrency <= 2) return 1;
   return Math.max(1, Math.min(3, Math.floor(hardwareConcurrency) - 1));
 }
@@ -866,7 +978,8 @@ export async function recognizePdfPages(
   inputBuffer: ArrayBuffer,
   languages: string[],
   onProgress?: (current: number, total: number, status: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  preExtractedPages: PageTextData[] = []
 ): Promise<PageTextData[]> {
   if (!inputBuffer || inputBuffer.byteLength === 0) {
     throw new Error('OCR input is empty.');
@@ -892,7 +1005,9 @@ export async function recognizePdfPages(
 
     const totalPages = doc.numPages;
     const workerCount = getUnitCutterOcrWorkerCount(
-      typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
+      typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2,
+      totalPages,
+      inputBuffer.byteLength
     );
     scheduler = createScheduler();
     onProgress?.(0, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, 'OCR engine: starting ' + workerCount + ' workers and loading the language model...');
@@ -927,12 +1042,16 @@ export async function recognizePdfPages(
     ));
     throwIfAborted(signal);
 
-    const pages: PageTextData[] = Array.from({ length: totalPages }, (_, index) => ({
-      pageNumber: index + 1,
-      rawText: '',
-      lines: [],
-      hasSubstantialText: false,
-    }));
+    const extractedByPage = new Map(preExtractedPages.map((page) => [page.pageNumber, page]));
+    const pages: PageTextData[] = Array.from({ length: totalPages }, (_, index) => {
+      const pageNumber = index + 1;
+      const extracted = extractedByPage.get(pageNumber);
+      if (!extracted) return { pageNumber, rawText: '', lines: [], hasSubstantialText: false };
+      const lines = Array.isArray(extracted.lines) ? [...extracted.lines] : [];
+      const rawText = extracted.rawText || lines.join('\\n');
+      const page = { ...extracted, pageNumber, lines, rawText };
+      return { ...page, hasSubstantialText: hasUsableExtractedPageText(page) };
+    });
     const scannedPages = new Set<number>();
     let progressTotal = Math.min(UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, totalPages);
 
@@ -994,6 +1113,7 @@ export async function recognizePdfPages(
         .filter((pageNumber) =>
           pageNumber >= 1 &&
           pageNumber <= totalPages &&
+          !hasUsableExtractedPageText(pages[pageNumber - 1]) &&
           (options.force === true || !scannedPages.has(pageNumber))
         )
         .sort((a, b) => a - b);
@@ -1024,10 +1144,14 @@ export async function recognizePdfPages(
         try {
           const recognitionResults = await Promise.allSettled(
             rendered.map(async (item) => {
-              const result = await scheduler.addJob(
-                'recognize',
-                item.canvas,
-                item.rectangle ? { rectangle: item.rectangle } : undefined
+              const result = await awaitUnitCutterOcrPage(
+                scheduler.addJob(
+                  'recognize',
+                  item.canvas,
+                  item.rectangle ? { rectangle: item.rectangle } : undefined
+                ),
+                item.pageNumber,
+                signal
               );
               let rawText = result.data.text || '';
 
@@ -1038,7 +1162,11 @@ export async function recognizePdfPages(
                 item.rectangle &&
                 isUnitCutterOcrHeadingCandidate(rawText)
               ) {
-                const confirmation = await scheduler.addJob('recognize', item.canvas);
+                const confirmation = await awaitUnitCutterOcrPage(
+                  scheduler.addJob('recognize', item.canvas),
+                  item.pageNumber,
+                  signal
+                );
                 rawText = confirmation.data.text || rawText;
               }
 
@@ -1083,17 +1211,35 @@ export async function recognizePdfPages(
 
     // Read the opening pages first: this captures multi-page contents tables
     // and the first physical chapter, without OCRing the full textbook body.
-    const discoveryPageCount = Math.min(UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, totalPages);
-    progressTotal = discoveryPageCount;
-    await processPageNumbers(
-      Array.from({ length: discoveryPageCount }, (_, index) => index + 1),
-      {
-        scaleForPage: () => UNIT_CUTTER_TOC_DISCOVERY_SCALE,
-        statusForPage: () => 'reading contents and first chapter',
-      }
+    const discoveryWindowEnd = Math.min(totalPages, 80);
+    const initialTocPages = findTocPageNumbers(pages.slice(0, discoveryWindowEnd));
+    const initialTocEndPage = initialTocPages.size ? Math.max(...Array.from(initialTocPages)) : 0;
+    const discoveryStartPage = initialTocEndPage > 0 ? initialTocEndPage + 1 : 1;
+    const discoveryEndPage = Math.min(
+      totalPages,
+      Math.max(UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, initialTocEndPage + 10)
     );
+    progressTotal = Math.max(1, discoveryEndPage - discoveryStartPage + 1);
+    const makePlan = () =>
+      createUnitCutterTocOcrPlan(pages.slice(0, discoveryEndPage), totalPages);
+    let plan = makePlan();
 
-    const plan = createUnitCutterTocOcrPlan(pages.slice(0, discoveryPageCount), totalPages);
+    // Reuse text already extracted from searchable TOC pages. Scan one
+    // physical page at a time until the first real unit opening is corroborated.
+    if (!plan) {
+      for (let pageNumber = discoveryStartPage; pageNumber <= discoveryEndPage; pageNumber += 1) {
+        throwIfAborted(signal);
+        if (!hasUsableExtractedPageText(pages[pageNumber - 1]) && !scannedPages.has(pageNumber)) {
+          await processPageNumbers([pageNumber], {
+            scaleForPage: () => UNIT_CUTTER_TOC_DISCOVERY_SCALE,
+            statusForPage: () => 'discovering the first physical unit opening',
+          });
+        }
+        plan = makePlan();
+        if (plan) break;
+      }
+    }
+
     if (plan) {
       const pendingCandidatePages = plan.candidatePages.filter((pageNumber) => !scannedPages.has(pageNumber));
       progressTotal = scannedPages.size + pendingCandidatePages.length;

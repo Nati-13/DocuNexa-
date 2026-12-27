@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import { formatElapsedDuration } from '../src/lib/tools/elapsedTimer';
 import {
@@ -81,6 +81,11 @@ assert.ok(
   scannedHandoffEnd > scannedHandoff &&
     unitCutterPageSource.slice(scannedHandoff, scannedHandoffEnd).includes('await handleRunOcr(activeBuf, true)'),
   'The first Analyze action must hand the existing PDF buffer to OCR before text-only heading detection'
+);
+assert.ok(
+  unitCutterPageSource.includes('extractedPagesRef.current = pages') &&
+    unitCutterPageSource.includes('extractedPagesRef.current || []'),
+  'The first OCR action must reuse searchable contents/front-matter text instead of OCRing those pages again'
 );
 assert.ok(
   unitCutterPageSource.includes('if (!accessAlreadyChecked)'),
@@ -194,10 +199,14 @@ assert.equal(
 );
 assert.equal(UNIT_CUTTER_TOC_DISCOVERY_SCALE, 1.6, 'Contents pages must retain a readable discovery render scale');
 assert.equal(UNIT_CUTTER_TOC_CONFIRMATION_SCALE, 1.6, 'Candidate chapter pages must be recognized at a full-page confirmation scale');
+assert.equal(UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, 90_000, 'OCR page jobs must have a 90-second watchdog');
 assert.equal(getUnitCutterOcrWorkerCount(1), 1, 'Low-core devices must use one OCR worker');
 assert.equal(getUnitCutterOcrWorkerCount(2), 1, 'Two-core devices must reserve a core for the interface');
 assert.equal(getUnitCutterOcrWorkerCount(4), 3, 'Four-core devices may use three OCR workers');
-assert.equal(getUnitCutterOcrWorkerCount(16), 3, 'The OCR worker pool must remain capped at three');
+assert.equal(getUnitCutterOcrWorkerCount(16), 3, 'Smaller documents may use at most three workers');
+assert.equal(getUnitCutterOcrWorkerCount(16, 290, 146206485), 1, 'The 290-page, 139 MiB Grade 11 scan must use one worker');
+assert.equal(getUnitCutterOcrWorkerCount(16, 237, 82548708), 1, 'The 237-page Grade 9 scan must use one worker');
+assert.equal(getUnitCutterOcrWorkerCount(16, 140, 50 * 1024 * 1024), 2, 'Medium-large documents must use at most two workers');
 
 function buildContentsDiscoveryPages(): PageTextData[] {
   const pages: PageTextData[] = Array.from({ length: 20 }, (_, index) => ({
@@ -244,6 +253,39 @@ function buildContentsDiscoveryPages(): PageTextData[] {
   };
   return pages;
 }
+
+const grade11Pages: PageTextData[] = Array.from({ length: 290 }, (_, index) => ({
+  pageNumber: index + 1, rawText: '', lines: [], hasSubstantialText: false,
+}));
+const grade11TocFive = [
+  'Table of Contents','Environmental Hazards 1',
+  '1A Listening Skills . . 2','1B Speaking Skills . . 4','1C Reading Skills . . 9','1D Vocabulary Skills . . 13','1E Grammar Skills . . 18','1F Writing Skills . . 27',
+  'Civilization 33','2A Listening Skills . . 34','2B Speaking Skills . . 38','2C Reading Skills . . 43','2D Vocabulary Skills . . 46','2E Grammar Skills . . 50','2F Writing Skills . . 60',
+  'Causes of Road Traffic Accidents 64','3A Listening Skills . . 64','3B Speaking Skills . . 66','3C Reading Skills . . 71','3D Vocabulary Skills . . 74','3E Grammar Skills . . 79','3F Writing Skills . . 82',
+  'People and Natural Resources 91','4A Listening Skills . . 92','4B Speaking Skills . . 93','4C Reading Skills . . 99','4D Vocabulary Skills . . 102','4E Grammar Skills . . 108','4F Writing Skills . . 112',
+  'Irrigation 116','5A Listening Skills . . 116','5B Speaking Skills . . 118','5C Reading Skills . . 122','5D Vocabulary Skills . . 126','5E Grammar Skills . . 127','5F Writing Skills . . 132',
+];
+const grade11TocSix = [
+  'Global Warming 141','6A Listening Skills . . 142','6B Speaking Skills . . 143','6C Reading Skills . . 149','6D Vocabulary Skills . . 152','6E Grammar Skills . . 153','6F Writing Skills . . 163',
+  'Patriotism 165','7A Listening Skills . . 165','7B Speaking Skills . . 167','7C Reading Skills . . 172','7D Vocabulary Skills . . 176','7E Grammar Skills . . 179','7F Writing Skills . . 200',
+  'Efficiency of Health Services 204','8A Listening Skills . . 204','8B Speaking Skills . . 205','8C Reading Skills . . 207','8D Vocabulary Skills . . 209','8E Grammar Skills . . 210','8F Writing Skills . . 217',
+  'Indigenous Conflict Resolution 225','9A Listening Skills . . 226','9B Speaking Skills . . 229','9C Reading Skills . . 234','9D Vocabulary Skills . . 238','9E Grammar Skills . . 243','9F Writing Skills . . 249',
+  'Artificial Intelligence 253','10A Listening Skills . . 253','10B Speaking Skills . . 256','10C Reading Skills . . 258','10D Vocabulary Skills . . 260','10E Grammar Skills . . 263','10F Writing Skills . . 269',
+];
+grade11Pages[4] = { pageNumber: 5, rawText: grade11TocFive.join('\n'), lines: grade11TocFive, hasSubstantialText: true };
+grade11Pages[5] = { pageNumber: 6, rawText: grade11TocSix.join('\n'), lines: grade11TocSix, hasSubstantialText: true };
+grade11Pages[6] = {
+  pageNumber: 7,
+  rawText: 'UNIT 1\nEnvironmental Hazards\nUnit Objectives\nAt the end of this unit, you will be able to:',
+  lines: ['UNIT 1', 'Environmental Hazards', 'Unit Objectives', 'At the end of this unit, you will be able to:'],
+  hasSubstantialText: true,
+};
+const grade11Plan = createUnitCutterTocOcrPlan(grade11Pages.slice(0, 20), 290);
+assert.ok(grade11Plan, 'Grade 11 selectable unnumbered TOC and first physical opening must create a contents-guided plan');
+assert.deepEqual(grade11Plan?.tocPages, [5, 6], 'Both Grade 11 contents pages must be recognized');
+assert.equal(grade11Plan?.offset, 6, 'Printed page 1 must calibrate to physical page 7');
+assert.deepEqual(grade11Plan?.candidatePages, [7, 39, 70, 97, 122, 147, 171, 210, 231, 259]);
+
 const contentsDiscoveryPages = buildContentsDiscoveryPages();
 const contentsPlan = createUnitCutterTocOcrPlan(contentsDiscoveryPages, 237);
 assert.ok(contentsPlan, 'A multi-unit contents page plus the first physical unit opening must create a scan plan');
@@ -508,6 +550,26 @@ async function runAsyncTests() {
     () => runOcrLoopWithCancellation(237, 10),
     (err: Error) => err.name === 'AbortError' && err.message.includes('cancelled'),
     'Mid-OCR cancellation must reject with AbortError'
+  );
+
+  // Each OCR page job must have a bounded timeout and abort path.
+  await assert.rejects(
+    () => awaitUnitCutterOcrPage(new Promise<never>(() => {}), 17, undefined, 10),
+    /timed out on physical page 17/,
+    'A stalled OCR page must fail with a page-specific timeout'
+  );
+  const pageAbortController = new AbortController();
+  const abortablePageJob = awaitUnitCutterOcrPage(
+    new Promise<never>(() => {}),
+    18,
+    pageAbortController.signal,
+    1_000
+  );
+  pageAbortController.abort();
+  await assert.rejects(
+    () => abortablePageJob,
+    (err: Error) => err.name === 'AbortError',
+    'Cancel OCR must stop waiting for a running page job immediately'
   );
 
   // 5. Worker startup timeout and cancellation while language traineddata loads.
