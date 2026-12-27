@@ -130,7 +130,7 @@ const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recogniz
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
   pageOnlyOcrSource.includes('UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT') &&
-    pageOnlyOcrSource.includes('createUnitCutterTocOcrPlan(pages.slice(0, discoveryPageCount), totalPages)') &&
+    pageOnlyOcrSource.includes('createUnitCutterTocOcrPlan(pages.slice(0, discoveryEndPage), totalPages)') &&
     pageOnlyOcrSource.includes('confirmUnitCutterTocPhysicalHeading(page, candidate)') &&
     pageOnlyOcrSource.includes('getUnitCutterOcrWorkerCount('),
   'Page-only OCR must read the opening contents, corroborate predicted chapter pages, and use a bounded worker pool'
