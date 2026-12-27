@@ -578,6 +578,166 @@ try {
     await page.close();
   }
 
+  // PDF Unit Cutter: exercise its own real scanned-document OCR path in Chromium.
+  // This is a deterministic synthetic scan, not a substitute for the supplied full-size textbook.
+  {
+    const page = await browser.newPage();
+    const diagnostics = {
+      pageErrors: [],
+      consoleErrors: [],
+      dialogs: [],
+      failedRequests: [],
+      ocrResponses: [],
+    };
+    page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') diagnostics.consoleErrors.push(message.text());
+    });
+    page.on('dialog', async (dialog) => {
+      diagnostics.dialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+    page.on('requestfailed', (request) => {
+      if (/tesseract|\/ocr\/|traineddata/i.test(request.url())) {
+        diagnostics.failedRequests.push({
+          url: request.url(),
+          error: request.failure()?.errorText || 'unknown request failure',
+        });
+      }
+    });
+    page.on('response', (response) => {
+      if (/tesseract|\/ocr\/|traineddata/i.test(response.url())) {
+        diagnostics.ocrResponses.push({ url: response.url(), status: response.status() });
+      }
+    });
+    await page.route('**/api/tools/pdf-unit-cutter/access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          accessMode: 'public',
+          requiresPro: false,
+          requiresAuth: false,
+          isAuthenticated: false,
+          allowed: true,
+          error: null,
+        }),
+      });
+    });
+    await page.route('**/api/tools/pdf-unit-cutter/verify-access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ allowed: true }),
+      });
+    });
+
+    const response = await page.goto(baseUrl + '/tools/pdf-unit-cutter', { waitUntil: 'domcontentloaded' });
+    assert.equal(response?.status(), 200, 'PDF Unit Cutter route must open');
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.waitFor({ state: 'attached', timeout: 10000 });
+
+    const pageSpecs = [
+      { heading: 'UNIT 1: FOUNDATIONS', lines: ['AT THE END OF THIS UNIT', 'LEARNERS ARE EXPECTED TO', 'Identify and explain the main foundations.'] },
+      { heading: 'BODY PAGE', lines: ['This page contains ordinary textbook paragraphs.', 'Learners practise the foundations introduced above.'] },
+      { heading: 'PRACTICE PAGE', lines: ['This page contains review material and worked examples.'] },
+      { heading: 'UNIT 2: READING', lines: ['AT THE END OF THIS UNIT', 'LEARNERS ARE EXPECTED TO', 'Read and interpret a range of short passages.'] },
+      { heading: 'BODY PAGE', lines: ['This page contains ordinary reading passages.', 'Learners practise identifying the main idea.'] },
+      { heading: 'PRACTICE PAGE', lines: ['This page contains comprehension practice.'] },
+      { heading: 'UNIT 3: WRITING', lines: ['AT THE END OF THIS UNIT', 'LEARNERS ARE EXPECTED TO', 'Write clear paragraphs for different purposes.'] },
+      { heading: 'BODY PAGE', lines: ['This page contains ordinary writing lessons.', 'Learners practise organizing ideas into paragraphs.'] },
+      { heading: 'PRACTICE PAGE', lines: ['This page contains writing exercises and review material.'] },
+    ];
+    const scannedDoc = await PDFDocument.create();
+    scannedDoc.setTitle('DocuNexa PDF Unit Cutter scanned OCR acceptance');
+    scannedDoc.setAuthor('Automated browser regression');
+    for (const spec of pageSpecs) {
+      const pngDataUrl = await page.evaluate((value) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1224;
+        canvas.height = 1584;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not create scanned Unit Cutter fixture canvas.');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = '#111111';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.font = 'bold 76px Arial';
+        context.fillText(value.heading, canvas.width / 2, 310, 1120);
+        context.font = 'bold 43px Arial';
+        value.lines.forEach((line, index) => {
+          context.fillText(line, canvas.width / 2, 475 + index * 92, 1120);
+        });
+        return canvas.toDataURL('image/png');
+      }, spec);
+      const pngBytes = Buffer.from(pngDataUrl.slice(pngDataUrl.indexOf(',') + 1), 'base64');
+      const image = await scannedDoc.embedPng(pngBytes);
+      const pdfPage = scannedDoc.addPage([612, 792]);
+      pdfPage.drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+    }
+    const scannedPdfBytes = Buffer.from(await scannedDoc.save());
+    await fileInput.setInputFiles({
+      name: 'unit-cutter-english-scanned-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: scannedPdfBytes,
+    });
+    await page.getByText(/Loaded in/).waitFor({ state: 'visible', timeout: 30000 });
+    await page.getByRole('button', { name: 'Analyze & Detect Units' }).click();
+
+    try {
+      await page.getByText(/^Elapsed /).waitFor({ state: 'visible', timeout: 30000 });
+      await page.getByText(/OCR and unit detection completed in/i).waitFor({ state: 'visible', timeout: 180000 });
+    } catch (cause) {
+      throw new Error(
+        'PDF Unit Cutter browser OCR did not complete. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
+        '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
+        '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
+        '; failed OCR requests: ' + JSON.stringify(diagnostics.failedRequests) +
+        '; OCR responses: ' + JSON.stringify(diagnostics.ocrResponses) +
+        '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
+      );
+    }
+
+    const detectedRows = page.locator('table tbody tr');
+    await detectedRows.first().waitFor({ state: 'visible', timeout: 15000 });
+    const observedParts = await detectedRows.evaluateAll((rows) => rows.map((row) => {
+      const numberInputs = Array.from(row.querySelectorAll('input[type="number"]'));
+      const titleInput = row.querySelector('input[type="text"]');
+      return {
+        start: Number(numberInputs[0]?.value),
+        end: Number(numberInputs[1]?.value),
+        title: titleInput?.value || '',
+      };
+    }));
+    assert.deepEqual(
+      observedParts.map((part) => [part.start, part.end]),
+      [[1, 3], [4, 6], [7, 9]],
+      'Real browser OCR must detect the three physical unit ranges exactly.'
+    );
+    assert.match(observedParts[0].title, /FOUNDATIONS/i);
+    assert.match(observedParts[1].title, /READING/i);
+    assert.match(observedParts[2].title, /WRITING/i);
+
+    const confirmBoundaries = page.getByRole('button', { name: /Approve & Confirm Displayed Page Boundaries/ });
+    if (await confirmBoundaries.count()) await confirmBoundaries.click();
+    await page.getByRole('button', { name: 'CUT PDF' }).click();
+    await page.getByRole('button', { name: /Confirm and Cut/ }).click();
+    await page.getByRole('heading', { name: 'PDF Splitting Completed!' }).waitFor({ state: 'visible', timeout: 30000 });
+
+    const firstPartDownload = page.locator('button[aria-label^="Download "]').first();
+    await firstPartDownload.waitFor({ state: 'visible', timeout: 15000 });
+    const [firstPartFile] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20000 }),
+      firstPartDownload.click(),
+    ]);
+    const firstPartBytes = await readFile(await firstPartFile.path());
+    const firstPartPdf = await PDFDocument.load(firstPartBytes);
+    assert.equal(firstPartPdf.getPageCount(), 3, 'The first OCR-detected unit export must contain its three physical pages.');
+    await page.close();
+  }
+
   // PDF/A active component: a candidate that fails structural preflight
   // must never appear as a downloadable archival conversion.
   {
