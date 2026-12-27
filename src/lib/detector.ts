@@ -781,7 +781,7 @@ function isOcrDottedLeaderArtifact(value: string): boolean {
   const dominantRatio = Math.max(...counts.values()) / token.length;
   const leaderLetterRatio = Array.from(token).filter((character) => 'ceors'.includes(character)).length / token.length;
   return (token.length < 10 && counts.size <= 3 && dominantRatio >= 0.6) ||
-    (counts.size <= 7 && dominantRatio >= 0.32) ||
+    (token.length >= 10 && counts.size <= 7 && dominantRatio >= 0.32) ||
     (token.length >= 16 && dominantRatio >= 0.45) ||
     (token.length >= 16 && leaderLetterRatio >= 0.75 && counts.size <= 9);
 }
