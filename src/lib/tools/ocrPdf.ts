@@ -17,6 +17,27 @@ export async function applyUnitCutterOcrParameters<TParameters extends Record<st
 /** Maximum time allowed for an on-demand Tesseract language model to initialize. */
 export const OCR_WORKER_STARTUP_TIMEOUT_MS = 120_000;
 
+/**
+ * Tesseract emits phase-local progress events that can restart from zero.
+ * Keep the page-level progress monotonic while still allowing fractional
+ * within-page recognition progress.
+ */
+export function createMonotonicOcrProgressReporter(
+  onProgress: ((current: number, total: number, status: string) => void) | undefined,
+  total: number
+): (current: number, status: string) => void {
+  const safeTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0;
+  let highestProgress = 0;
+
+  return (current, status) => {
+    const candidate = Number.isFinite(current)
+      ? Math.max(0, Math.min(safeTotal, current))
+      : highestProgress;
+    highestProgress = Math.max(highestProgress, candidate);
+    onProgress?.(highestProgress, safeTotal, status);
+  };
+}
+
 type TerminableOcrWorker = { terminate: () => Promise<unknown> };
 
 /**
@@ -615,6 +636,8 @@ export async function recognizePdfPages(
     // maintained per-language model source and is explicitly allowed by the
     // application's connect-src policy. The legacy ProjectNaptha host is
     // deprecated and blocked by this site's CSP, which stalls traineddata at 0%.
+    let completedPages = 0;
+    const reportProgress = createMonotonicOcrProgressReporter(onProgress, doc.numPages);
     const workerStartup = createWorker(languages, 1, {
       workerPath: appOrigin + '/ocr/worker.min.js',
       corePath: appOrigin + '/ocr/core',
@@ -625,7 +648,16 @@ export async function recognizePdfPages(
           ? Math.max(0, Math.min(1, Number(message.progress)))
           : null;
         const suffix = fraction === null ? '' : ` (${Math.round(fraction * 100)}%)`;
-        onProgress?.(0, doc.numPages, `OCR engine: ${status}${suffix}`);
+        // Only "recognizing text" is page-local progress. Model/core loading
+        // percentages belong to separate phases and must not reset page progress.
+        const pageFraction = /recognizing text/i.test(status) && fraction !== null
+          ? fraction
+          : 0;
+        const current = completedPages + pageFraction;
+        const pageLabel = completedPages < doc.numPages
+          ? ` — page ${completedPages + 1} of ${doc.numPages}`
+          : '';
+        reportProgress(current, `OCR engine: ${status}${suffix}${pageLabel}`);
       },
       errorHandler: (error: unknown) => console.error('Tesseract OCR worker error:', error),
     });
@@ -642,7 +674,7 @@ export async function recognizePdfPages(
     const pages: PageTextData[] = [];
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
       throwIfAborted(signal);
-      onProgress?.(pageNumber, doc.numPages, `Recognizing page ${pageNumber} of ${doc.numPages}...`);
+      reportProgress(completedPages, `Recognizing page ${pageNumber} of ${doc.numPages}...`);
       const page = await doc.getPage(pageNumber);
       let canvas: HTMLCanvasElement | null = null;
       try {
@@ -672,6 +704,8 @@ export async function recognizePdfPages(
           lines,
           hasSubstantialText: rawText.trim().length > 20,
         });
+        completedPages = pages.length;
+        reportProgress(completedPages, `Completed page ${completedPages} of ${doc.numPages}.`);
       } finally {
         if (canvas) {
           canvas.width = 0;
