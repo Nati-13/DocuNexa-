@@ -635,6 +635,13 @@ try {
 
     const response = await page.goto(baseUrl + '/tools/pdf-unit-cutter', { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, 'PDF Unit Cutter route must open');
+    // Respect the site's default-deny optional-cookie banner so it cannot cover
+    // the test controls later in the workflow.
+    const cookieBanner = page.getByRole('region', { name: 'Cookie consent banner' });
+    if (await cookieBanner.count()) {
+      await cookieBanner.getByRole('button', { name: 'Reject Non-Essential' }).click();
+      await cookieBanner.waitFor({ state: 'hidden', timeout: 10000 });
+    }
     // The project-import JSON input precedes the PDF upload input on this page.
     // Select the PDF input by its accept contract rather than taking the first file input.
     const fileInput = page.locator('input[type="file"][accept=".pdf,application/pdf"]');
