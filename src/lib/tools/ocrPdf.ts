@@ -544,14 +544,37 @@ export function confirmUnitCutterTocPhysicalHeading(
   page: PageTextData,
   candidate: UnitCutterTocOcrCandidate
 ): boolean {
-  const recognizedHeading = page.lines.some((line, index) => {
-    const match = isGenuineHeading(line, index, page.lines.length);
-    return match?.level === 1 && match.numberValue === candidate.numberValue;
-  });
+  const headingMatches = page.lines.map((line, index) => ({
+    index,
+    match: isGenuineHeading(line, index, page.lines.length),
+  }));
+  const recognizedHeading = headingMatches.some(({ match }) =>
+    match?.level === 1 && match.numberValue === candidate.numberValue
+  );
+  const conflictingHeadingIndexes = new Set(
+    headingMatches
+      .filter(({ match }) =>
+        match?.level === 1 && match.numberValue !== candidate.numberValue
+      )
+      .map(({ index }) => index)
+  );
+
+  // Large decorative numerals are occasionally misread (e.g. UNIT 2 as
+  // UNIT 4). Never leave that contradictory Level-1 heading beside the
+  // TOC-derived recovery label. Remove it only when the scanned title itself
+  // independently matches the corresponding contents entry.
+  if (conflictingHeadingIndexes.size > 0) {
+    const titleMatches = hasTocTitleEvidence(page.rawText, candidate.title, candidate.numberRaw);
+    if (!titleMatches) return false;
+    page.lines = page.lines.filter((_, index) => !conflictingHeadingIndexes.has(index));
+    page.rawText = page.lines.join('\n');
+  }
+
   if (recognizedHeading) return true;
   if (!hasUnitCutterLearningOutcomesMarker(page.rawText)) return false;
   if (candidate.title.trim().length < 8) return false;
   if (!page.lines.includes(candidate.title)) page.lines.push(candidate.title);
+  page.rawText = page.lines.join('\n');
   page.hasSubstantialText = true;
   return true;
 }

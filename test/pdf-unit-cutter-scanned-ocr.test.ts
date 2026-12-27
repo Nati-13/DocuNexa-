@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { detectDocumentUnits } from '../src/lib/detector';
+import { detectDocumentUnits, isGenuineHeading } from '../src/lib/detector';
 import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import { formatElapsedDuration } from '../src/lib/tools/elapsedTimer';
@@ -297,6 +297,49 @@ assert.ok(grade11Plan, 'Grade 11 selectable unnumbered TOC and first physical op
 assert.deepEqual(grade11Plan?.tocPages, [5, 6], 'Both Grade 11 contents pages must be recognized');
 assert.equal(grade11Plan?.offset, 6, 'Printed page 1 must calibrate to physical page 7');
 assert.deepEqual(grade11Plan?.candidatePages, [7, 39, 70, 97, 122, 147, 171, 210, 231, 259]);
+
+const grade11Unit2Candidate = grade11Plan?.candidates.find((candidate) => candidate.numberValue === 2);
+assert.ok(grade11Unit2Candidate, 'Grade 11 contents must retain the Civilization unit candidate');
+const grade11NumeralMisreadPage: PageTextData = {
+  pageNumber: 39,
+  rawText: 'Civilization\nUNIT 4)\nUnit Objectives\nAfter completing this unit, you will be able to:',
+  lines: ['Civilization', 'UNIT 4)', 'Unit Objectives', 'After completing this unit, you will be able to:'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  isGenuineHeading('UNIT 4)', 1, grade11NumeralMisreadPage.lines.length)?.numberValue,
+  4,
+  'The regression must reproduce the actual OCR numeral-conflict failure'
+);
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(grade11NumeralMisreadPage, grade11Unit2Candidate!),
+  true,
+  'A title and Unit Objectives marker matching the TOC must resolve a misread decorative unit numeral'
+);
+assert.ok(
+  !grade11NumeralMisreadPage.lines.some((line) => /^UNIT 4\)/i.test(line)),
+  'A conflicting OCR Level-1 heading must be removed before unit detection'
+);
+const grade11RecoveredHeadings = grade11NumeralMisreadPage.lines
+  .map((line, index) => isGenuineHeading(line, index, grade11NumeralMisreadPage.lines.length))
+  .filter((match) => match?.level === 1)
+  .map((match) => match!.numberValue);
+assert.deepEqual(
+  grade11RecoveredHeadings,
+  [2],
+  'The corrected physical page must expose Unit 2 only, not a duplicate false Unit 4 boundary'
+);
+const grade11WrongTitlePage: PageTextData = {
+  pageNumber: 39,
+  rawText: 'Unrelated Chapter\nUNIT 4)\nUnit Objectives',
+  lines: ['Unrelated Chapter', 'UNIT 4)', 'Unit Objectives'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(grade11WrongTitlePage, grade11Unit2Candidate!),
+  false,
+  'A conflicting unit numeral without matching title evidence must not be accepted'
+);
 
 const contentsDiscoveryPages = buildContentsDiscoveryPages();
 const contentsPlan = createUnitCutterTocOcrPlan(contentsDiscoveryPages, 237);
