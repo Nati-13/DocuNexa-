@@ -27,6 +27,10 @@ for (const slug of Object.keys(TOOL_VERSION_OVERRIDES)) {
 
 assert.equal(getToolVersion('pdf-unit-cutter'), '2.01.16');
 assert.equal(getToolVersion('excel-to-pdf'), '2.01.02');
+assert.equal(getToolVersion('ocr-pdf'), '2.01.02');
+assert.equal(getToolVersion('pdf-to-excel'), '2.01.02');
+assert.equal(getToolVersion('pdf-to-powerpoint'), '2.01.02');
+assert.equal(getToolVersion('pdf-metadata-editor'), '2.01.02');
 assert.equal(getToolVersion('merge-pdf'), DEFAULT_TOOL_VERSION);
 assert.equal(getToolVersion('not-a-real-tool'), DEFAULT_TOOL_VERSION);
 
