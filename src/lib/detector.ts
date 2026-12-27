@@ -700,7 +700,9 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
           upper.startsWith(normalized + '：');
       });
       const matchesLegacy = /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
-      return matchesCatalog || matchesLegacy;
+      const compactEnglishTitle = upper.replace(/[^A-Z]/g, '');
+      const matchesFuzzyEnglish = /^(?:CONTEN|CONTENT|CONTENTS?)$/.test(compactEnglishTitle);
+      return matchesCatalog || matchesLegacy || matchesFuzzyEnglish;
     });
 
     const isContinuedTitle = lines.slice(0, 12).some((l) => {
@@ -773,12 +775,13 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
  */
 function isOcrDottedLeaderArtifact(value: string): boolean {
   const token = value.normalize('NFKC').toLocaleLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
-  if (!/^[a-z]+$/.test(token) || token.length < 10) return false;
+  if (!/^[a-z]+$/.test(token) || token.length < 6) return false;
   const counts = new Map<string, number>();
   for (const character of token) counts.set(character, (counts.get(character) || 0) + 1);
   const dominantRatio = Math.max(...counts.values()) / token.length;
   const leaderLetterRatio = Array.from(token).filter((character) => 'ceors'.includes(character)).length / token.length;
-  return (counts.size <= 7 && dominantRatio >= 0.32) ||
+  return (token.length < 10 && counts.size <= 3 && dominantRatio >= 0.6) ||
+    (counts.size <= 7 && dominantRatio >= 0.32) ||
     (token.length >= 16 && dominantRatio >= 0.45) ||
     (token.length >= 16 && leaderLetterRatio >= 0.75 && counts.size <= 9);
 }
@@ -1261,6 +1264,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
           }
         }
         // Ignore long repeated-character strings generated from dotted TOC leaders.
+        if (isOcrDottedLeaderArtifact(raw)) continue;
         const compactCandidate = raw.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
         if (compactCandidate.length >= 10 && new Set(compactCandidate).size <= 5) continue;
         if (/^[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(raw)) continue;
