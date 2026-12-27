@@ -63,6 +63,7 @@ import { ToolLayout } from '@/components/tools/ToolLayout';
 import { getToolBySlug } from '@/config/tools';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { applyInstructionToParts, InstructionParseResult } from '@/lib/instructionParser';
+import { formatElapsedDuration } from '@/lib/tools/elapsedTimer';
 
 export default function PdfUnitCutterPage() {
   const tool = getToolBySlug('pdf-unit-cutter')!;
@@ -70,6 +71,9 @@ export default function PdfUnitCutterPage() {
   // Document State
   const [fileInfo, setFileInfo] = useState<PdfFileInfo | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [uploadStartedAt, setUploadStartedAt] = useState<number | null>(null);
+  const [uploadDurationMs, setUploadDurationMs] = useState<number | null>(null);
 
   // Analysis & Parts State
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
@@ -121,6 +125,10 @@ export default function PdfUnitCutterPage() {
     confidence: ConfidenceLevel;
   } | null>(null);
   const [isOcrProcessing, setIsOcrProcessing] = useState<boolean>(false);
+  const [ocrStartedAt, setOcrStartedAt] = useState<number | null>(null);
+  const [ocrDurationMs, setOcrDurationMs] = useState<number | null>(null);
+  const [ocrRunOutcome, setOcrRunOutcome] = useState<'completed' | 'cancelled' | 'failed' | null>(null);
+  const [elapsedClockMs, setElapsedClockMs] = useState<number>(0);
   const [includeBilingualEnglish, setIncludeBilingualEnglish] = useState<boolean>(true);
   const ocrAbortControllerRef = useRef<AbortController | null>(null);
 
@@ -153,6 +161,15 @@ export default function PdfUnitCutterPage() {
   useEffect(() => {
     setIsFolderSupported(isFileSystemAccessSupported());
   }, []);
+
+  // Update active operation timers once per second without running an idle timer.
+  useEffect(() => {
+    if (!isUploading && !isOcrProcessing) return;
+    const updateClock = () => setElapsedClockMs(performance.now());
+    updateClock();
+    const intervalId = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [isUploading, isOcrProcessing]);
 
   const filenameLanguageHint = fileInfo ? inferOcrLanguageFromFilename(fileInfo.name) : null;
 
@@ -189,22 +206,30 @@ export default function PdfUnitCutterPage() {
     return null;
   };
 
-  // Handle PDF file selection
+  // Handle PDF file selection; elapsed time includes reading bytes and PDF validation.
   const handleFileSelect = async (file: File) => {
-    if (!file) return;
+    if (!file || isUploading) return;
 
     if (file.size === 0) {
       alert('The selected file is empty (0 bytes). Please upload a valid PDF document.');
       return;
     }
 
+    const startedAt = performance.now();
+    setUploadStartedAt(startedAt);
+    setUploadDurationMs(null);
+    setElapsedClockMs(startedAt);
+    setIsUploading(true);
+    setOcrDurationMs(null);
+    setOcrRunOutcome(null);
+
     try {
       const buffer = await file.arrayBuffer();
 
-      // Inspect PDF validity, encryption, and page count while properly destroying PDF.js instances
+      // Inspect PDF validity, encryption, and page count while properly destroying PDF.js instances.
       const { totalPages } = await inspectPdfDocument(buffer);
 
-      // Only commit new buffer and file info once inspection succeeds to prevent stale/corrupt state
+      // Only commit new buffer and file info once inspection succeeds to prevent stale/corrupt state.
       setFileBuffer(buffer);
       setFileInfo({
         file,
@@ -223,9 +248,13 @@ export default function PdfUnitCutterPage() {
       setDetectionSummary({});
       setIsBoundariesConfirmed(false);
       setCompletionItems(null);
+      setUploadDurationMs(Math.max(0, performance.now() - startedAt));
     } catch (err: any) {
       console.error('Error reading PDF file:', err);
       alert(err.message || 'Could not open PDF: Invalid or encrypted PDF document.');
+    } finally {
+      setIsUploading(false);
+      setUploadStartedAt(null);
     }
   };
 
@@ -242,6 +271,9 @@ export default function PdfUnitCutterPage() {
 
   const handleRemoveFile = () => {
     setFileInfo(null);
+    setUploadDurationMs(null);
+    setOcrDurationMs(null);
+    setOcrRunOutcome(null);
     setFileBuffer(null);
     setHasAnalyzed(false);
     setParts([]);
@@ -628,6 +660,12 @@ export default function PdfUnitCutterPage() {
 
     const activeCodes = [spec.tesseractCode];
     if (includeBilingualEnglish && targetLang !== 'en') activeCodes.push('eng');
+    const startedAt = performance.now();
+    let runOutcome: 'completed' | 'cancelled' | 'failed' = 'failed';
+    setOcrStartedAt(startedAt);
+    setOcrDurationMs(null);
+    setOcrRunOutcome(null);
+    setElapsedClockMs(startedAt);
     const controller = new AbortController();
     ocrAbortControllerRef.current = controller;
     setIsCancellingAnalysis(false);
@@ -647,7 +685,10 @@ export default function PdfUnitCutterPage() {
         },
         controller.signal
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        runOutcome = 'cancelled';
+        return;
+      }
       if (ocrPages.length !== fileInfo.totalPages) {
         throw new Error(`OCR was incomplete: processed ${ocrPages.length} of ${fileInfo.totalPages} pages.`);
       }
@@ -713,12 +754,19 @@ export default function PdfUnitCutterPage() {
             }
           : null
       );
+      runOutcome = 'completed';
     } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+      if (err?.name === 'AbortError') {
+        runOutcome = 'cancelled';
+      } else {
+        runOutcome = 'failed';
         console.error('OCR processing error:', err);
         alert(`OCR processing failed: ${err.message || err}`);
       }
     } finally {
+      setOcrDurationMs(Math.max(0, performance.now() - startedAt));
+      setOcrRunOutcome(runOutcome);
+      setOcrStartedAt(null);
       if (ocrAbortControllerRef.current === controller) ocrAbortControllerRef.current = null;
       setIsOcrProcessing(false);
       setIsAnalyzing(false);
