@@ -333,9 +333,11 @@ export function createUnitCutterTocOcrPlan(
   const entries = extractTocEntries(discoveryPages, tocPages)
     .filter((entry) =>
       entry.level === 1 &&
-      Number.isFinite(entry.printedPage) &&
-      Number(entry.printedPage) > 0 &&
-      entry.numberValue > 0
+      entry.numberValue > 0 &&
+      (
+        (Number.isFinite(entry.printedPage) && Number(entry.printedPage) > 0) ||
+        (entry.numberValue === 1 && entry.pageNumberInferred === true)
+      )
     )
     .sort((a, b) => a.numberValue - b.numberValue || Number(a.printedPage) - Number(b.printedPage));
 
@@ -366,25 +368,43 @@ export function createUnitCutterTocOcrPlan(
         const match = isGenuineHeading(line, index, page.lines.length);
         return match?.level === 1 && match.numberValue === firstEntry.numberValue;
       });
+      const hasPhysicalLearningOutcomes = hasUnitCutterLearningOutcomesMarker(page.rawText);
       return hasMatchingHeading || (
-        hasUnitCutterLearningOutcomesMarker(page.rawText) &&
-        hasTocTitleEvidence(page.rawText, firstEntry.title, firstEntry.numberRaw)
+        hasPhysicalLearningOutcomes &&
+        (
+          hasTocTitleEvidence(page.rawText, firstEntry.title, firstEntry.numberRaw) ||
+          (firstEntry.numberValue === 1 && firstEntry.pageNumberInferred === true)
+        )
       );
     });
 
   if (!firstOpening) return null;
-  const offset = firstOpening.pageNumber - Number(firstEntry.printedPage);
+  const firstPrintedPage = Number.isFinite(firstEntry.printedPage)
+    ? Number(firstEntry.printedPage)
+    : firstEntry.numberValue === 1 && firstEntry.pageNumberInferred === true
+      ? 1
+      : null;
+  if (firstPrintedPage === null) return null;
+  const offset = firstOpening.pageNumber - firstPrintedPage;
   if (!Number.isInteger(offset) || offset < 0 || offset > 80) return null;
 
   const candidates: UnitCutterTocOcrCandidate[] = orderedEntries
-    .map((entry) => ({
-      numberValue: entry.numberValue,
-      numberRaw: entry.numberRaw,
-      title: entry.title,
-      printedPage: Number(entry.printedPage),
-      pageNumberInferred: entry.pageNumberInferred === true,
-      physicalPage: Number(entry.printedPage) + offset,
-    }))
+    .flatMap((entry) => {
+      const printedPage = Number.isFinite(entry.printedPage)
+        ? Number(entry.printedPage)
+        : entry.numberValue === 1 && entry.pageNumberInferred === true
+          ? 1
+          : null;
+      if (printedPage === null) return [];
+      return [{
+        numberValue: entry.numberValue,
+        numberRaw: entry.numberRaw,
+        title: entry.title,
+        printedPage,
+        pageNumberInferred: entry.pageNumberInferred === true || entry.printedPage === undefined,
+        physicalPage: printedPage + offset,
+      }];
+    })
     .filter((candidate) =>
       candidate.physicalPage >= 1 && candidate.physicalPage <= totalPages
     );
