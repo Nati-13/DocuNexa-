@@ -515,16 +515,18 @@ try {
 
     const imageDataUrl = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
-      canvas.width = 2400;
-      canvas.height = 520;
+      // Keep the 2x OCR render under the production 4,096px per-side canvas
+      // safety limit while preserving the original fixture's text proportions.
+      canvas.width = 1920;
+      canvas.height = 416;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create OCR acceptance fixture canvas.');
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.fillStyle = '#111111';
-      context.font = 'bold 112px Arial';
+      context.font = 'bold 90px Arial';
       context.textBaseline = 'middle';
-      context.fillText('DOCUNEXA OCR SENTINEL 7821', 90, 260);
+      context.fillText('DOCUNEXA OCR SENTINEL 7821', 72, 208);
       return canvas.toDataURL('image/png');
     });
     const imageBuffer = Buffer.from(imageDataUrl.split(',')[1], 'base64');
