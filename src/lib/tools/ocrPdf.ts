@@ -677,11 +677,14 @@ export async function performPdfOcr(
           const fontkit = (await import('@pdf-lib/fontkit')).default;
           searchablePdfDoc.registerFontkit(fontkit as any);
           const fontOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-          const fontRes = await fetch(fontOrigin + '/fonts/NotoSansEthiopic-Regular.ttf');
+          const fontRes = await fetch(fontOrigin + '/fonts/NotoSansEthiopic-Regular.ttf.b64');
           if (!fontRes.ok) {
             throw new Error('Failed to load Ethiopic search-layer font.');
           }
-          ethiopicFont = await searchablePdfDoc.embedFont(await fontRes.arrayBuffer());
+          const encodedFont = (await fontRes.text()).trim();
+          const binaryFont = atob(encodedFont);
+          const fontBytes = Uint8Array.from(binaryFont, (character) => character.charCodeAt(0));
+          ethiopicFont = await searchablePdfDoc.embedFont(fontBytes);
         }
       }
       const pageFont = hasPageEthiopic && ethiopicFont ? ethiopicFont : searchableFont;
