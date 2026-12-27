@@ -1445,6 +1445,101 @@ try {
     await faqMobileContext.close();
   }
 
+  // Online and standalone customer manual acceptance: catalogue search, chapter
+  // disclosure, print behavior, offline HTML download, keyboard and mobile layout.
+  {
+    const manualContext = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      reducedMotion: 'reduce',
+      acceptDownloads: true,
+    });
+    await manualContext.addInitScript(() => {
+      (window as any).__docunexaPrintCalls = 0;
+      window.print = () => { (window as any).__docunexaPrintCalls += 1; };
+    });
+    const manualPage = await manualContext.newPage();
+    const manualResponse = await manualPage.goto(baseUrl + '/manual', { waitUntil: 'domcontentloaded' });
+    assert.equal(manualResponse?.status(), 200, 'Customer manual should load successfully');
+    assert.match(await manualPage.title(), /DocuNexa User Manual/i);
+    const manualMain = manualPage.locator('main');
+    await manualMain.waitFor({ state: 'visible' });
+    assert.equal(await manualMain.locator('h1').innerText(), 'DocuNexa User Manual');
+    assert.equal(await manualPage.locator('nav[aria-label="Breadcrumb"]').count(), 1);
+    assert.equal(await manualPage.locator('nav[aria-label="Manual contents"]').count(), 1);
+    assert.equal(await manualPage.locator('link[rel="canonical"]').getAttribute('href'), 'https://docunexa.pro.et/manual');
+
+    const catalogue = manualPage.locator('#tool-catalogue');
+    assert.equal(await catalogue.locator('article').count(), 43, 'Manual catalogue must include all 43 public tools');
+    const manualSearch = manualPage.getByLabel('Search the public tool catalogue');
+    await manualSearch.fill('PDF Unit Cutter');
+    assert.match(await catalogue.innerText(), /1 of 43 tools/);
+    const cutterCard = catalogue.locator('article').filter({ hasText: 'PDF Unit Cutter' });
+    assert.equal(await cutterCard.count(), 1);
+    assert.equal(await cutterCard.getByRole('link', { name: 'PDF Unit Cutter' }).getAttribute('href'), '/tools/pdf-unit-cutter');
+    const stepsSummary = cutterCard.getByText('Steps, capabilities, and limitations');
+    await stepsSummary.click();
+    assert.equal(await stepsSummary.locator('xpath=..').getAttribute('open'), '');
+
+    await manualSearch.fill('');
+    assert.match(await catalogue.innerText(), /43 of 43 tools/);
+
+    const [manualDownload] = await Promise.all([
+      manualPage.waitForEvent('download', { timeout: 20000 }),
+      manualPage.getByRole('link', { name: 'Download offline HTML' }).click(),
+    ]);
+    assert.equal(manualDownload.suggestedFilename(), 'DocuNexa-User-Manual.html');
+    const standaloneHtml = await readFile(await manualDownload.path(), 'utf8');
+    assert.match(standaloneHtml, /<html lang="en">/i);
+    assert.match(standaloneHtml, /id="tool-search" type="search"/i);
+    assert.match(standaloneHtml, /@media\s*print/i);
+    assert.match(standaloneHtml, /PDF Unit Cutter/);
+    assert.match(standaloneHtml, /application\/ld\+json/i);
+    assert.match(standaloneHtml, /</html>/i);
+
+    await manualPage.getByRole('button', { name: 'Print manual' }).click();
+    assert.equal(
+      await manualPage.evaluate(() => (window as any).__docunexaPrintCalls),
+      1,
+      'Print manual button must invoke the browser print action',
+    );
+    await manualPage.emulateMedia({ media: 'print' });
+    assert.equal(
+      await manualPage.locator('.manual-screen-only').first().evaluate((element) => getComputedStyle(element).display),
+      'none',
+      'Screen-only manual controls must be hidden in print mode',
+    );
+    assert.equal(
+      await manualPage.locator('.manual-print-details').first().locator('div').evaluate((element) => getComputedStyle(element).display),
+      'block',
+      'Tool instructions and limitations must expand for print',
+    );
+    await manualContext.close();
+
+    const manualMobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: 'reduce',
+    });
+    const manualMobilePage = await manualMobileContext.newPage();
+    const mobileManualResponse = await manualMobilePage.goto(baseUrl + '/manual', { waitUntil: 'domcontentloaded' });
+    assert.equal(mobileManualResponse?.status(), 200);
+    const manualMobileDimensions = await manualMobilePage.evaluate(() => ({
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      mainWidth: document.querySelector('main')?.scrollWidth || 0,
+      mainClientWidth: document.querySelector('main')?.clientWidth || 0,
+    }));
+    assert.ok(
+      manualMobileDimensions.documentWidth <= manualMobileDimensions.viewportWidth + 1,
+      'Manual must not overflow horizontally on mobile: ' + JSON.stringify(manualMobileDimensions),
+    );
+    assert.ok(
+      manualMobileDimensions.mainWidth <= manualMobileDimensions.mainClientWidth + 1,
+      'Manual main content must not overflow on mobile: ' + JSON.stringify(manualMobileDimensions),
+    );
+    assert.equal(await manualMobilePage.locator('#tool-catalogue article').count(), 43);
+    await manualMobileContext.close();
+  }
+
   console.log('PASS: 43-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
   if (hasProBrowserSession) {
     console.log('PASS: Authenticated Pro/Admin browser workflows ran with the supplied dedicated storage state.');
