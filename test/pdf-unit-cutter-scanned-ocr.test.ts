@@ -115,6 +115,21 @@ assert.equal(
   true,
   'Numbered physical chapter headings must trigger full-page confirmation'
 );
+assert.equal(
+  isUnitCutterOcrHeadingCandidate('= 3. Traffic Accident'),
+  true,
+  'A leading OCR punctuation artifact must not hide a numbered chapter opening'
+);
+assert.equal(
+  isUnitCutterOcrHeadingCandidate('8S. Communicable Diseases'),
+  true,
+  'A common OCR substitution in a chapter number must still trigger full-page confirmation'
+);
+assert.equal(
+  isUnitCutterOcrHeadingCandidate('At the end of this unit, learners are expected to:'),
+  true,
+  'The Grade 9 physical-unit Learning Outcomes lead must trigger full-page confirmation when its title is damaged'
+);
 const cspSource = readFileSync(resolve(process.cwd(), 'src/lib/security/csp.ts'), 'utf8');
 assert.ok(
   pageOnlyOcrSource.includes('awaitOcrWorkerStartup(workerStartup, signal)'),
