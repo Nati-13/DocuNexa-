@@ -220,8 +220,52 @@ function throwIfAborted(signal?: AbortSignal): void {
   }
 }
 
-function computeSafeOcrScale(baseWidth: number, baseHeight: number): number {
-  const TARGET_SCALE = 2.0;
+export const UNIT_CUTTER_OCR_FULL_PAGE_COUNT = 40;
+export const UNIT_CUTTER_OCR_UPPER_REGION_RATIO = 0.65;
+export const UNIT_CUTTER_OCR_BODY_SCALE = 1.6;
+
+export interface UnitCutterOcrRectangle {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Preserve full-page OCR for front matter and multi-page contents. Later
+ * pages are searched in the upper 65% first; likely chapter-opening pages
+ * receive a full-page confirmation pass before heading detection.
+ */
+export function getUnitCutterOcrRectangle(
+  pageNumber: number,
+  canvasWidth: number,
+  canvasHeight: number
+): UnitCutterOcrRectangle | undefined {
+  if (pageNumber <= UNIT_CUTTER_OCR_FULL_PAGE_COUNT) return undefined;
+  return {
+    left: 0,
+    top: 0,
+    width: Math.max(1, Math.floor(canvasWidth)),
+    height: Math.max(1, Math.min(
+      Math.floor(canvasHeight),
+      Math.ceil(canvasHeight * UNIT_CUTTER_OCR_UPPER_REGION_RATIO)
+    )),
+  };
+}
+
+/** Detect a likely physical chapter/unit opening in the upper-page OCR pass. */
+export function isUnitCutterOcrHeadingCandidate(rawText: string): boolean {
+  const lines = rawText.split(/\r?\n/).map((line) => line.normalize('NFKC').trim()).filter(Boolean);
+  return lines.some((line) =>
+    /^(?:UNIT|CHAPTER|CHAP\.?|MODULE|PART|BOOK|LESSON|SURA|SEHEMU|KITENGO|SOMO)\b(?:\s|[:.\-–—]|$)/i.test(line) ||
+    /^\d{1,3}\s*[.)]\s*[A-Z\p{L}]/u.test(line) ||
+    /^第\s*[0-9一二三四五六七八九十百]+\s*(?:单元|章|课|部分|节|單元|課|部)/u.test(line) ||
+    /^제\s*[0-9一二三四五六七八九十百]+\s*(?:단원|장|과|부)/u.test(line)
+  );
+}
+
+function computeSafeOcrScale(baseWidth: number, baseHeight: number, targetScale = 2.0): number {
+  const TARGET_SCALE = targetScale;
   const MAX_SIDE = 4096;
   const MAX_PIXELS = 12_000_000;
   if (baseWidth <= 0 || baseHeight <= 0) return TARGET_SCALE;
@@ -683,7 +727,13 @@ export async function recognizePdfPages(
       let canvas: HTMLCanvasElement | null = null;
       try {
         const baseViewport = page.getViewport({ scale: 1 });
-        const scale = computeSafeOcrScale(baseViewport.width, baseViewport.height);
+        // Keep the full-resolution render for the first 40 pages, where
+        // multi-page contents tables are most likely. Body pages use a
+        // smaller render and an upper-page first pass to reduce CPU work;
+        // likely chapter starts are then re-read across the full page.
+        const isContentsRegion = pageNumber <= UNIT_CUTTER_OCR_FULL_PAGE_COUNT;
+        const targetScale = isContentsRegion ? 2.0 : UNIT_CUTTER_OCR_BODY_SCALE;
+        const scale = computeSafeOcrScale(baseViewport.width, baseViewport.height, targetScale);
         const viewport = page.getViewport({ scale });
         canvas = document.createElement('canvas');
         canvas.width = Math.ceil(viewport.width);
@@ -698,9 +748,27 @@ export async function recognizePdfPages(
           background: 'rgb(255, 255, 255)',
         }).promise;
         throwIfAborted(signal);
-        const result = await worker.recognize(canvas);
+        const rectangle = getUnitCutterOcrRectangle(pageNumber, canvas.width, canvas.height);
+        let result = await worker.recognize(
+          canvas,
+          rectangle ? { rectangle } : undefined
+        );
         throwIfAborted(signal);
-        const rawText = result.data.text || '';
+        let rawText = result.data.text || '';
+
+        // Spend a second full-page recognition only on pages whose upper
+        // region contains a plausible chapter/unit opening. This retains
+        // lower-page corroboration without doing full OCR on every body page.
+        if (rectangle && isUnitCutterOcrHeadingCandidate(rawText)) {
+          reportProgress(
+            completedPages,
+            \`Confirming possible chapter opening on page \${pageNumber} of \${doc.numPages}...\`
+          );
+          result = await worker.recognize(canvas);
+          throwIfAborted(signal);
+          rawText = result.data.text || rawText;
+        }
+
         const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
         pages.push({
           pageNumber,
