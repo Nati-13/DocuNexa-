@@ -64,6 +64,14 @@ assert.ok(
     ocrEngineSource.includes('tessedit_pageseg_mode: PSM.SPARSE_TEXT'),
   'The OCR engine must import and apply Tesseract sparse-text page segmentation mode'
 );
+const searchableOcrStart = ocrEngineSource.indexOf('export async function performPdfOcr(');
+const searchableOcrEnd = ocrEngineSource.indexOf('/**\\n * Page-text-only OCR', searchableOcrStart);
+const searchableOcrSource = ocrEngineSource.slice(searchableOcrStart, searchableOcrEnd);
+assert.ok(
+  searchableOcrSource.includes('createMonotonicOcrProgressReporter') &&
+    !/onProgress\\?\\.\\((?:8|12|14|pagePct|85|95|100),/.test(searchableOcrSource),
+  'Searchable-PDF OCR must report startup, engine, page, and finalization progress through one monotonic reporter'
+);
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
