@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
 import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
+import { formatElapsedDuration } from '../src/lib/tools/elapsedTimer';
 import {
   SUPPORTED_LANGUAGES,
   SUPPORTED_OCR_LANGUAGES,
@@ -13,6 +14,53 @@ import {
 type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
 
 console.log('--- DOCUNEXA PDF UNIT CUTTER SCANNED OCR TESTS ---');
+
+assert.equal(formatElapsedDuration(0), '0.0s', 'Very short upload/OCR operations must show tenths of a second');
+assert.equal(formatElapsedDuration(1_250), '1.3s', 'Short operation durations must round to a tenth of a second');
+assert.equal(formatElapsedDuration(10_000), '10s', 'Durations of ten seconds or more must use whole seconds');
+assert.equal(formatElapsedDuration(65_000), '1m 5s', 'Longer operations must show minutes and remaining seconds');
+assert.equal(formatElapsedDuration(3_661_000), '1h 1m 1s', 'Very long operations must show hours, minutes, and seconds');
+assert.equal(formatElapsedDuration(-500), '0.0s', 'Negative timer values must be clamped to zero');
+assert.equal(formatElapsedDuration(Number.NaN), '0.0s', 'Invalid timer values must safely render as zero');
+
+const uploadHandlerStart = unitCutterPageSource.indexOf('const handleFileSelect = async (file: File) =>');
+const uploadHandlerEnd = unitCutterPageSource.indexOf('// Load interactive demo sample', uploadHandlerStart);
+const uploadHandlerSource = unitCutterPageSource.slice(uploadHandlerStart, uploadHandlerEnd);
+assert.ok(
+  uploadHandlerStart >= 0 &&
+    uploadHandlerEnd > uploadHandlerStart &&
+    uploadHandlerSource.includes('const startedAt = performance.now()') &&
+    uploadHandlerSource.includes('setIsUploading(true)') &&
+    uploadHandlerSource.includes('setUploadDurationMs(Math.max(0, performance.now() - startedAt))') &&
+    uploadHandlerSource.includes('setIsUploading(false)'),
+  'PDF upload timing must begin before reading/validation and stop only after the file is ready or the attempt ends'
+);
+assert.ok(
+  unitCutterPageSource.includes('Reading and validating PDF locally...') &&
+    unitCutterPageSource.includes('Elapsed {formatElapsedDuration(Math.max(0, elapsedClockMs - uploadStartedAt))}') &&
+    unitCutterPageSource.includes('Loaded in {formatElapsedDuration(uploadDurationMs)}'),
+  'The upload UI must show a live elapsed timer and keep the final successful load duration visible'
+);
+const ocrHandlerStart = unitCutterPageSource.indexOf('async function handleRunOcr(');
+const ocrHandlerEnd = unitCutterPageSource.indexOf('// Download Single Part', ocrHandlerStart);
+const ocrHandlerSource = unitCutterPageSource.slice(ocrHandlerStart, ocrHandlerEnd);
+assert.ok(
+  ocrHandlerStart >= 0 &&
+    ocrHandlerEnd > ocrHandlerStart &&
+    ocrHandlerSource.includes('const startedAt = performance.now()') &&
+    ocrHandlerSource.includes("runOutcome = 'completed'") &&
+    ocrHandlerSource.includes("runOutcome = 'cancelled'") &&
+    ocrHandlerSource.includes("runOutcome = 'failed'") &&
+    ocrHandlerSource.includes('setOcrDurationMs(Math.max(0, performance.now() - startedAt))'),
+  'OCR timing must include recognition and unit detection, and retain elapsed time for completion, cancellation, or failure'
+);
+assert.ok(
+  unitCutterPageSource.includes('Elapsed {formatElapsedDuration(Math.max(0, elapsedClockMs - ocrStartedAt))}') &&
+    unitCutterPageSource.includes('OCR and unit detection completed in') &&
+    unitCutterPageSource.includes('OCR cancelled after'),
+  'The OCR UI must show live elapsed time and a final duration result'
+);
+
 
 // 0. Auto Detect must hand scanned PDFs to OCR on the first action.
 // This source-level integration contract protects the UI orchestration so the
