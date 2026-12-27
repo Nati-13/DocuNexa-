@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { detectDocumentUnits, extractTocEntries, findTocPageNumbers } from '@/lib/detector';
 import { executeCutPlan } from '@/lib/cutter';
+import { createUnitCutterTocOcrPlan } from '@/lib/tools/ocrPdf';
 type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
 
 function makePage(pageNumber: number, lines: string[]): PageTextData {
@@ -467,6 +468,14 @@ async function run() {
   assert.ok(recoveredUnitOne, 'OCR must preserve Unit 1 from its parent title and child rows when its printed page number is missing');
   assert.equal(recoveredUnitOne.printedPage, undefined, 'A missing printed page number must remain unknown');
   assert.equal(recoveredUnitOne.pageNumberInferred, true, 'Title-only TOC evidence must be marked inferred');
+  const realGrade9OcrPlan = createUnitCutterTocOcrPlan(realGrade9Pages, 237);
+  assert.ok(realGrade9OcrPlan, 'The real scanned Grade 9 TOC and physically marked Unit 1 opening must activate contents-guided OCR');
+  assert.equal(realGrade9OcrPlan?.offset, 13, 'The title-only Unit 1 anchor must calibrate the +13 offset provisionally');
+  assert.deepEqual(
+    realGrade9OcrPlan?.candidatePages,
+    [14, 45, 73, 99, 119, 136, 154, 173, 193, 216],
+    'Actual Grade 9 OCR must schedule only all ten verified physical unit-opening pages'
+  );
   const realGrade9Result = detectDocumentUnits(realGrade9Pages, 237, 'grade-9-english-real-ocr.pdf');
   assert.equal(realGrade9Result.parts.length, 10, 'The actual Grade 9 OCR must produce ten units, not a partial four-unit result');
   assert.deepEqual(
