@@ -258,9 +258,17 @@ export function getUnitCutterOcrRectangle(
 export function isUnitCutterOcrHeadingCandidate(rawText: string): boolean {
   const lines = rawText.split(/\r?\n/).map((line) => line.normalize('NFKC').trim()).filter(Boolean);
   if (lines.some((line, index) => isGenuineHeading(line, index, lines.length))) return true;
+
+  // Unit-opening pages in the supplied Grade 9 scan often place a standard
+  // Learning Outcomes lead directly below an OCR-damaged/partly missing title.
+  // Use that stable physical-page marker to request full-page corroboration.
+  if (lines.some((line) =>
+    /^(?:AT\s+THE\s+END\s+OF\s+(?:THIS\s+)?UNIT|LEARNING\s+OUTCOMES?)\b/i.test(line)
+  )) return true;
+
   return lines.some((line) =>
     /^(?:UNIT|CHAPTER|CHAP\.?|MODULE|PART|BOOK|LESSON|SURA|SEHEMU|KITENGO|SOMO)\b(?:\s|[:.\-–—]|$)/i.test(line) ||
-    /^\d{1,3}\s*[.)]\s*[\p{L}]/u.test(line) ||
+    /^[\s\p{P}\p{S}]{0,5}\d{1,3}[SBI]?\s*[.)]\s*[\p{L}]/iu.test(line) ||
     /^第\s*[0-9一二三四五六七八九十百]+\s*(?:单元|章|课|部分|节|單元|課|部)/u.test(line) ||
     /^제\s*[0-9一二三四五六七八九十百]+\s*(?:단원|장|과|부)/u.test(line)
   );
