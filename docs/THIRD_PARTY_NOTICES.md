@@ -1,14 +1,14 @@
 # DocuNexa — Third-Party Notices & Asset License Inventory
 
-**Document Version:** 1.0  
-**Last Updated:** November 25, 2026  
+**Document Version:** 1.1  
+**Last Updated:** December 24, 2026  
 **Scope:** Runtime npm dependencies (`package.json`), bundled fonts, third-party SDKs/CDNs, and static media/brand assets in `public/`.
 
 ---
 
 ## 1. Direct Runtime Dependencies (`package.json`)
 
-All license identifiers below were verified directly against `package.json`, `node_modules/<pkg>/package.json`, and bundled `LICENSE` files in the repository workspace. No dependency upgrades, removals, or lockfile modifications were performed during this audit.
+License identifiers and versions below reflect the runtime dependencies declared in `package.json` and resolved in `package-lock.json`, with bundled license files checked where available. Update this inventory whenever a runtime dependency, bundled font, SDK, CDN, or static asset changes.
 
 | Package | Version | SPDX License | License File Status | Role in DocuNexa |
 | :--- | :--- | :--- | :--- | :--- |
@@ -30,6 +30,7 @@ All license identifiers below were verified directly against `package.json`, `no
 | `node-forge` | `1.4.4` | `(BSD-3-Clause OR GPL-2.0)` | Verified (`LICENSE` present; `BSD-3-Clause` elected) | Server-side PKCS#7 / X.509 certificate verification & test fixture generation |
 | `nodemailer` | `10.6.1` | `MIT-0` | Verified (`LICENSE` present) | Server-side SMTP transactional email |
 | `pdf-lib` | `1.17.1` | `MIT` | Verified (`LICENSE` present) | Client-side PDF creation & manipulation |
+| `@pdf-lib/fontkit` | `1.1.1` | `MIT` | Verified (`package-lock.json`; package metadata declares MIT) | Custom font embedding for Ethiopic-capable searchable PDF text layers |
 | `pdfjs-dist` | `4.10.38` | `Apache-2.0` | Verified (`LICENSE` present) | Client-side PDF parsing & canvas rendering |
 | `pptxgenjs` | `4.0.1` | `MIT` | Verified (`LICENSE` present) | Client-side PPTX generation |
 | `qrcode` | `1.5.4` | `MIT` | Verified (`LICENSE` present) | Payment & share QR code generation |
@@ -49,6 +50,7 @@ All license identifiers below were verified directly against `package.json`, `no
 | :--- | :--- | :--- | :--- |
 | `public/standard_fonts/Foxit*.pfb`, `Foxit*.afm` | `BSD-3-Clause` | `Copyright 2014 PDFium Authors` (`public/standard_fonts/LICENSE_FOXIT`) | Verified on disk |
 | `public/standard_fonts/Liberation*.ttf` | `SIL OFL 1.1` | `Copyright (c) 2010 Google Corporation` (Arimo/Tinos/Cousine) & `Copyright (c) 2012 Red Hat, Inc.` (`public/standard_fonts/LICENSE_LIBERATION`) | Verified on disk |
+| `public/fonts/NotoSansEthiopic-Regular.ttf` | `SIL OFL 1.1` | `Copyright 2022 The Noto Project Authors` (`https://github.com/notofonts/ethiopic`, `https://scripts.sil.org/OFL`) | Verified in TTF `name` table |
 | `Fraunces` & `Public Sans` (via `next/font/google` in `src/app/layout.tsx`) | `SIL OFL 1.1` (Google Fonts) | Loaded at build/runtime via `next/font/google` (`fonts.googleapis.com` / `fonts.gstatic.com`) | Verified in `src/app/layout.tsx` |
 
 ---
