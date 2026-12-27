@@ -1015,6 +1015,21 @@ export default function PdfUnitCutterPage() {
         {/* Step 1: Upload Zone if no file loaded */}
         {!fileInfo ? (
           <div className="space-y-4">
+            {isUploading && uploadStartedAt !== null && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="p-4 rounded-md bg-surface border border-border shadow-subtle flex flex-wrap items-center justify-between gap-3 text-sm"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold text-ink">
+                  <Loader2 className="w-4 h-4 animate-spin text-brand" />
+                  Reading and validating PDF locally...
+                </span>
+                <span className="font-semibold text-brand tabular-nums">
+                  Elapsed {formatElapsedDuration(Math.max(0, elapsedClockMs - uploadStartedAt))}
+                </span>
+              </div>
+            )}
             <div className="rounded-md border-2 border-dashed border-border bg-surface hover:border-brand/60 p-8 md:p-12 text-center transition-colors">
               <div className="max-w-md mx-auto space-y-4">
                 <div className="w-12 h-12 mx-auto rounded-md bg-paper border border-border text-brand flex items-center justify-center">
@@ -1038,14 +1053,17 @@ export default function PdfUnitCutterPage() {
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) handleFileSelect(file);
+                        e.currentTarget.value = '';
                       }}
+                      disabled={isUploading}
                       className="hidden"
                     />
                   </label>
 
                   <button
                     onClick={handleLoadSample}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-surface hover:bg-paper border border-border text-ink text-sm font-semibold transition-colors"
+                    disabled={isUploading}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-surface hover:bg-paper border border-border text-ink text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     <BookOpen size={16} className="text-brand" />
                     <span>Try with Sample Textbook</span>
@@ -1084,6 +1102,14 @@ export default function PdfUnitCutterPage() {
                     <span>{fileInfo.totalPages} total pages</span>
                     <span>•</span>
                     <span>{(fileInfo.size / (1024 * 1024)).toFixed(2)} MB</span>
+                    {uploadDurationMs !== null && (
+                      <>
+                        <span>•</span>
+                        <span className="text-brand font-medium">
+                          Loaded in {formatElapsedDuration(uploadDurationMs)}
+                        </span>
+                      </>
+                    )}
                     {fileInfo.isScanned && (
                       <>
                         <span>•</span>
@@ -1243,6 +1269,11 @@ export default function PdfUnitCutterPage() {
                     </span>
                   </span>
                   <div className="flex items-center gap-3">
+                    {isOcrProcessing && ocrStartedAt !== null && (
+                      <span className="text-brand text-xs font-semibold tabular-nums whitespace-nowrap">
+                        Elapsed {formatElapsedDuration(Math.max(0, elapsedClockMs - ocrStartedAt))}
+                      </span>
+                    )}
                     <span className="text-muted text-xs sm:text-sm">
                       {isCancellingAnalysis
                         ? 'Stopping...'
@@ -1281,6 +1312,27 @@ export default function PdfUnitCutterPage() {
                     }}
                   />
                 </div>
+              </div>
+            )}
+
+            {!isOcrProcessing && ocrDurationMs !== null && ocrRunOutcome && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="px-4 py-3 rounded-md bg-paper border border-border flex flex-wrap items-center gap-2 text-xs"
+              >
+                {ocrRunOutcome === 'completed' ? (
+                  <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                )}
+                <span className="font-semibold text-ink">
+                  {ocrRunOutcome === 'completed'
+                    ? `OCR and unit detection completed in ${formatElapsedDuration(ocrDurationMs)}.`
+                    : ocrRunOutcome === 'cancelled'
+                      ? `OCR cancelled after ${formatElapsedDuration(ocrDurationMs)}.`
+                      : `OCR stopped after ${formatElapsedDuration(ocrDurationMs)} because of an error.`}
+                </span>
               </div>
             )}
 
