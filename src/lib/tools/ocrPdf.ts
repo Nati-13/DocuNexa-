@@ -1048,7 +1048,7 @@ export async function recognizePdfPages(
       const extracted = extractedByPage.get(pageNumber);
       if (!extracted) return { pageNumber, rawText: '', lines: [], hasSubstantialText: false };
       const lines = Array.isArray(extracted.lines) ? [...extracted.lines] : [];
-      const rawText = extracted.rawText || lines.join('\\n');
+      const rawText = extracted.rawText || lines.join('\n');
       const page = { ...extracted, pageNumber, lines, rawText };
       return { ...page, hasSubstantialText: hasUsableExtractedPageText(page) };
     });
@@ -1149,7 +1149,7 @@ export async function recognizePdfPages(
                   'recognize',
                   item.canvas,
                   item.rectangle ? { rectangle: item.rectangle } : undefined
-                ),
+                ) as Promise<{ data: { text?: string } }>,
                 item.pageNumber,
                 signal
               );
@@ -1163,7 +1163,7 @@ export async function recognizePdfPages(
                 isUnitCutterOcrHeadingCandidate(rawText)
               ) {
                 const confirmation = await awaitUnitCutterOcrPage(
-                  scheduler.addJob('recognize', item.canvas),
+                  scheduler.addJob('recognize', item.canvas) as Promise<{ data: { text?: string } }>,
                   item.pageNumber,
                   signal
                 );
@@ -1241,7 +1241,9 @@ export async function recognizePdfPages(
     }
 
     if (plan) {
-      const pendingCandidatePages = plan.candidatePages.filter((pageNumber) => !scannedPages.has(pageNumber));
+      const pendingCandidatePages = plan.candidatePages.filter((pageNumber) =>
+        !scannedPages.has(pageNumber) && !hasUsableExtractedPageText(pages[pageNumber - 1])
+      );
       progressTotal = scannedPages.size + pendingCandidatePages.length;
       onProgress?.(
         scannedPages.size,
