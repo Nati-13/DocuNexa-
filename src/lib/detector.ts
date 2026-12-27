@@ -1283,7 +1283,8 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         explicitPrintedPage = nearbyPages[0]?.page ?? null;
       }
 
-      const childPrintedPage = firstChild.printedPage ?? childRows.find((row) => row.printedPage !== null)?.printedPage ?? null;
+      // Only the first child row can safely supply the parent's start page; a later child page would shift the parent boundary forward.
+      const childPrintedPage = firstChild.printedPage ?? null;
       const pageNumberInferred = explicitPrintedPage === null;
       const printedPage = explicitPrintedPage ?? (childPrintedPage !== null ? childPrintedPage - 1 : null);
       if (printedPage !== null && printedPage <= 0) continue;
