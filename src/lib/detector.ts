@@ -199,8 +199,9 @@ export interface TocEntry {
   numberValue: number;
   numberRaw: string;
   title: string;
-  printedPage: number;
-  /** True when inferred from a child section rather than printed explicitly. */
+  /** Printed TOC page number, omitted when OCR lost it. */
+  printedPage?: number;
+  /** True when inferred from a child section or omitted because OCR lost it. */
   pageNumberInferred?: boolean;
   matchedLine: string;
   sourcePageNumber: number;
@@ -1234,6 +1235,23 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         if (!raw || isExerciseOrReviewLine(raw)) continue;
         if (/^[0-9٠-٩०-९\d]{1,4}$/.test(raw)) continue;
         if (/^[0-9]{1,3}\s*\.?\s*$/.test(raw)) continue;
+        // Prefer the matching integer parent TOC row before nearby OCR leader noise.
+        const parentPrefix = String(major) + '.';
+        if (raw.startsWith(parentPrefix)) {
+          let parentTitle = raw.slice(parentPrefix.length).trim();
+          const leaderStart = parentTitle.indexOf('...');
+          if (leaderStart >= 0) parentTitle = parentTitle.slice(0, leaderStart).trim();
+          const parentLetterCount = Array.from(parentTitle).filter((ch) => ch.toLocaleLowerCase() !== ch.toLocaleUpperCase()).length;
+          if (parentTitle.length >= 4 && parentTitle.length <= 100 && parentLetterCount >= 3) {
+            title = parentTitle;
+            titleLineIndex = candidateIndex;
+            titleLinePrintedPage = null;
+            break;
+          }
+        }
+        // Ignore long repeated-character strings generated from dotted TOC leaders.
+        const compactCandidate = raw.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+        if (compactCandidate.length >= 10 && new Set(compactCandidate).size <= 5) continue;
         if (/^[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(raw)) continue;
         if (/^[0-9]{1,3}\s*\.\s+\S/.test(raw)) continue;
         if (/^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|CONTENTS\s*\(CONTINUED\))\b/i.test(raw)) continue;
@@ -1268,14 +1286,14 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       const childPrintedPage = firstChild.printedPage ?? childRows.find((row) => row.printedPage !== null)?.printedPage ?? null;
       const pageNumberInferred = explicitPrintedPage === null;
       const printedPage = explicitPrintedPage ?? (childPrintedPage !== null ? childPrintedPage - 1 : null);
-      if (printedPage === null || printedPage <= 0) continue;
+      if (printedPage !== null && printedPage <= 0) continue;
 
       entries.push({
         prefix: 'Unit',
         numberValue: major,
         numberRaw: String(major),
         title: 'Unit ' + major + ' – ' + title,
-        printedPage,
+        ...(printedPage !== null ? { printedPage } : {}),
         pageNumberInferred,
         matchedLine: page.lines[titleLineIndex] + ' (parent number corroborated by ' + childRows.length + ' child rows)',
         sourcePageNumber: page.pageNumber,
@@ -2074,7 +2092,7 @@ export function buildPartsForLevel(
   // Offset calibration
   const offsetEvidence: number[] = [];
   for (const toc of eligibleTocEntries) {
-    if (toc.pageNumberInferred) continue;
+    if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
     if (physicalMap.has(key)) {
       const physHeading = physicalMap.get(key)!;
@@ -2146,7 +2164,7 @@ export function buildPartsForLevel(
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
     // Inferred parent pages only locate possible titles; never use them as
     // physical cut positions without an independent physical-heading match.
-    if (toc.pageNumberInferred) continue;
+    if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
     if (candidateMap.has(key)) {
       if (isOffsetReliable && consensusOffset !== null) {
         const calibratedPage = toc.printedPage + consensusOffset;
@@ -2295,13 +2313,14 @@ export function buildPartsForLevel(
       for (const de of decimalEntries) {
         const parentNum = parseInt(de.numberRaw.split('.')[0], 10);
         if (parentNum > 0) {
+          const tocPrintedPage = 'printedPage' in de ? (de as TocEntry).printedPage : undefined;
           const physPage =
             'pageNumber' in de && de.pageNumber > 0
               ? de.pageNumber
-              : isOffsetReliable && consensusOffset !== null && 'printedPage' in de
-              ? (de as TocEntry).printedPage + consensusOffset
-              : 'printedPage' in de
-              ? (de as TocEntry).printedPage
+              : tocPrintedPage !== undefined && isOffsetReliable && consensusOffset !== null
+              ? tocPrintedPage + consensusOffset
+              : tocPrintedPage !== undefined
+              ? tocPrintedPage
               : 0;
           if (physPage >= 1 && physPage <= totalPages) {
             if (!parentGroups.has(parentNum) || physPage < parentGroups.get(parentNum)!.minPage) {
