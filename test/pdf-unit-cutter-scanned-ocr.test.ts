@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import {
   SUPPORTED_LANGUAGES,
@@ -66,6 +66,12 @@ assert.ok(
 );
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
+assert.ok(
+  pageOnlyOcrSource.includes('createMonotonicOcrProgressReporter(onProgress, doc.numPages)') &&
+    pageOnlyOcrSource.includes('completedPages + pageFraction') &&
+    pageOnlyOcrSource.includes('reportProgress(completedPages,'),
+  'Page-only OCR must combine Tesseract status events with completed-page progress without allowing regressions'
+);
 const cspSource = readFileSync(resolve(process.cwd(), 'src/lib/security/csp.ts'), 'utf8');
 assert.ok(
   pageOnlyOcrSource.includes('awaitOcrWorkerStartup(workerStartup, signal)'),
@@ -84,6 +90,39 @@ assert.equal(
   OCR_WORKER_STARTUP_TIMEOUT_MS,
   120_000,
   'A stalled OCR language-model download must time out instead of waiting indefinitely'
+);
+
+const monotonicProgressEvents: Array<{ current: number; total: number; status: string }> = [];
+const reportMonotonicProgress = createMonotonicOcrProgressReporter(
+  (current, total, status) => monotonicProgressEvents.push({ current, total, status }),
+  100
+);
+reportMonotonicProgress(40, 'Page 40');
+reportMonotonicProgress(10, 'Tesseract phase-local status reset');
+reportMonotonicProgress(70, 'Page 70');
+reportMonotonicProgress(100, 'Completed');
+assert.deepEqual(
+  monotonicProgressEvents.map((event) => event.current),
+  [40, 40, 70, 100],
+  'OCR progress must never move backwards when Tesseract emits a lower phase-local percentage'
+);
+assert.ok(
+  monotonicProgressEvents.every((event) => event.total === 100),
+  'OCR progress must retain the same document page total across worker status events'
+);
+
+const withinPageProgressEvents: number[] = [];
+const reportWithinPageProgress = createMonotonicOcrProgressReporter(
+  (current) => withinPageProgressEvents.push(current),
+  10
+);
+reportWithinPageProgress(4.4, 'Recognizing page 5');
+reportWithinPageProgress(4.1, 'Tesseract substep reset');
+reportWithinPageProgress(4.7, 'Recognizing page 5');
+assert.deepEqual(
+  withinPageProgressEvents,
+  [4.4, 4.4, 4.7],
+  'Fractional within-page OCR progress must remain smooth and monotonic'
 );
 
 // 1. All 38 OCR language codes
