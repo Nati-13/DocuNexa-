@@ -764,7 +764,7 @@ export async function recognizePdfPages(
         if (rectangle && isUnitCutterOcrHeadingCandidate(rawText)) {
           reportProgress(
             completedPages,
-            \`Confirming possible chapter opening on page \${pageNumber} of \${doc.numPages}...\`
+            'Confirming possible chapter opening on page ' + pageNumber + ' of ' + doc.numPages + '...'
           );
           result = await worker.recognize(canvas);
           throwIfAborted(signal);
