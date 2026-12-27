@@ -2,6 +2,7 @@ import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { imagesToPdf } from '../pdfEngine';
 import { PageTextData } from '@/types';
+import { isGenuineHeading } from '../detector';
 
 /** Apply an explicit Tesseract parameter set to a worker. Kept injectable so
  * the Unit Cutter's page-layout configuration can be regression-tested without
@@ -256,9 +257,10 @@ export function getUnitCutterOcrRectangle(
 /** Detect a likely physical chapter/unit opening in the upper-page OCR pass. */
 export function isUnitCutterOcrHeadingCandidate(rawText: string): boolean {
   const lines = rawText.split(/\r?\n/).map((line) => line.normalize('NFKC').trim()).filter(Boolean);
+  if (lines.some((line, index) => isGenuineHeading(line, index, lines.length))) return true;
   return lines.some((line) =>
     /^(?:UNIT|CHAPTER|CHAP\.?|MODULE|PART|BOOK|LESSON|SURA|SEHEMU|KITENGO|SOMO)\b(?:\s|[:.\-–—]|$)/i.test(line) ||
-    /^\d{1,3}\s*[.)]\s*[A-Z\p{L}]/u.test(line) ||
+    /^\d{1,3}\s*[.)]\s*[\p{L}]/u.test(line) ||
     /^第\s*[0-9一二三四五六七八九十百]+\s*(?:单元|章|课|部分|节|單元|課|部)/u.test(line) ||
     /^제\s*[0-9一二三四五六七八九十百]+\s*(?:단원|장|과|부)/u.test(line)
   );
