@@ -44,3 +44,22 @@ For the supplied 237-page example, the first-pass recognition pixel workload is 
 Focused regression assertions cover the region boundary, the upper-page crop dimensions, positive and negative heading-candidate detection, and retention of the monotonic progress behavior.
 
 **Validation limitation:** These source changes and assertions are committed, but the focused test, typecheck, lint, production build, and real browser run against the complete 237-page scan have not yet been executed. Runtime improvement and heading-detection accuracy must be confirmed on Preview before claiming the optimization is accepted. Production remains unchanged.
+
+
+---
+
+## 5. Real Grade 9 chapter-opening confirmation hardening — 2026-12-27
+
+**PDF Unit Cutter version:** `2.01.13`
+
+The actual `grade-9-english.pdf` file (237 pages, 82,548,708 bytes) was inspected for the nine non-front-matter chapter-opening pages after Unit 1: physical pages **45, 73, 99, 119, 136, 154, 173, 193, and 216**.
+
+The upper-65% first-pass OCR was run locally with Tesseract 5.5.0, English, sparse-text mode. All nine chapter-opening pages contain the standard “At the end of this unit, learners are expected to:” marker in the first-pass text. Several numbered headings are also OCR-damaged (for example, a leading equals sign before a number or an extra letter after the numeral). The candidate detector now treats that Learning Outcomes lead and those OCR-damaged number prefixes as reasons to re-recognize the full page.
+
+- Real-sample check: **9/9 known chapter-opening pages trigger full-page confirmation** from their upper-region OCR text.
+- Regression tests include leading OCR punctuation, a substituted character in a numbered heading, and the Learning Outcomes lead.
+- The full-page confirmation continues to use the lighter 1.6x render for candidate body pages; contents pages 1–40 remain full-page 2.0x.
+
+A local native Tesseract CLI timing comparison was also sampled on eight of those chapter-opening pages. It used Tesseract 5.5.0 with `OMP_THREAD_LIMIT=1` to avoid host CPU oversubscription. The upper-region pass was generally faster than full-page 2.0x recognition, but the candidate pages also incur a second full-page confirmation in the application. These CLI timings are not a browser Tesseract.js benchmark and are not represented as an end-to-end runtime improvement.
+
+**Still not claimed:** a complete 237-page Tesseract.js browser run, measured customer-browser wall-clock improvement, mobile/low-memory acceptance, or Preview readiness. The current branch must pass its Preview build and then undergo the complete interactive scan before Production release. Production remains unchanged.
