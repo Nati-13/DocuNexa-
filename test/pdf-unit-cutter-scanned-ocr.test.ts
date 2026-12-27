@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import {
   SUPPORTED_LANGUAGES,
@@ -60,9 +60,10 @@ const ocrEngineSource = readFileSync(
   'utf8'
 );
 assert.ok(
-  ocrEngineSource.includes("const { createWorker, PSM } = await import('tesseract.js')") &&
-    ocrEngineSource.includes('tessedit_pageseg_mode: PSM.SPARSE_TEXT'),
-  'The OCR engine must import and apply Tesseract sparse-text page segmentation mode'
+  ocrEngineSource.includes("const { createWorker, createScheduler, PSM } = await import('tesseract.js')") &&
+    ocrEngineSource.includes('tessedit_pageseg_mode: PSM.SPARSE_TEXT') &&
+    ocrEngineSource.includes("scheduler.addJob("),
+  'The OCR engine must use a bounded Tesseract scheduler with sparse-text page segmentation'
 );
 const searchableOcrStart = ocrEngineSource.indexOf('export async function performPdfOcr(');
 const searchableOcrEnd = ocrEngineSource.indexOf('/**\n * Page-text-only OCR', searchableOcrStart);
@@ -75,10 +76,17 @@ assert.ok(
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
-  pageOnlyOcrSource.includes('createMonotonicOcrProgressReporter(onProgress, doc.numPages)') &&
-    pageOnlyOcrSource.includes('completedPages + pageFraction') &&
-    pageOnlyOcrSource.includes('reportProgress(completedPages,'),
-  'Page-only OCR must combine Tesseract status events with completed-page progress without allowing regressions'
+  pageOnlyOcrSource.includes('UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT') &&
+    pageOnlyOcrSource.includes('createUnitCutterTocOcrPlan(pages.slice(0, discoveryPageCount), totalPages)') &&
+    pageOnlyOcrSource.includes('confirmUnitCutterTocPhysicalHeading(page, candidate)') &&
+    pageOnlyOcrSource.includes('getUnitCutterOcrWorkerCount('),
+  'Page-only OCR must read the opening contents, corroborate predicted chapter pages, and use a bounded worker pool'
+);
+assert.ok(
+  pageOnlyOcrSource.includes('confirmedCandidates === plan.candidates.length') &&
+    pageOnlyOcrSource.includes('explicitOffsetMatches >= 2') &&
+    pageOnlyOcrSource.includes('safely falling back to full-document scanning'),
+  'TOC-guided OCR must not be accepted until all proposed parent boundaries and at least two explicit offset anchors are physically verified'
 );
 
 assert.ok(
@@ -129,6 +137,105 @@ assert.equal(
   isUnitCutterOcrHeadingCandidate('At the end of this unit, learners are expected to:'),
   true,
   'The Grade 9 physical-unit Learning Outcomes lead must trigger full-page confirmation when its title is damaged'
+);
+assert.equal(
+  UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT,
+  20,
+  'The contents discovery pass must be bounded to the first 20 pages'
+);
+assert.equal(UNIT_CUTTER_TOC_DISCOVERY_SCALE, 1.6, 'Contents pages must retain a readable discovery render scale');
+assert.equal(UNIT_CUTTER_TOC_CONFIRMATION_SCALE, 1.6, 'Candidate chapter pages must be recognized at a full-page confirmation scale');
+assert.equal(getUnitCutterOcrWorkerCount(1), 1, 'Low-core devices must use one OCR worker');
+assert.equal(getUnitCutterOcrWorkerCount(2), 1, 'Two-core devices must reserve a core for the interface');
+assert.equal(getUnitCutterOcrWorkerCount(4), 3, 'Four-core devices may use three OCR workers');
+assert.equal(getUnitCutterOcrWorkerCount(16), 3, 'The OCR worker pool must remain capped at three');
+
+function buildContentsDiscoveryPages(): PageTextData[] {
+  const pages: PageTextData[] = Array.from({ length: 20 }, (_, index) => ({
+    pageNumber: index + 1,
+    rawText: 'Front matter and page ' + (index + 1),
+    lines: ['Front matter and page ' + (index + 1)],
+    hasSubstantialText: true,
+  }));
+  pages[8] = {
+    pageNumber: 9,
+    rawText: [
+      'Contents',
+      '1. Living in Urban Areas 1',
+      '2. Study Skills 32',
+      '3. Traffic Accident 60',
+      '4. National Parks 86',
+      '5. Horticulture 106',
+      '6. Poverty in Ethiopia 123',
+      '7. Community Services 141',
+      '8. Communicable Diseases 160',
+      '9. Fairness and Equity 180',
+      '10. The Internet 203',
+    ].join('\n'),
+    lines: [
+      'Contents',
+      '1. Living in Urban Areas 1',
+      '2. Study Skills 32',
+      '3. Traffic Accident 60',
+      '4. National Parks 86',
+      '5. Horticulture 106',
+      '6. Poverty in Ethiopia 123',
+      '7. Community Services 141',
+      '8. Communicable Diseases 160',
+      '9. Fairness and Equity 180',
+      '10. The Internet 203',
+    ],
+    hasSubstantialText: true,
+  };
+  pages[13] = {
+    pageNumber: 14,
+    rawText: 'L ving in Urban Areas\nAt the end of this unit, learners are expected to:',
+    lines: ['L ving in Urban Areas', 'At the end of this unit, learners are expected to:'],
+    hasSubstantialText: true,
+  };
+  return pages;
+}
+const contentsDiscoveryPages = buildContentsDiscoveryPages();
+const contentsPlan = createUnitCutterTocOcrPlan(contentsDiscoveryPages, 237);
+assert.ok(contentsPlan, 'A multi-unit contents page plus the first physical unit opening must create a scan plan');
+assert.equal(contentsPlan?.offset, 13, 'Contents plan must derive the known printed-to-physical +13 offset');
+assert.deepEqual(
+  contentsPlan?.candidatePages,
+  [14, 45, 73, 99, 119, 136, 154, 173, 193, 216],
+  'The 237-page Grade 9 contents must schedule only its ten physical unit-opening pages'
+);
+assert.equal(
+  hasUnitCutterLearningOutcomesMarker(contentsDiscoveryPages[13].rawText),
+  true,
+  'The physical unit-opening marker must remain recognizable when its title OCR is damaged'
+);
+const candidateUnit2 = contentsPlan?.candidates.find((candidate) => candidate.numberValue === 2);
+assert.ok(candidateUnit2, 'Contents plan must retain Unit 2 page/title metadata');
+const physicalUnit2Page: PageTextData = {
+  pageNumber: 45,
+  rawText: 'At the end of this unit, learners are expected to:',
+  lines: ['At the end of this unit, learners are expected to:'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(physicalUnit2Page, candidateUnit2!),
+  true,
+  'A physical Learning Outcomes marker may corroborate a TOC-predicted opening when OCR damages the heading title'
+);
+assert.ok(
+  physicalUnit2Page.lines.some((line) => /Unit 2/i.test(line)),
+  'The TOC title must be recovered into the physically confirmed page text for the detector'
+);
+const falsePhysicalUnitPage: PageTextData = {
+  pageNumber: 46,
+  rawText: 'In this lesson, Unit 2 is mentioned in a normal paragraph.',
+  lines: ['In this lesson, Unit 2 is mentioned in a normal paragraph.'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(falsePhysicalUnitPage, candidateUnit2!),
+  false,
+  'A sentence mentioning a unit must never corroborate a physical chapter opening'
 );
 const cspSource = readFileSync(resolve(process.cwd(), 'src/lib/security/csp.ts'), 'utf8');
 assert.ok(

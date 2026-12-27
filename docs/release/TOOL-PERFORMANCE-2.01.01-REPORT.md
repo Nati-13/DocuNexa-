@@ -63,3 +63,20 @@ The upper-65% first-pass OCR was run locally with Tesseract 5.5.0, English, spar
 A local native Tesseract CLI timing comparison was also sampled on eight of those chapter-opening pages. It used Tesseract 5.5.0 with `OMP_THREAD_LIMIT=1` to avoid host CPU oversubscription. The upper-region pass was generally faster than full-page 2.0x recognition, but the candidate pages also incur a second full-page confirmation in the application. These CLI timings are not a browser Tesseract.js benchmark and are not represented as an end-to-end runtime improvement.
 
 **Still not claimed:** a complete 237-page Tesseract.js browser run, measured customer-browser wall-clock improvement, mobile/low-memory acceptance, or Preview readiness. The current branch must pass its Preview build and then undergo the complete interactive scan before Production release. Production remains unchanged.
+
+
+---
+
+## 6. Contents-guided parallel OCR path — 2026-12-27
+
+**PDF Unit Cutter version:** `2.01.14`
+
+The page-only Unit Cutter OCR path now uses a contents-guided scan for textbooks with a readable multi-page contents section:
+
+- A bounded discovery pass recognizes the first 20 pages at a full-page 1.6x scale using up to three Tesseract.js workers (one WASM thread per worker; one hardware thread is reserved for the browser interface).
+- The detector extracts Level 1 contents entries and proposes a printed-to-physical page offset from the first matching physical chapter opening.
+- It then recognizes only the contents-predicted physical chapter-opening pages. Every proposed boundary must have a genuine physical heading or the independent physical-page “At the end of this unit” / learning-outcomes marker; at least two non-inferred entries must independently corroborate the offset.
+- Only after every candidate boundary is confirmed does it return the sparse OCR transcript for the detector. If the contents plan or any physical confirmation fails, it falls back to the all-page OCR path rather than trusting unverified TOC numbers.
+- The new regression fixture reproduces the supplied Grade 9 English scan’s +13 offset and its ten physical unit starts: `[14, 45, 73, 99, 119, 136, 154, 173, 193, 216]`.
+
+For that known 237-page layout, the fast path targets 20 discovery pages plus the ten contents-listed unit pages (some are already in the discovery pass), rather than recognizing all 237 pages. This is a **target-page reduction estimate**, not a measured wall-clock duration. The requested under-45-second browser runtime remains unclaimed until the complete 82.5 MB PDF is measured in the deployed browser on representative hardware. Searchable-PDF OCR is unchanged. Production remains unchanged.

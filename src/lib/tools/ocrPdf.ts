@@ -2,7 +2,7 @@ import { getPdfJs, getPdfJsDocumentParams } from '../pdfReader';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { imagesToPdf } from '../pdfEngine';
 import { PageTextData } from '@/types';
-import { isGenuineHeading } from '../detector';
+import { extractTocEntries, findTocPageNumbers, isGenuineHeading } from '../detector';
 
 /** Apply an explicit Tesseract parameter set to a worker. Kept injectable so
  * the Unit Cutter's page-layout configuration can be regression-tested without
@@ -272,6 +272,159 @@ export function isUnitCutterOcrHeadingCandidate(rawText: string): boolean {
     /^第\s*[0-9一二三四五六七八九十百]+\s*(?:单元|章|课|部分|节|單元|課|部)/u.test(line) ||
     /^제\s*[0-9一二三四五六七八九十百]+\s*(?:단원|장|과|부)/u.test(line)
   );
+}
+
+export const UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT = 20;
+export const UNIT_CUTTER_TOC_DISCOVERY_SCALE = 1.6;
+export const UNIT_CUTTER_TOC_CONFIRMATION_SCALE = 1.6;
+
+export interface UnitCutterTocOcrCandidate {
+  numberValue: number;
+  numberRaw: string;
+  title: string;
+  printedPage: number;
+  pageNumberInferred: boolean;
+  physicalPage: number;
+}
+
+/** Stable unit-opening text used when the chapter title itself is OCR-damaged. */
+export function hasUnitCutterLearningOutcomesMarker(rawText: string): boolean {
+  return rawText.split(/\r?\n/).some((line) =>
+    /^(?:AT\s+THE\s+END\s+OF\s+(?:THIS\s+)?UNIT|UNIT\s+OUTCOMES?|LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES)\b/i.test(
+      line.normalize('NFKC').trim()
+    )
+  );
+}
+
+function hasTocTitleEvidence(rawText: string, tocTitle: string, numberRaw: string): boolean {
+  const numberIndex = tocTitle.toLocaleLowerCase().indexOf(numberRaw.toLocaleLowerCase());
+  const title = numberIndex >= 0
+    ? tocTitle.slice(numberIndex + numberRaw.length).replace(/^[^\p{L}\p{N}]+/u, '')
+    : tocTitle;
+  const tokens = title.normalize('NFKC').toLocaleLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token.length >= 3);
+  if (tokens.length === 0) return false;
+  const normalizedText = rawText.normalize('NFKC').toLocaleLowerCase();
+  const matched = tokens.filter((token) => normalizedText.includes(token)).length;
+  return matched >= Math.min(2, tokens.length);
+}
+
+/**
+ * Build a contents-guided page plan. The first physical chapter is used only
+ * to propose an offset; the offset is accepted by the caller only after every
+ * contents-listed opening has physical heading / Learning Outcomes evidence.
+ */
+export function createUnitCutterTocOcrPlan(
+  discoveryPages: PageTextData[],
+  totalPages: number
+): {
+  offset: number;
+  firstOpeningPage: number;
+  tocPages: number[];
+  candidates: UnitCutterTocOcrCandidate[];
+  candidatePages: number[];
+} | null {
+  if (discoveryPages.length === 0 || totalPages < 2) return null;
+
+  const tocPages = findTocPageNumbers(discoveryPages);
+  if (tocPages.size === 0) return null;
+
+  const entries = extractTocEntries(discoveryPages, tocPages)
+    .filter((entry) =>
+      entry.level === 1 &&
+      Number.isFinite(entry.printedPage) &&
+      Number(entry.printedPage) > 0 &&
+      entry.numberValue > 0
+    )
+    .sort((a, b) => a.numberValue - b.numberValue || Number(a.printedPage) - Number(b.printedPage));
+
+  const uniqueEntries = new Map<number, (typeof entries)[number]>();
+  for (const entry of entries) {
+    const existing = uniqueEntries.get(entry.numberValue);
+    if (
+      !existing ||
+      (existing.pageNumberInferred === true && entry.pageNumberInferred !== true) ||
+      (entry.title.length > existing.title.length &&
+        entry.pageNumberInferred === existing.pageNumberInferred)
+    ) {
+      uniqueEntries.set(entry.numberValue, entry);
+    }
+  }
+
+  const orderedEntries = Array.from(uniqueEntries.values())
+    .sort((a, b) => a.numberValue - b.numberValue);
+  if (orderedEntries.length < 3) return null;
+
+  const firstEntry = orderedEntries[0];
+  const tocEndPage = Math.max(...Array.from(tocPages));
+  const firstOpening = discoveryPages
+    .filter((page) => page.pageNumber > tocEndPage)
+    .sort((a, b) => a.pageNumber - b.pageNumber)
+    .find((page) => {
+      const hasMatchingHeading = page.lines.some((line, index) => {
+        const match = isGenuineHeading(line, index, page.lines.length);
+        return match?.level === 1 && match.numberValue === firstEntry.numberValue;
+      });
+      return hasMatchingHeading || (
+        hasUnitCutterLearningOutcomesMarker(page.rawText) &&
+        hasTocTitleEvidence(page.rawText, firstEntry.title, firstEntry.numberRaw)
+      );
+    });
+
+  if (!firstOpening) return null;
+  const offset = firstOpening.pageNumber - Number(firstEntry.printedPage);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 80) return null;
+
+  const candidates: UnitCutterTocOcrCandidate[] = orderedEntries
+    .map((entry) => ({
+      numberValue: entry.numberValue,
+      numberRaw: entry.numberRaw,
+      title: entry.title,
+      printedPage: Number(entry.printedPage),
+      pageNumberInferred: entry.pageNumberInferred === true,
+      physicalPage: Number(entry.printedPage) + offset,
+    }))
+    .filter((candidate) =>
+      candidate.physicalPage >= 1 && candidate.physicalPage <= totalPages
+    );
+
+  const candidatePages = Array.from(new Set(candidates.map((candidate) => candidate.physicalPage)))
+    .sort((a, b) => a - b);
+  const explicitCandidates = candidates.filter((candidate) => !candidate.pageNumberInferred);
+  if (candidatePages.length < 3 || explicitCandidates.length < 2) return null;
+
+  return {
+    offset,
+    firstOpeningPage: firstOpening.pageNumber,
+    tocPages: Array.from(tocPages).sort((a, b) => a - b),
+    candidates,
+    candidatePages,
+  };
+}
+
+/** Confirm a contents-predicted physical page, recovering a damaged title only
+ * when the independent physical Learning Outcomes marker is present. */
+export function confirmUnitCutterTocPhysicalHeading(
+  page: PageTextData,
+  candidate: UnitCutterTocOcrCandidate
+): boolean {
+  const recognizedHeading = page.lines.some((line, index) => {
+    const match = isGenuineHeading(line, index, page.lines.length);
+    return match?.level === 1 && match.numberValue === candidate.numberValue;
+  });
+  if (recognizedHeading) return true;
+  if (!hasUnitCutterLearningOutcomesMarker(page.rawText)) return false;
+  if (candidate.title.trim().length < 8) return false;
+  if (!page.lines.includes(candidate.title)) page.lines.push(candidate.title);
+  page.hasSubstantialText = true;
+  return true;
+}
+
+/** Keep one CPU core available for PDF rendering, React, and the browser UI. */
+export function getUnitCutterOcrWorkerCount(hardwareConcurrency: number): number {
+  if (!Number.isFinite(hardwareConcurrency) || hardwareConcurrency <= 2) return 1;
+  return Math.max(1, Math.min(3, Math.floor(hardwareConcurrency) - 1));
 }
 
 function computeSafeOcrScale(baseWidth: number, baseHeight: number, targetScale = 2.0): number {
@@ -682,67 +835,72 @@ export async function recognizePdfPages(
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(inputBuffer));
   let doc: any;
-  let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>> | null = null;
+  let scheduler: any = null;
+  let schedulerOwnsWorkers = false;
+  const workers: Array<Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>> = [];
+
   try {
     doc = await loadingTask.promise;
     throwIfAborted(signal);
-    const { createWorker, PSM } = await import('tesseract.js');
+    const { createWorker, createScheduler, PSM } = await import('tesseract.js');
     const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     if (!appOrigin) throw new Error('OCR must be started from a browser page.');
-    // Leave langPath unset so Tesseract.js resolves each requested language
-    // to its versioned @tesseract.js-data package on jsDelivr. This is the
-    // maintained per-language model source and is explicitly allowed by the
-    // application's connect-src policy. The legacy ProjectNaptha host is
-    // deprecated and blocked by this site's CSP, which stalls traineddata at 0%.
-    let completedPages = 0;
-    const reportProgress = createMonotonicOcrProgressReporter(onProgress, doc.numPages);
-    const workerStartup = createWorker(languages, 1, {
-      workerPath: appOrigin + '/ocr/worker.min.js',
-      corePath: appOrigin + '/ocr/core',
-      workerBlobURL: false,
-      logger: (message: { status?: string; progress?: number }) => {
-        const status = (message?.status || 'Preparing OCR engine').trim();
-        const fraction = Number.isFinite(message?.progress)
-          ? Math.max(0, Math.min(1, Number(message.progress)))
-          : null;
-        const suffix = fraction === null ? '' : ` (${Math.round(fraction * 100)}%)`;
-        // Only "recognizing text" is page-local progress. Model/core loading
-        // percentages belong to separate phases and must not reset page progress.
-        const pageFraction = /recognizing text/i.test(status) && fraction !== null
-          ? fraction
-          : 0;
-        const current = completedPages + pageFraction;
-        const pageLabel = completedPages < doc.numPages
-          ? ` — page ${completedPages + 1} of ${doc.numPages}`
-          : '';
-        reportProgress(current, `OCR engine: ${status}${suffix}${pageLabel}`);
-      },
-      errorHandler: (error: unknown) => console.error('Tesseract OCR worker error:', error),
-    });
-    worker = await awaitOcrWorkerStartup(workerStartup, signal);
 
-    // Textbooks have mixed content regions, columns, and dotted TOC leaders.
-    // Sparse-text mode (PSM 11) is more reliable than Tesseract.js's default
-    // SINGLE_BLOCK mode for these pages and retains separate TOC rows.
-    await applyUnitCutterOcrParameters(worker, {
-      tessedit_pageseg_mode: PSM.SPARSE_TEXT,
-      preserve_interword_spaces: '1',
-    });
+    const totalPages = doc.numPages;
+    const workerCount = getUnitCutterOcrWorkerCount(
+      typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
+    );
+    scheduler = createScheduler();
+    onProgress?.(0, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, 'OCR engine: starting ' + workerCount + ' workers and loading the language model...');
 
-    const pages: PageTextData[] = [];
-    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
-      throwIfAborted(signal);
-      reportProgress(completedPages, `Recognizing page ${pageNumber} of ${doc.numPages}...`);
+    // Parallel workers share the browser cache for traineddata. Each uses one
+    // WASM thread; reserving a core keeps the interface responsive on desktop.
+    const startupResults = await Promise.allSettled(
+      Array.from({ length: workerCount }, async () => {
+        const worker = await awaitOcrWorkerStartup(
+          createWorker(languages, 1, {
+            workerPath: appOrigin + '/ocr/worker.min.js',
+            corePath: appOrigin + '/ocr/core',
+            workerBlobURL: false,
+            errorHandler: (error: unknown) => console.error('Tesseract OCR worker error:', error),
+          }),
+          signal
+        );
+        workers.push(worker);
+        return worker;
+      })
+    );
+    const startupFailure = startupResults.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (startupFailure) throw startupFailure.reason;
+    for (const worker of workers) scheduler.addWorker(worker);
+    schedulerOwnsWorkers = true;
+
+    await Promise.all(workers.map((worker) =>
+      applyUnitCutterOcrParameters(worker, {
+        tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+        preserve_interword_spaces: '1',
+      })
+    ));
+    throwIfAborted(signal);
+
+    const pages: PageTextData[] = Array.from({ length: totalPages }, (_, index) => ({
+      pageNumber: index + 1,
+      rawText: '',
+      lines: [],
+      hasSubstantialText: false,
+    }));
+    const scannedPages = new Set<number>();
+    let progressTotal = Math.min(UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, totalPages);
+
+    async function renderPage(
+      pageNumber: number,
+      targetScale: number,
+      rectangleRatio?: number
+    ): Promise<{ pageNumber: number; page: any; canvas: HTMLCanvasElement; rectangle?: UnitCutterOcrRectangle }> {
       const page = await doc.getPage(pageNumber);
       let canvas: HTMLCanvasElement | null = null;
       try {
         const baseViewport = page.getViewport({ scale: 1 });
-        // Keep the full-resolution render for the first 40 pages, where
-        // multi-page contents tables are most likely. Body pages use a
-        // smaller render and an upper-page first pass to reduce CPU work;
-        // likely chapter starts are then re-read across the full page.
-        const isContentsRegion = pageNumber <= UNIT_CUTTER_OCR_FULL_PAGE_COUNT;
-        const targetScale = isContentsRegion ? 2.0 : UNIT_CUTTER_OCR_BODY_SCALE;
         const scale = computeSafeOcrScale(baseViewport.width, baseViewport.height, targetScale);
         const viewport = page.getViewport({ scale });
         canvas = document.createElement('canvas');
@@ -758,62 +916,239 @@ export async function recognizePdfPages(
           background: 'rgb(255, 255, 255)',
         }).promise;
         throwIfAborted(signal);
-        const rectangle = getUnitCutterOcrRectangle(pageNumber, canvas.width, canvas.height);
-        let result = await worker.recognize(
-          canvas,
-          rectangle ? { rectangle } : undefined
-        );
-        throwIfAborted(signal);
-        let rawText = result.data.text || '';
 
-        // Spend a second full-page recognition only on pages whose upper
-        // region contains a plausible chapter/unit opening. This retains
-        // lower-page corroboration without doing full OCR on every body page.
-        if (rectangle && isUnitCutterOcrHeadingCandidate(rawText)) {
-          reportProgress(
-            completedPages,
-            'Confirming possible chapter opening on page ' + pageNumber + ' of ' + doc.numPages + '...'
-          );
-          result = await worker.recognize(canvas);
-          throwIfAborted(signal);
-          rawText = result.data.text || rawText;
-        }
-
-        const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        pages.push({
-          pageNumber,
-          rawText,
-          lines,
-          hasSubstantialText: rawText.trim().length > 20,
-        });
-        completedPages = pages.length;
-        reportProgress(completedPages, `Completed page ${completedPages} of ${doc.numPages}.`);
-      } finally {
+        const rectangle = rectangleRatio === undefined
+          ? undefined
+          : {
+              left: 0,
+              top: 0,
+              width: Math.max(1, canvas.width),
+              height: Math.max(1, Math.min(canvas.height, Math.ceil(canvas.height * rectangleRatio))),
+            };
+        return { pageNumber, page, canvas, rectangle };
+      } catch (error) {
         if (canvas) {
           canvas.width = 0;
           canvas.height = 0;
         }
         if (typeof page.cleanup === 'function') page.cleanup();
+        throw error;
+      }
+    }
+
+    async function processPageNumbers(
+      pageNumbers: number[],
+      options: {
+        scaleForPage: (pageNumber: number) => number;
+        rectangleRatioForPage?: (pageNumber: number) => number | undefined;
+        statusForPage: (pageNumber: number) => string;
+        confirmHeadingCandidates?: boolean;
+        force?: boolean;
+      }
+    ): Promise<void> {
+      const uniquePages = Array.from(new Set(pageNumbers))
+        .filter((pageNumber) =>
+          pageNumber >= 1 &&
+          pageNumber <= totalPages &&
+          (options.force === true || !scannedPages.has(pageNumber))
+        )
+        .sort((a, b) => a - b);
+
+      for (let offset = 0; offset < uniquePages.length; offset += workerCount) {
+        throwIfAborted(signal);
+        const batch = uniquePages.slice(offset, offset + workerCount);
+        const renderResults = await Promise.allSettled(
+          batch.map((pageNumber) => renderPage(
+            pageNumber,
+            options.scaleForPage(pageNumber),
+            options.rectangleRatioForPage?.(pageNumber)
+          ))
+        );
+        const rendered = renderResults
+          .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof renderPage>>> => result.status === 'fulfilled')
+          .map((result) => result.value);
+        const renderFailure = renderResults.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
+        if (renderFailure) {
+          for (const item of rendered) {
+            item.canvas.width = 0;
+            item.canvas.height = 0;
+            if (typeof item.page.cleanup === 'function') item.page.cleanup();
+          }
+          throw renderFailure.reason;
+        }
+
+        try {
+          const recognitionResults = await Promise.allSettled(
+            rendered.map(async (item) => {
+              const result = await scheduler.addJob(
+                'recognize',
+                item.canvas,
+                item.rectangle ? { rectangle: item.rectangle } : undefined
+              );
+              let rawText = result.data.text || '';
+
+              // Conservative fallback: re-read the whole page only when the
+              // upper-page pass contains a likely physical chapter heading.
+              if (
+                options.confirmHeadingCandidates &&
+                item.rectangle &&
+                isUnitCutterOcrHeadingCandidate(rawText)
+              ) {
+                const confirmation = await scheduler.addJob('recognize', item.canvas);
+                rawText = confirmation.data.text || rawText;
+              }
+
+              return { pageNumber: item.pageNumber, rawText };
+            })
+          );
+          const recognitionFailure = recognitionResults.find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined;
+          if (recognitionFailure) throw recognitionFailure.reason;
+
+          for (const result of recognitionResults as PromiseFulfilledResult<{ pageNumber: number; rawText: string }>[]) {
+            const pageNumber = result.value.pageNumber;
+            const rawText = result.value.rawText;
+            const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+            pages[pageNumber - 1] = {
+              pageNumber,
+              rawText,
+              lines,
+              hasSubstantialText: rawText.trim().length > 20,
+            };
+            scannedPages.add(pageNumber);
+            onProgress?.(
+              scannedPages.size,
+              progressTotal,
+              'OCR engine: ' + options.statusForPage(pageNumber) +
+                ' — physical page ' + pageNumber + ' of ' + totalPages
+            );
+          }
+        } finally {
+          for (const item of rendered) {
+            item.canvas.width = 0;
+            item.canvas.height = 0;
+            if (typeof item.page.cleanup === 'function') item.page.cleanup();
+          }
+        }
+
+        if (scannedPages.size % 20 === 0 && typeof doc.cleanup === 'function') {
+          try { doc.cleanup(); } catch { /* best-effort PDF.js cache release */ }
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    }
+
+    // Read the opening pages first: this captures multi-page contents tables
+    // and the first physical chapter, without OCRing the full textbook body.
+    const discoveryPageCount = Math.min(UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, totalPages);
+    progressTotal = discoveryPageCount;
+    await processPageNumbers(
+      Array.from({ length: discoveryPageCount }, (_, index) => index + 1),
+      {
+        scaleForPage: () => UNIT_CUTTER_TOC_DISCOVERY_SCALE,
+        statusForPage: () => 'reading contents and first chapter',
+      }
+    );
+
+    const plan = createUnitCutterTocOcrPlan(pages.slice(0, discoveryPageCount), totalPages);
+    if (plan) {
+      const pendingCandidatePages = plan.candidatePages.filter((pageNumber) => !scannedPages.has(pageNumber));
+      progressTotal = scannedPages.size + pendingCandidatePages.length;
+      onProgress?.(
+        scannedPages.size,
+        progressTotal,
+        'OCR engine: contents found; confirming ' + plan.candidates.length +
+          ' physical unit-opening pages instead of OCRing every page...'
+      );
+      await processPageNumbers(pendingCandidatePages, {
+        scaleForPage: () => UNIT_CUTTER_TOC_CONFIRMATION_SCALE,
+        statusForPage: () => 'confirming contents-listed unit openings',
+      });
+
+      let confirmedCandidates = 0;
+      let explicitOffsetMatches = 0;
+      for (const candidate of plan.candidates) {
+        const page = pages[candidate.physicalPage - 1];
+        if (confirmUnitCutterTocPhysicalHeading(page, candidate)) {
+          confirmedCandidates++;
+          if (!candidate.pageNumberInferred) explicitOffsetMatches++;
+        }
       }
 
-      // Large scans such as the 237-page textbook should not retain PDF.js
-      // page caches indefinitely or starve the browser's paint/input queue.
-      if (pageNumber % 20 === 0 && typeof doc.cleanup === 'function') {
-        try { doc.cleanup(); } catch { /* best-effort PDF.js cache release */ }
+      // Do not trust an offset from the TOC alone. Every proposed parent-unit
+      // boundary must have physical-page evidence, and two explicit (non-
+      // inferred) entries must independently corroborate the same offset.
+      if (
+        confirmedCandidates === plan.candidates.length &&
+        explicitOffsetMatches >= 2
+      ) {
+        onProgress?.(
+          progressTotal,
+          progressTotal,
+          'Contents-guided OCR complete: ' + scannedPages.size + ' of ' + totalPages +
+            ' physical pages OCR-scanned; all ' + confirmedCandidates +
+            ' unit-opening pages physically confirmed.'
+        );
+        return pages;
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      onProgress?.(
+        scannedPages.size,
+        totalPages,
+        'OCR engine: contents offset was not fully corroborated; safely falling back to full-document scanning...'
+      );
+    } else {
+      onProgress?.(
+        scannedPages.size,
+        totalPages,
+        'OCR engine: no reliable contents plan; scanning every physical page for headings...'
+      );
     }
+
+    // Safe fallback for PDFs without a reliable contents page. Re-run the
+    // opening 40 pages at the original resolution; scan the remaining pages
+    // with the existing upper-region-first + full-page-heading confirmation.
+    progressTotal = totalPages;
+    await processPageNumbers(
+      Array.from({ length: Math.min(UNIT_CUTTER_OCR_FULL_PAGE_COUNT, totalPages) }, (_, index) => index + 1),
+      {
+        scaleForPage: () => 2.0,
+        statusForPage: () => 'rechecking front matter and contents at full resolution',
+        force: true,
+      }
+    );
+
+    const remainingPages = Array.from({ length: totalPages }, (_, index) => index + 1)
+      .filter((pageNumber) => !scannedPages.has(pageNumber));
+    await processPageNumbers(remainingPages, {
+      scaleForPage: (pageNumber) =>
+        pageNumber <= UNIT_CUTTER_OCR_FULL_PAGE_COUNT ? 2.0 : UNIT_CUTTER_OCR_BODY_SCALE,
+      rectangleRatioForPage: (pageNumber) =>
+        pageNumber <= UNIT_CUTTER_OCR_FULL_PAGE_COUNT ? undefined : UNIT_CUTTER_OCR_UPPER_REGION_RATIO,
+      statusForPage: () => 'scanning remaining textbook headings',
+      confirmHeadingCandidates: true,
+    });
+
+    onProgress?.(
+      totalPages,
+      totalPages,
+      'OCR engine: full-document recognition complete.'
+    );
     return pages;
   } catch (error: any) {
     if (error?.name === 'AbortError') throw error;
-    throw new Error(`PDF OCR failed: ${error?.message || String(error)}`);
+    throw new Error('PDF OCR failed: ' + (error?.message || String(error)));
   } finally {
-    if (worker) {
-      try { await worker.terminate(); } catch { /* best-effort worker cleanup */ }
+    if (schedulerOwnsWorkers && scheduler) {
+      try { await scheduler.terminate(); } catch { /* best-effort OCR worker pool cleanup */ }
+    } else {
+      await Promise.all(workers.map(async (worker) => {
+        try { await worker.terminate(); } catch { /* best-effort OCR worker cleanup */ }
+      }));
     }
     if (doc) {
-      try { await doc.destroy(); } catch { /* best-effort document cleanup */ }
+      try { await doc.destroy(); } catch { /* best-effort PDF.js cleanup */ }
     }
     try { await loadingTask.destroy(); } catch { /* best-effort loading-task cleanup */ }
   }
 }
+
