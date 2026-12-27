@@ -69,7 +69,7 @@ const searchableOcrEnd = ocrEngineSource.indexOf('/**\n * Page-text-only OCR', s
 const searchableOcrSource = ocrEngineSource.slice(searchableOcrStart, searchableOcrEnd);
 assert.ok(
   searchableOcrSource.includes('createMonotonicOcrProgressReporter') &&
-    !/onProgress\\?\\.\\((?:8|12|14|pagePct|85|95|100),/.test(searchableOcrSource),
+    !/onProgress\?\.\((?:8|12|14|pagePct|85|95|100),/.test(searchableOcrSource),
   'Searchable-PDF OCR must report startup, engine, page, and finalization progress through one monotonic reporter'
 );
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
