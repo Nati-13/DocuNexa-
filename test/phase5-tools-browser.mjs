@@ -635,7 +635,9 @@ try {
 
     const response = await page.goto(baseUrl + '/tools/pdf-unit-cutter', { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, 'PDF Unit Cutter route must open');
-    const fileInput = page.locator('input[type="file"]').first();
+    // The project-import JSON input precedes the PDF upload input on this page.
+    // Select the PDF input by its accept contract rather than taking the first file input.
+    const fileInput = page.locator('input[type="file"][accept=".pdf,application/pdf"]');
     await fileInput.waitFor({ state: 'attached', timeout: 10000 });
 
     const pageSpecs = [
@@ -683,7 +685,16 @@ try {
       mimeType: 'application/pdf',
       buffer: scannedPdfBytes,
     });
-    await page.getByText(/Loaded in/).waitFor({ state: 'visible', timeout: 30000 });
+    try {
+      await page.getByText(/Loaded in/).waitFor({ state: 'visible', timeout: 30000 });
+    } catch (cause) {
+      throw new Error(
+        'PDF Unit Cutter did not finish loading the generated scan. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
+        '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
+        '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
+        '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
+      );
+    }
     await page.getByRole('button', { name: 'Analyze & Detect Units' }).click();
 
     try {
