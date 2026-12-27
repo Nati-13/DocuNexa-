@@ -367,10 +367,22 @@ function extractUnnumberedUnitTocEntries(
     if (!tocPages.has(page.pageNumber)) continue;
     for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex += 1) {
       const line = page.lines[lineIndex].normalize('NFKC').trim();
-      const match = line.match(/^(.+?)\s+([0-9]{1,4})\s*$/);
-      if (!match) continue;
-      const title = match[1].replace(/[.\s_…]+$/g, '').trim();
-      const printedPage = Number(match[2]);
+      const sameLineMatch = line.match(/^(.+?)\s+([0-9]{1,4})\s*$/);
+      const splitLinePage = !sameLineMatch
+        ? page.lines[lineIndex + 1]?.normalize('NFKC').trim().match(/^([0-9]{1,4})$/)
+        : null;
+      if (!sameLineMatch && !splitLinePage) continue;
+
+      // PDF.js may reconstruct a TOC title and its right-aligned printed page
+      // number as separate text lines. Support both forms without guessing:
+      // the following numbered A-F rows must still corroborate a unit number.
+      const rawTitle = sameLineMatch ? sameLineMatch[1] : line;
+      const title = rawTitle
+        .replace(/[.\s_…]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const printedPage = Number(sameLineMatch ? sameLineMatch[2] : splitLinePage?.[1]);
+      const childStartLine = sameLineMatch ? lineIndex + 1 : lineIndex + 2;
       if (
         title.length < 4 || title.length > 100 ||
         !Number.isInteger(printedPage) || printedPage < 1 ||
@@ -379,7 +391,7 @@ function extractUnnumberedUnitTocEntries(
       ) continue;
       const childSuffixes = new Set<string>();
       let unitNumber: number | null = null;
-      for (let look = lineIndex + 1; look < Math.min(page.lines.length, lineIndex + 15); look += 1) {
+      for (let look = childStartLine; look < Math.min(page.lines.length, childStartLine + 15); look += 1) {
         const childLine = page.lines[look].normalize('NFKC').trim();
         const lettered = childLine.match(/^([0-9]{1,2})([A-F])\b/i);
         const decimal = childLine.match(/^([0-9]{1,2})\.([0-9]{1,2})\b/);
