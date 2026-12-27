@@ -435,6 +435,12 @@ async function run() {
   assert.deepEqual(realParentEntries.map((entry) => entry.numberValue), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'Actual sparse OCR must recover all ten parent TOC rows across the three pages');
   assert.equal(realParentEntries[0].printedPage, undefined, 'Unit 1 printed page must remain unknown rather than being guessed');
   assert.deepEqual(realParentEntries.slice(1).map((entry) => entry.printedPage), [32, 60, 86, 106, 123, 141, 160, 180, 203], 'Recovered parent start pages must come from the correct parent row or first child subsection');
+  assert.deepEqual(realParentEntries.slice(1, 4).map((entry) => entry.pageNumberInferred), [true, true, true], 'Units 2–4 must infer their parent print page from the first child row, never the preceding unit last-page number');
+  assert.deepEqual(
+    realParentEntries.filter((entry) => [1, 2, 3, 4, 9].includes(entry.numberValue)).map((entry) => entry.title),
+    ['Unit 1 – Living in Urban Areas', 'Unit 2 – Study Skills', 'Unit 3 – Traffic Accident', 'Unit 4 – National Parks', 'Unit 9 – Fairness and Equity'],
+    'OCR dotted-leader artifacts must be removed without truncating real title characters'
+  );
   assert.ok(realParentEntries.every((entry) => !/(?:ccc{3,}|eoccccc|Porrererr|ceccecece)/i.test(entry.title)), 'Dotted-leader OCR artifacts must not remain in part titles');
 
   const realOpeningOcr: Array<[number, string]> = [
