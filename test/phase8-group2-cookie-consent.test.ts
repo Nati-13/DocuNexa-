@@ -788,7 +788,6 @@ async function runServerConsentSecurityTests() {
     });
     const saveEnabledRes = await consentPOST(saveEnabledReq);
     assert.equal(saveEnabledRes.status, 200);
-    const saveEnabledJson: any = await saveEnabledRes.json();
     const oldAnalyticsToken = getConsentTokenFromHttpOnlyCookie(saveEnabledRes);
 
     // Confirm old token works before replacement
@@ -979,8 +978,6 @@ async function runServerConsentSecurityTests() {
     const [resA, resB] = await Promise.all([consentPOST(reqAccept), consentPOST(reqReject)]);
     assert.equal(resA.status, 200);
     assert.equal(resB.status, 200);
-    const jsonA: any = await resA.json();
-    const jsonB: any = await resB.json();
 
     const tokenA = getConsentTokenFromHttpOnlyCookie(resA);
     const tokenB = getConsentTokenFromHttpOnlyCookie(resB);
@@ -1045,7 +1042,6 @@ async function runServerConsentSecurityTests() {
       })
     );
     assert.equal(newerRes.status, 200);
-    const newerJson: any = await newerRes.json();
     const newerToken = getConsentTokenFromHttpOnlyCookie(newerRes);
 
     // Delayed older preference (analytics: true) arrives afterwards with same stale baseToken
