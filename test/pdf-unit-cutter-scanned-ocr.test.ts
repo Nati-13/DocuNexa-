@@ -23,6 +23,15 @@ assert.equal(formatElapsedDuration(3_661_000), '1h 1m 1s', 'Very long operations
 assert.equal(formatElapsedDuration(-500), '0.0s', 'Negative timer values must be clamped to zero');
 assert.equal(formatElapsedDuration(Number.NaN), '0.0s', 'Invalid timer values must safely render as zero');
 
+
+// 0. Auto Detect must hand scanned PDFs to OCR on the first action.
+// This source-level integration contract protects the UI orchestration so the
+// text-only detector cannot run first and publish a false 1-part fallback.
+const unitCutterPageSource = readFileSync(
+  resolve(process.cwd(), 'src/app/tools/pdf-unit-cutter/page.tsx'),
+  'utf8'
+);
+
 const uploadHandlerStart = unitCutterPageSource.indexOf('const handleFileSelect = async (file: File) =>');
 const uploadHandlerEnd = unitCutterPageSource.indexOf('// Load interactive demo sample', uploadHandlerStart);
 const uploadHandlerSource = unitCutterPageSource.slice(uploadHandlerStart, uploadHandlerEnd);
@@ -59,15 +68,6 @@ assert.ok(
     unitCutterPageSource.includes('OCR and unit detection completed in') &&
     unitCutterPageSource.includes('OCR cancelled after'),
   'The OCR UI must show live elapsed time and a final duration result'
-);
-
-
-// 0. Auto Detect must hand scanned PDFs to OCR on the first action.
-// This source-level integration contract protects the UI orchestration so the
-// text-only detector cannot run first and publish a false 1-part fallback.
-const unitCutterPageSource = readFileSync(
-  resolve(process.cwd(), 'src/app/tools/pdf-unit-cutter/page.tsx'),
-  'utf8'
 );
 const scannedHandoff = unitCutterPageSource.indexOf(
   'if (isScanned || avgCharsPerPage < 20)'
