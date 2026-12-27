@@ -1198,8 +1198,14 @@ export default function PdfUnitCutterPage() {
                     <span className="text-muted text-xs sm:text-sm">
                       {isCancellingAnalysis
                         ? 'Stopping...'
-                        : analysisProgress.stage === 'ocr' && analysisProgress.current === 0
+                        : analysisProgress.stage === 'ocr' && analysisProgress.current === 0 &&
+                          !analysisProgress.status?.startsWith('Recognizing page') &&
+                          !/recognizing text/i.test(analysisProgress.status || '')
                         ? 'Preparing OCR model...'
+                        : analysisProgress.stage === 'ocr' && analysisProgress.current >= analysisProgress.total
+                        ? `Completed ${analysisProgress.total} of ${analysisProgress.total} pages`
+                        : analysisProgress.stage === 'ocr'
+                        ? `Page ${Math.min(analysisProgress.total, Math.max(1, Math.ceil(analysisProgress.current)))} of ${analysisProgress.total}`
                         : `Page ${analysisProgress.current} of ${analysisProgress.total}`}
                     </span>
                     <button
