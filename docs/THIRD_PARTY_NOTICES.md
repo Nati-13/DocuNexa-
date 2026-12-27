@@ -50,7 +50,7 @@ License identifiers and versions below reflect the runtime dependencies declared
 | :--- | :--- | :--- | :--- |
 | `public/standard_fonts/Foxit*.pfb`, `Foxit*.afm` | `BSD-3-Clause` | `Copyright 2014 PDFium Authors` (`public/standard_fonts/LICENSE_FOXIT`) | Verified on disk |
 | `public/standard_fonts/Liberation*.ttf` | `SIL OFL 1.1` | `Copyright (c) 2010 Google Corporation` (Arimo/Tinos/Cousine) & `Copyright (c) 2012 Red Hat, Inc.` (`public/standard_fonts/LICENSE_LIBERATION`) | Verified on disk |
-| `public/fonts/NotoSansEthiopic-Regular.ttf` | `SIL OFL 1.1` | `Copyright 2022 The Noto Project Authors` (`https://github.com/notofonts/ethiopic`, `https://scripts.sil.org/OFL`) | Verified in TTF `name` table |
+| `public/fonts/NotoSansEthiopic-Regular.ttf.b64` | `SIL OFL 1.1` | `Copyright 2022 The Noto Project Authors` (`https://github.com/notofonts/ethiopic`, `https://scripts.sil.org/OFL`) | Verified in TTF `name` table |
 | `Fraunces` & `Public Sans` (via `next/font/google` in `src/app/layout.tsx`) | `SIL OFL 1.1` (Google Fonts) | Loaded at build/runtime via `next/font/google` (`fonts.googleapis.com` / `fonts.gstatic.com`) | Verified in `src/app/layout.tsx` |
 
 ---
