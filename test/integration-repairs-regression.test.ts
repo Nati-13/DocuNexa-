@@ -47,9 +47,9 @@ async function run() {
     'ocrPdf must preserve Ethiopic Unicode range in searchable text layer',
   );
 
-  const fontPath = path.join(ROOT, 'public/fonts/NotoSansEthiopic-Regular.ttf');
+  const fontPath = path.join(ROOT, 'public/fonts/NotoSansEthiopic-Regular.ttf.b64');
   assert.ok(fs.existsSync(fontPath), 'NotoSansEthiopic-Regular.ttf must exist in public/fonts');
-  const fontBytes = fs.readFileSync(fontPath);
+  const fontBytes = Buffer.from(fs.readFileSync(fontPath, 'utf8').trim(), 'base64');
   const fontkit = (await import('@pdf-lib/fontkit')).default;
   const ethDoc = await PDFDocument.create();
   ethDoc.registerFontkit(fontkit as never);
