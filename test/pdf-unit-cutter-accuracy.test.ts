@@ -227,6 +227,151 @@ async function run() {
   assert.equal(grade9Result.isUncertain, false, 'Nine independent printed-page matches must validate the +13 offset');
   assert.deepEqual(grade9Result.frontMatterRange, { start: 1, end: 13 });
 
+  console.log('6. Replaying OCR lines captured from the real Grade 9 PDF, including the lost Unit 1 page number...');
+  const realGrade9Pages: PageTextData[] = Array.from({ length: 237 }, (_, index) =>
+    makePage(index + 1, [`Scanned textbook page ${index + 1}`])
+  );
+  realGrade9Pages[8] = makePage(9, [
+    'Contents',
+    '1. Living in Urban Areas',
+    'eocccccccccccccccccs',
+    '1.1 Listening Skills',
+    'ee ecccccccccccccccccccees',
+    '1.2 Reading Skills',
+    'eecccccccccccccccccccees',
+    '1.3 Vocabulary Development.',
+    '1.4 Grammar',
+    'ce ececccccccccccecceccecceccecceccecceceeccecceccees',
+    '11',
+    '1.5 Speaking Skills',
+    'eee ccccccccccccccccccccecceccecceccees',
+    '26',
+    '1.6 Writing Skills.',
+    '30',
+    '32',
+    '2. Study Skills ....',
+    '2.1 Listening Skills',
+    '33',
+    '2.2 Reading Skills',
+    '34',
+    '2.3 Vocabulary Development',
+    '39',
+    '2.4 Grammar',
+    '41',
+    '2.5 Speaking Skills',
+    '53',
+    '2.6 Writing Skills',
+    '57',
+    '3. Traffic Accident',
+    '60',
+    '3.1 Listening Skills',
+    '61',
+    '3.2 Reading Skills',
+    '63',
+    '3.3 Vocabulary Development',
+    '66',
+    '3.4 Grammar',
+    '67',
+    '3.5 Speaking Skills',
+    '80',
+    '3.6 Writing Skills',
+    '82',
+    '4. National Parks',
+    '86',
+    '4.1 Listening Skills',
+    '87',
+    '4.2 Reading Skills',
+    '88',
+    '4.3 Vocabulary Development',
+    '95',
+    '4.4 Grammar',
+    '97',
+    '4.5 Speaking Skills',
+    '102',
+    '4.6 Writing Skills',
+    '103',
+  ]);
+  realGrade9Pages[9] = makePage(10, [
+    '5. Horticulture ..................ceccececeeee 106',
+    '5.1 Listening skills', '107',
+    '5.2 Reading Skills', '109',
+    '5.3. Vocabulary Development', '112',
+    '5.4 Grammar', '113',
+    '5.5 Speaking Skills', '118',
+    '5.6 Writing Skills', '121',
+    '6.',
+    'Poverty in Ethiopia... ................ 123',
+    '6.1', 'Listening skills..', '-124',
+    '6.2', 'Reading Skills', '126',
+    '6.3', 'Vocabulary Development', '129',
+    '6.4', 'Grammar', '132',
+    '6.5', 'Speaking Skills', '137',
+    '6.6', 'Writing Skills', '139',
+    '7. Communitity Services .............. 141',
+    '7.1 Listening skills: Community Services ........ 142',
+    '7.2 Reading Skills', '144',
+    '7.3 Vocabulary Development', '146',
+    '7.4 Grammar', '148',
+    '7.5 Speaking Skills', '155',
+    '7.6 Writing Skills', '156',
+    '8. Communicable Diseases ........... 160',
+    '8.1 Listening Skills', '161',
+    '8.2 Reading Skills', '162',
+    '8.3 Vocabulary Development', '166',
+    '8.4 Grammar', '168',
+    '8.5 Speaking Skills', '176',
+    '8.6 Writing Skills', '179',
+  ]);
+  realGrade9Pages[10] = makePage(11, [
+    '9. Fairness and Equity ................. 180',
+    '9.1 Listening Skills', '181',
+    '9.2 Reading Skills', '183',
+    '9.3 Vocabulary Development', '189',
+    '9.4 Grammar', '190',
+    '9.5 Speaking Skills', '197',
+    '9.6 Writing Skills', '200',
+    '10.',
+    'The Internet .. .......................... 203',
+    '10.1 Listening Skills', '204',
+    '10.2 Reading Skills', '205',
+    '10.3 Vocabulary Development', '210',
+    '10.4 Grammar', '212',
+    '10.5 Speaking Activity', '217',
+    '10.6 Writing Activity', '219',
+  ]);
+  const realOpeningOcr: Array<[number, string]> = [
+    [14, 'L, Living in Urban Areas'],
+    [45, '), Study Skills'],
+    [73, '4, Traffic Accident'],
+    [99, '4 National Parks'],
+    [119, 'o) Horticulture'],
+    [136, '6 Poverty in Ethiopia'],
+    [154, '/, Communitity Services'],
+    [173, '5 Communicable Diseases'],
+    [193, '9 Faimmess and Equity'],
+    [216, '() The Internet'],
+  ];
+  for (const [physicalPage, recognizedTitle] of realOpeningOcr) {
+    realGrade9Pages[physicalPage - 1] = makePage(physicalPage, [
+      recognizedTitle,
+      'Learning Outcomes',
+      'At the end of this unit, learners are expected to:',
+    ]);
+  }
+  const realParentEntries = extractTocEntries(realGrade9Pages).filter((entry) => entry.level === 1);
+  const recoveredUnitOne = realParentEntries.find((entry) => entry.numberValue === 1);
+  assert.ok(recoveredUnitOne, 'OCR must preserve Unit 1 from its parent title and child rows when its printed page number is missing');
+  assert.equal(recoveredUnitOne.printedPage, undefined, 'A missing printed page number must remain unknown');
+  assert.equal(recoveredUnitOne.pageNumberInferred, true, 'Title-only TOC evidence must be marked inferred');
+  const realGrade9Result = detectDocumentUnits(realGrade9Pages, 237, 'grade-9-english-real-ocr.pdf');
+  assert.deepEqual(
+    realGrade9Result.parts.map((part) => [part.startPage, part.endPage]),
+    [[14, 44], [45, 72], [73, 98], [99, 118], [119, 135], [136, 153], [154, 172], [173, 192], [193, 215], [216, 237]],
+    'OCR captured from the real Grade 9 pages must recover all physical unit boundaries despite the missing Unit 1 TOC page number'
+  );
+  assert.equal(realGrade9Result.isUncertain, false, 'Nine explicit TOC offsets must corroborate the +13 offset independently of inferred Unit 1');
+  assert.deepEqual(realGrade9Result.frontMatterRange, { start: 1, end: 13 });
+
   console.log('✅ All PDF Unit Cutter accuracy tests passed!');
 }
 
