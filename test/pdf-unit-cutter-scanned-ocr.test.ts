@@ -240,8 +240,8 @@ assert.equal(
 );
 const cspSource = readFileSync(resolve(process.cwd(), 'src/lib/security/csp.ts'), 'utf8');
 assert.ok(
-  pageOnlyOcrSource.includes('awaitOcrWorkerStartup(workerStartup, signal)'),
-  'Page-only OCR must bound model startup and make cancellation effective while traineddata loads'
+  /awaitOcrWorkerStartup\([\s\S]*?signal\s*\)/.test(pageOnlyOcrSource),
+  'The parallel worker pool must bound model startup and make cancellation effective while traineddata loads'
 );
 assert.ok(
   !pageOnlyOcrSource.includes('tessdata.projectnaptha.com') &&
