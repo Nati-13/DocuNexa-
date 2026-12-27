@@ -262,14 +262,18 @@ export async function performPdfOcr(
   options?: OcrOptions
 ): Promise<OcrResult> {
   const signal = options?.signal;
+  const reportProgress = createMonotonicOcrProgressReporter(
+    (current, _total, status) => onProgress?.(Math.round(current), status),
+    100
+  );
   throwIfAborted(signal);
-  onProgress?.(5, 'Analyzing input document stream...');
+  reportProgress(5, 'Analyzing input document stream...');
 
   const preparedInput = await prepareOcrPdfInput(inputBuffer, baseName);
   throwIfAborted(signal);
   const pdfBuffer = preparedInput.pdfBuffer;
   if (preparedInput.inputWasImage) {
-    onProgress?.(8, 'Image verified and prepared as a one-page PDF for OCR...');
+    reportProgress(8, 'Image verified and prepared as a one-page PDF for OCR...');
   }
 
   const pdfjs = await getPdfJs();
@@ -324,7 +328,7 @@ export async function performPdfOcr(
 
   // Lazy-load Tesseract.js in a Web Worker. Release the PDF.js document if
   // the worker or its first-use language data cannot be initialized.
-  onProgress?.(12, `Initializing OCR WebAssembly engine (${langLabel})...`);
+  reportProgress(12, `Initializing OCR WebAssembly engine (${langLabel})...`);
   let worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>;
   try {
     throwIfAborted(signal);
@@ -351,7 +355,7 @@ export async function performPdfOcr(
           ? Math.max(0, Math.min(1, Number(message.progress)))
           : null;
         const percent = fraction === null ? '' : ` (${Math.round(fraction * 100)}%)`;
-        onProgress?.(14, `OCR engine: ${status}${percent}`);
+        reportProgress(14, `OCR engine: ${status}${percent}`);
       },
       errorHandler: (error: unknown) => {
         console.error('Tesseract OCR worker error:', error);
@@ -387,7 +391,7 @@ export async function performPdfOcr(
     for (let p = 1; p <= totalPages; p++) {
       throwIfAborted(signal);
       const pagePct = Math.round(15 + (p / totalPages) * 75);
-      onProgress?.(pagePct, `Running OCR on page ${p} of ${totalPages}...`);
+      reportProgress(pagePct, `Running OCR on page ${p} of ${totalPages}...`);
 
       const pdfPage = await doc.getPage(p);
       let canvas: HTMLCanvasElement | null = null;
@@ -546,11 +550,11 @@ export async function performPdfOcr(
     };
   }
 
-  onProgress?.(85, 'Finalizing searchable PDF document and transcript...');
+  reportProgress(85, 'Finalizing searchable PDF document and transcript...');
   const outputBytes = await searchablePdfDoc.save();
 
   // Independent verification of the injected searchable text layer
-  onProgress?.(95, 'Verifying generated OCR output text layer...');
+  reportProgress(95, 'Verifying generated OCR output text layer...');
   let verifiedSearchable = false;
   let verifiedTextCount = 0;
   let verifiedEthiopicCharacterCount = 0;
@@ -578,7 +582,7 @@ export async function performPdfOcr(
     try { await verifyTask.destroy(); } catch { /* best-effort verification cleanup */ }
   }
 
-  onProgress?.(100, 'Searchable PDF and UTF-8 transcript generated!');
+  reportProgress(100, 'Searchable PDF and UTF-8 transcript generated!');
 
   return {
     filename: `${baseName} - (Searchable OCR).pdf`,
