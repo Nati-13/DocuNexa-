@@ -1391,10 +1391,12 @@ try {
     assert.equal(canonical, 'https://docunexa.pro.et/faq');
     const description = await faqPage.locator('meta[name="description"]').getAttribute('content');
     assert.ok(description && description.length >= 80 && description.length <= 155);
-    const structuredDataText = await faqPage.locator('script[type="application/ld+json"]').first().textContent();
-    assert.ok(structuredDataText, 'FAQPage JSON-LD must be server-rendered');
-    const structuredData = JSON.parse(structuredDataText);
-    assert.equal(structuredData['@type'], 'FAQPage');
+    const structuredDataTexts = await faqPage.locator('script[type="application/ld+json"]').evaluateAll(
+      (elements) => elements.map((element) => element.textContent || ''),
+    );
+    const structuredDataEntries = structuredDataTexts.filter(Boolean).map((value) => JSON.parse(value));
+    const structuredData = structuredDataEntries.find((entry) => entry['@type'] === 'FAQPage');
+    assert.ok(structuredData, 'FAQPage JSON-LD must be present alongside the site-wide schemas');
     assert.equal(structuredData.mainEntity.length, expectedQuestions.length);
     assert.deepEqual(
       structuredData.mainEntity.map((item) => item.name),
