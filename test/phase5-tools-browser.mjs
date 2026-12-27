@@ -1350,6 +1350,99 @@ try {
     console.log('SKIP: AI Humanizer daily quota browser test requires a dedicated Pro/Admin storage state.');
   }
 
+  // SEO/AEO FAQ page acceptance: server-rendered content, metadata, structured data,
+  // navigation, keyboard focus, print presentation, and narrow-screen overflow.
+  {
+    const faqContext = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      reducedMotion: 'reduce',
+    });
+    const faqPage = await faqContext.newPage();
+    const faqResponse = await faqPage.goto(baseUrl + '/faq', { waitUntil: 'domcontentloaded' });
+    assert.equal(faqResponse?.status(), 200, 'FAQ page should load successfully');
+    assert.equal(await faqPage.title(), 'Frequently Asked Questions | DocuNexa');
+    const faqMain = faqPage.locator('main');
+    await faqMain.waitFor({ state: 'visible' });
+    assert.equal(await faqMain.locator('h1').count(), 1);
+    assert.equal(
+      await faqMain.locator('h1').innerText(),
+      'Frequently Asked Questions',
+      'FAQ page should expose one descriptive main heading',
+    );
+
+    const expectedQuestions = [
+      'Are my files processed locally in the browser?',
+      'How is PDF Unit Cutter different from Split PDF?',
+      'Is DocuNexa free to use?',
+      'Does PDF-to-PowerPoint create editable text slides?',
+      'What are the limits on OCR PDF?',
+    ];
+    const questionHeadings = faqMain.locator('section h2');
+    assert.equal(await questionHeadings.count(), expectedQuestions.length);
+    for (let index = 0; index < expectedQuestions.length; index += 1) {
+      assert.equal(await questionHeadings.nth(index).innerText(), expectedQuestions[index]);
+      assert.ok(
+        (await questionHeadings.nth(index).locator('xpath=..').locator('p').innerText()).length > 40,
+        'Each FAQ should have a substantive answer',
+      );
+    }
+
+    const canonical = await faqPage.locator('link[rel="canonical"]').getAttribute('href');
+    assert.equal(canonical, 'https://docunexa.pro.et/faq');
+    const description = await faqPage.locator('meta[name="description"]').getAttribute('content');
+    assert.ok(description && description.length >= 80 && description.length <= 155);
+    const structuredDataText = await faqPage.locator('script[type="application/ld+json"]').first().textContent();
+    assert.ok(structuredDataText, 'FAQPage JSON-LD must be server-rendered');
+    const structuredData = JSON.parse(structuredDataText);
+    assert.equal(structuredData['@type'], 'FAQPage');
+    assert.equal(structuredData.mainEntity.length, expectedQuestions.length);
+    assert.deepEqual(
+      structuredData.mainEntity.map((item) => item.name),
+      expectedQuestions,
+      'FAQ structured data must match the visible FAQ questions in order',
+    );
+
+    for (const [href, label] of [['/tools', 'Browse All Tools'], ['/guides', 'Read Guides'], ['/pricing', 'View Pricing']]) {
+      const link = faqMain.getByRole('link', { name: label });
+      assert.equal(await link.getAttribute('href'), href);
+      await link.focus();
+      assert.equal(
+        await faqPage.evaluate(() => (document.activeElement instanceof HTMLAnchorElement) ? document.activeElement.getAttribute('href') : null),
+        href,
+        label + ' must be keyboard-focusable',
+      );
+    }
+
+    await faqPage.emulateMedia({ media: 'print' });
+    assert.ok(await faqMain.locator('h1').isVisible(), 'FAQ heading should remain visible in print media');
+    assert.equal(await faqMain.locator('section h2').count(), expectedQuestions.length);
+    await faqContext.close();
+
+    const faqMobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: 'reduce',
+    });
+    const faqMobilePage = await faqMobileContext.newPage();
+    const mobileFaqResponse = await faqMobilePage.goto(baseUrl + '/faq', { waitUntil: 'domcontentloaded' });
+    assert.equal(mobileFaqResponse?.status(), 200);
+    const mobileDimensions = await faqMobilePage.evaluate(() => ({
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      mainWidth: document.querySelector('main')?.scrollWidth || 0,
+      mainClientWidth: document.querySelector('main')?.clientWidth || 0,
+    }));
+    assert.ok(
+      mobileDimensions.documentWidth <= mobileDimensions.viewportWidth + 1,
+      'FAQ page must not overflow horizontally at a 390px viewport: ' + JSON.stringify(mobileDimensions),
+    );
+    assert.ok(
+      mobileDimensions.mainWidth <= mobileDimensions.mainClientWidth + 1,
+      'FAQ content must not overflow its main column on mobile: ' + JSON.stringify(mobileDimensions),
+    );
+    assert.equal(await faqMobilePage.locator('main section h2').count(), expectedQuestions.length);
+    await faqMobileContext.close();
+  }
+
   console.log('PASS: 43-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
   if (hasProBrowserSession) {
     console.log('PASS: Authenticated Pro/Admin browser workflows ran with the supplied dedicated storage state.');
