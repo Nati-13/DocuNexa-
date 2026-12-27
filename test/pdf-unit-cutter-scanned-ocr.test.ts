@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import {
   SUPPORTED_LANGUAGES,
@@ -79,6 +79,41 @@ assert.ok(
     pageOnlyOcrSource.includes('completedPages + pageFraction') &&
     pageOnlyOcrSource.includes('reportProgress(completedPages,'),
   'Page-only OCR must combine Tesseract status events with completed-page progress without allowing regressions'
+);
+
+assert.ok(
+  pageOnlyOcrSource.includes('getUnitCutterOcrRectangle(pageNumber, canvas.width, canvas.height)') &&
+    pageOnlyOcrSource.includes('isUnitCutterOcrHeadingCandidate(rawText)') &&
+    pageOnlyOcrSource.includes('rectangle ? { rectangle } : undefined'),
+  'Unit Cutter must OCR a reduced body-page region first and expand likely chapter openings to full-page OCR'
+);
+assert.equal(UNIT_CUTTER_OCR_FULL_PAGE_COUNT, 40, 'The first 40 pages must retain full-page OCR for front matter and contents');
+assert.equal(UNIT_CUTTER_OCR_UPPER_REGION_RATIO, 0.65, 'Body-page first pass must limit recognition to the upper 65%');
+assert.equal(UNIT_CUTTER_OCR_BODY_SCALE, 1.6, 'Body-page OCR must use the lighter 1.6x render scale');
+assert.equal(
+  getUnitCutterOcrRectangle(40, 1000, 2000),
+  undefined,
+  'Contents pages must retain full-page OCR'
+);
+assert.deepEqual(
+  getUnitCutterOcrRectangle(41, 1000, 2000),
+  { left: 0, top: 0, width: 1000, height: 1300 },
+  'Body pages must start with only the upper 65% recognition region'
+);
+assert.equal(
+  isUnitCutterOcrHeadingCandidate('Unit 3: Fractions and Decimals'),
+  true,
+  'A likely chapter opening in the upper region must trigger full-page confirmation'
+);
+assert.equal(
+  isUnitCutterOcrHeadingCandidate('This lesson refers to Unit 3 in the next exercise.'),
+  false,
+  'A normal sentence mentioning a unit must not trigger an unnecessary full-page confirmation'
+);
+assert.equal(
+  isUnitCutterOcrHeadingCandidate('1. Population Growth'),
+  true,
+  'Numbered physical chapter headings must trigger full-page confirmation'
 );
 const cspSource = readFileSync(resolve(process.cwd(), 'src/lib/security/csp.ts'), 'utf8');
 assert.ok(
