@@ -24,3 +24,23 @@
 ## 3. Validation boundary
 
 The OCR-shaped Grade 9 fixture is based on the supplied 237-page scanned textbook's contents-page layout and selected OCR-style unit-opening text. It validates parser and boundary-calibration behavior against known physical ranges. It is not a full browser/Tesseract run over every page. Actual worker/model downloads, live recognition quality on the whole 78.72 MB scan, interactive retry/cancellation, mobile behavior, and end-to-end Preview acceptance still require browser verification before release.
+
+
+---
+
+## 4. OCR workload optimization follow-up — 2026-12-27
+
+**PDF Unit Cutter version:** `2.01.12`
+
+The page-only Unit Cutter OCR path has been changed to avoid full-page recognition work on every page:
+
+- Physical pages 1–40 retain full-page OCR at the existing 2.0x render scale. This protects front matter and multi-page contents tables.
+- Physical pages 41 onward use a 1.6x render and first recognize only the upper 65% of the page.
+- If that upper region contains a likely chapter/unit-opening heading (including numbered, Chinese, Korean, and supported African-language heading forms), the same page is recognized again across its full area. This gives the detector lower-page corroboration on likely chapter starts while keeping ordinary body pages on the lighter first pass.
+- Searchable-PDF OCR remains full-page and retains its original 2.0x render path. The reduced scan strategy is confined to Unit Cutter heading detection.
+
+For the supplied 237-page example, the first-pass recognition pixel workload is approximately **48.5% lower** than full-page 2.0x recognition on every page, before adding full-page confirmation passes for candidate chapter-opening pages. This is a pixel-work estimate, not a measured wall-clock speedup.
+
+Focused regression assertions cover the region boundary, the upper-page crop dimensions, positive and negative heading-candidate detection, and retention of the monotonic progress behavior.
+
+**Validation limitation:** These source changes and assertions are committed, but the focused test, typecheck, lint, production build, and real browser run against the complete 237-page scan have not yet been executed. Runtime improvement and heading-detection accuracy must be confirmed on Preview before claiming the optimization is accepted. Production remains unchanged.
