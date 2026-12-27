@@ -456,8 +456,8 @@ async function run() {
       'At the end of this unit, learners are expected to:',
     ]);
   }
-  const realParentEntries = extractTocEntries(realGrade9Pages).filter((entry) => entry.level === 1);
-  const recoveredUnitOne = realParentEntries.find((entry) => entry.numberValue === 1);
+  const realParentEntriesAfterOpeningPages = extractTocEntries(realGrade9Pages).filter((entry) => entry.level === 1);
+  const recoveredUnitOne = realParentEntriesAfterOpeningPages.find((entry) => entry.numberValue === 1);
   assert.ok(recoveredUnitOne, 'OCR must preserve Unit 1 from its parent title and child rows when its printed page number is missing');
   assert.equal(recoveredUnitOne.printedPage, undefined, 'A missing printed page number must remain unknown');
   assert.equal(recoveredUnitOne.pageNumberInferred, true, 'Title-only TOC evidence must be marked inferred');
