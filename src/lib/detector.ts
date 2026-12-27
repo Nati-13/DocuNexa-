@@ -199,8 +199,9 @@ export interface TocEntry {
   numberValue: number;
   numberRaw: string;
   title: string;
-  printedPage: number;
-  /** True when inferred from a child section rather than printed explicitly. */
+  /** Printed page number from the TOC, omitted when OCR lost it. */
+  printedPage?: number;
+  /** True when inferred from a child section or omitted because OCR lost it. */
   pageNumberInferred?: boolean;
   matchedLine: string;
   sourcePageNumber: number;
@@ -1235,7 +1236,1270 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         if (/^[0-9٠-٩०-९\d]{1,4}$/.test(raw)) continue;
         if (/^[0-9]{1,3}\s*\.?\s*$/.test(raw)) continue;
         if (/^[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(raw)) continue;
-        if (/^[0-9]{1,3}\s*\.\s+\S/.test(raw)) continue;
+        // Prefer the exact integer parent row for this group. Sparse-text OCR
+        // often emits its dotted leader as a separate, meaningless text line;
+        // scanning backwards without this priority can mistake that noise for
+        // the unit title and lose a valid parent TOC row.
+        const parentRowMatch = raw.match(new RegExp(`^\\s*${major}\\s*\\.\\s*(.+?)\\s*import { DetectedPart, ConfidenceLevel, PageTextData } from '@/types';
+import { DocumentSection } from '@/types/structure';
+import {
+  parseMultilingualNumber,
+  SUPPORTED_LANGUAGES,
+} from './multilingual';
+
+// Map of word numbers to integers
+const WORD_NUMBERS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+};
+
+const ROMAN_NUMERALS: Record<string, number> = {
+  i: 1,
+  ii: 2,
+  iii: 3,
+  iv: 4,
+  v: 5,
+  vi: 6,
+  vii: 7,
+  viii: 8,
+  ix: 9,
+  x: 10,
+  xi: 11,
+  xii: 12,
+  xiii: 13,
+  xiv: 14,
+  xv: 15,
+  xvi: 16,
+  xvii: 17,
+  xviii: 18,
+  xix: 19,
+  xx: 20,
+};
+
+export const ETHIOPIC_NUMERALS: Record<string, number> = {
+  '፩': 1,
+  '፪': 2,
+  '፫': 3,
+  '፬': 4,
+  '፭': 5,
+  '፮': 6,
+  '፯': 7,
+  '፰': 8,
+  '፱': 9,
+  '፲': 10,
+  '፲፩': 11,
+  '፲፪': 12,
+  '፲፫': 13,
+  '፲፬': 14,
+  '፲፭': 15,
+  '፲፮': 16,
+  '፲፯': 17,
+  '፲፰': 18,
+  '፲፱': 19,
+  '፳': 20,
+  '፴': 30,
+  '፵': 40,
+  '፶': 50,
+};
+
+export type HeadingHierarchyLevel = 1 | 2 | 3;
+
+/**
+ * The language catalogue is the source of truth for localized heading
+ * vocabulary. Unknown catalogue prefixes default to Level 2 so they cannot
+ * silently create a top-level PDF boundary without an explicit classification.
+ */
+const CATALOG_LEVEL1_BY_LANGUAGE: Record<string, string[]> = {
+  en: ['UNIT', 'CHAPTER', 'MODULE'],
+  am: ['ምዕራፍ', 'አሃድ'],
+  om: ['BOQONNAA'],
+  ti: ['ምዕራፍ'],
+  ar: ['الوحدة', 'وحدة', 'الفصل', 'فصل', 'الباب', 'باب'],
+  fr: ['CHAPITRE', 'UNITÉ'],
+  es: ['CAPÍTULO', 'CAPITULO', 'UNIDAD', 'MÓDULO', 'MODULO'],
+  sw: ['SURA', 'KITENGO'],
+  hi: ['इकाई', 'अध्याय'],
+  zh: ['单元', '章'],
+  zh_tw: ['單元', '章'],
+  de: ['KAPITEL', 'EINHEIT', 'MODUL', 'TEIL'],
+  pt: ['CAPÍTULO', 'UNIDADE', 'MÓDULO', 'MODULO', 'PARTE'],
+  it: ['CAPITOLO', 'UNITÀ', 'MODULO', 'PARTE'],
+  nl: ['HOOFDSTUK', 'EENHEID', 'MODULE', 'DEEL'],
+  ru: ['ГЛАВА', 'ЧАСТЬ', 'МОДУЛЬ'],
+  uk: ['РОЗДІЛ', 'ГЛАВА', 'ЧАСТИНА'],
+  pl: ['ROZDZIAŁ', 'JEDNOSTKA', 'MODUŁ', 'CZĘŚĆ'],
+  cs: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'ČÁST'],
+  sk: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'ČASŤ'],
+  sv: ['KAPITEL', 'ENHET', 'MODUL', 'DEL'],
+  no: ['KAPITTEL', 'ENHET', 'MODUL', 'DEL'],
+  da: ['KAPITEL', 'ENHED', 'MODUL', 'DEL'],
+  fi: ['LUKU', 'YKSIKKÖ', 'MODUULI', 'OSA'],
+  tr: ['ÜNİTE', 'BÖLÜM', 'MODÜL', 'KISIM'],
+  el: ['ΚΕΦΑΛΑΙΟ', 'ΕΝΟΤΗΤΑ', 'ΜΕΡΟΣ'],
+  he: ['פרק', 'יחידה', 'חלק'],
+  bn: ['অধ্যায়', 'একক', 'অংশ'],
+  ta: ['அத்தியாயம்', 'அலகு', 'பகுதி'],
+  te: ['అధ్యాయం', 'యూనిట్', 'భాగం'],
+  vi: ['CHƯƠNG', 'PHẦN', 'ĐƠN VỊ'],
+  th: ['บทที่', 'หน่วยที่', 'ส่วนที่'],
+  ko: ['단원', '장', '부'],
+  ja: ['単元', '章', '部'],
+  fa: ['فصل', 'بخش', 'واحد'],
+  ur: ['باب', 'یونٹ', 'حصہ'],
+  id: ['BAB', 'UNIT', 'MODUL', 'BAGIAN'],
+  af: ['HOOFSTUK', 'EENHEID', 'MODULE', 'DEEL'],
+  mr: ['प्रकरण', 'घटक', 'भाग'],
+};
+
+const escapeHeadingPrefix = (value: string): string =>
+  value.replace(/\s+/g, '\\s+');
+
+const catalogEntries = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.headingPrefixes);
+const catalogPrefixes = Array.from(new Set(catalogEntries));
+const catalogLevel1Prefixes = Array.from(
+  new Set(Object.values(CATALOG_LEVEL1_BY_LANGUAGE).flat())
+);
+const catalogLevel1Set = new Set(catalogLevel1Prefixes.map((value) => value.toLocaleUpperCase()));
+const catalogLevel2Prefixes = catalogPrefixes.filter(
+  (value) => !catalogLevel1Set.has(value.toLocaleUpperCase())
+);
+
+/** Level 1 prefixes may create separate PDF outputs. */
+export const LEVEL1_PREFIXES = [
+  'UNIT|CHAPTER|MODULE',
+  'ምዕራፍ|አሃድ|ክፍሊ',
+  'BOQONNAA',
+  'الوحدة|وحدة|الفصل|فصل|الباب|باب',
+  'CHAPITRE|UNITÉ|UNITE|CAPÍTULO|CAPITULO|UNIDAD|MÓDULO|MODULO',
+  'SURA|KITENGO',
+  'इकाई|अध्याय',
+  '单元|章',
+  ...catalogLevel1Prefixes.map(escapeHeadingPrefix),
+].join('|');
+
+/** Level 2 headings are retained for hierarchy but do not cut the top-level document. */
+export const LEVEL2_PREFIXES = [
+  'SECTION|SUBSECTION|TOPIC|SUBTOPIC|LESSON|PART',
+  'ክፍል|ትምህርት|ርዕስ|ትምህርቲ|ኣርእስቲ',
+  'KUTAA|BARNOOTA|MATA\\s+DUREE',
+  'الدرس|درس|الجزء|جزء',
+  'LEÇON|LECON|PARTIE|LECCIÓN|LECCION|PARTE',
+  'SEHEMU|SOMO',
+  'पाठ|भाग|खण्ड',
+  '课|部分|节|章节',
+  ...catalogLevel2Prefixes.map(escapeHeadingPrefix),
+].join('|');
+
+export const HEADING_PREFIXES = `(?:${LEVEL1_PREFIXES}|${LEVEL2_PREFIXES})`;
+
+export const HEADING_NUMBERS =
+  '[0-9]{1,4}|[IVXLCDM]{1,6}|[፩-፳]+|[٠-٩]+|[०-९]+|[一二三四五六七八九十百]+|' +
+  'ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY|' +
+  'الأول|الأولى|الثاني|الثانية|الثالث|الثالثة|الرابع|الرابعة|الخامس|الخامسة|السادس|السادسة|السابع|السابعة|الثامن|الثامنة|التاسع|التاسعة|العاشر|العاشرة|' +
+  'واحد|اثنين|ثلاثة|اربعة|أربعة|خمسة|ستة|سبعة|ثمانية|تسعة|عشرة|' +
+  'एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|' +
+  'አንድ|ሁለት|ሦስት|ሶስት|አራት|አምስት|ስድስት|ሰባት|ስምንት|ዘጠኝ|አስር|' +
+  'ሓደ|ክልተ|ሰለስተ|ኣርባዕተ|ሓሙሽተ|ሽድሽተ|ሾብዓተ|ሸሞንተ|ትሽዓተ|ዓሰርተ|' +
+  'TOKKO|LAMA|SADII|AFUR|SHAN|JA\'A|TORBA|SADDEET|SAGAL|KUDHAN|' +
+  'MOJA|MBILI|TATU|NNE|TANO|SITA|SABA|NANE|TISA|KUMI|' +
+  'UN|UNE|DEUX|TROIS|QUATRE|CINQ|SIX|SEPT|HUIT|NEUF|DIX|' +
+  'UNO|UNA|DOS|TRES|CUATRO|CINCO|SEIS|SIETE|OCHO|NUEVE|DIEZ';
+
+export interface RawHeadingMatch {
+  pageNumber: number;
+  prefix: string; // e.g., 'UNIT', 'Chapter', 'Module', 'Lesson'
+  numberValue: number;
+  numberRaw: string; // e.g., '1', 'ONE', 'I'
+  title: string;
+  confidence: ConfidenceLevel;
+  matchedLine: string;
+  lineIndex: number;
+  source: 'heading' | 'toc';
+  level: HeadingHierarchyLevel;
+}
+
+export interface TocEntry {
+  prefix: string;
+  numberValue: number;
+  numberRaw: string;
+  title: string;
+  /** Printed page number from the TOC, omitted when OCR lost it. */
+  printedPage?: number;
+  /** True when inferred from a child section or omitted because OCR lost it. */
+  pageNumberInferred?: boolean;
+  matchedLine: string;
+  sourcePageNumber: number;
+  level: HeadingHierarchyLevel;
+}
+
+/**
+ * Classifies a heading prefix into Level 1 (top-level unit/chapter) or Level 2 (section/topic).
+ */
+export function classifyHeadingPrefix(prefix: string): HeadingHierarchyLevel {
+  const clean = prefix.trim();
+  const level1Regex = new RegExp(`^(?:${LEVEL1_PREFIXES})$`, 'i');
+  if (level1Regex.test(clean)) return 1;
+  return 2;
+}
+
+/**
+ * Pre-compiled regular expressions for exercise and assessment detection.
+ * Compiled once at module load to avoid thousands of RegExp object allocations per document,
+ * and carefully structured without nested quantifiers to guarantee linear O(N) evaluation
+ * with zero catastrophic backtracking (ReDoS).
+ */
+const EXERCISE_END = '(?:\\b|$|\\s|[:.\\-–—፡፤：、，?？])';
+
+const REVIEW_EXERCISE_PATTERN = new RegExp(
+  '^(?:(?:UNIT|CHAPTER|MODULE)\\s+[0-9IVXLCDM]+\\s*[:.\\-–—\\s]*)?(?:REVIEW\\s+QUESTIONS|REVIEW\\s+EXERCISES|UNIT\\s+REVIEW|CHAPTER\\s+REVIEW|MODULE\\s+REVIEW|UNIT\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|CHAPTER\\s+SUMMARY(?:\\s+(?:AND|&)\\s+EXERCISES?)?|SUMMARY\\s+(?:AND|&)\\s+(?:REVIEW|EXERCISES?)|SUMMARY\\s+AND\\s+REVIEW|END\\s+OF\\s+(?:UNIT|CHAPTER)\\s+EXERCISES|REVISION\\s+EXERCISES|SELF-ASSESSMENT|SELF-TEST|PRACTICE\\s+QUESTIONS|PRACTICE\\s+EXERCISES|STUDY\\s+QUESTIONS|ACTIVITIES|ACTIVITY\\s+[0-9]+(?:\\.[0-9]+)?)' + EXERCISE_END,
+  'i'
+);
+
+const PART_EXERCISE_PATTERN = new RegExp(
+  '^\\s*(?:PART|PARTIE|PARTE|भाग|الجزء|ክፍል|ክፍሊ|KUTAA|SEHEMU(?:\\s+ya)?|第)\\s*(?:[0-9IVXLCDM]+|[A-Z]|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|الأول|الثاني|الثالث|፩|፪|፫|፬|፭|[一二三四五六七八九十]+)?(?:\\s*부분|\\s*部分)?\\s*[:.\\-–—\\s፡፤：、，]+\\s*(?:TRUE\\s+OR\\s+FALSE|TRUE\\s*\\/\\s*FALSE|MULTIPLE\\s+CHOICE|FILL\\s+IN|MATCHING|SHORT\\s+ANSWER|COMPLETION|EXERCISES?|QUESTIONS?|REVIEW|PROBLEMS?|VRAI\\s+OU\\s+FAUX|CHOIX\\s+MULTIPLES|VERDADERO\\s+O\\s+FALSO|OPCI[ÓO]N\\s+M[ÚU]LTIPLE|KWELI\\s+AU\\s+SI\\s+KWELI|CHAGUO|እውነት|ምርጫ|ክፍት\\s+ቦታ|ሕቶታት|DHUGAA|FILANNOO|BAKKA\\s+DUWWAA|صواب|صح\\s+أم\\s+خطأ|اختيار|املأ|سؤال|सत्य|बहुविकल्पी|रिक्त|判断题|选择题|填空题)',
+  'i'
+);
+
+// Atomic leader matching an optional exercise label/number without nested unbounded repetition
+const EXERCISE_LEADER = '(?:(?:(?:ITEM|QUESTION|SECTION|PART|KUTAA|SEHEMU)\\b|(?:ክፍል|ክፍሊ))[:.\\-–—\\s፡፤：、，]*[0-9IVXLCDM፩-፭]*|[0-9IVXLCDM፩-፭]+)?[:.\\-–—\\s፡፤：、，]*';
+
+const TRUE_FALSE_EXERCISE_PATTERN = new RegExp(
+  '^\\s*' + EXERCISE_LEADER + '(?:TRUE\\s+OR\\s+FALSE|TRUE\\s*\\/\\s*FALSE|TRUE\\s+FALSE|VRAI\\s+OU\\s+FAUX|VERDADERO\\s+O\\s+FALSO|KWELI\\s+AU\\s+SI\\s+KWELI|እውነት\\s+ወይም\\s+ሐሰት|እውነት\\s*\\/\\s*ሐሰት|እውነት\\s+ወይም\\s+ሀሰት|ሓቂ\\s+ወይ\\s+ሓሶት|DHUGAA\\s+YKN\\s+SOBA|صح\\s+أم\\s+خطأ|صواب\\s+أو\\s+خطأ|सत्य\\s+या\\s+असत्य|判断题)' + EXERCISE_END,
+  'i'
+);
+
+const MULTIPLE_CHOICE_EXERCISE_PATTERN = new RegExp(
+  '^\\s*' + EXERCISE_LEADER + '(?:MULTIPLE\\s+CHOICE|CHOIX\\s+MULTIPLES?|QCM|OPCI[ÓO]N\\s+M[ÚU]LTIPLE|SELECCI[ÓO]N\\s+M[ÚU]LTIPLE|CHAGUO\\s+SAHIHI|MASWALI\\s+YA\\s+KUCHAGUA|ምርጫ|የምርጫ\\s+ጥያቄዎች|ናይ\\s+ምርጫ\\s+ሕቶታት|FILANNOO|GAAFFILEE\\s+FILANNOO|اختيار\\s+من\\s+متعدد|أسئلة\\s+الاختيار\\s+من\\s+متعدد|बहुविकल्पी|वस्तुनिष्ठ\\s+प्रश्न|单选题|多选题|选择题)' + EXERCISE_END,
+  'i'
+);
+
+const FILL_MATCHING_EXERCISE_PATTERN = new RegExp(
+  '^\\s*' + EXERCISE_LEADER + '(?:FILL\\s+IN\\s+THE\\s+BLANKS?|COMPLETION\\s+QUESTIONS?|MATCHING\\s+QUESTIONS?|MATCHING\\s+ITEMS?|MATCH\\s+COLUMN|MATCH\\s+THE\\s+FOLLOWING|REMPLIR\\s+LES\\s+BLANCS?|APPARIEMENT|COMPLETAR\\s+LOS\\s+ESPACIOS|RELACIONAR\\s+COLUMNAS|JAZA\\s+NAFASI\\s+ZILIZO\\s+WAZI|OANISHA|ክፍት\\s+ቦታውን\\s+ሙሉ|የማዛመድ\\s+ጥያቄዎች|ክፉት\\s+ቦታ\\s+ምምላእ|ምዝማድ|BAKKA\\s+DUWWAA\\s+GUUTUU|WALSIMSIISI|املأ\\s+الفراغ|أكمل\\s+الفراغ|صل\\s+بين\\s+العمودين|المطابقة|रिक्त\\s+स्थान\\s+भरें|सुमेलित\\s+कीजिए|填空题|连线题|匹配题)' + EXERCISE_END,
+  'i'
+);
+
+const LOCALIZED_REVIEW_EXERCISE_PATTERN = new RegExp(
+  '^\\s*(?:የክለሳ\\s+ጥያቄዎች|የምዕራፉ\\s+ማጠቃለያ|የክፍሉ\\s+ማጠቃለያ|የክለሳ\\s+መልመጃዎች|መልመጃ\\s+[0-9]+|ሕቶታት\\s+ክለሳ|መጠቃለሊ\\s+ምዕራፍ|GAAFFILEE\\s+IRRA-DEEBII|CUUNFAA\\s+BOQONNAA|GILGAALA\\s+IRRA-DEEBII|أسئلة\\s+المراجعة|مراجعة\\s+الوحدة|مراجعة\\s+الفصل|ملخص\\s+الوحدة|ملخص\\s+الفصل|تمارين|QUESTIONS\\s+DE\\s+R[ÉE]VISION|R[ÉE]SUM[ÉE]\\s+DU\\s+CHAPITRE|EXERCICES\\s+DE\\s+R[ÉE]VISION|PREGUNTAS\\s+DE\\s+REPASO|RESUMEN\\s+DEL\\s+CAP[ÍI]TULO|EJERCICIOS\\s+DE\\s+REPASO|MASWALI\\s+YA\\s+MARUDIO|MUHTASARI\\s+WA\\s+SURA|MAZOEZI|पुनरावलोकन\\s+प्रश्न|अध्याय\\s+सारांश|अभ्यास\\s+प्रश्न|本章小结|单元小结|复习题|课后习题|本章练习)' + EXERCISE_END,
+  'i'
+);
+
+/**
+ * Strips leading publisher decorative icons, activity symbols, and bullet glyphs (e.g. \u02AF 'ʯ')
+ * while preserving legitimate text in English, Amharic, Afaan Oromo, Tigrinya, Arabic, etc.
+ */
+export function stripPublisherIcons(text: string): string {
+  return text.normalize('NFKC').replace(/^[\u02AF\u2022\u25A0\u25CF\u25AA\u25C6\u25BA\u25B6\u2192\u037C\s*]+/u, '').trim();
+}
+
+/**
+ * Detects Level 3 exercises, questions, reviews, and assessment headings
+ * across English and all 9 supported localized languages.
+ * These lines must NEVER trigger a top-level unit boundary or separate PDF.
+ */
+export function isExerciseOrReviewLine(line: string): boolean {
+  const trimmed = stripPublisherIcons(line);
+  if (!trimmed) return false;
+
+  return (
+    REVIEW_EXERCISE_PATTERN.test(trimmed) ||
+    PART_EXERCISE_PATTERN.test(trimmed) ||
+    TRUE_FALSE_EXERCISE_PATTERN.test(trimmed) ||
+    MULTIPLE_CHOICE_EXERCISE_PATTERN.test(trimmed) ||
+    FILL_MATCHING_EXERCISE_PATTERN.test(trimmed) ||
+    LOCALIZED_REVIEW_EXERCISE_PATTERN.test(trimmed)
+  );
+}
+
+/**
+ * Detects Level 2 sections, subsections, and topics that belong inside a parent unit.
+ */
+export function isSectionOrSubheadingLine(line: string): boolean {
+  const trimmed = stripPublisherIcons(line);
+  if (!trimmed) return false;
+
+  // Decimal numbered sections like "1.1 Ecosystem Dynamics", "2.4 Energy Flow", "3.1.2 Climate"
+  if (/^\s*[0-9]+\.[0-9]+(?:\.[0-9]+)?\b/.test(trimmed)) {
+    return true;
+  }
+
+  // Explicit decimal subsections with keywords e.g. "Section 2.4 - Energy Flow", "Unit 1.1 Topic Overview"
+  if (/^\s*(?:UNIT|CHAPTER|MODULE|LESSON|PART|SECTION|SUBSECTION|TOPIC|SUBTOPIC)\s+[0-9]+\.[0-9]+/i.test(trimmed)) {
+    return true;
+  }
+
+  // Non-decimal subsection keywords
+  if (/^\s*(?:SUBSECTION|TOPIC|SUBTOPIC)\s+[0-9IVXLCDM]+/i.test(trimmed)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Parses Level 2 section and topic subheadings for secondary hierarchy level.
+ */
+export function parseSectionSubheading(
+  line: string,
+  lineIndex = 0,
+  totalLinesOnPage = 1
+): RawHeadingMatch | null {
+  const trimmed = line.normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+  if (!trimmed || trimmed.length < 3) return null;
+  // Test math/content lines first (fast, strictly linear)
+  if (isMathematicalOrContentLine(trimmed)) return null;
+  if (isExerciseOrReviewLine(trimmed)) return null;
+
+  // Pattern A: "Section 1.1 Photosynthesis" or "Section 1 - Photosynthesis"
+  const m1 = trimmed.match(
+    /^\s*(SECTION|SUBSECTION|TOPIC|LESSON|PART|ክፍል|ትምህርት|KUTAA|BARNOOTA)\s+([0-9]+(?:\.[0-9]+)?)\s*[:.\-–—\s]*(.*)$/i
+  );
+  if (m1) {
+    const prefix = m1[1];
+    const rawNum = m1[2];
+    const numVal = parseFloat(rawNum) || 1;
+    let title = m1[3]?.trim() || '';
+    title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+    return {
+      pageNumber: 0,
+      prefix,
+      numberValue: Math.floor(numVal * 10),
+      numberRaw: rawNum,
+      title: title ? `${prefix} ${rawNum} – ${title}` : `${prefix} ${rawNum}`,
+      confidence: 'High',
+      matchedLine: trimmed,
+      lineIndex,
+      source: 'heading',
+      level: 2,
+    };
+  }
+
+  // Pattern B: "1.1 Photosynthesis" or "2.4 Energy Flow" (strictly Level 2, reject tertiary 1.2.1)
+  const m2 = trimmed.match(/^\s*([0-9]+\.[0-9]+)(?!\.[0-9])\s*[:.\-–—\s]+(.*)$/);
+  if (m2) {
+    const rawNum = m2[1];
+    const majorNum = parseInt(rawNum.split('.')[0], 10);
+    // Bounded major number check: In any textbook, section major numbers correspond to units (1 to 50).
+    // Rejects technical standards like "802.11 standards" or decimal numbers like "0.05".
+    if (majorNum <= 0 || majorNum > 50) {
+      return null;
+    }
+
+    const numVal = parseFloat(rawNum) || 1;
+    let title = m2[2]?.trim() || '';
+    title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+
+    // Reject false-positive conversational or technical sentence prefixes in section titles
+    // e.g. "802.11 is a wireless protocol", "4.1 provides the following", "1.2 standards"
+    if (
+      /^(?:is|are|was|were|refers|means|stands|can|will|has|have|provides|standards|such\s+as|for\s+example|including)\b/i.test(
+        title
+      )
+    ) {
+      return null;
+    }
+
+    // Long sentences ending in period are paragraph body text, not section titles
+    if (trimmed.length > 80 && trimmed.endsWith('.')) {
+      return null;
+    }
+
+    if (title.length >= 2 && !/^\d+$/.test(title)) {
+      return {
+        pageNumber: 0,
+        prefix: 'Section',
+        numberValue: Math.floor(numVal * 10),
+        numberRaw: rawNum,
+        title: `Section ${rawNum} – ${title}`,
+        confidence: 'High',
+        matchedLine: trimmed,
+        lineIndex,
+        source: 'heading',
+        level: 2,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Words/patterns that indicate a conversational sentence rather than a true heading
+ */
+const FALSE_POSITIVE_PREFIXES = [
+  /^(in|as|according to|refer to|see|look at|review|from|during|end of|summary of|questions for|exercises in|throughout|after|before)s+/i,
+  /^(we learned in|as discussed in|as seen in|as shown in|covered in|introduced in)s+/i,
+  /^(note:|important:|recall that|remember:)s+/i,
+  /^(step|hint|solution|answer|proof|sample\s+problem)\b/i,
+];
+
+const FALSE_POSITIVE_POSTFIXES = [
+  /\b(we learned|we will learn|is discussed|was introduced|covers|explores|includes|focuses on|describes|contains|shows|consists of|deals with)\b/i,
+  /\b(review\s+questions|review\s+exercises|practice\s+problems|end\s+of\s+chapter|chapter\s+review|unit\s+review|study\s+guide|self-test|self-assessment)\b/i,
+  /\b(exercises|questions|problems|summary|review|glossary|index|notes|page|pages|fig|figure|table)\s*$/i,
+];
+
+function isMathematicalOrContentLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  // Coordinate pairs
+  if (/^\(?\s*[-+]?\d*\.?\d+\s*,\s*[-+]?\d*\.?\d+\s*\)?$/i.test(trimmed)) return true;
+  if (/^\(?\s*[a-z]\s*,\s*[a-z]\s*\)?$/i.test(trimmed)) return true;
+  // Single table terms
+  if (/^(input|output|domain|range|x|y|z|f\(x\)|value|total|sum)$/i.test(trimmed)) return true;
+  if (/^(input|output)\s+[-+]?\d+/i.test(trimmed)) return true;
+  // Pure numbers
+  if (/^[-+]?\d*\.?\d+$/.test(trimmed)) return true;
+  // Math expressions
+  if (/^[a-z]\([a-z]\)\s*=/i.test(trimmed)) return true;
+  if (/^[a-z]\s*=\s*[-+0-9a-z]/i.test(trimmed)) return true;
+  if (/[=<>≤≥]/.test(trimmed) && /[+\-*/^0-9]/.test(trimmed)) return true;
+  if (/[\^√π±≠≤≥]/.test(trimmed)) return true;
+  if (/^[0-9+\-*/=<>^√π±≠≤≥()\s.,]+$/.test(trimmed) && trimmed.length > 2) return true;
+  // Math problem stems
+  if (/^(?:\d{1,3}[.)]\s*)?(let|if|find|solve|calculate|suppose|given|show that|prove that|determine|evaluate|consider|assume|draw|graph|simplify|factor|expand|compute|express|verify)\b/i.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Regex for standard headings:
+ * "UNIT 1: INTRODUCTION TO BIOLOGY"
+ * "Unit 1 - Biology Basics"
+ * "CHAPTER ONE   CELL STRUCTURE"
+ * "Module 2. Photosynthesis"
+ * "Lesson 3: Genetics"
+ * "UNIT IV"
+ */
+const HEADING_REGEX = new RegExp(
+  `^\\s*(${HEADING_PREFIXES})\\s+(${HEADING_NUMBERS})(?:\\b|(?=[^a-zA-Z0-9]))[:.\\-–—\\s]*(.*)$`,
+  'i'
+);
+
+/**
+ * Parses numeric value from string (e.g. '1', 'one', 'IV')
+ */
+export function parseUnitNumber(raw: string): number | null {
+  if (!raw) return null;
+  const clean = raw.trim();
+
+  // 1. Try universal multilingual numeral parser
+  const multi = parseMultilingualNumber(clean);
+  if (multi !== null) {
+    return multi;
+  }
+
+  const cleanLower = clean.toLowerCase();
+  const intVal = parseInt(cleanLower, 10);
+  if (!isNaN(intVal) && /^[0-9]+$/.test(cleanLower)) {
+    return intVal;
+  }
+
+  if (WORD_NUMBERS[cleanLower] !== undefined) {
+    return WORD_NUMBERS[cleanLower];
+  }
+
+  if (ROMAN_NUMERALS[cleanLower] !== undefined) {
+    return ROMAN_NUMERALS[cleanLower];
+  }
+
+  if (ETHIOPIC_NUMERALS[clean] !== undefined) {
+    return ETHIOPIC_NUMERALS[clean];
+  }
+
+  return null;
+}
+
+/**
+ * Evaluates whether a line is a genuine unit/chapter heading vs conversational sentence
+ */
+export function isGenuineHeading(
+  line: string,
+  lineIndex = 0,
+  totalLinesOnPage = 1
+): RawHeadingMatch | null {
+  const normalized = line.normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+  const trimmed = normalized;
+  if (!trimmed || trimmed.length < 2) return null;
+
+  // Reject math and content expressions
+  if (isMathematicalOrContentLine(trimmed)) return null;
+
+  // Rule 0a: Strictly reject Level 3 exercises, questions, review questions, and summaries
+  if (isExerciseOrReviewLine(trimmed)) {
+    return null;
+  }
+
+  // Rule 0b: Strictly reject Level 2 decimal sections and subsections (e.g. 1.1, Section 2.4, Unit 1.1)
+  if (isSectionOrSubheadingLine(trimmed)) {
+    return null;
+  }
+
+  // Rule 0c: Reject subsections and general markers
+  if (/^\s*(SUBSECTION|TOPIC|ACTIVITY|EXERCISE|REVIEW|SUMMARY|FIGURE|TABLE)\b/i.test(trimmed)) {
+    return null;
+  }
+
+  // Rule 1: Check false positive sentence prefixes (e.g., "In Unit 2 we learned...")
+  for (const regex of FALSE_POSITIVE_PREFIXES) {
+    if (regex.test(trimmed)) {
+      return null;
+    }
+  }
+
+  // Rule 2: Check false positive sentence postfixes / verbs
+  for (const regex of FALSE_POSITIVE_POSTFIXES) {
+    if (regex.test(trimmed)) {
+      return null;
+    }
+  }
+
+  // Language Heuristic A: Chinese circumfix pattern e.g. "第一单元 导论" or "第1章 细胞结构"
+  const chineseMatch = trimmed.match(
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*)$/
+  );
+  if (chineseMatch) {
+    const rawNum = chineseMatch[1].trim();
+    const prefixName = chineseMatch[2].trim();
+    let title = chineseMatch[3] ? chineseMatch[3].trim() : '';
+    const numVal = parseUnitNumber(rawNum);
+    if (numVal !== null) {
+      title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+      const isLevel1 = ['单元', '章', '單元', '部'].includes(prefixName);
+      return {
+        pageNumber: 0,
+        prefix: `第${prefixName}`,
+        numberValue: numVal,
+        numberRaw: rawNum,
+        title: title ? `第${rawNum}${prefixName} – ${title}` : `第${rawNum}${prefixName}`,
+        confidence: 'High',
+        matchedLine: trimmed,
+        lineIndex,
+        source: 'heading',
+        level: isLevel1 ? 1 : 2,
+      };
+    }
+  }
+
+  // Korean textbook headings commonly use the "제1단원" / "제1장" form.
+  const koreanMatch = trimmed.match(
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*)$/
+  );
+  if (koreanMatch) {
+    const rawNum = koreanMatch[1].trim();
+    const prefix = koreanMatch[2].trim();
+    const numVal = parseUnitNumber(rawNum);
+    if (numVal !== null) {
+      const title = (koreanMatch[3] || '').trim();
+      const isLevel1 = /^(단원|장|부)$/.test(prefix);
+      return {
+        pageNumber: 0,
+        prefix,
+        numberValue: numVal,
+        numberRaw: rawNum,
+        title: title ? `제${rawNum}${prefix} – ${title}` : `제${rawNum}${prefix}`,
+        confidence: 'High',
+        matchedLine: trimmed,
+        lineIndex,
+        source: 'heading',
+        level: isLevel1 ? 1 : 2,
+      };
+    }
+  }
+
+  // Language Heuristic B: Swahili connecting particles "Sura ya 1", "Kitengo cha 2"
+  const swahiliMatch = trimmed.match(
+    /^\s*(SURA|SEHEMU|KITENGO|SOMO)\s+(?:ya|cha|la|wa)\s+([0-9IVXLCDM]+|MOJA|MBILI|TATU|NNE|TANO|SITA|SABA|NANE|TISA|KUMI)[:.\-–—\s]*(.*)$/i
+  );
+  if (swahiliMatch) {
+    const prefix = swahiliMatch[1].trim();
+    const rawNum = swahiliMatch[2].trim();
+    let title = swahiliMatch[3] ? swahiliMatch[3].trim() : '';
+    const numVal = parseUnitNumber(rawNum);
+    if (numVal !== null) {
+      title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+      const isLevel1 = /^(SURA|KITENGO)$/i.test(prefix);
+      return {
+        pageNumber: 0,
+        prefix,
+        numberValue: numVal,
+        numberRaw: rawNum,
+        title: title ? `${prefix} ${rawNum} – ${title}` : `${prefix} ${rawNum}`,
+        confidence: 'High',
+        matchedLine: trimmed,
+        lineIndex,
+        source: 'heading',
+        level: isLevel1 ? 1 : 2,
+      };
+    }
+  }
+
+  // Rule 3: Regular match against heading patterns
+  const match = trimmed.match(HEADING_REGEX);
+  if (!match) return null;
+
+  const prefix = match[1].trim();
+  const rawNum = match[2].trim();
+  let title = match[3] ? match[3].trim() : '';
+
+  // Rule 4: Reject subsection decimals like Unit 1.1 or Chapter 2.4
+  if (/^\.\d+/.test(title)) {
+    return null;
+  }
+
+  const numVal = parseUnitNumber(rawNum);
+  if (numVal === null) return null;
+
+  // Clean title from punctuation at start/end
+  title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+
+  // If the line is an unusually long paragraph sentence (> 120 chars) with period at end,
+  // it is almost certainly a paragraph rather than a title heading
+  if (trimmed.length > 120 && trimmed.endsWith('.')) {
+    return null;
+  }
+
+  // Confidence scoring heuristics
+  let confidence: ConfidenceLevel = 'Medium';
+
+  // High confidence if:
+  // - Appears in top 35% of the page
+  // - Is all uppercase or Title Case
+  // - Has an explicit title or separator
+  const isTop = lineIndex <= Math.max(3, Math.floor(totalLinesOnPage * 0.35));
+  const isUpper = prefix === prefix.toUpperCase();
+  const hasTitle = title.length > 0;
+
+  if (isTop && (isUpper || hasTitle)) {
+    confidence = 'High';
+  } else if (!isTop && !hasTitle) {
+    confidence = 'Low';
+  }
+
+  const level = classifyHeadingPrefix(prefix);
+
+  return {
+    pageNumber: 0, // Assigned by caller
+    prefix,
+    numberValue: numVal,
+    numberRaw: rawNum,
+    title: title ? `${prefix} ${rawNum} – ${title}` : `${prefix} ${rawNum}`,
+    confidence,
+    matchedLine: trimmed,
+    lineIndex,
+    source: 'heading',
+    level,
+  };
+}
+
+/**
+ * Identifies all Table of Contents pages (including multi-page / continued TOC).
+ */
+export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
+  const tocPages = new Set<number>();
+  // For large documents (> 700 to 1,500 pages), scan up to 80 pages or while TOC pages continue
+  const scanLimit = Math.min(pages.length, 80);
+
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    const prevPageWasToc = tocPages.has(page.pageNumber - 1);
+    // If beyond scanLimit and previous page wasn't TOC, stop scanning
+    if (i >= scanLimit && !prevPageWasToc) {
+      break;
+    }
+
+    const lines = page.lines;
+    if (!lines || lines.length === 0) continue;
+
+    // Check top 15 lines against all language-catalogue TOC titles.
+    const catalogTocTitles = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.tocKeywords);
+    const hasExplicitTitle = lines.slice(0, 15).some((l) => {
+      const upper = l.trim().normalize('NFKC').toLocaleUpperCase();
+      const matchesCatalog = catalogTocTitles.some((keyword) => {
+        const normalized = keyword.normalize('NFKC').toLocaleUpperCase();
+        const compactScriptKeyword = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/u.test(normalized);
+        return upper === normalized || (compactScriptKeyword && upper.startsWith(normalized)) ||
+          upper.startsWith(normalized + ' ') || upper.startsWith(normalized + ':') ||
+          upper.startsWith(normalized + '：');
+      });
+      const matchesLegacy = /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
+      return matchesCatalog || matchesLegacy;
+    });
+
+    const isContinuedTitle = lines.slice(0, 12).some((l) => {
+      const upper = l.trim().toUpperCase();
+      return /^(CONTENTS\s*\(CONTINUED\)|TABLE OF CONTENTS\s*\(CONT\)|CONTENTS\s*CONT|CONTINUED|የቀጠለ|تابع\s*الفهرس)(?:\b|$|\s|:|\))/i.test(upper);
+    });
+
+    // Check if the page is clearly a body chapter opening (has UNIT OUTCOMES, objectives box, etc.)
+    const isBodyChapterOpening = lines.some((l) =>
+      /^\s*(?:UNIT\s+OUTCOMES|LEARNING\s+OBJECTIVES|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT)\b/i.test(l.trim())
+    );
+
+    // Count lines matching TOC entry patterns
+    const tocEntryCount = isBodyChapterOpening
+      ? 0
+      : lines.filter((l) => {
+          const t = l.trim();
+          if (t.length < 3) return false;
+          // Filter out obvious chapter outcome/objective lines
+          if (/^\s*(?:UNIT\s+OUTCOMES|AT\s+THE\s+END|LEARNING\s+OBJECTIVES)\b/i.test(t)) return false;
+          // Dotted leaders or spaced leaders before trailing page number
+          if (/[.\s_]{2,}\s*\d{1,4}\s*$/.test(t)) return true;
+          // Heading prefix followed by text and page number
+          if (new RegExp(`^(${HEADING_PREFIXES})\\s+.*?\\b\\d{1,4}\\s*$`, 'i').test(t)) return true;
+          // Numbered / decimal section ending in a page number: e.g. "1.1 Unit Overview 1", "3.1 Unit Overview 81"
+          if (
+            /^\s*[0-9]+(?:\.[0-9]+)*\s+[A-Za-z\u1200-\u137F\u0600-\u06FF\u0900-\u097F\u4E00-\u9FFF].+?\s+\d{1,4}\s*$/.test(
+              t
+            )
+          ) {
+            return true;
+          }
+          return false;
+        }).length;
+
+    // Sparse-text OCR may keep the decimal numbering but emit printed page
+    // numbers on separate lines. On a page immediately following a known TOC,
+    // multiple numbered child rows are sufficient to mark a continued TOC.
+    const decimalTocEntryCount = lines.filter((line) => {
+      const normalized = line.trim().normalize('NFKC');
+      return /^\s*[0-9]{1,3}\.[0-9]{1,2}\b\s*[\p{L}]/u.test(normalized) &&
+        !isExerciseOrReviewLine(normalized);
+    }).length;
+
+    // Check if page contains unit headers inside a TOC (e.g. "UNIT 3 : APPLICATION SOFTWARE")
+    const hasTocUnitHeader = lines.some((l) => {
+      const line = l.trim();
+      const headingPattern =
+        '^(?:' + LEVEL1_PREFIXES + ')(?:\\s+(?:ya|cha|la))?\\s+(?:' + HEADING_NUMBERS + ')(?:\\b|(?=[^a-zA-Z0-9]))';
+      return new RegExp(headingPattern, 'i').test(line);
+    });
+
+    if (
+      !isBodyChapterOpening &&
+      (hasExplicitTitle ||
+        (isContinuedTitle && (tocEntryCount >= 1 || prevPageWasToc)) ||
+        (prevPageWasToc && (tocEntryCount >= 2 || decimalTocEntryCount >= 2 || (hasTocUnitHeader && tocEntryCount >= 1))) ||
+        tocEntryCount >= 3)
+    ) {
+      tocPages.add(page.pageNumber);
+    }
+  }
+
+  return tocPages;
+}
+
+/**
+ * Extracts structured entries from identified TOC pages.
+ */
+export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<number>): TocEntry[] {
+  const targetTocPages = tocPageNumbers || findTocPageNumbers(pages);
+  const entries: TocEntry[] = [];
+
+  const TOC_REGEX = new RegExp(
+    `^\\s*(${HEADING_PREFIXES})(?:\\s+ya|\\s+cha|\\s+la)?\\s*(${HEADING_NUMBERS})(?:\\b|(?=[^a-zA-Z0-9]))[:.\\-–—\\s]*(.*?)[.\\s_]{2,}\\s*([0-9٠-٩०-९\\d]{1,4})\\s*$`,
+    'i'
+  );
+
+  const TOC_ALT_REGEX = new RegExp(
+    `^\\s*(${HEADING_PREFIXES})(?:\\s+ya|\\s+cha|\\s+la)?\\s*(${HEADING_NUMBERS})(?:\\b|(?=[^a-zA-Z0-9]))[:.\\-–—\\s]*(.*?)\\s{2,}([0-9٠-٩०-९\\d]{1,4})\\s*$`,
+    'i'
+  );
+
+  const TOC_SINGLE_SPACE_REGEX = new RegExp(
+    `^\\s*(${HEADING_PREFIXES})(?:\\s+ya|\\s+cha|\\s+la)?\\s*(${HEADING_NUMBERS})(?:\\b|(?=[^a-zA-Z0-9]))[:.\\-–—\\s]*(.*?)\\s+([0-9٠-٩०-९\\d]{1,4})\\s*$`,
+    'i'
+  );
+
+  const TOC_CHINESE_REGEX =
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
+  const TOC_CHINESE_ALT =
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
+
+  const TOC_KOREAN_REGEX =
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
+  const TOC_KOREAN_ALT =
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
+
+  for (const page of pages) {
+    if (!targetTocPages.has(page.pageNumber)) continue;
+
+    for (let l = 0; l < page.lines.length; l++) {
+      const line = page.lines[l].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+      if (!line) continue;
+
+      // Filter out Level 3 exercise / review lines
+      if (isExerciseOrReviewLine(line)) continue;
+
+      // Extract Level 2 decimal sections from TOC (e.g. "Section 1.1 Photosynthesis .... 7" or "1.1 Photosynthesis 7")
+      const decMatch = line.match(
+        /^\s*(?:(SECTION|SUBSECTION|TOPIC|LESSON|PART)\s+)?([0-9]+\.[0-9]+)[:.\-–—\s]*(.*?)(?:[.\s_]{2,}|\s{2,}|\s+)([0-9٠-٩०-९\d]{1,4})\s*$/i
+      );
+      if (decMatch) {
+        const prefix = decMatch[1] || 'Section';
+        const rawNum = decMatch[2];
+        const majorNum = parseInt(rawNum.split('.')[0], 10);
+        const numVal = Math.floor(parseFloat(rawNum) * 10);
+        let title = decMatch[3]?.trim() || '';
+        const rawPageStr = decMatch[4]?.trim();
+        const printedPage = parseMultilingualNumber(rawPageStr);
+        if (
+          majorNum > 0 &&
+          majorNum <= 50 &&
+          numVal > 0 &&
+          printedPage !== null &&
+          printedPage > 0 &&
+          title.length >= 2 &&
+          !isExerciseOrReviewLine(title)
+        ) {
+          title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+          entries.push({
+            prefix,
+            numberValue: numVal,
+            numberRaw: rawNum,
+            title: title ? `${prefix} ${rawNum} – ${title}` : `${prefix} ${rawNum}`,
+            printedPage,
+            matchedLine: line,
+            sourcePageNumber: page.pageNumber,
+            level: 2,
+          });
+          continue;
+        }
+      }
+
+      // Extract Level 1 parent units in TOC that do NOT have inline page numbers,
+      // but inherit their starting page from the first child section on subsequent lines
+      // e.g. "UNIT 1 : ORGANIZATION OF FILES" followed on line l + 1 by "1.1 Unit Overview 1"
+      const prefixOnlyMatch = line.match(
+        new RegExp(
+          `^\\s*(${LEVEL1_PREFIXES})\\s+(${HEADING_NUMBERS})\\s*[:.\\-–—\\s]*(.*)$`,
+          'i'
+        )
+      );
+      if (prefixOnlyMatch) {
+        const rawPrefix = prefixOnlyMatch[1].trim();
+        const rawNum = prefixOnlyMatch[2].trim();
+        let title = prefixOnlyMatch[3]?.trim() || '';
+        const numVal = parseUnitNumber(rawNum);
+
+        // Verify this line doesn't already have a trailing page number:
+        const hasTrailingNum = /(?:[.\s_]{2,}|\s{2,}|\s+)[0-9٠-٩०-९\d]{1,4}\s*$/.test(line);
+        if (!hasTrailingNum && numVal !== null && numVal > 0 && numVal <= 100) {
+          // Look ahead up to 5 lines for first child section starting page
+          let inheritedPrintedPage: number | null = null;
+          for (let look = l + 1; look < Math.min(page.lines.length, l + 6); look++) {
+            const nextL = page.lines[look].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+            // Decimal section match with page number: e.g. "1.1 Unit Overview 1"
+            const childM = nextL.match(
+              /^\s*(?:(?:SECTION|SUBSECTION|TOPIC|LESSON|PART)\s+)?(?:[0-9]+(?:\.[0-9]+)*)[:.\-–—\s]*(.*?)(?:[.\s_]{2,}|\s{2,}|\s+)([0-9٠-٩०-९\d]{1,4})\s*$/i
+            );
+            if (childM) {
+              const cp = parseMultilingualNumber(childM[2]);
+              if (cp !== null && cp > 0) {
+                inheritedPrintedPage = cp;
+                break;
+              }
+            }
+            // General line ending with a page number
+            const fallbackM = nextL.match(/(?:[.\s_]{2,}|\s{2,}|\s+)([0-9٠-٩०-९\d]{1,4})\s*$/);
+            if (fallbackM && !isExerciseOrReviewLine(nextL)) {
+              const cp = parseMultilingualNumber(fallbackM[1]);
+              if (cp !== null && cp > 0) {
+                inheritedPrintedPage = cp;
+                break;
+              }
+            }
+          }
+
+          if (inheritedPrintedPage !== null) {
+            title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+            entries.push({
+              prefix: 'Unit',
+              numberValue: numVal,
+              numberRaw: rawNum,
+              title: title ? `Unit ${rawNum} – ${title}` : `Unit ${rawNum}`,
+              printedPage: inheritedPrintedPage,
+              matchedLine: line,
+              sourcePageNumber: page.pageNumber,
+              level: 1,
+            });
+            continue;
+          }
+        }
+      }
+
+      // Extract Level 1 integer parent units from TOC (e.g. "1. Population Growth 1" or "2. Travel Behaviors .... 37")
+      // Check both single-line and wrapped lines (e.g. "7.Branding Ethiopia and National" + "Identity 175")
+      let candidateParentLine = line;
+      let wrappedLinesConsumed = 0;
+      if (
+        /^\s*([0-9]{1,3})\s*\.\s*[A-Za-z]/.test(line) &&
+        !/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line) &&
+        l + 1 < page.lines.length
+      ) {
+        const nextRaw = page.lines[l + 1].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+        if (
+          /\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(nextRaw) &&
+          !/^\s*[0-9]+(?:\.[0-9]+)?\b/.test(nextRaw) &&
+          !isExerciseOrReviewLine(nextRaw)
+        ) {
+          candidateParentLine = `${line} ${nextRaw}`;
+          wrappedLinesConsumed = 1;
+        }
+      }
+
+      const intParentMatch = candidateParentLine.match(
+        /^\s*([0-9]{1,3})\s*\.\s*(.+?)(?:[.\s_]{2,}|\s{2,}|\s+)([0-9٠-٩०-९\d]{1,4})\s*$/
+      );
+      if (intParentMatch && !/^\s*[0-9]+\.[0-9]/.test(candidateParentLine)) {
+        const rawNum = intParentMatch[1].trim();
+        const numVal = parseInt(rawNum, 10);
+        let title = intParentMatch[2]?.trim() || '';
+        const rawPageStr = intParentMatch[3]?.trim();
+        const printedPage = parseMultilingualNumber(rawPageStr);
+
+        if (
+          numVal > 0 &&
+          numVal <= 100 &&
+          printedPage !== null &&
+          printedPage > 0 &&
+          title.length >= 2 &&
+          !isExerciseOrReviewLine(title) &&
+          !/^\.\d+/.test(title)
+        ) {
+          title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+          entries.push({
+            prefix: 'Unit',
+            numberValue: numVal,
+            numberRaw: rawNum,
+            title: `Unit ${rawNum} – ${title}`,
+            printedPage,
+            matchedLine: candidateParentLine,
+            sourcePageNumber: page.pageNumber,
+            level: 1,
+          });
+          l += wrappedLinesConsumed;
+          continue;
+        }
+      }
+
+      // Scanned TOCs may separate the unit number, title, dotted leader and
+      // printed page across several OCR lines. Page numbers are occasionally
+      // emitted before their title row, so inspect both directions.
+      if (!/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line)) {
+        let parentNumberRaw: string | null = null;
+        let parentTitle = '';
+        let titleEndIndex = l;
+        let separatePrintedPage: number | null = null;
+        let printedPageLineIndex = -1;
+
+        const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
+        const inlineParentTitle = (inlineParent?.[2] || '').replace(/[.\s_]+$/, '').trim();
+        if (
+          inlineParent &&
+          inlineParentTitle.length > 0 &&
+          !/^\s*[0-9]+\.[0-9]/.test(line)
+        ) {
+          parentNumberRaw = inlineParent[1];
+          parentTitle = inlineParentTitle;
+        } else {
+          const numberOnlyParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*$/);
+          if (numberOnlyParent) {
+            parentNumberRaw = numberOnlyParent[1];
+            for (let titleIndex = l + 1; titleIndex < Math.min(page.lines.length, l + 4); titleIndex++) {
+              const candidate = page.lines[titleIndex]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!candidate || /^[.\s_…]+$/.test(candidate)) continue;
+              if (/^\s*[0-9]{1,3}\s*\./.test(candidate) || /^\s*[0-9٠-٩०-९\d]{1,4}\s*$/.test(candidate)) {
+                break;
+              }
+
+              const trailingPage = candidate.match(/^(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+              if (trailingPage) {
+                parentTitle = trailingPage[1].replace(/[.\s_]+$/, '').trim();
+                separatePrintedPage = parseMultilingualNumber(trailingPage[2]);
+                printedPageLineIndex = titleIndex;
+              } else {
+                parentTitle = candidate.replace(/[.\s_]+$/, '').trim();
+              }
+              titleEndIndex = titleIndex;
+              break;
+            }
+          }
+        }
+
+        if (
+          parentNumberRaw &&
+          parentTitle.length >= 2 &&
+          parentTitle.length <= 100 &&
+          !isExerciseOrReviewLine(parentTitle)
+        ) {
+          // A page number may follow the title after a dotted leader.
+          if (separatePrintedPage === null) {
+            for (
+              let look = titleEndIndex + 1;
+              look < Math.min(page.lines.length, titleEndIndex + 7);
+              look++
+            ) {
+              const nextLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!nextLine) continue;
+              if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]/.test(nextLine)) break;
+              if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(nextLine)) break;
+
+              const pageOnlyMatch = nextLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
+              if (pageOnlyMatch) {
+                separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
+                printedPageLineIndex = look;
+                break;
+              }
+              if (/^[.\s_…]+$/.test(nextLine)) continue;
+              if (nextLine.length <= 2 && !/[\p{L}\p{N}]/u.test(nextLine)) continue;
+              break;
+            }
+          }
+
+          // Some PDF text extractors place a row's page number immediately
+          // before its title rather than after it (as happened with Unit 2).
+          if (separatePrintedPage === null && titleEndIndex === l) {
+            for (let look = l - 1; look >= Math.max(0, l - 4); look--) {
+              const previousLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!previousLine) continue;
+              const pageOnlyMatch = previousLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
+              if (pageOnlyMatch) {
+                separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
+                break;
+              }
+              if (previousLine.length > 20) break;
+            }
+          }
+
+          let pageNumberInferred = false;
+          // If the parent title survived OCR but its page number did not,
+          // infer only a provisional page from the first numbered child row.
+          // This supports title recovery but is explicitly excluded from
+          // printed-to-physical offset calibration below.
+          if (separatePrintedPage === null) {
+            const childPrefix = new RegExp(
+              `^\\s*${parentNumberRaw}\\.[0-9]+\\b`
+            );
+            for (
+              let look = titleEndIndex + 1;
+              look < Math.min(page.lines.length, titleEndIndex + 28);
+              look++
+            ) {
+              const childLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!childPrefix.test(childLine)) continue;
+              const childPageMatch = childLine.match(/[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+              let childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
+              // Sparse-text OCR often emits a child row and its printed page
+              // number as separate lines (for example "1.1 Listening Skills" / "2").
+              if (childPage === null) {
+                const followingLine = page.lines[look + 1]?.normalize('NFKC').trim() || '';
+                if (/^[0-9٠-٩०-९\d]{1,4}$/.test(followingLine)) {
+                  childPage = parseMultilingualNumber(followingLine);
+                }
+              }
+              if (childPage !== null && childPage > 1) {
+                separatePrintedPage = childPage - 1;
+                pageNumberInferred = true;
+              }
+              break;
+            }
+          }
+
+          const numberValue = parseInt(parentNumberRaw, 10);
+          if (
+            separatePrintedPage !== null &&
+            numberValue > 0 &&
+            numberValue <= 100 &&
+            separatePrintedPage > 0
+          ) {
+            const cleanTitle = parentTitle.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+            const alreadyAdded = entries.some(
+              (entry) =>
+                entry.level === 1 &&
+                entry.numberValue === numberValue &&
+                entry.printedPage === separatePrintedPage
+            );
+            if (!alreadyAdded) {
+              entries.push({
+                prefix: 'Unit',
+                numberValue,
+                numberRaw: parentNumberRaw,
+                title: `Unit ${parentNumberRaw} – ${cleanTitle}`,
+                printedPage: separatePrintedPage,
+                pageNumberInferred,
+                matchedLine: `${line} ${cleanTitle} ... ${separatePrintedPage}`,
+                sourcePageNumber: page.pageNumber,
+                level: 1,
+              });
+            }
+            if (printedPageLineIndex >= 0) l = printedPageLineIndex;
+            continue;
+          }
+        }
+      }
+
+      if (isSectionOrSubheadingLine(line)) continue;
+
+      // Check Chinese, Japanese, and Korean ordinal heading forms first.
+      let chMatch = line.match(TOC_CHINESE_REGEX) || line.match(TOC_CHINESE_ALT);
+      if (!chMatch) chMatch = line.match(TOC_KOREAN_REGEX) || line.match(TOC_KOREAN_ALT);
+      if (chMatch) {
+        const rawNum = chMatch[1].trim();
+        const prefixName = chMatch[2].trim();
+        let title = chMatch[3] ? chMatch[3].trim() : '';
+        const rawPageStr = chMatch[4].trim();
+        const printedPage = parseMultilingualNumber(rawPageStr);
+        const numVal = parseUnitNumber(rawNum);
+
+        if (numVal !== null && printedPage !== null && printedPage > 0) {
+          title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+          const isKorean = ['단원', '장', '과', '부'].includes(prefixName);
+          const isLevel1 = ['单元', '章', '單元', '部', '단원', '장', '부'].includes(prefixName);
+          const localizedPrefix = isKorean ? `제${prefixName}` : `第${prefixName}`;
+          const localizedHeading = isKorean ? `제${rawNum}${prefixName}` : `第${rawNum}${prefixName}`;
+          entries.push({
+            prefix: localizedPrefix,
+            numberValue: numVal,
+            numberRaw: rawNum,
+            title: title ? `${localizedHeading} – ${title}` : localizedHeading,
+            printedPage,
+            matchedLine: line,
+            sourcePageNumber: page.pageNumber,
+            level: isLevel1 ? 1 : 2,
+          });
+          continue;
+        }
+      }
+
+      let match = line.match(TOC_REGEX);
+      if (!match) {
+        match = line.match(TOC_ALT_REGEX);
+      }
+      if (!match) {
+        match = line.match(TOC_SINGLE_SPACE_REGEX);
+      }
+      if (!match) continue;
+
+      const prefix = match[1].trim();
+      const rawNum = match[2].trim();
+      let title = match[3] ? match[3].trim() : '';
+      const rawPageStr = match[4].trim();
+      const printedPage = parseMultilingualNumber(rawPageStr);
+      const numVal = parseUnitNumber(rawNum);
+
+      if (numVal !== null && printedPage !== null && printedPage > 0) {
+        title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+        const level = classifyHeadingPrefix(prefix);
+        entries.push({
+          prefix,
+          numberValue: numVal,
+          numberRaw: rawNum,
+          title: title ? `${prefix} ${rawNum} – ${title}` : `${prefix} ${rawNum}`,
+          printedPage,
+          matchedLine: line,
+          sourcePageNumber: page.pageNumber,
+          level,
+        });
+      }
+    }
+  }
+
+  // Sparse-text OCR can recognize a TOC title and its child section numbers
+  // while dropping the parent unit number (for example "National Parks" then
+  // "4.1 Listening Skills"). Recover only when at least two child rows confirm
+  // the same major number and a nearby plausible title is present.
+  const recoveredParentNumbers = new Set(
+    entries.filter((entry) => entry.level === 1).map((entry) => entry.numberValue)
+  );
+
+  for (const page of pages) {
+    if (!targetTocPages.has(page.pageNumber)) continue;
+
+    const childRowsByMajor = new Map<number, Array<{ index: number; raw: string; printedPage: number | null }>>();
+    for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex++) {
+      const raw = page.lines[lineIndex].normalize('NFKC').trim();
+      const child = raw.match(/^\s*([0-9]{1,3})\s*\.\s*([0-9]{1,2})(?=$|[\s.])/);
+      if (!child) continue;
+      const major = Number.parseInt(child[1], 10);
+      const minor = Number.parseInt(child[2], 10);
+      if (major <= 0 || major > 100 || minor <= 0 || minor > 30) continue;
+      const trailingPage = raw.match(/[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+      let printedPage = trailingPage ? parseMultilingualNumber(trailingPage[1]) : null;
+      if (printedPage === null) {
+        const next = page.lines[lineIndex + 1]?.normalize('NFKC').trim() || '';
+        if (/^[0-9٠-٩०-९\d]{1,4}$/.test(next)) printedPage = parseMultilingualNumber(next);
+      }
+      const rows = childRowsByMajor.get(major) || [];
+      rows.push({ index: lineIndex, raw, printedPage });
+      childRowsByMajor.set(major, rows);
+    }
+
+    for (const [major, childRows] of childRowsByMajor.entries()) {
+      if (recoveredParentNumbers.has(major) || childRows.length < 2) continue;
+      const firstChild = childRows[0];
+      let title = '';
+      let titleLineIndex = -1;
+      let titleLinePrintedPage: number | null = null;
+      for (let candidateIndex = firstChild.index - 1; candidateIndex >= Math.max(0, firstChild.index - 7); candidateIndex--) {
+        const raw = page.lines[candidateIndex].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+        if (!raw || isExerciseOrReviewLine(raw)) continue;
+        if (/^[0-9٠-٩०-९\d]{1,4}$/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.?\s*$/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(raw)) continue;
+));
+        if (parentRowMatch) {
+          const titleWithPage = parentRowMatch[1].match(/^(.+?)[.\\s_…]{2,}\\s*([0-9٠-٩०-९\\d]{1,4})\\s*$/);
+          const parentTitle = (titleWithPage ? titleWithPage[1] : parentRowMatch[1])
+            .replace(/[.\\s_…]+$/, '')
+            .replace(/^[:.\\-–—\\s]+/, '')
+            .replace(/[:.\\-–—\\s]+$/, '')
+            .trim();
+          const parentLetterCount = (parentTitle.match(/\\p{L}/gu) || []).length;
+          if (
+            parentTitle.length >= 4 &&
+            parentTitle.length <= 100 &&
+            parentLetterCount >= 3 &&
+            !/^(?:LISTENING|READING|VOCABULARY|GRAMMAR|SPEAKING|WRITING)\\s+SKILLS?$/i.test(parentTitle)
+          ) {
+            title = parentTitle;
+            titleLineIndex = candidateIndex;
+            titleLinePrintedPage = titleWithPage ? parseMultilingualNumber(titleWithPage[2]) : null;
+            break;
+          }
+        }
+        if (/^[0-9]{1,3}\\s*\\.\\s+\\S/.test(raw)) continue;
         if (/^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|CONTENTS\s*\(CONTINUED\))\b/i.test(raw)) continue;
         if (/^[.\s_…]+$/.test(raw)) continue;
         const titleWithPage = raw.match(/^(.+?)[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
@@ -1268,14 +2532,14 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       const childPrintedPage = firstChild.printedPage ?? childRows.find((row) => row.printedPage !== null)?.printedPage ?? null;
       const pageNumberInferred = explicitPrintedPage === null;
       const printedPage = explicitPrintedPage ?? (childPrintedPage !== null ? childPrintedPage - 1 : null);
-      if (printedPage === null || printedPage <= 0) continue;
+      if (printedPage !== null && printedPage <= 0) continue;
 
       entries.push({
         prefix: 'Unit',
         numberValue: major,
         numberRaw: String(major),
         title: 'Unit ' + major + ' – ' + title,
-        printedPage,
+        ...(printedPage !== null ? { printedPage } : {}),
         pageNumberInferred,
         matchedLine: page.lines[titleLineIndex] + ' (parent number corroborated by ' + childRows.length + ' child rows)',
         sourcePageNumber: page.pageNumber,
@@ -2074,7 +3338,7 @@ export function buildPartsForLevel(
   // Offset calibration
   const offsetEvidence: number[] = [];
   for (const toc of eligibleTocEntries) {
-    if (toc.pageNumberInferred) continue;
+    if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
     if (physicalMap.has(key)) {
       const physHeading = physicalMap.get(key)!;
@@ -2146,7 +3410,7 @@ export function buildPartsForLevel(
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
     // Inferred parent pages only locate possible titles; never use them as
     // physical cut positions without an independent physical-heading match.
-    if (toc.pageNumberInferred) continue;
+    if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
     if (candidateMap.has(key)) {
       if (isOffsetReliable && consensusOffset !== null) {
         const calibratedPage = toc.printedPage + consensusOffset;
@@ -2295,13 +3559,14 @@ export function buildPartsForLevel(
       for (const de of decimalEntries) {
         const parentNum = parseInt(de.numberRaw.split('.')[0], 10);
         if (parentNum > 0) {
+          const tocPrintedPage = 'printedPage' in de ? (de as TocEntry).printedPage : undefined;
           const physPage =
             'pageNumber' in de && de.pageNumber > 0
               ? de.pageNumber
-              : isOffsetReliable && consensusOffset !== null && 'printedPage' in de
-              ? (de as TocEntry).printedPage + consensusOffset
-              : 'printedPage' in de
-              ? (de as TocEntry).printedPage
+              : tocPrintedPage !== undefined && isOffsetReliable && consensusOffset !== null
+              ? tocPrintedPage + consensusOffset
+              : tocPrintedPage !== undefined
+              ? tocPrintedPage
               : 0;
           if (physPage >= 1 && physPage <= totalPages) {
             if (!parentGroups.has(parentNum) || physPage < parentGroups.get(parentNum)!.minPage) {
