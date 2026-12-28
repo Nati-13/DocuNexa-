@@ -40,9 +40,235 @@ async function runSeoInventoryAudit() {
     const workspaceSource = readFileSync(resolve(process.cwd(), filePath), 'utf8');
     assert(
       `${toolName} workspace avoids a duplicate top-level heading`,
-      share
-…[1 chars truncated — re-run with head/grep/tail for full output]…
-itlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
+      sharedPageH1Count === 1 && !workspaceSource.includes('<h1') && workspaceSource.includes('<h2'),
+      'The shared tool-page layout owns the single H1; the workspace heading uses H2'
+    );
+  }
+
+  // Keep public SEO landing pages on a valid heading progression. Policy pages inherit
+  // their H1 from LegalPageLayout; other pages declare their own H1.
+  function hasNoSkippedHeadingLevels(source: string, parentHeadingLevel = 0): boolean {
+    const levels = (source.match(/<h[1-6]/g) || []).map((tag) => Number(tag[2]));
+    if (parentHeadingLevel > 0) levels.unshift(parentHeadingLevel);
+    return levels.length > 0 && levels.every((level, index) => index === 0 || level <= levels[index - 1] + 1);
+  }
+
+  const legalLayoutSource = readFileSync(resolve(process.cwd(), 'src/components/legal/LegalPageLayout.tsx'), 'utf8');
+  assert(
+    'Shared legal pages put the page H1 inside the main landmark',
+    /<main[^>]*>[\s\S]*<h1\b/.test(legalLayoutSource) &&
+      legalLayoutSource.includes('<article className="lg:col-span-8 space-y-8">') &&
+      !legalLayoutSource.includes('<main className="lg:col-span-8 space-y-8">') &&
+      hasNoSkippedHeadingLevels(legalLayoutSource),
+    'LegalPageLayout has one main landmark, an article for policy content, and a valid heading hierarchy'
+  );
+
+  const publicHeadingAuditPages = [
+    { label: 'Homepage', path: 'src/app/page.tsx', parentHeadingLevel: 0 },
+    { label: 'How DocuNexa Works', path: 'src/app/how-it-works/page.tsx', parentHeadingLevel: 0 },
+    { label: 'Legal & Policies Hub', path: 'src/app/legal/page.tsx', parentHeadingLevel: 0 },
+    { label: 'Privacy Policy', path: 'src/app/privacy-policy/page.tsx', parentHeadingLevel: 1 },
+    { label: 'Security Policy', path: 'src/app/security-policy/page.tsx', parentHeadingLevel: 1 },
+  ] as const;
+  for (const page of publicHeadingAuditPages) {
+    const source = readFileSync(resolve(process.cwd(), page.path), 'utf8');
+    assert(
+      `${page.label} has no skipped heading levels`,
+      hasNoSkippedHeadingLevels(source, page.parentHeadingLevel),
+      'Public page headings progress one level at a time'
+    );
+  }
+
+  // --------------------------------------------------
+  // 1. TOOL INVENTORY CONSISTENCY
+  // --------------------------------------------------
+  console.log('--- 1. TOOL INVENTORY & REGISTRY INTEGRITY ---');
+
+  assert(
+    'Exact 44 Registered Tools',
+    ALL_TOOLS.length === 44,
+    `Registered tool count is exactly ${ALL_TOOLS.length} (expected 44)`
+  );
+
+  assert(
+    'Exact 44 SEO Records',
+    SEO_TOOL_RECORDS.length === 44,
+    `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 44)`
+  );
+
+  const registeredSlugs = new Set(ALL_TOOLS.map((t) => t.slug));
+  const seoSlugs = new Set(SEO_TOOL_RECORDS.map((s) => s.slug));
+
+  assert(
+    'No Duplicate Registered Slugs',
+    registeredSlugs.size === ALL_TOOLS.length,
+    `All ${registeredSlugs.size} registered slugs are unique`
+  );
+
+  assert(
+    'No Duplicate SEO Slugs',
+    seoSlugs.size === SEO_TOOL_RECORDS.length,
+    `All ${seoSlugs.size} SEO slugs are unique`
+  );
+
+  let missingInSeo = 0;
+  let nonexistentInRegistry = 0;
+
+  ALL_TOOLS.forEach((tool) => {
+    if (!seoSlugs.has(tool.slug)) missingInSeo++;
+  });
+
+  SEO_TOOL_RECORDS.forEach((seo) => {
+    if (!registeredSlugs.has(seo.slug)) nonexistentInRegistry++;
+  });
+
+  assert(
+    'Registered Tools Match SEO Records 1:1',
+    missingInSeo === 0 && nonexistentInRegistry === 0,
+    `Missing in SEO: ${missingInSeo}, Nonexistent in registry: ${nonexistentInRegistry}`
+  );
+
+  const incompleteAnswerRecords = SEO_TOOL_RECORDS.filter((record) =>
+    !record.whatItDoes?.trim() ||
+    !record.inputFormat?.trim() ||
+    !record.outputFormat?.trim() ||
+    record.capabilities.length < 2 ||
+    record.limitations.length < 1 ||
+    record.howToSteps.length < 3
+  );
+  const uniqueToolExplanations = new Set(SEO_TOOL_RECORDS.map((record) => record.whatItDoes));
+  assert(
+    'Every tool has substantive answer content',
+    incompleteAnswerRecords.length === 0 && uniqueToolExplanations.size === SEO_TOOL_RECORDS.length,
+    `Incomplete records: ${incompleteAnswerRecords.map((record) => record.slug).join(', ') || 'none'}; unique tool explanations: ${uniqueToolExplanations.size}`
+  );
+
+  const weakSearchIntentRecords = SEO_TOOL_RECORDS.filter((record) => {
+    const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
+    if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
+    const normalized = record.keywords.map((keyword) => keyword.trim().toLowerCase());
+    return normalized.length < 7 || new Set(normalized).size !== normalized.length;
+  });
+  assert(
+    'Every public tool covers multiple distinct task-search phrases',
+    weakSearchIntentRecords.length === 0,
+    weakSearchIntentRecords.map((record) => record.slug).join(', ') || 'All public tool records have at least seven distinct task-specific search phrases'
+  );
+
+  const absolutePrivacyClaims = SEO_TOOL_RECORDS.filter((record) => {
+    const publicTool = ALL_TOOLS.find((tool) => tool.slug === record.slug);
+    if (!publicTool || publicTool.isHidden || publicTool.status === 'hidden') return false;
+    const searchableCopy = [
+      record.description,
+      record.whatItDoes,
+      ...record.capabilities,
+      ...record.limitations,
+      ...record.howToSteps,
+    ].join(' ');
+    return /unlimited|zero (?:file|document|server|cloud)? ?uploads?|100%\s*(?:client|browser|local)|completely free|never uploaded|complete privacy|completely private|without upload/i.test(searchableCopy);
+  });
+  assert(
+    'Public tool SEO copy avoids absolute privacy and unlimited-use claims',
+    absolutePrivacyClaims.length === 0,
+    absolutePrivacyClaims.map((record) => record.slug).join(', ') || 'No blanket zero-upload, all-local, or unlimited-use claims in public tool records'
+  );
+
+  const ocrTool = getToolBySlug('ocr-pdf');
+  const ocrSeo = getToolSeoData('ocr-pdf');
+  const ocrFormatClaimsMatch =
+    ocrTool !== undefined &&
+    ['.pdf', '.jpg', '.png', '.webp'].every((extension) => ocrTool.supportedInputTypes.includes(extension)) &&
+    ocrSeo.inputFormat.includes('.webp') &&
+    ocrSeo.outputFormat.includes('.pdf') &&
+    ocrSeo.outputFormat.includes('.txt') &&
+    ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi'));
+  assert(
+    'OCR Search Content Matches Implemented Inputs and Outputs',
+    ocrFormatClaimsMatch,
+    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, and the searchable-layer script limitation'
+  );
+
+  // --------------------------------------------------
+  // 2. METADATA UNIQUENESS & INTEGRITY
+  // --------------------------------------------------
+  console.log('\n--- 2. METADATA UNIQUENESS & INTEGRITY ---');
+
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  const canonicals = new Set<string>();
+  const h1s = new Set<string>();
+
+  let duplicateTitles = 0;
+  let duplicateDescriptions = 0;
+  let invalidCanonicals = 0;
+  let mismatchedH1s = 0;
+
+  SEO_TOOL_RECORDS.forEach((record) => {
+    // Unique Title
+    if (titles.has(record.title)) duplicateTitles++;
+    titles.add(record.title);
+
+    // Unique Description
+    if (descriptions.has(record.description)) duplicateDescriptions++;
+    descriptions.add(record.description);
+
+    // Canonical format: https://docunexa.pro.et/tools/<slug>
+    const expectedCanonical = `${CANONICAL_BASE}/tools/${record.slug}`;
+    if (record.canonicalUrl !== expectedCanonical) invalidCanonicals++;
+    canonicals.add(record.canonicalUrl);
+
+    // H1 check: must match tool name
+    if (record.h1 !== record.name) mismatchedH1s++;
+    h1s.add(record.h1);
+  });
+
+  assert(
+    '44 Unique Titles',
+    duplicateTitles === 0 && titles.size === 44,
+    `Found ${titles.size} unique titles (duplicates: ${duplicateTitles})`
+  );
+
+  assert(
+    '44 Unique Descriptions',
+    duplicateDescriptions === 0 && descriptions.size === 44,
+    `Found ${descriptions.size} unique descriptions (duplicates: ${duplicateDescriptions})`
+  );
+
+  assert(
+    '44 Correct Canonical URLs',
+    invalidCanonicals === 0 && canonicals.size === 44,
+    `All canonicals strictly map to ${CANONICAL_BASE}/tools/<slug>`
+  );
+
+  assert(
+    '44 Matching H1 Headings',
+    mismatchedH1s === 0 && h1s.size === 44,
+    `All H1s match the corresponding registered tool name exactly`
+  );
+
+  const guideMetadataTitleChecks = [
+    {
+      path: 'src/app/guides/ocr-scanned-pdf-extract-text/page.tsx',
+      expected: 'How to OCR a Scanned PDF and Extract Text',
+    },
+    {
+      path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx',
+      expected: 'How to Split a Textbook PDF into Chapters and Units',
+    },
+    {
+      path: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx',
+      expected: 'Convert PDF to Word, Excel, or PowerPoint: Which Tool?',
+    },
+    {
+      path: 'src/app/guides/unlock-pdf-with-password/page.tsx',
+      expected: 'How to Remove a PDF Password and Save an Unlocked PDF',
+    },
+    {
+      path: 'src/app/guides/page.tsx',
+      expected: 'PDF Guides — Split, OCR, Convert & Protect Documents',
+    },
+  ];
+  const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
     const source = readFileSync(resolve(process.cwd(), path), 'utf8');
     const declaredTitle = source.match(/\btitle:\s*'([^']+)'/)?.[1];
     return declaredTitle !== expected || declaredTitle.endsWith('| DocuNexa');
