@@ -329,6 +329,65 @@ assert.deepEqual(
   [2],
   'The corrected physical page must expose Unit 2 only, not a duplicate false Unit 4 boundary'
 );
+// Regression: a correct unit numeral can still have a lost/corrupted title.
+// The original Grade 11 browser result displayed "UNIT 2 – )" for Civilization.
+const grade11PunctuationTitlePage: PageTextData = {
+  pageNumber: 39,
+  rawText: 'Civilization\nUNIT 2 – )\nUnit Objectives\nAfter completing this unit, you will be able to:',
+  lines: ['Civilization', 'UNIT 2 – )', 'Unit Objectives', 'After completing this unit, you will be able to:'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(grade11PunctuationTitlePage, grade11Unit2Candidate!),
+  true,
+  'A correctly numbered physical heading with punctuation-only title must still confirm from the TOC and Unit Objectives marker'
+);
+assert.ok(
+  grade11PunctuationTitlePage.lines.includes(grade11Unit2Candidate!.title),
+  'The damaged Unit 2 title must be replaced by its corroborated contents title'
+);
+assert.ok(
+  !grade11PunctuationTitlePage.lines.includes('UNIT 2 – )'),
+  'The punctuation-only Unit 2 OCR title must not remain in the detector transcript'
+);
+
+// Regression: the same failure occurs when OCR recognizes only "UNIT 5".
+const grade11Unit5Candidate = grade11Plan?.candidates.find((candidate) => candidate.numberValue === 5);
+assert.ok(grade11Unit5Candidate, 'Grade 11 contents must retain the Unit 5 Irrigation candidate');
+const grade11MissingTitlePage: PageTextData = {
+  pageNumber: 122,
+  rawText: 'UNIT 5\nUnit Objectives\nAfter completing this unit, you will be able to:',
+  lines: ['UNIT 5', 'Unit Objectives', 'After completing this unit, you will be able to:'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(grade11MissingTitlePage, grade11Unit5Candidate!),
+  true,
+  'A missing unit title must be recoverable when its TOC candidate and physical Unit Objectives marker agree'
+);
+assert.ok(
+  grade11Unit5Candidate!.title.includes('Irrigation') &&
+    grade11MissingTitlePage.lines.includes(grade11Unit5Candidate!.title),
+  'The missing Unit 5 title must be restored as Irrigation from the verified contents entry'
+);
+
+// Do not replace a meaningful physical title merely because a TOC candidate exists.
+const grade11ValidTitlePage: PageTextData = {
+  pageNumber: 39,
+  rawText: 'UNIT 2 – Civilization\nUnit Objectives',
+  lines: ['UNIT 2 – Civilization', 'Unit Objectives'],
+  hasSubstantialText: true,
+};
+assert.equal(
+  confirmUnitCutterTocPhysicalHeading(grade11ValidTitlePage, grade11Unit2Candidate!),
+  true,
+  'A matching physical unit title must remain valid'
+);
+assert.ok(
+  grade11ValidTitlePage.lines.includes('UNIT 2 – Civilization'),
+  'A meaningful OCR-recognized title must not be unnecessarily rewritten'
+);
+
 const grade11WrongTitlePage: PageTextData = {
   pageNumber: 39,
   rawText: 'Unrelated Chapter\nUNIT 4)\nUnit Objectives',
