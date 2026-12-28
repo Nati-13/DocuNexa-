@@ -14,7 +14,7 @@ async function run() {
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
 
-  assert.equal(publicTools.length, 41, 'The published directory contains 41 validated public tools');
+  assert.equal(publicTools.length, 41, 'The published directory contains 41 validated public tools; held translation routes are excluded');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
   assert.equal(manualTools.length, publicTools.length, 'The manual contains every public tool exactly once');
   assert.equal(new Set(manualSlugs).size, manualSlugs.length, 'Manual tool slugs are unique');
@@ -93,7 +93,7 @@ async function run() {
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
-  assert.equal(sitemapUrls.length, 67, 'Production sitemap excludes hidden translation routes');
+  assert.equal(sitemapUrls.length, 26 + publicTools.length, 'Production sitemap contains 26 fixed public URLs plus 41 validated public tools; hidden translators are excluded');
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
   const manualClient = readFileSync('src/app/manual/ManualClient.tsx', 'utf8');
