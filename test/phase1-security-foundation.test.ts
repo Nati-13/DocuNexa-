@@ -443,6 +443,7 @@ async function runTests() {
       assert.strictEqual(publicTools.some((item) => item.id === id), false, `${id} must not appear in public catalogue`);
     }
     assert.strictEqual(publicTools.length, ALL_TOOLS.length - heldIds.length, 'Only the three explicitly held tools are excluded from the public catalogue');
+    assert.strictEqual(publicTools.length, 41, 'Exactly 41 validated tools are public; three tools remain hidden or safety-held');
   });
 
   await test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {
