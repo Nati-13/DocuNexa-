@@ -432,11 +432,17 @@ async function runTests() {
     assert.strictEqual(redact.isHidden, true);
   });
 
-  await test('getPublicTools() completely excludes redact-pdf from navigation catalog', () => {
+  await test('getPublicTools() excludes all safety-held and unvalidated translation tools', () => {
     const publicTools = getPublicTools();
-    const hasRedact = publicTools.some((t) => t.id === 'redact-pdf');
-    assert.strictEqual(hasRedact, false, 'redact-pdf must NOT appear in public catalog');
-    assert.strictEqual(publicTools.length, ALL_TOOLS.length - 1, 'Expected all tools except redact-pdf to be public');
+    const heldIds = ['redact-pdf', 'translate-pdf', 'ai-pdf-translator'];
+    for (const id of heldIds) {
+      const tool = ALL_TOOLS.find((item) => item.id === id);
+      assert.ok(tool, `${id} must remain registered for controlled validation`);
+      assert.strictEqual(tool?.status, 'hidden', `${id} must remain hidden from public navigation`);
+      assert.strictEqual(tool?.isHidden, true, `${id} must not be included in public discovery`);
+      assert.strictEqual(publicTools.some((item) => item.id === id), false, `${id} must not appear in public catalogue`);
+    }
+    assert.strictEqual(publicTools.length, ALL_TOOLS.length - heldIds.length, 'Only the three explicitly held tools are excluded from the public catalogue');
   });
 
   await test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {

@@ -324,14 +324,16 @@ async function runSeoInventoryAudit() {
   // --------------------------------------------------
   console.log('\n--- 3. SITEMAP INTEGRITY ---');
 
+  const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
+  const expectedSitemapCount = 25 + publicToolCount;
   const sitemapItems = sitemap();
   const sitemapUrls = sitemapItems.map((item) => item.url);
   const sitemapUrlSet = new Set(sitemapUrls);
 
   assert(
-    'Sitemap Contains Exactly 68 Public URLs',
-    sitemapItems.length === 68,
-    `Sitemap has ${sitemapItems.length} URLs (1 homepage + 1 tools directory + 1 user manual + 1 guides directory + 4 practical guides + 5 trust/info pages + 12 legal center pages + 43 public tools)`
+    'Sitemap Contains Exactly the Expected Public URLs',
+    sitemapItems.length === expectedSitemapCount,
+    `Sitemap has ${sitemapItems.length} URLs; ${expectedSitemapCount} expected from 25 fixed public URLs plus ${publicToolCount} validated public tools`
   );
 
   assert(
@@ -412,7 +414,7 @@ async function runSeoInventoryAudit() {
   });
 
   assert(
-    'All 43 Public Tool URLs Present in Sitemap',
+    'All Validated Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
   );
@@ -463,6 +465,11 @@ async function runSeoInventoryAudit() {
     'AI Tool Index Excludes Hidden Redaction Tool',
     !aiIndexText.includes('/tools/redact-pdf'),
     'Hidden Redact PDF is not advertised in the public AI index'
+  );
+  assert(
+    'AI Tool Index Excludes Unvalidated Translation Tools',
+    !aiIndexText.includes('/tools/translate-pdf') && !aiIndexText.includes('/tools/ai-pdf-translator'),
+    'Unvalidated translation tools are not advertised in the public AI index'
   );
 
   const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;

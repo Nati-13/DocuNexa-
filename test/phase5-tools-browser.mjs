@@ -149,7 +149,6 @@ try {
   };
 
   const openBetaIds = [
-    'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
@@ -192,7 +191,7 @@ try {
     const upcomingCards = grid.locator('[data-tool-status="coming-soon"]');
     const originalAvailableCount = await availableLinks.count();
     const originalUpcomingCount = await upcomingCards.count();
-    assert.equal(originalAvailableCount, 43, 'All 43 public tools should be openable');
+    assert.equal(originalAvailableCount, 41, 'All 41 validated public tools should be openable');
     assert.equal(originalUpcomingCount, 0, 'No listed tool may be a dead Coming Soon card');
 
     const liveHrefs = await availableLinks.evaluateAll((elements) =>
@@ -213,9 +212,9 @@ try {
 
     const search = page.locator(searchSelector);
     await search.fill('english amharic glossary');
-    await assertCount(grid.locator('[data-tool-status="available"]'), 1);
+    await assertCount(grid.locator('[data-tool-status="available"]'), 0);
     assert.equal(await grid.locator('[data-tool-status="coming-soon"]').count(), 0);
-    assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').getAttribute('href'), '/tools/ai-pdf-translator');
+    assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').count(), 0, 'Unvalidated glossary translation must stay out of public search and discovery');
 
     await search.fill('Compare PDF');
     const compare = grid.locator('[data-tool-status="available"]').filter({ hasText: 'Compare PDF' });
