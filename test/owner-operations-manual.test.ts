@@ -56,4 +56,4 @@ assert.ok(!publicFooter.includes('/admin/owner-manual'), 'Public footer does not
 assert.ok(!sitemapSource.includes('/admin/owner-manual'), 'Private owner manual is not added to public sitemap');
 assert.ok(OWNER_MANUAL_REVISION === '2026-12-21', 'Owner manual has a revision date');
 
-console.log('Owner operations manual integrity: 43 published tools, seven categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');
+console.log('Owner operations manual integrity: 41 validated public tools, seven categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');
