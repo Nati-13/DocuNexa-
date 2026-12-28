@@ -1392,15 +1392,15 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'translate-pdf',
     name: 'Translate PDF',
     category: 'intelligence',
-    title: 'Translate PDF — English–Amharic Glossary (Beta) | DocuNexa',
+    title: 'Translate PDF — Availability Paused Pending Translation Validation | DocuNexa',
     description:
-      'Apply a limited local English–Amharic glossary to supported PDF text. This beta replaces terms; it does not translate full sentences.',
+      'Currently hidden from public navigation pending validation. The existing local glossary substitutes selected terms in extracted text; it does not provide full-sentence, layout-preserving PDF translation.',
     h1: 'Translate PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/translate-pdf`,
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'Text (.txt)',
     whatItDoes:
-      'Translate PDF extracts document text and applies a local rule-based educational glossary to translate key terms between English and Amharic.',
+      'Currently unavailable pending validation of full translated-PDF output. Existing code only extracts text and applies a local English–Amharic glossary to selected terms.',
     capabilities: [
       'Rule-based educational glossary transformation between English and Amharic (amh)',
       'Extracts page text streams client-side using PDF.js',
@@ -1514,13 +1514,13 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
   },
 
-  // 36. English–Amharic Glossary Translator (Open Beta)
+  // 36. English–Amharic Glossary Translator (Hidden — Validation Pending)
   {
     slug: 'ai-pdf-translator',
     name: 'English–Amharic Glossary Translator',
     category: 'intelligence',
-    title: 'English–Amharic PDF Glossary Translator (Open Beta) | DocuNexa',
-    description: 'Replace supported English PDF terms with Amharic glossary entries. This is word substitution, not AI or full-sentence translation; 25-page analysis cap.',
+    title: 'English–Amharic PDF Glossary Translator — Availability Paused Pending Validation | DocuNexa',
+    description: 'Currently hidden from public navigation pending validation of a complete translated-PDF output. Existing code performs glossary word substitution only; it is not AI or full-sentence PDF translation.',
     h1: 'English–Amharic Glossary Translator',
     canonicalUrl: `${CANONICAL_BASE}/tools/ai-pdf-translator`,
     inputFormat: 'English PDF (.pdf), selectable text, up to 25 analyzed pages',
