@@ -3,95 +3,182 @@ import crypto from 'node:crypto';
 import {
   replaceConsentToken,
   revokeConsentToken,
-  parseConsentTokenPayload,
-  isAllowedConsentOrigin,
+  verifySignedConsentToken,
   ConsentPreferenceConflictError,
   VERIFIED_CONSENT_COOKIE,
-  CONSENT_TOKEN_HEADER,
   CONSENT_TOKEN_MAX_AGE_SECONDS,
 } from '@/lib/consent/serverConsent';
 import { CookiePreferences, DEFAULT_PREFERENCES } from '@/lib/consent/cookieConsent';
+import { guardApiRequest, readBoundedBody } from '@/lib/security/apiGuard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
-  const requestId = crypto.randomUUID();
-  // 1. Origin validation & anti-CSRF guard
-  if (!isAllowedConsentOrigin(req)) {
-    return NextResponse.json(
-      {
-        error: 'Untrusted origin. Cross-origin consent changes are forbidden.',
-        errorCode: 'CONSENT_UNTRUSTED_ORIGIN',
-        requestId,
-      },
-      { status: 403, headers: { 'X-Request-Id': requestId } }
-    );
-  }
+const MAX_CONSENT_BODY_BYTES = 4 * 1024;
 
-  let body: any = {};
+/**
+ * Consent mutations are browser-originated same-origin POSTs. An absent Origin
+ * header is not treated as proof of trust: command-line clients and other
+ * non-browser callers can omit both Origin and Fetch Metadata headers.
+ */
+function isAllowedConsentRequestOrigin(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  if (!origin) return false;
+
   try {
-    body = await req.json();
+    const parsedOrigin = new URL(origin).origin;
+    const requestOrigin = new URL(req.url).origin;
+    const allowedOrigins = new Set<string>([
+      requestOrigin,
+      'https://docunexa.pro.et',
+    ]);
+
+    for (const configuredUrl of [
+      process.env.NEXT_PUBLIC_SITE_URL,
+      process.env.NEXT_PUBLIC_APP_URL,
+    ]) {
+      if (!configuredUrl) continue;
+      try {
+        allowedOrigins.add(new URL(configuredUrl).origin);
+      } catch {
+        // Ignore malformed optional configuration; the request origin and
+        // canonical production origin remain the only other trusted origins.
+      }
+    }
+
+    return allowedOrigins.has(parsedOrigin);
   } catch {
-    return NextResponse.json(
-      {
-        error: 'Invalid JSON payload in request body.',
-        errorCode: 'CONSENT_INVALID_JSON',
-        requestId,
+    return false;
+  }
+}
+
+function consentError(
+  error: string,
+  errorCode: string,
+  requestId: string,
+  status: number
+): NextResponse {
+  return NextResponse.json(
+    { error, errorCode, requestId },
+    {
+      status,
+      headers: {
+        'X-Request-Id': requestId,
+        'Cache-Control': 'no-store, max-age=0',
       },
-      { status: 400, headers: { 'X-Request-Id': requestId } }
+    }
+  );
+}
+
+export async function POST(req: NextRequest) {
+  const { errorResponse, requestId } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: MAX_CONSENT_BODY_BYTES,
+    rateLimitAction: 'consent-api',
+    maxRequests: 20,
+    windowSeconds: 60,
+    failClosedOnUnavailable: true,
+  });
+  if (errorResponse) return errorResponse;
+
+  // Origin is a CSRF signal, not authentication. Require the browser-provided
+  // same-origin value and never treat missing browser metadata as trusted.
+  if (!isAllowedConsentRequestOrigin(req)) {
+    return consentError(
+      'Untrusted or missing request origin.',
+      'CONSENT_UNTRUSTED_ORIGIN',
+      requestId,
+      403
     );
   }
 
-  const action = body?.action === 'withdraw' ? 'withdraw' : 'save';
+  // Enforce the actual streamed body size, even when Content-Length is missing
+  // or incorrect. Keep JSON parsing behind this limit.
+  const boundedBody = await readBoundedBody(req, MAX_CONSENT_BODY_BYTES, requestId);
+  if (boundedBody.errorResponse) return boundedBody.errorResponse;
 
-  // 2. Handle Consent Withdrawal with immediate server-side revocation
+  let body: Record<string, any>;
+  try {
+    const parsed = JSON.parse(boundedBody.rawText || '');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Consent payload must be a JSON object.');
+    }
+    body = parsed as Record<string, any>;
+  } catch {
+    return consentError(
+      'Invalid JSON payload in request body.',
+      'CONSENT_INVALID_JSON',
+      requestId,
+      400
+    );
+  }
+
+  const action = body.action === 'withdraw' ? 'withdraw' : 'save';
+
+  // Withdraw only the server-issued HttpOnly cookie. Never accept a caller-
+  // supplied header/body token or raw JTI as authority to write revocation
+  // tombstones. Verify the HMAC before extracting the identifier. An expired
+  // but correctly signed token is still eligible for revocation.
   if (action === 'withdraw') {
     const cookieToken = req.cookies.get(VERIFIED_CONSENT_COOKIE)?.value;
-    const headerToken = req.headers.get(CONSENT_TOKEN_HEADER);
-    const bodyToken = typeof body?.token === 'string' ? body.token : undefined;
-    const tokenToRevoke = cookieToken || headerToken || bodyToken;
 
-    if (tokenToRevoke) {
-      try {
-        const parsed = parseConsentTokenPayload(tokenToRevoke);
-        const revoked = await revokeConsentToken(tokenToRevoke);
-        if (parsed?.jti && !revoked) {
-          console.error('[api/consent] Failed to revoke consent record', {
+    if (cookieToken) {
+      const verification = verifySignedConsentToken(cookieToken);
+      if (verification.reason === 'SIGNING_SECRET_UNCONFIGURED') {
+        return consentError(
+          'Consent service is temporarily unavailable.',
+          'CONSENT_SIGNING_UNAVAILABLE',
+          requestId,
+          503
+        );
+      }
+
+      const signatureVerified =
+        verification.valid || verification.reason === 'EXPIRED_TOKEN';
+
+      if (signatureVerified) {
+        try {
+          const revoked = await revokeConsentToken(cookieToken);
+          if (!revoked) {
+            console.error('[api/consent] Failed to revoke verified consent record', {
+              requestId,
+              action: 'withdraw',
+              operation: 'revokeConsentToken',
+              errorCategory: 'REVOCATION_FAILED',
+            });
+            return consentError(
+              'Consent service is temporarily unavailable.',
+              'CONSENT_REVOKE_UNAVAILABLE',
+              requestId,
+              503
+            );
+          }
+        } catch {
+          console.error('[api/consent] Exception during verified consent revocation', {
             requestId,
             action: 'withdraw',
             operation: 'revokeConsentToken',
-            errorCategory: 'REVOCATION_FAILED',
+            errorCategory: 'REVOCATION_EXCEPTION',
           });
-          return NextResponse.json(
-            {
-              error: 'Consent service is temporarily unavailable.',
-              errorCode: 'CONSENT_REVOKE_UNAVAILABLE',
-              requestId,
-            },
-            { status: 503, headers: { 'X-Request-Id': requestId } }
+          return consentError(
+            'Consent service is temporarily unavailable.',
+            'CONSENT_REVOKE_UNAVAILABLE',
+            requestId,
+            503
           );
         }
-      } catch {
-        console.error('[api/consent] Exception during consent revocation', {
-          requestId,
-          action: 'withdraw',
-          operation: 'revokeConsentToken',
-          errorCategory: 'REVOCATION_EXCEPTION',
-        });
-        return NextResponse.json(
-          {
-            error: 'Consent service is temporarily unavailable.',
-            errorCode: 'CONSENT_REVOKE_UNAVAILABLE',
-            requestId,
-          },
-          { status: 503, headers: { 'X-Request-Id': requestId } }
-        );
       }
+      // Invalid or forged cookies are not allowed to trigger any database
+      // writes. Clearing them is safe because they are not server-verified.
     }
 
     const response = NextResponse.json(
       { success: true, withdrawn: true, requestId },
-      { headers: { 'X-Request-Id': requestId } }
+      {
+        headers: {
+          'X-Request-Id': requestId,
+          'Cache-Control': 'no-store, max-age=0',
+        },
+      }
     );
     response.cookies.set(VERIFIED_CONSENT_COOKIE, '', {
       path: '/',
@@ -103,8 +190,10 @@ export async function POST(req: NextRequest) {
     return response;
   }
 
-  // 3. Handle Consent Saving / Replacement: revoke previous HttpOnly cookie token first
-  const rawCategories = body?.categories || DEFAULT_PREFERENCES;
+  // Handle consent saving/replacement. Only the existing HttpOnly cookie can
+  // identify a previous server-issued token; clientUpdatedAt is advisory and
+  // is clamped by the server-side replacement helper.
+  const rawCategories = body.categories || DEFAULT_PREFERENCES;
   const categories: CookiePreferences = {
     necessary: true,
     analytics: Boolean(rawCategories.analytics),
@@ -113,7 +202,7 @@ export async function POST(req: NextRequest) {
 
   const previousCookieToken = req.cookies.get(VERIFIED_CONSENT_COOKIE)?.value;
   const clientSequenceMs =
-    typeof body?.clientUpdatedAt === 'number' && Number.isFinite(body.clientUpdatedAt)
+    typeof body.clientUpdatedAt === 'number' && Number.isFinite(body.clientUpdatedAt)
       ? body.clientUpdatedAt
       : undefined;
 
@@ -131,7 +220,12 @@ export async function POST(req: NextRequest) {
         previousRevoked,
         requestId,
       },
-      { headers: { 'X-Request-Id': requestId } }
+      {
+        headers: {
+          'X-Request-Id': requestId,
+          'Cache-Control': 'no-store, max-age=0',
+        },
+      }
     );
 
     response.cookies.set(VERIFIED_CONSENT_COOKIE, token, {
@@ -145,28 +239,27 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (err: any) {
     if (err instanceof ConsentPreferenceConflictError || err?.statusCode === 409) {
-      return NextResponse.json(
-        {
-          error: 'Consent preference conflict detected. Please refresh and try again.',
-          errorCode: 'CONSENT_PREFERENCE_CONFLICT',
-          conflict: true,
-          requestId,
-        },
-        { status: 409, headers: { 'X-Request-Id': requestId } }
+      return consentError(
+        'Consent preference conflict detected. Please refresh and try again.',
+        'CONSENT_PREFERENCE_CONFLICT',
+        requestId,
+        409
       );
     }
     const errorCode =
       typeof err?.message === 'string' && err.message.includes('CONSENT_SIGNING_SECRET')
         ? 'CONSENT_SIGNING_UNAVAILABLE'
         : 'CONSENT_SERVICE_UNAVAILABLE';
-    console.error('[api/consent] Failed to issue consent token', { requestId, action, errorCode });
-    return NextResponse.json(
-      {
-        error: 'Consent service is temporarily unavailable.',
-        errorCode,
-        requestId,
-      },
-      { status: 503, headers: { 'X-Request-Id': requestId } }
+    console.error('[api/consent] Failed to issue consent token', {
+      requestId,
+      action,
+      errorCode,
+    });
+    return consentError(
+      'Consent service is temporarily unavailable.',
+      errorCode,
+      requestId,
+      503
     );
   }
 }
