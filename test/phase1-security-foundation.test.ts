@@ -436,7 +436,7 @@ async function runTests() {
     const publicTools = getPublicTools();
     const hasRedact = publicTools.some((t) => t.id === 'redact-pdf');
     assert.strictEqual(hasRedact, false, 'redact-pdf must NOT appear in public catalog');
-    assert.strictEqual(publicTools.length, ALL_TOOLS.length - 1, 'Expected all tools except redact-pdf to be public');
+    assert.strictEqual(publicTools.length, ALL_TOOLS.length - 1, 'Expected only validated tools to be public; redact-pdf and unvalidated translation tools stay hidden');
   });
 
   await test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {
