@@ -590,11 +590,12 @@ async function runSeoInventoryAudit() {
       homepageSource.includes('Some local tools may work offline after required assets load') &&
       !/Works offline once loaded|No rasterization to low-resolution JPGs/i.test(homepageSource),
     'Homepage avoids universal vector-preservation, folder API, and offline claims'
+  );
   assert(
     'Homepage does not advertise unvalidated PDF translation',
-    !homepageSrc.includes('Translate PDF (Beta)') &&
-      !homepageSrc.includes('translate-pdf') &&
-      !homepageSrc.includes('ai-pdf-translator'),
+    !homepageSource.includes('Translate PDF (Beta)') &&
+      !homepageSource.includes('translate-pdf') &&
+      !homepageSource.includes('ai-pdf-translator'),
     'Unvalidated glossary-based PDF translation routes are absent from homepage promotion'
   );
 
