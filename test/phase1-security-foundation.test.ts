@@ -432,11 +432,14 @@ async function runTests() {
     assert.strictEqual(redact.isHidden, true);
   });
 
-  await test('getPublicTools() completely excludes redact-pdf from navigation catalog', () => {
+  await test('getPublicTools() excludes legacy redaction and unvalidated translation routes', () => {
     const publicTools = getPublicTools();
     const hasRedact = publicTools.some((t) => t.id === 'redact-pdf');
     assert.strictEqual(hasRedact, false, 'redact-pdf must NOT appear in public catalog');
-    assert.strictEqual(publicTools.length, ALL_TOOLS.length - 1, 'Expected only validated tools to be public; redact-pdf and unvalidated translation tools stay hidden');
+    assert.strictEqual(publicTools.length, ALL_TOOLS.length - 3, 'Legacy redaction and both unvalidated translation routes are hidden');
+    for (const slug of ['translate-pdf', 'ai-pdf-translator']) {
+      assert.strictEqual(publicTools.some((tool) => tool.slug === slug), false, slug + ' must not be publicly discoverable');
+    }
   });
 
   await test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {
