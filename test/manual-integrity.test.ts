@@ -14,7 +14,7 @@ async function run() {
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
 
-  assert.equal(publicTools.length, 43, 'The current published directory contains 43 public tools');
+  assert.equal(publicTools.length, 41, 'The published directory contains 41 validated public tools');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
   assert.equal(manualTools.length, publicTools.length, 'The manual contains every public tool exactly once');
   assert.equal(new Set(manualSlugs).size, manualSlugs.length, 'Manual tool slugs are unique');
@@ -33,6 +33,8 @@ async function run() {
   }
 
   assert.ok(!manualSlugs.includes('redact-pdf'), 'Hidden legacy Redact PDF is excluded');
+  assert.ok(!manualSlugs.includes('translate-pdf'), 'Unvalidated PDF translation is excluded from the manual');
+  assert.ok(!manualSlugs.includes('ai-pdf-translator'), 'Unvalidated Amharic glossary translation is excluded from the manual');
   assert.ok(manualSlugs.includes('secure-pdf-redaction'), 'Published Secure PDF Redaction beta remains documented');
   assert.ok(manualTools.some((tool) => tool.categoryId === 'intelligence' && tool.access.includes('Pro subscription')), 'PDF Intelligence access gate is disclosed');
   assert.ok(manualTools.some((tool) => tool.status === 'Beta'), 'Beta tools are distinguished from generally available tools');
@@ -64,6 +66,8 @@ async function run() {
   assert.ok(html.includes('00:00 UTC') && html.includes('10 minutes'), 'Important account and quota timing is documented');
   assert.ok(html.includes('20-minute validity window') || html.includes('20-minute'), 'Payment order expiry guidance is included');
   assert.ok(!html.includes('/tools/redact-pdf'), 'Offline manual does not expose the hidden legacy tool');
+  assert.ok(!html.includes('/tools/translate-pdf'), 'Offline manual does not expose unvalidated PDF translation');
+  assert.ok(!html.includes('/tools/ai-pdf-translator'), 'Offline manual does not expose unvalidated Amharic glossary translation');
   assert.ok(!/<script[^>]+src=|<link[^>]+stylesheet/i.test(html), 'Offline manual does not depend on external scripts or stylesheets');
 
   const originalEnv = {
@@ -89,7 +93,7 @@ async function run() {
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
-  assert.equal(sitemapUrls.length, 69, 'Production sitemap includes the new manual and faq URLs');
+  assert.equal(sitemapUrls.length, 67, 'Production sitemap excludes hidden translation routes');
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
   const manualClient = readFileSync('src/app/manual/ManualClient.tsx', 'utf8');
