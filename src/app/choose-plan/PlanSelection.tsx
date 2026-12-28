@@ -7,11 +7,14 @@ import { Check, ShieldCheck, Zap, ArrowRight, Loader2, AlertCircle, Tag, Sparkle
 import { PLAN_CATALOG, PlanId, getPlan, isUserAdFree, isUserPro, isPaidPlan } from '@/lib/planCatalog';
 import { BybitPaymentModal, PaymentOrderData } from '@/components/payments/BybitPaymentModal';
 import { getDailyRunLimitSummary } from '@/lib/tools/toolUsagePolicy';
+import { getPublicToolCount } from '@/config/tools';
 import {
   buildPlanSelectionReturnTarget,
   isPdfIntelligenceUpgradeContext,
   resolvePlanCompletionDestination,
 } from '@/lib/planRedirect';
+
+const PUBLIC_TOOL_COUNT = getPublicToolCount();
 
 export function PlanSelection() {
   const router = useRouter();
@@ -394,7 +397,7 @@ export function PlanSelection() {
           <div className="space-y-4">
             <div className="space-y-1">
               <h2 className="font-serif text-xl font-bold text-ink">FREE</h2>
-              <p className="text-xs text-muted">Ad-supported access to all 43 public tools with per-tool daily run allowances.</p>
+              <p className="text-xs text-muted">Ad-supported access to all {PUBLIC_TOOL_COUNT} public tools with per-tool daily run allowances.</p>
               <p className="rounded-md bg-paper border border-border p-2 text-[11px] text-muted">Daily limits: {getDailyRunLimitSummary('free')}. Each tool has its own allowance; limits reset at 00:00 UTC.</p>
             </div>
 
@@ -406,7 +409,7 @@ export function PlanSelection() {
             <ul className="space-y-2.5 pt-4 border-t border-border text-xs text-ink">
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
-                <span>All 43 public tools</span>
+                <span>All {PUBLIC_TOOL_COUNT} public tools</span>
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
@@ -474,7 +477,7 @@ export function PlanSelection() {
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
-                <span>All 43 public tools with daily per-tool limits</span>
+                <span>All {PUBLIC_TOOL_COUNT} public tools with daily per-tool limits</span>
               </li>
               <li className="flex items-center gap-2">
                 <Check size={14} className="text-brand shrink-0" />
