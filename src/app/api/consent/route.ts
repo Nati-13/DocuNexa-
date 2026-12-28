@@ -54,10 +54,11 @@ function consentError(
   error: string,
   errorCode: string,
   requestId: string,
-  status: number
+  status: number,
+  extra: Record<string, unknown> = {}
 ): NextResponse {
   return NextResponse.json(
-    { error, errorCode, requestId },
+    { error, errorCode, requestId, ...extra },
     {
       status,
       headers: {
@@ -242,7 +243,8 @@ export async function POST(req: NextRequest) {
         'Consent preference conflict detected. Please refresh and try again.',
         'CONSENT_PREFERENCE_CONFLICT',
         requestId,
-        409
+        409,
+        { conflict: true }
       );
     }
     const errorCode =
