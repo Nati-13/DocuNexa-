@@ -467,7 +467,6 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'intelligence',
     description: 'Extract selectable English PDF text and apply a limited local English-to-Amharic glossary. This is terminology substitution, not full-sentence translation; other target languages are listed as unsupported or experimental until an engine is implemented (Beta).',
     iconName: 'Languages',
-    badge: 'Beta',
     status: 'hidden',
     isHidden: true,
     clientSide: true,
@@ -505,7 +504,6 @@ export const ALL_TOOLS: ToolItem[] = [
     category: 'intelligence',
     description: 'Open beta: replace supported English terms with Amharic glossary entries in selectable PDF text. This is not full-sentence or AI translation; the first 25 pages are inspected and matching terms are reported.',
     iconName: 'Languages',
-    badge: 'Beta',
     status: 'hidden',
     isHidden: true,
     clientSide: true,
@@ -634,7 +632,11 @@ export function getToolBySlug(slug: string): ToolItem | undefined {
 }
 
 export function getPublicTools(): ToolItem[] {
-  return ALL_TOOLS.filter((t) => !t.isHidden);
+  return ALL_TOOLS.filter((t) => !t.isHidden && t.status !== 'hidden');
+}
+
+export function getPublicToolCount(): number {
+  return getPublicTools().length;
 }
 
 export function getToolsByCategory(cat: ToolCategory, includeHidden = false): ToolItem[] {
