@@ -37,6 +37,7 @@ import {
   setConsentRevocationStore,
   MemoryConsentRevocationStore,
   hashTokenIdentifier,
+  revokeConsentTokenAtomically,
 } from '../src/lib/consent/serverConsent';
 import { POST as consentPOST } from '../src/app/api/consent/route';
 import { POST as analyticsTrackPOST } from '../src/app/api/analytics/track/route';
@@ -1103,7 +1104,19 @@ async function runServerConsentSecurityTests() {
     assert.equal(withdrawn, true);
     assert.equal((await verifyServerConsent(seedToken)).reason, 'REVOKED_TOKEN');
     assert.equal((await verifyServerConsent(saved.token)).reason, 'REVOKED_TOKEN');
-    console.log('✓ Test 33 Passed: Concurrent save + withdraw leaves zero active tokens.');
+
+    // A delayed save that reuses the withdrawn terminal cookie must remain
+    // rejected even if a client supplies a newer timestamp.
+    await assert.rejects(
+      () => replaceConsentToken({
+        categories: { necessary: true, analytics: true, advertising: true },
+        previousToken: saved.token,
+        clientSequenceMs: Date.now() + 60_000,
+        store: mixStore,
+      }),
+      (err: any) => err instanceof ConsentPreferenceConflictError
+    );
+    console.log('✓ Test 33 Passed: Concurrent save + withdraw leaves zero active tokens and rejects stale reactivation.');
   }
 
   // Test 34: Concurrent store outage fails closed AND browser client queue serializes calls
@@ -1173,6 +1186,40 @@ async function runServerConsentSecurityTests() {
       setConsentRevocationStore(memoryStore);
     }
     console.log('✓ Test 34 Passed: Concurrent store outages fail closed and client sync queue serializes cleanly.');
+  }
+
+  // Test 35: Supabase consent withdrawal delegates to the durable lineage RPC.
+  console.log('Test 35: Durable Supabase consent lineage revocation RPC');
+  {
+    const tokenHash = 'a'.repeat(64);
+    const calls: Array<{ functionName: string; args: Record<string, unknown> }> = [];
+    const fakeAdmin = {
+      rpc: async (functionName: string, args: Record<string, unknown>) => {
+        calls.push({ functionName, args });
+        return {
+          data: [{ revoked_count: 2, tombstone_recorded: false }],
+          error: null,
+        };
+      },
+    };
+
+    assert.equal(await revokeConsentTokenAtomically(fakeAdmin, tokenHash), true);
+    assert.deepEqual(calls, [{
+      functionName: 'revoke_consent_token_atomic',
+      args: { p_token_hash: tokenHash },
+    }], 'Withdrawal must delegate to the DB-backed lineage transaction');
+
+    await assert.rejects(
+      () => revokeConsentTokenAtomically({
+        rpc: async () => ({ data: null, error: { message: 'database unavailable' } }),
+      }, tokenHash),
+      /Failed to revoke consent token lineage/i
+    );
+    await assert.rejects(
+      () => revokeConsentTokenAtomically(fakeAdmin, 'not-a-hash'),
+      /Invalid consent token hash/i
+    );
+    console.log('✓ Test 35 Passed: Durable lineage RPC call and fail-closed errors verified.');
   }
 
   console.log('\n======================================================');
