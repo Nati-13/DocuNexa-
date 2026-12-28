@@ -1,7 +1,7 @@
 # DocuNexa Tool Versioning Policy
 
 **Initial baseline:** `2.01.01`  
-**Coverage:** All 44 registered tools, including 43 public tools and the hidden Redact PDF safety-held entry.
+**Coverage:** All 44 registered tools: 41 validated public tools plus three hidden or safety-held tools (Redact PDF, Translate PDF, and English–Amharic Glossary Translator).
 
 ## Version format
 
@@ -23,4 +23,4 @@ DocuNexa displays tool versions as `MAJOR.MINOR.PATCH`, with the minor and patch
 
 ## Current baseline
 
-All tools inherit `2.01.01` from `DEFAULT_TOOL_VERSION`. Specific tools will receive explicit overrides as verified improvements ship.
+All 44 registered tools inherit `2.01.01` from `DEFAULT_TOOL_VERSION`. The public catalogue currently contains 41 validated tools; the three hidden or safety-held tools remain versioned internally but are not discoverable or advertised. Specific tools receive explicit overrides as verified improvements ship.
