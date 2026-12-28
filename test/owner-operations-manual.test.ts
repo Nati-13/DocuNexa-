@@ -12,7 +12,7 @@ const tools = buildOwnerToolDiagnostics();
 const publicTools = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden');
 
 assert.equal(tools.length, publicTools.length, 'Owner diagnostics cover every public tool');
-assert.equal(tools.length, 43, 'Current published tool count is 43');
+assert.equal(tools.length, 41, 'Published tool count excludes unvalidated PDF translation');
 assert.equal(new Set(tools.map((tool) => tool.slug)).size, tools.length, 'Tool slugs are unique');
 assert.deepEqual(
   [...tools.map((tool) => tool.slug)].sort(),
