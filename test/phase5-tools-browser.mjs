@@ -161,14 +161,14 @@ try {
 
   const proRestrictedBetaIds = new Set([
     'ai-summarizer',
-    'translate-pdf',
     'pdf-to-markdown',
-    'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
     'pdf-accessibility-checker',
   ]);
+  // Unvalidated translation routes remain hidden from the tool registry and are
+  // verified by the discovery/SEO tests, not treated as public Pro/Beta tools.
   // A real Pro/Admin session is optional in hosted CI. Supply a dedicated,
   // short-lived test-account Playwright storage-state file to exercise these
   // protected workspaces; never mock the server-side entitlement decision.
