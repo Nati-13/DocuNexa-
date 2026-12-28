@@ -51,7 +51,6 @@ async function runWeakToolsRemediationAudit() {
     'pdf-to-pdfa',
     'edit-pdf',
     'ai-summarizer',
-    'translate-pdf',
   ];
 
   betaSlugs.forEach((slug) => {
@@ -62,6 +61,15 @@ async function runWeakToolsRemediationAudit() {
       `tool.status = '${tool?.status}', tool.badge = '${tool?.badge}'`
     );
   });
+
+  const translatePdfTool = getToolBySlug('translate-pdf');
+  const aiPdfTranslatorTool = getToolBySlug('ai-pdf-translator');
+  assert(
+    'Unvalidated PDF translation tools are hidden',
+    translatePdfTool?.status === 'hidden' && translatePdfTool?.isHidden === true &&
+      aiPdfTranslatorTool?.status === 'hidden' && aiPdfTranslatorTool?.isHidden === true,
+    'Both glossary-based PDF translation routes remain unavailable until validated'
+  );
 
   const redactTool = getToolBySlug('redact-pdf');
   assert(
@@ -80,7 +88,7 @@ async function runWeakToolsRemediationAudit() {
   assert(
     'Redact PDF Excluded From Public Tools',
     !publicSlugs.includes('redact-pdf'),
-    `Public tools count: ${publicTools.length} (43 public tools expected)`
+    `Public tools count: ${publicTools.length} (41 validated public tools expected)`
   );
 
   const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
@@ -104,9 +112,15 @@ async function runWeakToolsRemediationAudit() {
   );
 
   assert(
-    'Public Sitemap Contains Exactly 43 Tool URLs',
-    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 43,
+    'Public Sitemap Contains Exactly 41 Tool URLs',
+    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 41,
     `Found ${sitemapItems.filter((i) => i.url.includes('/tools/')).length} tool URLs in sitemap`
+  );
+
+  assert(
+    'Unvalidated PDF translation URLs are excluded from the public sitemap',
+    !sitemapUrls.some((url) => url.includes('/tools/translate-pdf') || url.includes('/tools/ai-pdf-translator')),
+    'Neither glossary-based translation URL is indexed while translation validation is pending'
   );
 
   const redactRegistry = REGISTERED_TOOLS['redact-pdf'];
