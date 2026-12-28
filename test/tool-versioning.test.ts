@@ -11,8 +11,16 @@ import {
 console.log('--- DOCUNEXA TOOL VERSIONING BASELINE ---');
 
 assert.equal(DEFAULT_TOOL_VERSION, '2.01.01', 'All tools must begin at version 2.01.01');
-assert.equal(ALL_TOOLS.length, 44, 'All 44 registered tools, including the hidden safety-held tool, must be versioned');
-assert.equal(getPublicTools().length, 43, 'All 43 public tools must be covered by the version helper');
+assert.equal(ALL_TOOLS.length, 44, 'All 44 registered tools, including three hidden or safety-held tools, must be versioned');
+assert.equal(getPublicTools().length, 41, 'Only 41 validated public tools may appear in the public registry');
+
+for (const slug of ['translate-pdf', 'ai-pdf-translator']) {
+  const tool = ALL_TOOLS.find((item) => item.slug === slug);
+  assert.ok(tool, `${slug} must remain registered for controlled internal validation`);
+  assert.equal(tool.isHidden, true, `${slug} must remain hidden until its output is validated`);
+  assert.equal(tool.status, 'hidden', `${slug} must not be promoted as a public Beta tool`);
+  assert.ok(!getPublicTools().some((item) => item.slug === slug), `${slug} must not be counted as a public tool`);
+}
 
 for (const tool of ALL_TOOLS) {
   const version = getToolVersion(tool.slug);
