@@ -2,7 +2,7 @@
 
 **Browser-based PDF and document tools for students, educators, researchers, and professionals.**
 
-DocuNexa is an actively maintained web application for working with PDF and Office documents. The current release candidate contains **43 public tool pages across seven categories**. Capabilities, access requirements, supported formats, and limitations are documented on each tool page.
+DocuNexa is an actively maintained web application for working with PDF and Office documents. The current release candidate contains **41 validated public tool pages across seven categories**. Capabilities, access requirements, supported formats, and limitations are documented on each tool page.
 
 - Website: https://docunexa.pro.et/
 - Public tool directory: https://docunexa.pro.et/tools
@@ -32,7 +32,7 @@ The online tool directory is the current source of truth for the published tool 
 - OCR PDF accepts PDF, JPG, PNG, and WebP inputs and produces an OCR PDF plus a UTF-8 transcript. Amharic/Ethiopic characters may be preserved in the transcript without being fully searchable in the generated PDF.
 - PDF to PowerPoint produces image-based slides; slide artwork is not reconstructed as separately editable PowerPoint objects.
 - PDF to Word and PDF to Excel extract selectable text and layout information. Scanned image-only documents generally need OCR first.
-- The current English–Amharic PDF glossary workflow performs limited term substitution; it is not a full-sentence translation service.
+- Two English–Amharic glossary-based translation routes remain hidden from the public catalogue while their output is validated. They perform limited terminology substitution, not full-sentence translation; Amharic OCR remains a separate supported workflow.
 - Hosted AI inference for PDF Intelligence is currently paused. Do not assume that a page labelled Intelligence provides live hosted AI inference.
 
 ## Privacy and processing model
