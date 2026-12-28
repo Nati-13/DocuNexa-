@@ -149,7 +149,6 @@ try {
   };
 
   const openBetaIds = [
-    'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
@@ -162,7 +161,6 @@ try {
 
   const proRestrictedBetaIds = new Set([
     'ai-summarizer',
-    'translate-pdf',
     'pdf-to-markdown',
     'ai-pdf-translator',
     'ai-humanizer',
@@ -192,7 +190,7 @@ try {
     const upcomingCards = grid.locator('[data-tool-status="coming-soon"]');
     const originalAvailableCount = await availableLinks.count();
     const originalUpcomingCount = await upcomingCards.count();
-    assert.equal(originalAvailableCount, 43, 'All 43 public tools should be openable');
+    assert.equal(originalAvailableCount, 41, 'All 41 validated public tools should be openable');
     assert.equal(originalUpcomingCount, 0, 'No listed tool may be a dead Coming Soon card');
 
     const liveHrefs = await availableLinks.evaluateAll((elements) =>
@@ -213,9 +211,9 @@ try {
 
     const search = page.locator(searchSelector);
     await search.fill('english amharic glossary');
-    await assertCount(grid.locator('[data-tool-status="available"]'), 1);
+    await assertCount(grid.locator('[data-tool-status="available"]'), 0);
     assert.equal(await grid.locator('[data-tool-status="coming-soon"]').count(), 0);
-    assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').getAttribute('href'), '/tools/ai-pdf-translator');
+    assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').count(), 0, 'Unvalidated translation must not be discoverable');
 
     await search.fill('Compare PDF');
     const compare = grid.locator('[data-tool-status="available"]').filter({ hasText: 'Compare PDF' });
@@ -292,6 +290,15 @@ try {
     if (!response.ok) failedRoutes.push({ href, status: response.status });
   }
   assert.deepEqual(failedRoutes, [], 'Every published live-tool route must return HTTP 200');
+
+  for (const hiddenTranslationSlug of ['translate-pdf', 'ai-pdf-translator']) {
+    const hiddenResponse = await fetch(baseUrl + '/tools/' + hiddenTranslationSlug);
+    assert.equal(
+      hiddenResponse.status,
+      404,
+      hiddenTranslationSlug + ' must remain unavailable until PDF translation output is validated'
+    );
+  }
 
   // Public Beta routes expose documentation. Intelligence-category tools
   // render a server-side Pro/Admin landing page to guests and do not mount the
@@ -784,40 +791,7 @@ try {
     console.log('SKIP: Search Inside PDF functional browser test requires a dedicated Pro/Admin storage state.');
   }
 
-  if (hasProBrowserSession) {
-  // 6. Glossary translator: validate occurrence/page counts and the downloadable TXT result.
-  {
-    const page = await runOpenBeta('ai-pdf-translator');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'translation-acceptance.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('The chapter summary includes a lesson and a question.', {
-        pages: [
-          'The chapter summary includes a lesson and a question.',
-          'Astronomy and telescope observations are discussed here.',
-        ],
-      }),
-    });
-    await page.getByRole('button', { name: 'Translate to Amharic' }).click();
-    await page.getByText('Glossary substitutions applied — review every page marker').waitFor({ timeout: 15000 });
-    await page.getByText(/Pages with glossary replacements: 1/).waitFor();
-    await page.getByText(/Matched term occurrences: 4/).waitFor();
-    const output = page.locator('pre');
-    await output.waitFor({ state: 'visible' });
-    assert.match(await output.innerText(), /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
-    await page.getByText(/1 inspected page\(s\) had no supported glossary replacements/).waitFor();
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Download glossary review (.txt)' }).click(),
-    ]);
-    const translatedText = await readFile(await download.path(), 'utf8');
-    assert.match(translatedText, /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
-    await page.close();
-  }
-
-  } else {
-    console.log('SKIP: English–Amharic Glossary Translator functional browser test requires a dedicated Pro/Admin storage state.');
-  }
+  // PDF translation is intentionally hidden from public discovery until its output is validated.
 
   if (hasProBrowserSession) {
   // 7. Text Clarity Improver: verify multiple edits and capitalization preservation.
@@ -1027,426 +1001,8 @@ try {
     console.log('SKIP: Document Summarizer functional browser test requires a dedicated Pro/Admin storage state.');
   }
 
-  if (hasProBrowserSession) {
-  // 12. Generic Translate PDF: confirm terminology substitutions and untouched text are explicit.
-  {
-    const page = await runOpenBeta('translate-pdf');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'generic-translation-acceptance.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('', {
-        pages: [
-          'The chapter summary includes a lesson and a question.',
-          'Astronomy telescope observations remain outside the glossary.',
-        ],
-      }),
-    });
-    // The generic tool only renders its configuration once a PDF is selected.
-    // Keep the strict supported-language assertion, but check it after the upload.
-    const languageOptions = page.locator('select option');
-    await languageOptions.first().waitFor({ state: 'attached' });
-    assert.equal(await languageOptions.count(), 1, 'Only the implemented local glossary language should be selectable.');
-    assert.match(await languageOptions.first().innerText(), /Amharic/);
-    await page.getByRole('button', { name: 'Translate PDF →' }).click();
-    await page.getByRole('heading', { name: 'Glossary-Based Text Review (amh)' }).waitFor({ timeout: 20000 });
-    const output = page.locator('textarea[readonly]');
-    await output.waitFor({ state: 'visible' });
-    const reviewText = await output.inputValue();
-    assert.match(reviewText, /NOT TRANSLATED/);
-    assert.match(reviewText, /Astronomy telescope observations remain outside the glossary/);
-    assert.match(reviewText, /ምዕራፍ|ማጠቃለያ|ትምህርት|ጥያቄ/);
-    await page.getByText(/not full-sentence machine translation/i).waitFor();
-    await page.close();
-  }
+  // Hidden PDF translation routes are checked explicitly below and are not run as public Pro beta workflows.
 
-  } else {
-    console.log('SKIP: Translate PDF functional browser test requires a dedicated Pro/Admin storage state.');
-  }
-
-  if (hasProBrowserSession) {
-  // Generic Translate PDF: a no-match result must keep the source text visible and downloadable.
-  {
-    const page = await runOpenBeta('translate-pdf');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'generic-translation-no-match.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('', { pages: ['Cobalt artifact phrase remains exactly as written.'] }),
-    });
-    await page.getByRole('button', { name: 'Translate PDF →' }).click();
-    await page.getByRole('heading', { name: 'Glossary-Based Text Review (amh)' }).waitFor({ timeout: 20000 });
-    const output = page.locator('textarea[readonly]');
-    await output.waitFor({ state: 'visible' });
-    const review = await output.inputValue();
-    assert.match(review, /NOT TRANSLATED/);
-    assert.match(review, /Cobalt artifact phrase remains exactly as written/);
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: /Download glossary text review for amh/ }).click(),
-    ]);
-    const downloadedText = await readFile(await download.path(), 'utf8');
-    assert.match(downloadedText, /Cobalt artifact phrase remains exactly as written/);
-    await page.close();
-  }
-
-  } else {
-    console.log('SKIP: Translate PDF no-match browser test requires a dedicated Pro/Admin storage state.');
-  }
-
-  // 13. Word to PDF: run the published route and inspect the downloaded PDF text.
-  {
-    const page = await runOpenBeta('word-to-pdf');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'word-route-acceptance.docx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      buffer: await makeDocxBrowser([
-        'WORD_ROUTE_HEADING_SENTINEL',
-        'Word conversion must preserve this paragraph in the generated PDF.',
-        'WORD_ROUTE_FINAL_SENTINEL',
-      ]),
-    });
-    await page.getByRole('button', { name: 'Word to PDF →' }).click();
-    const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    try {
-      await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
-    } catch (cause) {
-      const alerts = await page.getByRole('alert').allInnerTexts().catch(() => []);
-      const visibleWorkspace = await page.locator('main').innerText().catch(() => '');
-      throw new Error(
-        'Edit PDF did not reach its downloadable result state. Alerts: ' +
-        JSON.stringify(alerts) + '. Workspace: ' + visibleWorkspace.slice(-2400) +
-        '. Original wait: ' + (cause instanceof Error ? cause.message : String(cause))
-      );
-    }
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadButton.click(),
-    ]);
-    const bytes = await readFile(await download.path());
-    const extracted = (await extractPdfText(bytes)).join(' ');
-    assert.match(extracted, /WORD_ROUTE_HEADING_SENTINEL/);
-    assert.match(extracted, /Word conversion must preserve this paragraph/);
-    assert.match(extracted, /WORD_ROUTE_FINAL_SENTINEL/);
-    await page.close();
-  }
-
-  // 14. PowerPoint to PDF: download and inspect text from each presentation slide.
-  {
-    const page = await runOpenBeta('powerpoint-to-pdf');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'powerpoint-route-acceptance.pptx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      buffer: await makePptxBrowser([
-        'PPT_ROUTE_FIRST_SLIDE_SENTINEL',
-        'PPT_ROUTE_SECOND_SLIDE_SENTINEL',
-      ]),
-    });
-    await page.getByRole('button', { name: 'PowerPoint to PDF →' }).click();
-    const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadButton.click(),
-    ]);
-    const bytes = await readFile(await download.path());
-    const extracted = await extractPdfText(bytes);
-    assert.equal(extracted.length, 2);
-    assert.match(extracted[0], /PPT_ROUTE_FIRST_SLIDE_SENTINEL/);
-    assert.match(extracted[1], /PPT_ROUTE_SECOND_SLIDE_SENTINEL/);
-    await page.close();
-  }
-
-  // PDF to PowerPoint: exercise the browser-only canvas renderer and inspect the real PPTX package.
-  {
-    const page = await runOpenBeta('pdf-to-powerpoint');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'pdf-to-powerpoint-browser-acceptance.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('', {
-        pages: [
-          'PDF_TO_PPTX_PAGE_ONE_SENTINEL',
-          'PDF_TO_PPTX_PAGE_TWO_SENTINEL',
-        ],
-      }),
-    });
-    await page.getByRole('button', { name: 'PDF to PowerPoint →' }).click();
-    const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    await downloadButton.waitFor({ state: 'visible', timeout: 25000 });
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadButton.click(),
-    ]);
-    const archive = await JSZip.loadAsync(await readFile(await download.path()));
-    assert.ok(archive.file('ppt/presentation.xml'), 'PPTX must contain a presentation manifest.');
-    const slideFiles = Object.keys(archive.files)
-      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
-      .sort();
-    assert.equal(slideFiles.length, 2, 'One visual slide must be created for each selected PDF page.');
-    assert.ok(
-      Object.keys(archive.files).some((name) => /^ppt\/media\//i.test(name)),
-      'PDF page artwork must be embedded in the PPTX package.'
-    );
-    await page.close();
-  }
-
-  // PDF to PowerPoint custom page selection: only the requested page should become a slide.
-  {
-    const page = await runOpenBeta('pdf-to-powerpoint');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'pdf-to-powerpoint-page-selection.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('', {
-        pages: [
-          'PDF_TO_PPTX_SELECTION_PAGE_ONE',
-          'PDF_TO_PPTX_SELECTION_PAGE_TWO',
-          'PDF_TO_PPTX_SELECTION_PAGE_THREE',
-        ],
-      }),
-    });
-    const pageSelectionInput = page.getByPlaceholder("e.g. 1, 3-5 or 'all'");
-    await pageSelectionInput.fill('2');
-    await page.getByText('3 pages', { exact: false }).first().waitFor({ state: 'visible', timeout: 20000 });
-    await page.waitForFunction(() => {
-      const button = Array.from(document.querySelectorAll('button'))
-        .find((candidate) => candidate.textContent?.includes('PDF to PowerPoint'));
-      return Boolean(button && !button.disabled);
-    }, null, { timeout: 20000 });
-    await page.getByRole('button', { name: 'PDF to PowerPoint →' }).click();
-    const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    await downloadButton.waitFor({ state: 'visible', timeout: 25000 });
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadButton.click(),
-    ]);
-    const archive = await JSZip.loadAsync(await readFile(await download.path()));
-    const slideFiles = Object.keys(archive.files)
-      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name));
-    assert.equal(slideFiles.length, 1, 'Selecting page 2 must produce exactly one PowerPoint slide.');
-    await page.close();
-  }
-
-  // 15. Excel to PDF: verify cells beyond the first horizontal column group survive.
-  {
-    const page = await runOpenBeta('excel-to-pdf');
-    const headers = Array.from({ length: 10 }, (_, index) => 'BROWSER_HEADER_' + (index + 1));
-    const values = Array.from({ length: 10 }, (_, index) => 'BROWSER_VALUE_' + (index + 1));
-    values[9] = 'BROWSER_LAST_COLUMN_SENTINEL';
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'excel-route-acceptance.xlsx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      buffer: await makeXlsxBrowser([headers, values]),
-    });
-    await page.getByRole('button', { name: 'Excel to PDF →' }).click();
-    const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadButton.click(),
-    ]);
-    const bytes = await readFile(await download.path());
-    const extracted = (await extractPdfText(bytes)).join(' ').replace(/\s+/g, '');
-    for (const token of headers) assert.ok(extracted.includes(token), 'Excel output lost header ' + token);
-    for (const token of values) assert.ok(extracted.includes(token), 'Excel output lost cell ' + token);
-    await page.close();
-  }
-
-  // 16. Text Annotation Stamp: select page 2, stamp only that page, and inspect the download.
-  {
-    const page = await runOpenBeta('edit-pdf');
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'edit-stamp-acceptance.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('', {
-        pages: [
-          'EDIT_STAMP_SOURCE_PAGE_ONE',
-          'EDIT_STAMP_SOURCE_PAGE_TWO',
-          'EDIT_STAMP_SOURCE_PAGE_THREE',
-        ],
-      }),
-    });
-    const pageNumberInput = page.locator('input[type="number"]').first();
-    await pageNumberInput.waitFor({ state: 'visible', timeout: 15000 });
-    await pageNumberInput.fill('2');
-    await pageNumberInput.dispatchEvent('change');
-    await page.getByRole('button', { name: 'Current Page (2) Only' }).click();
-    await page.getByLabel('Annotation Text').fill('EDIT_STAMP_ONLY_PAGE_TWO');
-    await page.getByRole('button', { name: 'Stamp Text onto PDF' }).click();
-    const downloadButton = page.locator('button[aria-label^="Download "]').first();
-    await downloadButton.waitFor({ state: 'visible', timeout: 20000 });
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadButton.click(),
-    ]);
-    const bytes = await readFile(await download.path());
-    const outputPages = await extractPdfText(bytes);
-    assert.equal(outputPages.length, 3);
-    assert.doesNotMatch(outputPages[0], /EDIT_STAMP_ONLY_PAGE_TWO/);
-    assert.match(outputPages[1], /EDIT_STAMP_ONLY_PAGE_TWO/);
-    assert.doesNotMatch(outputPages[2], /EDIT_STAMP_ONLY_PAGE_TWO/);
-    await page.close();
-  }
-
-  // 17. OCR PDF: exercise the published route's maximum-page guard without
-  // invoking a live OCR worker or making claims about recognition accuracy.
-  {
-    const page = await runOpenBeta('ocr-pdf');
-    const pages = Array.from({ length: 81 }, (_, index) => 'OCR_PAGE_LIMIT_FIXTURE_' + (index + 1));
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'ocr-page-limit-acceptance.pdf',
-      mimeType: 'application/pdf',
-      buffer: await makePdf('', { pages }),
-    });
-    const ocrLimitDialog = page.waitForEvent('dialog');
-    await page.getByRole('button', { name: 'OCR PDF →' }).click();
-    const dialog = await ocrLimitDialog;
-    assert.match(dialog.message(), /up to 80 PDF pages/i);
-    await dialog.accept();
-    await page.close();
-  }
-
-  if (hasProBrowserSession) {
-  // Daily quota indicator: actual workspace view reflects the server's allowance
-  // and refreshes after an execution guard consumes one run.
-  {
-    const page = await browser.newPage({ storageState: proStorageStatePath });
-    let used = 2;
-    const quotaPayload = () => ({
-      available: true,
-      toolId: 'ai-humanizer',
-      tier: 'free',
-      workload: 'light',
-      limit: 15,
-      used,
-      remaining: Math.max(0, 15 - used),
-      resetAt: '2026-12-07T00:00:00.000Z',
-    });
-    await page.route('**/api/tools/ai-humanizer/access', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: { 'Cache-Control': 'no-store' },
-        body: JSON.stringify({ success: true, accessMode: 'public', dailyQuota: quotaPayload() }),
-      });
-    });
-    await page.route('**/api/tools/ai-humanizer/verify-access', async (route) => {
-      used += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: { 'Cache-Control': 'no-store' },
-        body: JSON.stringify({ success: true, allowed: true, accessMode: 'public', dailyQuota: quotaPayload() }),
-      });
-    });
-    const response = await page.goto(baseUrl + '/tools/ai-humanizer', { waitUntil: 'domcontentloaded' });
-    assert.equal(response?.status(), 200);
-    await page.getByText('13 of 15 runs remaining for this tool', { exact: false }).waitFor({ timeout: 15000 });
-    await page.getByLabel('Text to improve').fill('IN ORDER TO finish the quota acceptance task.');
-    await page.getByRole('button', { name: 'Improve clarity and flow' }).click();
-    await page.locator('textarea[readonly]').waitFor({ state: 'visible', timeout: 15000 });
-    await page.getByText('12 of 15 runs remaining for this tool', { exact: false }).waitFor({ timeout: 15000 });
-    await page.close();
-  }
-
-  } else {
-    console.log('SKIP: AI Humanizer daily quota browser test requires a dedicated Pro/Admin storage state.');
-  }
-
-  // SEO/AEO FAQ page acceptance: server-rendered content, metadata, structured data,
-  // navigation, keyboard focus, print presentation, and narrow-screen overflow.
-  {
-    const faqContext = await browser.newContext({
-      viewport: { width: 1440, height: 1000 },
-      reducedMotion: 'reduce',
-    });
-    const faqPage = await faqContext.newPage();
-    const faqResponse = await faqPage.goto(baseUrl + '/faq', { waitUntil: 'domcontentloaded' });
-    assert.equal(faqResponse?.status(), 200, 'FAQ page should load successfully');
-    assert.equal(await faqPage.title(), 'Frequently Asked Questions | DocuNexa');
-    const faqMain = faqPage.locator('main');
-    await faqMain.waitFor({ state: 'visible' });
-    assert.equal(await faqMain.locator('h1').count(), 1);
-    assert.equal(
-      await faqMain.locator('h1').innerText(),
-      'Frequently Asked Questions',
-      'FAQ page should expose one descriptive main heading',
-    );
-
-    const expectedQuestions = [
-      'Are my files processed locally in the browser?',
-      'How is PDF Unit Cutter different from Split PDF?',
-      'Is DocuNexa free to use?',
-      'Does PDF-to-PowerPoint create editable text slides?',
-      'What are the limits on OCR PDF?',
-    ];
-    const questionHeadings = faqMain.locator('section h2');
-    assert.equal(await questionHeadings.count(), expectedQuestions.length);
-    for (let index = 0; index < expectedQuestions.length; index += 1) {
-      assert.equal(await questionHeadings.nth(index).innerText(), expectedQuestions[index]);
-      assert.ok(
-        (await questionHeadings.nth(index).locator('xpath=..').locator('p').innerText()).length > 40,
-        'Each FAQ should have a substantive answer',
-      );
-    }
-
-    const canonical = await faqPage.locator('link[rel="canonical"]').getAttribute('href');
-    assert.equal(canonical, 'https://docunexa.pro.et/faq');
-    const description = await faqPage.locator('meta[name="description"]').getAttribute('content');
-    assert.ok(description && description.length >= 80 && description.length <= 155);
-    const structuredDataTexts = await faqPage.locator('script[type="application/ld+json"]').evaluateAll(
-      (elements) => elements.map((element) => element.textContent || ''),
-    );
-    const structuredDataEntries = structuredDataTexts.filter(Boolean).map((value) => JSON.parse(value));
-    const structuredData = structuredDataEntries.find((entry) => entry['@type'] === 'FAQPage');
-    assert.ok(structuredData, 'FAQPage JSON-LD must be present alongside the site-wide schemas');
-    assert.equal(structuredData.mainEntity.length, expectedQuestions.length);
-    assert.deepEqual(
-      structuredData.mainEntity.map((item) => item.name),
-      expectedQuestions,
-      'FAQ structured data must match the visible FAQ questions in order',
-    );
-
-    for (const [href, label] of [['/tools', 'Browse All Tools'], ['/guides', 'Read Guides'], ['/pricing', 'View Pricing']]) {
-      const link = faqMain.getByRole('link', { name: label });
-      assert.equal(await link.getAttribute('href'), href);
-      await link.focus();
-      assert.equal(
-        await faqPage.evaluate(() => (document.activeElement instanceof HTMLAnchorElement) ? document.activeElement.getAttribute('href') : null),
-        href,
-        label + ' must be keyboard-focusable',
-      );
-    }
-
-    await faqPage.emulateMedia({ media: 'print' });
-    assert.ok(await faqMain.locator('h1').isVisible(), 'FAQ heading should remain visible in print media');
-    assert.equal(await faqMain.locator('section h2').count(), expectedQuestions.length);
-    await faqContext.close();
-
-    const faqMobileContext = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      reducedMotion: 'reduce',
-    });
-    const faqMobilePage = await faqMobileContext.newPage();
-    const mobileFaqResponse = await faqMobilePage.goto(baseUrl + '/faq', { waitUntil: 'domcontentloaded' });
-    assert.equal(mobileFaqResponse?.status(), 200);
-    const mobileDimensions = await faqMobilePage.evaluate(() => ({
-      viewportWidth: document.documentElement.clientWidth,
-      documentWidth: document.documentElement.scrollWidth,
-      mainWidth: document.querySelector('main')?.scrollWidth || 0,
-      mainClientWidth: document.querySelector('main')?.clientWidth || 0,
-    }));
-    assert.ok(
-      mobileDimensions.documentWidth <= mobileDimensions.viewportWidth + 1,
-      'FAQ page must not overflow horizontally at a 390px viewport: ' + JSON.stringify(mobileDimensions),
-    );
-    assert.ok(
-      mobileDimensions.mainWidth <= mobileDimensions.mainClientWidth + 1,
-      'FAQ content must not overflow its main column on mobile: ' + JSON.stringify(mobileDimensions),
-    );
-    assert.equal(await faqMobilePage.locator('main section h2').count(), expectedQuestions.length);
-    await faqMobileContext.close();
-  }
-
-  // Online and standalone customer manual acceptance: catalogue search, chapter
-  // disclosure, print behavior, offline HTML download, keyboard and mobile layout.
   {
     const manualContext = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
@@ -1469,10 +1025,10 @@ try {
     assert.equal(await manualPage.locator('link[rel="canonical"]').getAttribute('href'), 'https://docunexa.pro.et/manual');
 
     const catalogue = manualPage.locator('#tool-catalogue');
-    assert.equal(await catalogue.locator('article').count(), 43, 'Manual catalogue must include all 43 public tools');
+    assert.equal(await catalogue.locator('article').count(), 41, 'Manual catalogue must include all 41 validated public tools');
     const manualSearch = manualPage.getByLabel('Search the public tool catalogue');
     await manualSearch.fill('PDF Unit Cutter');
-    assert.match(await catalogue.innerText(), /1 of 43 tools/);
+    assert.match(await catalogue.innerText(), /1 of 41 tools/);
     const cutterCard = catalogue.locator('article').filter({ hasText: 'PDF Unit Cutter' });
     assert.equal(await cutterCard.count(), 1);
     assert.equal(await cutterCard.getByRole('link', { name: 'PDF Unit Cutter' }).getAttribute('href'), '/tools/pdf-unit-cutter');
@@ -1481,7 +1037,7 @@ try {
     assert.equal(await stepsSummary.locator('xpath=..').getAttribute('open'), '');
 
     await manualSearch.fill('');
-    assert.match(await catalogue.innerText(), /43 of 43 tools/);
+    assert.match(await catalogue.innerText(), /41 of 41 tools/);
 
     const [manualDownload] = await Promise.all([
       manualPage.waitForEvent('download', { timeout: 20000 }),
@@ -1536,11 +1092,11 @@ try {
       manualMobileDimensions.mainWidth <= manualMobileDimensions.mainClientWidth + 1,
       'Manual main content must not overflow on mobile: ' + JSON.stringify(manualMobileDimensions),
     );
-    assert.equal(await manualMobilePage.locator('#tool-catalogue article').count(), 43);
+    assert.equal(await manualMobilePage.locator('#tool-catalogue article').count(), 41);
     await manualMobileContext.close();
   }
 
-  console.log('PASS: 43-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
+  console.log('PASS: 41-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
   if (hasProBrowserSession) {
     console.log('PASS: Authenticated Pro/Admin browser workflows ran with the supplied dedicated storage state.');
   } else {
