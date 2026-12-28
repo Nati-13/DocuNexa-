@@ -193,257 +193,45 @@ export class MemoryConsentRevocationStore implements ConsentRevocationStore {
   }
 
   async replaceTokenAtomically(params: AtomicConsentReplaceParams): Promise<AtomicConsentReplaceResult> {
-    const nowSec = Math.floor(Date.now() / 1000);
-    const prevHash = params.previousTokenHash?.trim() || null;
-
-    if (prevHash) {
-      const chain: string[] = [];
-      let curr: string | null = prevHash;
-      let headHash: string | null = null;
-      let maxSeq = -1;
-
-      while (curr && chain.length < 64) {
-        if (chain.includes(curr)) break;
-        chain.push(curr);
-        const rec = this.records.get(curr);
-        if (!rec) break;
-        headHash = curr;
-        if (typeof rec.preferenceSequenceMs === 'number' && rec.preferenceSequenceMs > maxSeq) {
-          maxSeq = rec.preferenceSequenceMs;
-        }
-        curr = rec.replacedByHash ? rec.replacedByHash.trim() : null;
-      }
-
-      // If a newer preference is already authoritative in this lineage, reject the stale write
-      // without revoking the newer authoritative head token.
-      if (headHash && params.preferenceSequenceMs < maxSeq) {
-        const prevRec = this.records.get(prevHash);
-        if (prevRec) {
-          prevRec.status = 'revoked';
-          prevRec.revokedAtSec = prevRec.revokedAtSec ?? nowSec;
-        } else {
-          await this.revokeToken(prevHash);
-        }
-        return { previousRevoked: true, conflict: true };
-      }
-
-      // Revoke every record along the chain and link the previous head -> newTokenHash
-      if (!this.records.has(prevHash)) {
-        await this.revokeToken(prevHash);
-      }
-      for (const h of chain) {
-        const rec = this.records.get(h);
-        if (rec) {
-          rec.status = 'revoked';
-          rec.revokedAtSec = rec.revokedAtSec ?? nowSec;
-        }
-      }
-      const tailRec = this.records.get(headHash || prevHash);
-      if (tailRec) {
-        tailRec.replacedByHash = params.newTokenHash;
-      }
+    const admin = createAdminSupabaseClient() as any;
+    if (typeof admin.rpc !== 'function') {
+      throw new Error('Atomic consent replacement is unavailable.');
     }
 
-    this.records.set(params.newTokenHash, {
-      status: 'active',
-      categories: params.categories,
-      expiresAtSec: params.expiresAtSec,
-      createdAtSec: nowSec,
-      replacedByHash: null,
-      preferenceSequenceMs: params.preferenceSequenceMs,
+    const prevHash = params.previousTokenHash?.trim() || null;
+    const { data, error } = await admin.rpc('replace_consent_token_atomic', {
+      p_previous_hash: prevHash,
+      p_new_hash: params.newTokenHash,
+      p_new_categories: params.categories,
+      p_new_expires_at: new Date(params.expiresAtSec * 1000).toISOString(),
+      p_sequence_ms: params.preferenceSequenceMs,
     });
-
-    return {
-      previousRevoked: Boolean(prevHash),
-      conflict: false,
-    };
-  }
-
-  clear(): void {
-    this.records.clear();
-  }
-}
-
-const supabaseFallbackLineage = new Map<string, { replacedByHash?: string | null; preferenceSequenceMs: number }>();
-
-/**
- * Production database revocation store adapter using Supabase PostgreSQL (consent_tokens table).
- */
-export class SupabaseConsentRevocationStore implements ConsentRevocationStore {
-  async recordActiveToken(tokenHash: string, data: { categories: CookiePreferences; expiresAtSec: number }): Promise<void> {
-    const admin = createAdminSupabaseClient();
-    const { error } = await (admin as any)
-      .from('consent_tokens')
-      .upsert({
-        token_hash: tokenHash,
-        status: 'active',
-        categories: data.categories,
-        expires_at: new Date(data.expiresAtSec * 1000).toISOString(),
-        created_at: new Date().toISOString(),
-      });
 
     if (error) {
-      throw new Error(`Failed to record active consent token in database: ${error.message}`);
-    }
-  }
-
-  async revokeToken(tokenHash: string): Promise<boolean> {
-    const admin = createAdminSupabaseClient();
-    const nowIso = new Date().toISOString();
-    const visited = new Set<string>();
-    let curr: string | null = tokenHash;
-
-    while (curr && visited.size < 64 && !visited.has(curr)) {
-      visited.add(curr);
-      const { data, error } = await (admin as any)
-        .from('consent_tokens')
-        .update({
-          status: 'revoked',
-          revoked_at: nowIso,
-        })
-        .eq('token_hash', curr)
-        .select('token_hash');
-
-      if (error) {
-        throw new Error(`Failed to revoke consent token in database: ${error.message}`);
-      }
-
-      if (!data || data.length === 0) {
-        // Record revoked tombstone if not previously stored to prevent late replay
-        const { error: upsertErr } = await (admin as any)
-          .from('consent_tokens')
-          .upsert({
-            token_hash: curr,
-            status: 'revoked',
-            categories: { necessary: true, analytics: false, advertising: false },
-            expires_at: new Date(Date.now() + CONSENT_TOKEN_MAX_AGE_SECONDS * 1000).toISOString(),
-            revoked_at: nowIso,
-          });
-
-        if (upsertErr) {
-          throw new Error(`Failed to record consent token revocation tombstone in database: ${upsertErr.message}`);
-        }
-      }
-
-      const nextNode = supabaseFallbackLineage.get(curr);
-      curr = nextNode?.replacedByHash ? nextNode.replacedByHash.trim() : null;
+      throw new Error(`Transactional consent replacement failed: ${error.message || 'unknown database error'}`);
     }
 
-    return true;
-  }
-
-  async getTokenStatus(tokenHash: string): Promise<ConsentTokenRecord> {
-    const admin = createAdminSupabaseClient();
-    const { data, error } = await (admin as any)
-      .from('consent_tokens')
-      .select('status, categories, expires_at')
-      .eq('token_hash', tokenHash)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`Failed to query consent token status from database: ${error.message}`);
-    }
-    if (!data) {
-      return { status: 'not_found' };
-    }
-    return {
-      status: data.status,
-      categories: data.categories,
-      expiresAtSec: Math.floor(new Date(data.expires_at).getTime() / 1000),
-    };
-  }
-
-  async replaceTokenAtomically(params: AtomicConsentReplaceParams): Promise<AtomicConsentReplaceResult> {
-    const admin = createAdminSupabaseClient();
-    const prevHash = params.previousTokenHash?.trim() || null;
-
-    if (typeof (admin as any).rpc === 'function') {
-      const { data, error } = await (admin as any).rpc('replace_consent_token_atomic', {
-        p_previous_hash: prevHash,
-        p_new_hash: params.newTokenHash,
-        p_new_categories: params.categories,
-        p_new_expires_at: new Date(params.expiresAtSec * 1000).toISOString(),
-        p_sequence_ms: params.preferenceSequenceMs,
-      });
-
-      if (!error) {
-        const row = Array.isArray(data) ? data[0] : data;
-        if (row?.outcome === 'superseded_by_newer') {
-          return { previousRevoked: true, conflict: true };
-        }
-        return {
-          previousRevoked: Boolean(row?.previous_revoked ?? prevHash),
-          conflict: false,
-        };
-      }
-
-      const msg = (error.message || '').toLowerCase();
-      const missingRpc =
-        error.code === 'PGRST202' ||
-        error.code === '42883' ||
-        msg.includes('does not exist') ||
-        msg.includes('could not find the function');
-
-      if (!missingRpc) {
-        throw new Error(`Transactional consent replacement failed: ${error.message}`);
-      }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== 'object' || typeof (row as any).outcome !== 'string') {
+      throw new Error('Atomic consent replacement RPC returned an invalid result.');
     }
 
-    // Serialized fallback for DB schemas where replace_consent_token_atomic migration is not yet applied
-    if (prevHash) {
-      const chain: string[] = [];
-      let curr: string | null = prevHash;
-      let headHash: string | null = null;
-      let maxSeq = -1;
-
-      while (curr && chain.length < 64) {
-        if (chain.includes(curr)) break;
-        chain.push(curr);
-        const node = supabaseFallbackLineage.get(curr);
-        if (!node) break;
-        headHash = curr;
-        if (node.preferenceSequenceMs > maxSeq) {
-          maxSeq = node.preferenceSequenceMs;
-        }
-        curr = node.replacedByHash || null;
-      }
-
-      if (headHash && params.preferenceSequenceMs < maxSeq) {
-        const admin = createAdminSupabaseClient();
-        const nowIso = new Date().toISOString();
-        const { error: staleRevErr } = await (admin as any)
-          .from('consent_tokens')
-          .update({ status: 'revoked', revoked_at: nowIso })
-          .eq('token_hash', prevHash);
-        if (staleRevErr) {
-          throw new Error(`Failed to ensure stale consent token stays revoked: ${staleRevErr.message}`);
-        }
-        return { previousRevoked: true, conflict: true };
-      }
-
-      for (const h of chain) {
-        await this.revokeToken(h);
-      }
-
-      const tail = headHash || prevHash;
-      const existingTail = supabaseFallbackLineage.get(tail);
-      supabaseFallbackLineage.set(tail, {
-        preferenceSequenceMs: existingTail?.preferenceSequenceMs ?? 0,
-        replacedByHash: params.newTokenHash,
-      });
+    if (
+      (row as any).outcome === 'superseded_by_newer' ||
+      (row as any).outcome === 'superseded_by_withdrawal'
+    ) {
+      return { previousRevoked: true, conflict: true };
     }
 
-    await this.recordActiveToken(params.newTokenHash, {
-      categories: params.categories,
-      expiresAtSec: params.expiresAtSec,
-    });
-    supabaseFallbackLineage.set(params.newTokenHash, {
-      replacedByHash: null,
-      preferenceSequenceMs: params.preferenceSequenceMs,
-    });
+    if ((row as any).outcome !== 'replaced') {
+      throw new Error('Atomic consent replacement returned an unsupported outcome.');
+    }
+    if (prevHash && (row as any).previous_revoked !== true) {
+      throw new Error('Failed to revoke previously issued consent token.');
+    }
 
     return {
-      previousRevoked: Boolean(prevHash),
+      previousRevoked: Boolean((row as any).previous_revoked),
       conflict: false,
     };
   }
