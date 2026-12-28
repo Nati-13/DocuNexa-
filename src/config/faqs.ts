@@ -20,7 +20,7 @@ export function getFaqs(): FaqItem[] {
     },
     {
       question: 'Is DocuNexa free to use?',
-      answer: `DocuNexa offers a free tier across all ${toolCount} public tools with per-tool daily limits (15 light, 5 standard, 3 conversion, or 1 resource-intensive run per tool per day). Pro and Team plans expand daily quotas and batch limits.`,
+      answer: `DocuNexa offers a Free tier across all ${toolCount} public tools. Free allowances are 15 light-text, 5 standard-PDF, 3 conversion, or 1 resource-intensive run per tool per day. Standard subscriptions (Weekly and Monthly, with provisional Yearly pricing) provide higher daily allowances. Pro subscriptions (Weekly Pro and Monthly Pro, with provisional Yearly Pro pricing) add Pro access and early access to eligible beta features. Every plan remains subject to per-tool workload limits.`,
     },
     {
       question: 'Does PDF-to-PowerPoint create editable text slides?',
