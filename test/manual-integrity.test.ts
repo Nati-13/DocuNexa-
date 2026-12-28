@@ -14,7 +14,7 @@ async function run() {
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
 
-  assert.equal(publicTools.length, 43, 'The current published directory contains 43 public tools');
+  assert.equal(publicTools.length, 41, 'The current published directory contains 41 validated public tools');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
   assert.equal(manualTools.length, publicTools.length, 'The manual contains every public tool exactly once');
   assert.equal(new Set(manualSlugs).size, manualSlugs.length, 'Manual tool slugs are unique');
