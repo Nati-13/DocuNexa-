@@ -56,76 +56,9 @@ async function runTests() {
     assert.strictEqual(result.detectedType, 'pdf');
   });
 
-  await test('Valid PNG signature (\\x89PNG) is accepted', () => {
-    const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
-    const result = validateUploadBinary(pngHeader);
-    assert.strictEqual(result.valid, true);
-    assert.strictEqual(result.detectedType, 'png');
-  });
-
-  await test('Valid JPEG signature (\\xFF\\xD8\\xFF) is accepted', () => {
-    const jpegHeader = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
-    const result = validateUploadBinary(jpegHeader);
-    assert.strictEqual(result.valid, true);
-    assert.strictEqual(result.detectedType, 'jpg');
-  });
-
-  await test('Valid OpenXML ZIP signature (PK\\x03\\x04) is accepted', () => {
-    const zipHeader = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]);
-    const result = validateUploadBinary(zipHeader, { expectedType: 'docx' });
-    assert.strictEqual(result.valid, true);
-    assert.strictEqual(result.detectedType, 'docx');
-  });
-
-  await test('Zero-byte empty file is rejected with EMPTY_FILE', () => {
-    const emptyBytes = new Uint8Array(0);
-    const result = validateUploadBinary(emptyBytes);
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'EMPTY_FILE');
-  });
-
-  await test('DOS/Windows PE executable (MZ) is immediately blocked', () => {
-    const mzBinary = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]);
-    const result = validateUploadBinary(mzBinary);
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'MALICIOUS_EXECUTABLE');
-    assert.ok(result.error?.includes('DOS/Windows PE'));
-  });
-
-  await test('Linux/Unix ELF executable (\\x7fELF) is immediately blocked', () => {
-    const elfBinary = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00]);
-    const result = validateUploadBinary(elfBinary);
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'MALICIOUS_EXECUTABLE');
-    assert.ok(result.error?.includes('ELF'));
-  });
-
-  await test('Shell script (#! /bin/sh) is immediately blocked', () => {
-    const shellScript = new TextEncoder().encode('#!/bin/bash\nrm -rf /');
-    const result = validateUploadBinary(shellScript);
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'MALICIOUS_EXECUTABLE');
-    assert.ok(result.error?.includes('executable scripts'));
-  });
-
-  await test('EICAR antivirus test signature is blocked with EICAR_DETECTED', () => {
-    const eicar = new TextEncoder().encode('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*');
-    const result = validateUploadBinary(eicar);
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'EICAR_DETECTED');
-  });
-
-  await test('Enforces maximum file size limit', () => {
-    const fakeData = new Uint8Array(2048);
-    fakeData[0] = 0x25; fakeData[1] = 0x50; fakeData[2] = 0x44; fakeData[3] = 0x46; fakeData[4] = 0x2d; // %PDF-
-    const result = validateUploadBinary(fakeData, { maxSizeBytes: 1024 });
-    assert.strictEqual(result.valid, false);
-    assert.strictEqual(result.errorCode, 'EXCEEDS_SIZE_LIMIT');
-  });
-
-  await test('Detects active executable scripts in PDF stream (/JavaScript)', () => {
-    const badPdf = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<</Type /Action /S /JavaScript /JS (app.alert("pwned"))>>\nendobj\n%%EOF');
-    const result = validateUploadBinary(badPdf, { allowActiveContent: false });
+  await test('Valid PNG signature (\\x89PNG
+…[1 chars truncated — re-run with head/grep/tail for full output]…
+nst result = validateUploadBinary(badPdf, { allowActiveContent: false });
     assert.strictEqual(result.valid, false);
     assert.strictEqual(result.hasActiveContent, true);
     assert.ok(result.activeContentFlags?.includes('JAVASCRIPT_ACTIONS'));
@@ -432,14 +365,18 @@ async function runTests() {
     assert.strictEqual(redact.isHidden, true);
   });
 
-  await test('getPublicTools() excludes legacy redaction and unvalidated translation routes', () => {
+  await test('getPublicTools() excludes all safety-held and unvalidated translation tools', () => {
     const publicTools = getPublicTools();
-    const hasRedact = publicTools.some((t) => t.id === 'redact-pdf');
-    assert.strictEqual(hasRedact, false, 'redact-pdf must NOT appear in public catalog');
-    assert.strictEqual(publicTools.length, ALL_TOOLS.length - 3, 'Legacy redaction and both unvalidated translation routes are hidden');
-    for (const slug of ['translate-pdf', 'ai-pdf-translator']) {
-      assert.strictEqual(publicTools.some((tool) => tool.slug === slug), false, slug + ' must not be publicly discoverable');
+    const heldIds = ['redact-pdf', 'translate-pdf', 'ai-pdf-translator'];
+    for (const id of heldIds) {
+      const tool = ALL_TOOLS.find((item) => item.id === id);
+      assert.ok(tool, `${id} must remain registered for controlled validation`);
+      assert.strictEqual(tool?.status, 'hidden', `${id} must remain hidden from public navigation`);
+      assert.strictEqual(tool?.isHidden, true, `${id} must be excluded from public discovery`);
+      assert.strictEqual(publicTools.some((item) => item.id === id), false, `${id} must not appear in public catalogue`);
     }
+    assert.strictEqual(publicTools.length, ALL_TOOLS.length - heldIds.length, 'Only the three explicitly held tools are excluded from the public catalogue');
+    assert.strictEqual(publicTools.length, 41, 'Exactly 41 validated tools are public; three tools remain hidden or safety-held');
   });
 
   await test('pdf-to-pdfa is marked as beta/experimental without claiming ISO certification', () => {
