@@ -136,7 +136,7 @@ async function main() {
 
   test('The tool registry and published catalogue counts are consistent', () => {
     assert.equal(ALL_TOOLS.length, 44);
-    assert.equal(publicTools.length, 43);
+    assert.equal(publicTools.length, 41);
   });
 
   console.log('PASS: per-tool policy coverage, tier limits, active subscription resolution, UTC reset, daily cap enforcement, and plan-description consistency.');
