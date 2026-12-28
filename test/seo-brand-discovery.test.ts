@@ -11,7 +11,7 @@ function run() {
   const tools = getPublicTools();
   const count = getPublicToolCount();
   assert.equal(count, tools.length);
-  assert.equal(count, 43, 'Verified public tool count must be 43');
+  assert.equal(count, 41, 'Only validated public tools are included in public discovery');
   assert.ok(
     tools.every((t) => !t.isHidden && t.status !== 'hidden'),
     'getPublicTools() must exclude both isHidden and status=hidden',
