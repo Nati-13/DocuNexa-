@@ -162,7 +162,6 @@ try {
   const proRestrictedBetaIds = new Set([
     'ai-summarizer',
     'pdf-to-markdown',
-    'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
