@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
 
 process.env.DOCUNEXA_TEST_ENV = 'true';
-process.env.NODE_ENV = 'production';
+(process.env as any).NODE_ENV = 'production';
 process.env.CONSENT_SIGNING_SECRET = 'test_consent_signing_secret_minimum_32_chars_ok';
 
 import { POST } from '../src/app/api/consent/route';
