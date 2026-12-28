@@ -546,11 +546,13 @@ export function confirmUnitCutterTocPhysicalHeading(
 ): boolean {
   const headingMatches = page.lines.map((line, index) => ({
     index,
+    line,
     match: isGenuineHeading(line, index, page.lines.length),
   }));
-  const recognizedHeading = headingMatches.some(({ match }) =>
+  const matchingHeading = headingMatches.find(({ match }) =>
     match?.level === 1 && match.numberValue === candidate.numberValue
   );
+  const recognizedHeading = Boolean(matchingHeading);
   const conflictingHeadingIndexes = new Set(
     headingMatches
       .filter(({ match }) =>
@@ -570,7 +572,35 @@ export function confirmUnitCutterTocPhysicalHeading(
     page.rawText = page.lines.join('\n');
   }
 
-  if (recognizedHeading) return true;
+  if (recognizedHeading) {
+    const matched = matchingHeading!.match!;
+    const headingLabel = matched.prefix + ' ' + matched.numberRaw;
+    const titleRemainder = matched.title.startsWith(headingLabel)
+      ? matched.title.slice(headingLabel.length).replace(/^[\s:.\-–—]+/u, '').trim()
+      : matched.title;
+    const meaningfulTitleCharacters = Array.from(
+      titleRemainder.matchAll(/[\p{L}\p{N}]/gu)
+    ).length;
+
+    // A correctly recognized unit numeral does not guarantee that OCR read
+    // its title. For example, the real Grade 11 scan produced "UNIT 2 – )"
+    // and "UNIT 5" on pages whose contents entries and Unit Objectives
+    // markers independently identify the correct titles. Recover only on
+    // these contents-predicted pages with the physical learning marker.
+    if (
+      meaningfulTitleCharacters < 3 &&
+      hasUnitCutterLearningOutcomesMarker(page.rawText) &&
+      candidate.title.trim().length >= 8
+    ) {
+      const currentHeadingIndex = page.lines.indexOf(matchingHeading!.line);
+      if (currentHeadingIndex >= 0) {
+        page.lines[currentHeadingIndex] = candidate.title.trim();
+        page.rawText = page.lines.join('\n');
+        page.hasSubstantialText = true;
+      }
+    }
+    return true;
+  }
   if (!hasUnitCutterLearningOutcomesMarker(page.rawText)) return false;
   if (candidate.title.trim().length < 8) return false;
   if (!page.lines.includes(candidate.title)) page.lines.push(candidate.title);
