@@ -590,17 +590,12 @@ async function runSeoInventoryAudit() {
       homepageSource.includes('Some local tools may work offline after required assets load') &&
       !/Works offline once loaded|No rasterization to low-resolution JPGs/i.test(homepageSource),
     'Homepage avoids universal vector-preservation, folder API, and offline claims'
-  );
-
   assert(
-    'Homepage describes Translate PDF as a limited glossary workflow',
-    homepageSource.includes("title: 'Translate PDF (Beta)'") &&
-      homepageSource.includes('limited English-to-Amharic glossary substitutions') &&
-      homepageSource.includes('export a .txt file') &&
-      homepageSource.includes('not full-sentence translation or a translated PDF') &&
-      !homepageSource.includes("title: 'Multilingual Translator'") &&
-      !homepageSource.includes('between English, Amharic, and other languages'),
-    'Homepage does not advertise unsupported multilingual or full-document translation'
+    'Homepage does not advertise unvalidated PDF translation',
+    !homepageSrc.includes('Translate PDF (Beta)') &&
+      !homepageSrc.includes('translate-pdf') &&
+      !homepageSrc.includes('ai-pdf-translator'),
+    'Unvalidated glossary-based PDF translation routes are absent from homepage promotion'
   );
 
   // --------------------------------------------------
