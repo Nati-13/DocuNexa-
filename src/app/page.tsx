@@ -734,12 +734,6 @@ export default function HomePage() {
                 icon: Sparkles,
               },
               {
-                title: 'Translate PDF (Beta)',
-                desc: 'Extract selectable English PDF text, apply limited English-to-Amharic glossary substitutions, and export a .txt file. This is not full-sentence translation or a translated PDF; other languages are experimental or unsupported.',
-                slug: 'translate-pdf',
-                icon: Sparkles,
-              },
-              {
                 title: 'PDF to Markdown',
                 desc: 'Convert formatted PDF text hierarchy into clean Markdown for Obsidian, Notion, or personal notes.',
                 slug: 'pdf-to-markdown',
