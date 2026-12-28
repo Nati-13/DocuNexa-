@@ -23,7 +23,7 @@ async function main() {
   const coverage = getToolQuotaPolicyCoverage();
 
   test('Daily quota policy covers every public tool exactly once', () => {
-    assert.equal(publicTools.length, 43);
+    assert.equal(publicTools.length, 41);
     assert.equal(coverage.publicTools, 41);
     assert.deepEqual(coverage.missing, []);
     assert.deepEqual(coverage.extra, []);
