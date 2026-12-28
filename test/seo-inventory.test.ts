@@ -412,7 +412,7 @@ async function runSeoInventoryAudit() {
   });
 
   assert(
-    'All 43 Public Tool URLs Present in Sitemap',
+    'All 41 Validated Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
   );
