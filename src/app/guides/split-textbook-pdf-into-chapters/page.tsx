@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 const steps = [
   {
     name: 'Check whether the PDF contains selectable text',
-    text: 'Open the textbook and check whether chapter headings can be selected or searched. A scanned image-only PDF may need OCR before heading and table-of-contents detection can work.',
+    text: 'Open the textbook and check whether chapter headings can be selected or searched. PDF Unit Cutter can run browser-based OCR during analysis when the document is scanned or has too little selectable text. Keep the tab open until OCR finishes, then review the recognized headings and suggested page ranges.',
   },
   {
     name: 'Choose chapter detection or a page-range split',
@@ -62,7 +62,7 @@ const faqItems = [
   {
     question: 'Can I split a scanned textbook?',
     answer:
-      'A scanned PDF may contain page images rather than selectable text. Run OCR PDF first if you need a text layer for heading or table-of-contents detection. OCR accuracy depends on scan quality; Amharic/Ethiopic text may be available in the UTF-8 transcript without a fully searchable PDF text layer.',
+      'A scanned PDF may contain page images rather than selectable text. PDF Unit Cutter can start its built-in browser-based OCR during analysis for scanned or low-text documents. Review the recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF. Amharic/Ethiopic text may be available in the UTF-8 transcript without a fully searchable PDF text layer.',
   },
   {
     question: 'Can I split a PDF by its table of contents?',
@@ -77,7 +77,7 @@ const faqItems = [
   {
     question: 'Does PDF Unit Cutter split every scanned textbook automatically?',
     answer:
-      'No. Image-only scans need OCR first so heading and table-of-contents text can be recognized. OCR output must be checked, and unusual layouts may still require manual section boundaries.',
+      'No. The Unit Cutter can run built-in OCR for scanned or low-text documents, but recognition and chapter-boundary accuracy depend on scan quality, language data, and page layout. Review OCR results and adjust uncertain section boundaries manually.',
   },
   {
     question: 'Can I correct a chapter boundary before downloading?',
@@ -95,7 +95,7 @@ const structuredData = [
       'A practical guide to choosing chapter detection, page-range splitting, or page cropping for PDF textbooks.',
     mainEntityOfPage: CANONICAL_URL,
     datePublished: '2026-12-20',
-    dateModified: '2026-12-20',
+    dateModified: '2026-12-29',
     inLanguage: 'en',
     author: {
       '@type': 'Organization',
@@ -243,11 +243,7 @@ export default function SplitTextbookPdfGuidePage() {
         <section className="space-y-4" aria-labelledby="scanned-textbooks">
           <h2 id="scanned-textbooks" className="text-2xl font-bold">What if the textbook is scanned?</h2>
           <p className="leading-relaxed text-muted">
-            A scanned PDF may contain photographs of pages instead of selectable text. In that
-            case, heading and table-of-contents detection may not have enough text to analyze.
-            Run <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>
-            {' '}first to create an OCR transcript and PDF output, then inspect the recognition
-            results. OCR quality depends on image clarity, contrast, skew, and language support.
+            PDF Unit Cutter can run browser-based OCR automatically during its Analyze & Detect Units flow when the uploaded textbook is scanned or has too little selectable text. Keep the tab open while recognition runs, then review the recognized headings and suggested physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>.
             For Amharic/Ethiopic pages, the UTF-8 transcript may preserve text even when the PDF’s
             searchable text layer cannot represent all characters.
           </p>
