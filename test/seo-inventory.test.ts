@@ -1,4 +1,4 @@
-import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from '../src/config/tools';
+import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug, getPublicTools } from '../src/config/tools';
 import { SEO_TOOL_RECORDS, getToolSeoData, CANONICAL_BASE } from '../src/config/seoInventory';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
@@ -307,16 +307,19 @@ async function runSeoInventoryAudit() {
     );
   }
 
+  const publicToolSlugs = new Set(getPublicTools().map((tool) => tool.slug));
   const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
-    record.title.length > 70 ||
-    record.description.length < 80 ||
-    record.description.length > 155
+    publicToolSlugs.has(record.slug) && (
+      record.title.length > 70 ||
+      record.description.length < 80 ||
+      record.description.length > 155
+    )
   );
   assert(
-    'Search titles and descriptions stay concise',
+    'Public search titles and descriptions stay concise',
     metadataLengthIssues.length === 0,
     metadataLengthIssues.length === 0
-      ? 'All tool titles are at most 70 characters and descriptions are 80–155 characters'
+      ? 'All public tool titles are at most 70 characters and descriptions are 80–155 characters; hidden records are excluded from public SEO scoring'
       : metadataLengthIssues.map((record) => `${record.slug} (title ${record.title.length}, description ${record.description.length})`).join('; ')
   );
 
