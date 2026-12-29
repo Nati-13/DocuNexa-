@@ -779,6 +779,12 @@ try {
       );
     }
 
+    assert.equal(
+      diagnostics.ocrTranscripts.length,
+      9,
+      'OCR must recognize all nine synthetic scanned pages before boundaries are accepted. Captured: ' + diagnostics.ocrTranscripts.length
+    );
+
     const detectedRows = page.locator('table tbody tr');
     await detectedRows.first().waitFor({ state: 'visible', timeout: 15000 });
     const observedParts = await detectedRows.evaluateAll((rows) => rows.map((row) => {

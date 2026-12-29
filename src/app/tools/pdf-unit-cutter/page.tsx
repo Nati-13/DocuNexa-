@@ -622,8 +622,17 @@ export default function PdfUnitCutterPage() {
 
     try {
       const { createWorker } = await import('tesseract.js');
-      // Pass verified language list for bilingual / mixed-language support
+      const appOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+      if (!appOrigin) throw new Error('OCR must be started from a browser page.');
+
+      // Use the same-origin worker and WebAssembly core copied during prebuild.
+      // The default worker URL points to jsDelivr, which can fail under browser
+      // privacy filters, strict networks, or CDN outages. Language data remains
+      // fetched by Tesseract's normal per-language CDN resolver.
       worker = await createWorker(activeCodes, 1, {
+        workerPath: appOrigin + '/ocr/worker.min.js',
+        corePath: appOrigin + '/ocr/core',
+        workerBlobURL: false,
         logger: () => {},
       });
 
