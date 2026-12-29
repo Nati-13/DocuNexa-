@@ -729,31 +729,41 @@ try {
       mimeType: 'application/pdf',
       buffer: scannedPdfBytes,
     });
-    try {
-      await page.getByText(/Loaded in/).waitFor({ state: 'visible', timeout: 30000 });
-    } catch (cause) {
-      throw new Error(
-        'PDF Unit Cutter did not finish loading the generated scan. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
-        '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
-        '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
-        '; HTTP errors: ' + JSON.stringify(diagnostics.httpErrors) +
-        '; failed requests: ' + JSON.stringify(diagnostics.failedRequests) +
-        '; server logs: ' + serverOutput.slice(-12000) +
-        '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
-      );
+    const loadedTimer = page.getByText(/Loaded in/);
+    const hasElapsedUploadTimer = (await loadedTimer.count()) > 0;
+    await page.getByRole('heading', { name: 'unit-cutter-english-scanned-acceptance.pdf' }).waitFor({ state: 'visible', timeout: 30000 });
+    await page.getByText('9 total pages', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+    if (hasElapsedUploadTimer) {
+      await loadedTimer.waitFor({ state: 'visible', timeout: 30000 });
     }
     await page.getByRole('button', { name: 'Analyze & Detect Units' }).click();
 
-    try {
+    const completionMessage = page.getByText(/OCR and unit detection completed in/i);
+    if (hasElapsedUploadTimer) {
+      // PDF Unit Cutter 2.01.20+: analysis detects a scan and runs OCR in the same flow.
+      // Keep a hard assertion for the upload/OCR elapsed-time UI on that candidate.
       await page.getByText(/^Elapsed /).waitFor({ state: 'visible', timeout: 30000 });
-      await page.getByText(/OCR and unit detection completed in/i).waitFor({ state: 'visible', timeout: 180000 });
+      await completionMessage.waitFor({ state: 'visible', timeout: 180000 });
+    } else {
+      // Current mainline: scanned PDFs show a prompt and require an explicit language + OCR action.
+      await page.getByText('Scanned / Image-Based PDF Detected', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+      await page.locator('select').first().selectOption('en');
+      await page.getByRole('button', { name: 'Run OCR Recognition' }).click();
+    }
+    try {
+      await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 180000 });
+      if (hasElapsedUploadTimer) {
+        assert.ok(await completionMessage.isVisible(), 'Automatic OCR candidate must show its elapsed completion message.');
+      }
     } catch (cause) {
       throw new Error(
         'PDF Unit Cutter browser OCR did not complete. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
         '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
         '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
+        '; HTTP errors: ' + JSON.stringify(diagnostics.httpErrors) +
         '; failed OCR requests: ' + JSON.stringify(diagnostics.failedRequests) +
         '; OCR responses: ' + JSON.stringify(diagnostics.ocrResponses) +
+        '; server logs: ' + serverOutput.slice(-12000) +
         '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
       );
     }
