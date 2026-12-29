@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '../src/config/tools';
 import { SEO_TOOL_RECORDS } from '../src/config/seoInventory';
-import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
+import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, MANUAL_REVISION, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
 import { getToolQuotaPolicyCoverage } from '../src/lib/tools/toolUsagePolicy';
 import sitemap from '../src/app/sitemap';
 import { GET as downloadManual } from '../src/app/manual/download/route';
@@ -48,9 +48,16 @@ async function run() {
   for (const id of ['overview', 'getting-started', 'tool-catalogue', 'unit-cutter', 'accounts', 'plans-quotas', 'privacy-security', 'support', 'troubleshooting', 'service-recovery', 'glossary', 'revision-history']) {
     assert.ok(chapterIds.includes(id), 'Manual contains required chapter: ' + id);
   }
-  assert.ok((MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter')?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
+  const unitCutterChapter = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter');
+  assert.ok((unitCutterChapter?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
+  assert.ok(unitCutterChapter?.bullets?.some((item) => item.includes('browser-based OCR flow during analysis')), 'Manual explains that scanned PDFs can use the Unit Cutter in-workflow OCR');
+  assert.ok(!unitCutterChapter?.bullets?.some((item) => /may need OCR first/i.test(item)), 'Manual must not tell users to run a separate OCR tool before using built-in Unit Cutter OCR');
   assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
-  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
+  const revisionHistory = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history');
+  assert.ok(revisionHistory?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
+  assert.ok(revisionHistory?.bullets?.some((item) => item.includes('41-tool public catalogue')), 'Manual revision history records the current validated 41-tool public catalogue');
+  assert.ok(!revisionHistory?.bullets?.some((item) => item.includes('43-tool public catalogue')), 'Manual revision history does not publish the superseded 43-tool count');
+  assert.equal(MANUAL_REVISION, '2026-12-29', 'Manual revision date reflects the December 29, 2026 corrections');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
       assert.ok(link.href.startsWith('/') && !link.href.startsWith('//'), 'Manual link is a same-site path: ' + link.href);
