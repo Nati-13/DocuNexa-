@@ -105,6 +105,24 @@ async function run() {
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
   assert.equal(sitemapUrls.length, 26 + publicTools.length, 'Production sitemap contains 26 fixed public URLs plus 41 validated public tools; hidden translators are excluded');
+  const sitemapByUrl = new Map(sitemapItems.map((item) => [item.url, item]));
+  for (const url of [
+    'https://docunexa.pro.et/tools',
+    'https://docunexa.pro.et/manual',
+    'https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters',
+    'https://docunexa.pro.et/tools/pdf-unit-cutter',
+  ]) {
+    assert.equal(
+      new Date(sitemapByUrl.get(url)?.lastModified ?? 0).toISOString(),
+      '2026-12-29T00:00:00.000Z',
+      url + ' sitemap lastModified matches its verified December 29 content update',
+    );
+  }
+  assert.equal(
+    new Date(sitemapByUrl.get('https://docunexa.pro.et/faq')?.lastModified ?? 0).toISOString(),
+    '2026-12-23T00:00:00.000Z',
+    'Unchanged FAQ keeps its existing truthful lastModified date',
+  );
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
   const manualClient = readFileSync('src/app/manual/ManualClient.tsx', 'utf8');
