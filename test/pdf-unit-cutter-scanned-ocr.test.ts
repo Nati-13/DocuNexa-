@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { detectDocumentUnits, findTocPageNumbers, isGenuineHeading } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, type UnitCutterTocOcrCandidate, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import { formatElapsedDuration } from '../src/lib/tools/elapsedTimer';
 import {
@@ -510,8 +510,8 @@ for (const opening of grade11ActualOpeningOcr) {
     lines: [...opening.lines],
     hasSubstantialText: true,
   };
-  const candidate = grade11Plan?.candidates.find(
-    (item) => item.physicalPage === opening.pageNumber
+  const candidate: UnitCutterTocOcrCandidate | undefined = grade11Plan?.candidates.find(
+    (item: UnitCutterTocOcrCandidate) => item.physicalPage === opening.pageNumber
   );
   assert.ok(candidate, 'Grade 11 TOC must provide a candidate for physical page ' + opening.pageNumber);
   assert.equal(
