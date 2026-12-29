@@ -36,9 +36,10 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'PDF (.pdf), ZIP bundle (.zip), Project (.json)',
     whatItDoes:
-      'PDF Unit Cutter is a PDF chapter and unit splitter for textbooks, syllabi, and course packs. It reads bookmarks, table-of-contents entries, and headings to suggest boundaries you can review and edit before exporting individual PDFs or a ZIP.',
+      'PDF Unit Cutter is a PDF chapter and unit splitter for textbooks, syllabi, and course packs. It reads bookmarks, table-of-contents entries, and headings to suggest boundaries you can review and edit before exporting individual PDFs or a ZIP. For scanned or low-text PDFs, it can run browser-based OCR during analysis before suggesting units.',
     capabilities: [
       'Multi-engine structure detection: embedded PDF outline/bookmarks, Table of Contents parsing, and heading heuristics',
+      'Built-in browser-based OCR starts during analysis for scanned or low-text PDFs before unit-boundary detection',
       'Automatic printed-page to PDF page offset calibration for accurate section boundaries',
       'Confidence indicators (High, Medium, Low) for each detected unit boundary',
       'Side-by-side Visual Structure Workspace with live PDF page preview',
@@ -48,13 +49,13 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Save and restore cutting plans via lightweight JSON project files',
     ],
     limitations: [
-      'Purely scanned image-only PDFs require running OCR PDF first to generate a text layer for heading and TOC detection',
+      'OCR recognition depends on scan quality, the selected language, downloaded language data, and available browser resources; review suggested titles and page ranges before exporting',
       'Processing extremely large multi-gigabyte files is bounded by client device RAM and browser memory',
       'Non-standard heading numbering schemes may require manual boundary adjustment',
     ],
     howToSteps: [
       'Upload your textbook or course PDF document into the workspace.',
-      'Click "Analyze & Detect Units" to run multi-engine structure detection.',
+      'Click "Analyze & Detect Units". When the PDF is scanned or has too little selectable text, the Unit Cutter starts its built-in browser-based OCR flow before detecting units.'
       'Review detected units, confidence scores, and preview page boundaries in the visual workspace.',
       'Adjust, split, or merge sections as needed, then click "Process & Download Units".',
     ],
