@@ -669,12 +669,6 @@ export default function PdfUnitCutterPage() {
             .map((l: string) => l.trim())
             .filter(Boolean);
 
-          // Opt-in diagnostic for the deterministic Playwright OCR fixture only.
-          // Never emit user document text during ordinary sessions.
-          if ((window as Window & { __DOCUNEXA_OCR_TEST_DEBUG__?: boolean }).__DOCUNEXA_OCR_TEST_DEBUG__) {
-            console.info('[DocuNexa OCR test page ' + p + '] ' + JSON.stringify(lines));
-          }
-
           const charCount = text.replace(/\s/g, '').length;
           recognizedTotalChars += charCount;
 
