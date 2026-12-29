@@ -13,6 +13,10 @@ async function run() {
   const manualSlugs = manualTools.map((tool) => tool.slug);
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
+  const unitCutterSeo = SEO_TOOL_RECORDS.find((record) => record.slug === 'pdf-unit-cutter');
+  assert.ok(unitCutterSeo?.capabilities.some((item) => item.includes('Built-in browser-based OCR starts during analysis')), 'SEO tool reference documents the integrated OCR flow for scanned PDFs');
+  assert.ok(unitCutterSeo?.howToSteps.some((step) => step.includes('built-in browser-based OCR flow')), 'SEO tool instructions explain when built-in OCR runs');
+  assert.ok(!unitCutterSeo?.limitations.some((item) => /require running OCR PDF first/i.test(item)), 'SEO metadata must not claim a separate OCR PDF step is required for Unit Cutter');
 
   assert.equal(publicTools.length, 41, 'The published directory contains 41 validated public tools; held translation routes are excluded');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
