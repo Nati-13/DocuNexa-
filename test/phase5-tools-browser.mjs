@@ -744,32 +744,22 @@ try {
       mimeType: 'application/pdf',
       buffer: scannedPdfBytes,
     });
-    const loadedTimer = page.getByText(/Loaded in/);
-    const hasElapsedUploadTimer = (await loadedTimer.count()) > 0;
+    const uploadTimer = page.getByText(/Loaded in/);
     await page.getByRole('heading', { name: 'unit-cutter-english-scanned-acceptance.pdf' }).waitFor({ state: 'visible', timeout: 30000 });
     await page.getByText('9 total pages', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
-    if (hasElapsedUploadTimer) {
-      await loadedTimer.waitFor({ state: 'visible', timeout: 30000 });
+    if (await uploadTimer.count()) {
+      await uploadTimer.waitFor({ state: 'visible', timeout: 30000 });
     }
     await page.getByRole('button', { name: 'Analyze & Detect Units' }).click();
 
-    const completionMessage = page.getByText(/OCR and unit detection completed in/i);
-    if (hasElapsedUploadTimer) {
-      // PDF Unit Cutter 2.01.20+: analysis detects a scan and runs OCR in the same flow.
-      // Keep a hard assertion for the upload/OCR elapsed-time UI on that candidate.
-      await page.getByText(/^Elapsed /).waitFor({ state: 'visible', timeout: 30000 });
-      await completionMessage.waitFor({ state: 'visible', timeout: 180000 });
-    } else {
-      // Current mainline: scanned PDFs show a prompt and require an explicit language + OCR action.
-      await page.getByText('Scanned / Image-Based PDF Detected', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
-      await page.locator('select').first().selectOption('en');
-      await page.getByRole('button', { name: 'Run OCR Recognition' }).click();
-    }
+    // Current public workflow is deliberately user-triggered: analysis detects
+    // the scan, then the user chooses its language and starts OCR explicitly.
+    await page.getByText('Scanned / Image-Based PDF Detected', { exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+    await page.locator('select').first().selectOption('en');
+    await page.getByRole('button', { name: 'Run OCR Recognition' }).click();
+
     try {
       await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 180000 });
-      if (hasElapsedUploadTimer) {
-        assert.ok(await completionMessage.isVisible(), 'Automatic OCR candidate must show its elapsed completion message.');
-      }
     } catch (cause) {
       throw new Error(
         'PDF Unit Cutter browser OCR did not complete. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
