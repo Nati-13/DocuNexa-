@@ -120,8 +120,11 @@ const server = spawn(process.execPath, [nextBin.pathname, 'start', '-p', String(
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'phase5-browser-smoke-anon-placeholder',
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || 'phase5-browser-smoke-service-placeholder',
   },
-  stdio: 'ignore',
+  stdio: ['ignore', 'pipe', 'pipe'],
 });
+let serverOutput = '';
+server.stdout.on('data', (chunk) => { serverOutput += chunk.toString(); });
+server.stderr.on('data', (chunk) => { serverOutput += chunk.toString(); });
 
 let browser;
 try {
@@ -595,6 +598,7 @@ try {
       consoleErrors: [],
       dialogs: [],
       failedRequests: [],
+      httpErrors: [],
       ocrResponses: [],
     };
     page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message));
@@ -614,6 +618,9 @@ try {
       }
     });
     page.on('response', (response) => {
+      if (response.status() >= 400) {
+        diagnostics.httpErrors.push({ url: response.url(), status: response.status(), method: response.request().method() });
+      }
       if (/tesseract|\/ocr\/|traineddata/i.test(response.url())) {
         diagnostics.ocrResponses.push({ url: response.url(), status: response.status() });
       }
@@ -718,6 +725,9 @@ try {
         'PDF Unit Cutter did not finish loading the generated scan. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
         '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
         '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
+        '; HTTP errors: ' + JSON.stringify(diagnostics.httpErrors) +
+        '; failed requests: ' + JSON.stringify(diagnostics.failedRequests) +
+        '; server logs: ' + serverOutput.slice(-12000) +
         '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
       );
     }

@@ -115,15 +115,20 @@ try {
 
   // FAQPage structured data and visible questions must agree with the public page.
   await page.goto(baseUrl + '/faq', { waitUntil: 'domcontentloaded' });
-  const faqData = await page.locator('script[type="application/ld+json"]').evaluate((element) => JSON.parse(element.textContent || '{}'));
-  assert.equal(faqData['@type'], 'FAQPage', 'FAQ page must expose FAQPage JSON-LD');
+  const faqData = await page.locator('script[type="application/ld+json"]').evaluateAll((elements) =>
+    elements.map((element) => JSON.parse(element.textContent || '{}')).find((item) => item['@type'] === 'FAQPage')
+  );
+  assert.ok(faqData, 'FAQ page must expose FAQPage JSON-LD even when global organization data is also present');
   assert.ok(Array.isArray(faqData.mainEntity) && faqData.mainEntity.length >= 8, 'FAQ JSON-LD must contain the published FAQs');
   assert.equal(await page.locator('main h2').count(), faqData.mainEntity.length, 'Visible FAQ questions must match FAQ structured data');
   assert.ok(await page.getByRole('link', { name: 'Browse All Tools' }).count() === 1, 'FAQ must link to the public tools directory');
 
   // Manual JSON-LD, public catalogue count, in-page search, and offline download.
   await page.goto(baseUrl + '/manual', { waitUntil: 'domcontentloaded' });
-  const manualJsonLd = await page.locator('script[type="application/ld+json"]').evaluate((element) => JSON.parse(element.textContent || '{}'));
+  const manualJsonLd = await page.locator('script[type="application/ld+json"]').evaluateAll((elements) =>
+    elements.map((element) => JSON.parse(element.textContent || '{}')).find((item) => Array.isArray(item['@graph']))
+  );
+  assert.ok(manualJsonLd, 'Manual must expose its own structured-data graph alongside site-wide schemas');
   assert.equal(manualJsonLd['@context'], 'https://schema.org');
   const manualGraph = manualJsonLd['@graph'];
   assert.ok(Array.isArray(manualGraph), 'Manual must expose a JSON-LD graph');
