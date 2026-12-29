@@ -647,6 +647,17 @@ try {
         body: JSON.stringify({ allowed: true }),
       });
     });
+    // Cookie preference persistence is covered by consent API/security suites.
+    // This synthetic Unit Cutter fixture has no Staging DB credentials; isolate
+    // its unrelated cookie-banner write so it cannot turn upload into an HTTP 500.
+    await page.route('**/api/consent', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true }),
+      });
+    });
 
     const response = await page.goto(baseUrl + '/tools/pdf-unit-cutter', { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, 'PDF Unit Cutter route must open');

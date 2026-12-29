@@ -126,7 +126,9 @@ try {
   // Manual JSON-LD, public catalogue count, in-page search, and offline download.
   await page.goto(baseUrl + '/manual', { waitUntil: 'domcontentloaded' });
   const manualJsonLd = await page.locator('script[type="application/ld+json"]').evaluateAll((elements) =>
-    elements.map((element) => JSON.parse(element.textContent || '{}')).find((item) => Array.isArray(item['@graph']))
+    elements.map((element) => JSON.parse(element.textContent || '{}')).find((item) =>
+      Array.isArray(item['@graph']) && item['@graph'].some((entry) => entry['@type'] === 'TechArticle')
+    )
   );
   assert.ok(manualJsonLd, 'Manual must expose its own structured-data graph alongside site-wide schemas');
   assert.equal(manualJsonLd['@context'], 'https://schema.org');
