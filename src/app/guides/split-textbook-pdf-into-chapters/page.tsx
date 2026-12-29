@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 const steps = [
   {
     name: 'Check whether the PDF contains selectable text',
-    text: 'Open the textbook and check whether chapter headings can be selected or searched. PDF Unit Cutter can run browser-based OCR during analysis when the document is scanned or has too little selectable text. Keep the tab open until OCR finishes, then review the recognized headings and suggested page ranges.',
+    text: 'Open the textbook and check whether chapter headings can be selected or searched. For a scanned or low-text PDF, run Analyze & Detect Units first. When the scanned-document prompt appears, choose a supported document language and click Run OCR Recognition. Nine verified OCR models are available: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese; Afaan Oromo has no official Tesseract OCR model. Review recognized headings and page ranges.',
   },
   {
     name: 'Choose chapter detection or a page-range split',
@@ -62,7 +62,7 @@ const faqItems = [
   {
     question: 'Can I split a scanned textbook?',
     answer:
-      'A scanned PDF may contain page images rather than selectable text. PDF Unit Cutter can start its built-in browser-based OCR during analysis for scanned or low-text documents. Review the recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF. Amharic/Ethiopic text may be available in the UTF-8 transcript without a fully searchable PDF text layer.',
+      'A scanned PDF may contain page images rather than selectable text. Run Analyze & Detect Units; when the scanned-document prompt appears, select a supported document language and click Run OCR Recognition. OCR is user-triggered and runs in the browser. PDF Unit Cutter currently has nine verified Tesseract models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract OCR model. Review recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF.',
   },
   {
     question: 'Can I split a PDF by its table of contents?',
@@ -77,7 +77,7 @@ const faqItems = [
   {
     question: 'Does PDF Unit Cutter split every scanned textbook automatically?',
     answer:
-      'No. The Unit Cutter can run built-in OCR for scanned or low-text documents, but recognition and chapter-boundary accuracy depend on scan quality, language data, and page layout. Review OCR results and adjust uncertain section boundaries manually.',
+      'No. PDF Unit Cutter does not start OCR automatically. For a scanned or low-text PDF, choose a supported language in the scanned-document prompt and click Run OCR Recognition. OCR and chapter-boundary accuracy depend on scan quality, supported language models, and page layout; review the results and adjust uncertain section boundaries manually.',
   },
   {
     question: 'Can I correct a chapter boundary before downloading?',
@@ -243,9 +243,7 @@ export default function SplitTextbookPdfGuidePage() {
         <section className="space-y-4" aria-labelledby="scanned-textbooks">
           <h2 id="scanned-textbooks" className="text-2xl font-bold">What if the textbook is scanned?</h2>
           <p className="leading-relaxed text-muted">
-            PDF Unit Cutter can run browser-based OCR automatically during its Analyze & Detect Units flow when the uploaded textbook is scanned or has too little selectable text. Keep the tab open while recognition runs, then review the recognized headings and suggested physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>.
-            For Amharic/Ethiopic pages, the UTF-8 transcript may preserve text even when the PDF’s
-            searchable text layer cannot represent all characters.
+            When PDF Unit Cutter identifies a scanned or low-text textbook, select a supported document language in the scanned-document prompt and click Run OCR Recognition. OCR is user-triggered, runs in the browser, and uses one of nine verified Tesseract language models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, or Simplified Chinese. Afaan Oromo has no official Tesseract OCR model. Keep the tab open while recognition runs, then review the headings and physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>. The standalone OCR workflow's UTF-8 transcript may preserve Amharic text even when the PDF search layer cannot represent all characters.
           </p>
           <p className="text-sm text-muted">
             If the headings are unusual or a scan remains difficult to read, use manual section

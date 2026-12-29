@@ -4,6 +4,7 @@ import { ALL_TOOLS, TOOL_CATEGORIES } from '../src/config/tools';
 import { SEO_TOOL_RECORDS } from '../src/config/seoInventory';
 import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, MANUAL_REVISION, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
 import { getToolQuotaPolicyCoverage } from '../src/lib/tools/toolUsagePolicy';
+import { SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
 import sitemap from '../src/app/sitemap';
 import { GET as downloadManual } from '../src/app/manual/download/route';
 
@@ -14,8 +15,8 @@ async function run() {
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
   const unitCutterSeo = SEO_TOOL_RECORDS.find((record) => record.slug === 'pdf-unit-cutter');
-  assert.ok(unitCutterSeo?.capabilities.some((item) => item.includes('Built-in browser-based OCR starts during analysis')), 'SEO tool reference documents the integrated OCR flow for scanned PDFs');
-  assert.ok(unitCutterSeo?.howToSteps.some((step) => step.includes('built-in browser-based OCR flow')), 'SEO tool instructions explain when built-in OCR runs');
+  assert.ok(unitCutterSeo?.capabilities.some((item) => item.includes('Optional client-side OCR') && item.includes('Run OCR Recognition')), 'SEO tool reference documents the user-triggered browser OCR action');
+  assert.ok(unitCutterSeo?.howToSteps.some((step) => step.includes('select a supported document language') && step.includes('Run OCR Recognition')), 'SEO tool instructions describe the actual scanned-document prompt');
   assert.ok(!unitCutterSeo?.limitations.some((item) => /require running OCR PDF first/i.test(item)), 'SEO metadata must not claim a separate OCR PDF step is required for Unit Cutter');
 
   assert.equal(publicTools.length, 41, 'The published directory contains 41 validated public tools; held translation routes are excluded');
@@ -54,8 +55,10 @@ async function run() {
   }
   const unitCutterChapter = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter');
   assert.ok((unitCutterChapter?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
-  assert.ok(unitCutterChapter?.bullets?.some((item) => item.includes('browser-based OCR flow during analysis')), 'Manual explains that scanned PDFs can use the Unit Cutter in-workflow OCR');
-  assert.ok(!unitCutterChapter?.bullets?.some((item) => /may need OCR first/i.test(item)), 'Manual must not tell users to run a separate OCR tool before using built-in Unit Cutter OCR');
+  assert.ok(unitCutterChapter?.steps?.some((step) => step.includes('Run OCR Recognition') && step.includes('scanned-document prompt')), 'Manual explains the user-triggered OCR action in the scanned-document prompt');
+  assert.ok(unitCutterChapter?.bullets?.some((item) => item.includes('OCR is not automatic') && item.includes('Run OCR Recognition')), 'Manual must not describe OCR as automatic');
+  assert.equal(SUPPORTED_OCR_LANGUAGES.length, 9, 'Unit Cutter has nine verified Tesseract OCR language models');
+  assert.ok(!SUPPORTED_OCR_LANGUAGES.includes('om'), 'Afaan Oromo is not advertised as an OCR-supported language without an official model');
   assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
   const revisionHistory = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history');
   assert.ok(revisionHistory?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
@@ -139,9 +142,9 @@ async function run() {
   assert.ok(footer.includes('href="/manual"'), 'Footer provides a discoverable manual link');
   assert.ok(shortAiIndex.includes('https://docunexa.pro.et/manual') && fullAiIndex.includes('https://docunexa.pro.et/manual'), 'Both AI-readable indexes point to the manual');
   assert.ok(downloadSource.includes('Content-Disposition') && downloadSource.includes('renderStandaloneManualHtml'), 'Download endpoint streams the generated standalone HTML');
-  assert.ok(textbookGuide.includes('built-in browser-based OCR during analysis'), 'Textbook guide documents built-in Unit Cutter OCR for scanned PDFs');
-  assert.ok(!textbookGuide.includes('Run OCR PDF first if you need a text layer'), 'Textbook guide must not require a separate OCR PDF pass for Unit Cutter chapter detection');
-  assert.ok(!textbookGuide.includes('Image-only scans need OCR first'), 'Textbook guide must not publish the superseded OCR-first workflow');
+  assert.ok(textbookGuide.includes('click Run OCR Recognition'), 'Textbook guide explains the Unit Cutter OCR button in the scanned-document prompt');
+  assert.ok(textbookGuide.includes('does not start OCR automatically'), 'Textbook guide discloses that OCR requires a user action');
+  assert.ok(!textbookGuide.includes('automatically during its Analyze & Detect Units flow'), 'Textbook guide must not claim scanned-PDF OCR runs automatically');
 
   const download = downloadManual();
   assert.equal(download.status, 200, 'Offline manual download responds successfully');

@@ -5,10 +5,11 @@ import robots from '../src/app/robots';
 import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
-  console.log('    DOCUNEXA — SEO FOUNDATION & 44-TOOL INVENTORY AUDIT        ');
+  console.log('    DOCUNEXA — 41-PUBLIC-TOOL / 44-REGISTRY-RECORD SEO AUDIT        ');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -576,20 +577,22 @@ async function runSeoInventoryAudit() {
   );
 
   assert(
-    'Scanned-PDF OCR Is Documented As A Built-In Capability',
+    'Scanned-PDF OCR Documents Nine Verified Models',
     unitCutterSeo.capabilities.some((c) => c.toLowerCase().includes('client-side ocr')) &&
-      unitCutterSeo.capabilities.some((c) => c.includes('38 on-demand')),
-    'The flagship SEO record accurately explains the built-in scanned-PDF OCR language choices'
+      unitCutterSeo.capabilities.some((c) => c.includes('Nine verified Tesseract OCR models')) &&
+      SUPPORTED_OCR_LANGUAGES.length === 9 &&
+      !SUPPORTED_OCR_LANGUAGES.includes('om'),
+    'The flagship SEO record matches the nine verified Tesseract models; Afaan Oromo is not falsely advertised as OCR-supported'
   );
 
   assert(
-    'Scanned-PDF Instructions Use The In-Tool OCR Flow',
+    'Scanned-PDF Instructions Match The User-Triggered OCR Flow',
     unitCutterSeo.howToSteps.some((step) =>
-        step.includes('Analyze & Detect Units') && step.includes('Run OCR & Detect Units')
+        step.includes('Analyze & Detect Units') && step.includes('select a supported document language') && step.includes('Run OCR Recognition')
       ) &&
       unitCutterSeo.limitations.some((limit) => limit.includes('downloaded on demand')) &&
       !unitCutterSeo.limitations.some((limit) => limit.includes('OCR PDF first')),
-    'Scanned documents are directed to the Unit Cutter OCR flow, with model-download and quality limits disclosed'
+    'Scanned documents are directed to the actual user-triggered Unit Cutter OCR prompt, with on-demand model-download and quality limits disclosed'
   );
 
 

@@ -98,10 +98,11 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
     id: 'unit-cutter',
     title: '4. PDF Unit Cutter — textbook chapters and units',
-    intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting.',
+    intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting. For scanned or low-text PDFs, optional browser OCR is available from the scanned-document prompt.',
     steps: [
       'Open PDF Unit Cutter and select the source textbook PDF. Confirm that the document opens and that its page count is detected.',
       'Choose Analyze & Detect Units. The tool examines available bookmarks, table-of-contents text, and heading structure to suggest sections.',
+      'If the scanned-document prompt appears, select a language with a verified OCR model and click Run OCR Recognition. The nine current models cover English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract OCR model. Keep the browser tab open while OCR runs, then review the recognized headings and boundaries.',
       'Review the detected section list, confidence indicators, and page previews. Printed page numbers can differ from PDF page indexes when a document contains a cover or roman-numeral front matter.',
       'Check every start and end page. Use the available controls to rename, move, split, merge, or manually add sections when the suggested boundaries are not correct.',
       'Resolve validation warnings such as overlapping sections, gaps, or duplicate output names. Do not continue until the section list matches the intended chapter boundaries.',
@@ -110,7 +111,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Open several exported files and verify their first and last pages before sharing or deleting the source.',
     ],
     bullets: [
-      'When a document is scanned or has too little selectable text, PDF Unit Cutter can run its browser-based OCR flow during analysis. Keep the tab open while OCR finishes, then review and correct the suggested headings and physical page ranges before exporting.',
+      'OCR is not automatic. When PDF Unit Cutter flags a scanned or low-text document, choose a supported OCR language in the scanned-document prompt and click Run OCR Recognition. Nine verified Tesseract models are available: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract OCR model; selectable Afaan Oromo text can still be analyzed, and manual section creation remains available.',
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
@@ -218,7 +219,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Corrupt or unreadable PDF: make a fresh copy, confirm it opens in a trusted PDF reader, and try the Repair PDF beta only for the documented recoverable cases. It does not rebuild every damaged PDF structure.',
       'Password-protected PDF: use Unlock PDF only when you know the correct password and are authorized to create an unencrypted copy.',
       'Slow or failed large task: close other heavy tabs, keep the browser open, retry with a smaller page range, or split the work into smaller files. Browser memory and device capacity affect results.',
-      'Scanned PDF has no selectable text: run OCR first, select an available language, and review the transcript. OCR quality depends on scan quality and language support.',
+      'Scanned PDF has no selectable text: in PDF Unit Cutter, choose a supported language in the scanned-document prompt and click Run OCR Recognition. For a standalone transcript or OCR PDF output, use OCR PDF. Afaan Oromo has no official Tesseract OCR model; review all recognized text and section boundaries.',
       'Conversion looks different from the source: read the conversion tool’s limitation notes. Some converters rebuild text or tables, and PDF-to-PowerPoint creates image-based slide artwork rather than editable native shapes.',
       'Download did not start: allow downloads for the site, check the browser download panel, and make sure the destination drive has free space. Retry after confirming that no earlier output is still downloading.',
       'Sign-in or verification issue: check the email address, resend cooldown, spam folder, and code expiry. Do not share a code with anyone.',
@@ -281,7 +282,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     intro: 'This is the first consolidated customer manual edition. Future revisions should reflect verified changes to the public tool registry, access policy, plan definitions, and customer-facing workflows.',
     bullets: [
       '2026-12-21 — Initial release-candidate edition: added the public tool catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
-      '2026-12-29 — Updated the manual to reflect the validated 41-tool public catalogue, held translation routes, and browser-based OCR in the PDF Unit Cutter analysis flow.',
+      '2026-12-29 — Updated the manual to reflect the validated 41-tool public catalogue, held translation routes, and the user-triggered browser OCR workflow with nine verified language models in PDF Unit Cutter.',
       'The online manual and offline HTML download are generated from the same source records so their public tool lists and quota notes do not drift independently.',
       'The individual tool pages, Pricing page, Privacy Policy, and current checkout screen take precedence whenever a displayed product rule changes after this revision.',
     ],
