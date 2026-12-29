@@ -6,7 +6,7 @@ on:
       - seo/brand-discovery-indexing
   pull_request:
     branches:
-      - perf/docunexa-2.01.01-batch1
+      - main
     paths:
       - ".github/workflows/docunexa-seo-branch-validation.yml"
       - "src/app/sitemap.ts"
