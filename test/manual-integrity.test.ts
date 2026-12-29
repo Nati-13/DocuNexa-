@@ -112,6 +112,7 @@ async function run() {
   const shortAiIndex = readFileSync('src/app/llms.txt/route.ts', 'utf8');
   const fullAiIndex = readFileSync('src/app/llms-full.txt/route.ts', 'utf8');
   const downloadSource = readFileSync('src/app/manual/download/route.ts', 'utf8');
+  const textbookGuide = readFileSync('src/app/guides/split-textbook-pdf-into-chapters/page.tsx', 'utf8');
 
   assert.ok(manualPage.includes('canonical: CANONICAL_URL'), 'Online manual has a canonical URL');
   assert.ok(manualPage.includes("'@type': 'TechArticle'") && manualPage.includes("'@type': 'HowTo'") && manualPage.includes("'@type': 'FAQPage'"), 'Online manual provides article, HowTo, and FAQ structured data');
@@ -120,6 +121,9 @@ async function run() {
   assert.ok(footer.includes('href="/manual"'), 'Footer provides a discoverable manual link');
   assert.ok(shortAiIndex.includes('https://docunexa.pro.et/manual') && fullAiIndex.includes('https://docunexa.pro.et/manual'), 'Both AI-readable indexes point to the manual');
   assert.ok(downloadSource.includes('Content-Disposition') && downloadSource.includes('renderStandaloneManualHtml'), 'Download endpoint streams the generated standalone HTML');
+  assert.ok(textbookGuide.includes('built-in browser-based OCR during analysis'), 'Textbook guide documents built-in Unit Cutter OCR for scanned PDFs');
+  assert.ok(!textbookGuide.includes('Run OCR PDF first if you need a text layer'), 'Textbook guide must not require a separate OCR PDF pass for Unit Cutter chapter detection');
+  assert.ok(!textbookGuide.includes('Image-only scans need OCR first'), 'Textbook guide must not publish the superseded OCR-first workflow');
 
   const download = downloadManual();
   assert.equal(download.status, 200, 'Offline manual download responds successfully');
