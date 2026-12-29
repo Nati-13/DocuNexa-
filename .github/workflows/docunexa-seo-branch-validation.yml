@@ -72,6 +72,9 @@ jobs:
       - name: FAQ, manual, guide and flagship desktop/mobile browser acceptance
         run: node test/seo-content-browser.mjs
 
+      - name: Homepage, tools directory and Unit Cutter OCR browser acceptance
+        run: node test/phase5-tools-browser.mjs
+
       - name: Enforce full and production dependency audits
         shell: bash
         run: |
