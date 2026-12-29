@@ -27,9 +27,10 @@ All license identifiers below were verified directly against `package.json`, `no
 | `lucide-react` | `0.475.0` | `ISC` | Verified (`LICENSE` present) | UI icon components |
 | `mammoth` | `1.12.3` | `BSD-2-Clause` | Verified (`LICENSE` present) | Client-side DOCX-to-HTML/text conversion |
 | `next` | `15.5.29` | `MIT` | Verified (`LICENSE` present) | Web application framework |
-| `node-forge` | `1.4.4` | `(BSD-3-Clause OR GPL-2.0)` | Verified (`LICENSE` present; `BSD-3-Clause` elected) | Server-side PKCS#7 / X.509 certificate verification & test fixture generation |
+| `node-forge` | `1.5.0` | `(BSD-3-Clause OR GPL-2.0)` | Verified (`LICENSE` present; `BSD-3-Clause` elected) | Server-side PKCS#7 / X.509 certificate verification & test fixture generation |
 | `nodemailer` | `10.6.1` | `MIT-0` | Verified (`LICENSE` present) | Server-side SMTP transactional email |
 | `pdf-lib` | `1.17.1` | `MIT` | Verified (`LICENSE` present) | Client-side PDF creation & manipulation |
+| `@pdf-lib/fontkit` | `1.1.1` | `MIT` | Verified (`package-lock.json`; package metadata declares MIT) | Custom font embedding for Ethiopic-capable searchable PDF text layers |
 | `pdfjs-dist` | `4.10.38` | `Apache-2.0` | Verified (`LICENSE` present) | Client-side PDF parsing & canvas rendering |
 | `pptxgenjs` | `4.0.1` | `MIT` | Verified (`LICENSE` present) | Client-side PPTX generation |
 | `qrcode` | `1.5.4` | `MIT` | Verified (`LICENSE` present) | Payment & share QR code generation |
@@ -39,7 +40,7 @@ All license identifiers below were verified directly against `package.json`, `no
 | `xlsx` | `0.20.3` | `Apache-2.0` | Verified (`node_modules/xlsx/LICENSE` present) | Client-side spreadsheet conversion |
 
 > **Dual-License Election Notice (`jszip`):** `jszip@3.10.2` is dual-licensed under `MIT OR GPL-3.0-or-later` (`node_modules/jszip/LICENSE.markdown`). DocuNexa elects the **MIT** license terms.  
-> **Dual-License Election Notice (`node-forge`):** `node-forge@1.4.4` is dual-licensed under `BSD-3-Clause OR GPL-2.0` (`node_modules/node-forge/LICENSE`). DocuNexa elects the **BSD-3-Clause** license terms.
+> **Dual-License Election Notice (`node-forge`):** `node-forge@1.5.0` is dual-licensed under `BSD-3-Clause OR GPL-2.0` (`node_modules/node-forge/LICENSE`). DocuNexa elects the **BSD-3-Clause** license terms.
 
 ---
 
