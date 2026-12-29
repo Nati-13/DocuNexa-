@@ -400,6 +400,167 @@ assert.equal(
   'A conflicting unit numeral without matching title evidence must not be accepted'
 );
 
+// Replay OCR text captured from the ten real Grade 11 physical unit-opening
+// pages (290-page / 146,206,485-byte source). This covers the actual scan's
+// misread decorative numeral on Unit 2, split titles on Units 3/4, the damaged
+// Unit 9 prefix, and openings where only the objectives marker is reliable.
+const grade11ActualOpeningOcr: Array<{ pageNumber: number; lines: string[] }> = [
+  {
+    pageNumber: 7,
+    lines: [
+      'FN',
+      'UNIT  1      Environmental Hazards',
+      'I',
+      'Unit Objectives',
+      'At the end of this unit, you will be able to:',
+    ],
+  },
+  {
+    pageNumber: 39,
+    lines: [
+      'Civilization',
+      'UNIT 9)',
+      'Unit Objectives',
+      'After completing this unit, you will be able to:',
+    ],
+  },
+  {
+    pageNumber: 70,
+    lines: [
+      'Causes of Road',
+      'UNIT 3',
+      'Traffic Accidents',
+      '—',
+      'Unit Objectives',
+      'At the end of this unit the learners will be able to:',
+    ],
+  },
+  {
+    pageNumber: 97,
+    lines: [
+      'People and Natural',
+      'UNIT 4.',
+      'Resources',
+      '—',
+      'Unit Objectives',
+      'At the end of this Unit, students will be able to:',
+    ],
+  },
+  {
+    pageNumber: 122,
+    lines: [
+      'Irrigation',
+      'unit 5',
+      'tS',
+      'Unit Objectives',
+      'At the end of this unit as learners you will able to:',
+    ],
+  },
+  {
+    pageNumber: 147,
+    lines: [
+      'UNIT 6 Global Warming',
+      'Unit Objectives',
+      'After completing this unit, you will be able to:',
+    ],
+  },
+  {
+    pageNumber: 171,
+    lines: [
+      'UNIT     7     Patriotism',
+      'nit Objectives:',
+      't the end of this unit, you will be able to:',
+    ],
+  },
+  {
+    pageNumber: 210,
+    lines: [
+      'Efficiency of',
+      'Health Services',
+      'Unit Objectives',
+      'At the end of this unit, you will be able to:',
+    ],
+  },
+  {
+    pageNumber: 231,
+    lines: [
+      'Indigenous Conflict',
+      'Resolution',
+      'unir 9',
+      'wa',
+      'Init Objectives',
+      'At the end of this unit, you will able to:',
+    ],
+  },
+  {
+    pageNumber: 259,
+    lines: [
+      'Artificial',
+      'Intelligence',
+      'Unit Objectives',
+      'At the end of this unit you will be able to:',
+    ],
+  },
+];
+
+for (const opening of grade11ActualOpeningOcr) {
+  const page: PageTextData = {
+    pageNumber: opening.pageNumber,
+    rawText: opening.lines.join('\\n'),
+    lines: [...opening.lines],
+    hasSubstantialText: true,
+  };
+  const candidate = grade11Plan?.candidates.find(
+    (item) => item.physicalPage === opening.pageNumber
+  );
+  assert.ok(candidate, 'Grade 11 TOC must provide a candidate for physical page ' + opening.pageNumber);
+  assert.equal(
+    confirmUnitCutterTocPhysicalHeading(page, candidate!),
+    true,
+    'The actual OCR transcript must physically corroborate Unit ' + candidate!.numberValue
+  );
+  grade11Pages[opening.pageNumber - 1] = page;
+}
+
+const grade11ActualResult = detectDocumentUnits(
+  grade11Pages,
+  290,
+  'grade-11-english.pdf'
+);
+console.log('Actual Grade 11 opening OCR diagnostics:', JSON.stringify({
+  tocPages: [...findTocPageNumbers(grade11Pages)],
+  detectedParts: grade11ActualResult.parts.map((part) => ({
+    title: part.title,
+    startPage: part.startPage,
+    endPage: part.endPage,
+  })),
+}));
+assert.equal(
+  grade11ActualResult.parts.length,
+  10,
+  'Real Grade 11 opening-page OCR must produce all ten textbook units'
+);
+assert.deepEqual(
+  grade11ActualResult.parts.map((part) => part.startPage),
+  [7, 39, 70, 97, 122, 147, 171, 210, 231, 259],
+  'Real Grade 11 OCR must preserve the ten verified physical unit-opening pages'
+);
+assert.deepEqual(
+  grade11ActualResult.parts.map((part) => part.endPage),
+  [38, 69, 96, 121, 146, 170, 209, 230, 258, 290],
+  'Real Grade 11 OCR must end each unit immediately before the next unit or EOF'
+);
+assert.equal(
+  grade11ActualResult.isUncertain,
+  false,
+  'Ten physically corroborated Grade 11 unit openings must not be marked uncertain'
+);
+assert.deepEqual(
+  grade11ActualResult.frontMatterRange,
+  { start: 1, end: 6 },
+  'The six physical front-matter pages must remain separate from Unit 1'
+);
+
 const contentsDiscoveryPages = buildContentsDiscoveryPages();
 const contentsPlan = createUnitCutterTocOcrPlan(contentsDiscoveryPages, 237);
 assert.ok(contentsPlan, 'A multi-unit contents page plus the first physical unit opening must create a scan plan');
