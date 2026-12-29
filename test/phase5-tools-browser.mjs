@@ -607,9 +607,12 @@ try {
     };
     page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message));
     page.on('console', (message) => {
-      if (message.type() === 'error') diagnostics.consoleErrors.push(message.text());
-      if (message.type() === 'info' && message.text().startsWith('[DocuNexa OCR test page ')) {
-        diagnostics.ocrTranscripts.push(message.text());
+      const messageText = message.text();
+      if (message.type() === 'error') diagnostics.consoleErrors.push(messageText);
+      // Chromium may classify console.info differently across headless versions;
+      // identify the opt-in diagnostic by its unique prefix, not message type.
+      if (messageText.startsWith('[DocuNexa OCR test page ')) {
+        diagnostics.ocrTranscripts.push(messageText);
       }
     });
     page.on('dialog', async (dialog) => {
@@ -668,6 +671,11 @@ try {
 
     const response = await page.goto(baseUrl + '/tools/pdf-unit-cutter', { waitUntil: 'domcontentloaded' });
     assert.equal(response?.status(), 200, 'PDF Unit Cutter route must open');
+    assert.equal(
+      await page.evaluate(() => window.__DOCUNEXA_OCR_TEST_DEBUG__ === true),
+      true,
+      'OCR transcript diagnostic flag must be enabled in the isolated browser test.'
+    );
     // Respect the site's default-deny optional-cookie banner so it cannot cover
     // the test controls later in the workflow. Wait for client hydration before
     // deciding whether consent is already stored or the banner needs a choice.
