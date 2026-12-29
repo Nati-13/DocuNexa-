@@ -64,6 +64,12 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Install Chromium for browser acceptance
+        run: npx playwright install --with-deps chromium
+
+      - name: FAQ, manual, guide and flagship desktop/mobile browser acceptance
+        run: node test/seo-content-browser.mjs
+
       - name: Enforce full and production dependency audits
         shell: bash
         run: |
