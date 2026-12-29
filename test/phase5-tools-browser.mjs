@@ -593,6 +593,9 @@ try {
   // This is a deterministic synthetic scan, not a substitute for the supplied full-size textbook.
   {
     const page = await browser.newPage();
+    await page.addInitScript(() => {
+      window.__DOCUNEXA_OCR_TEST_DEBUG__ = true;
+    });
     const diagnostics = {
       pageErrors: [],
       consoleErrors: [],
@@ -600,10 +603,14 @@ try {
       failedRequests: [],
       httpErrors: [],
       ocrResponses: [],
+      ocrTranscripts: [],
     };
     page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message));
     page.on('console', (message) => {
       if (message.type() === 'error') diagnostics.consoleErrors.push(message.text());
+      if (message.type() === 'info' && message.text().startsWith('[DocuNexa OCR test page ')) {
+        diagnostics.ocrTranscripts.push(message.text());
+      }
     });
     page.on('dialog', async (dialog) => {
       diagnostics.dialogs.push(dialog.message());
@@ -782,7 +789,7 @@ try {
     assert.deepEqual(
       observedParts.map((part) => [part.start, part.end]),
       [[1, 3], [4, 6], [7, 9]],
-      'Real browser OCR must detect the three physical unit ranges exactly.'
+      'Real browser OCR must detect the three physical unit ranges exactly. OCR transcript: ' + JSON.stringify(diagnostics.ocrTranscripts)
     );
     assert.match(observedParts[0].title, /FOUNDATIONS/i);
     assert.match(observedParts[1].title, /READING/i);
