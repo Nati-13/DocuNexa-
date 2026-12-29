@@ -167,7 +167,11 @@ try {
   await page.goto(baseUrl + '/guides/split-textbook-pdf-into-chapters', { waitUntil: 'domcontentloaded' });
   const guideText = await page.locator('main').innerText();
   assert.match(guideText, /Run OCR Recognition/, 'Textbook guide must show the user-triggered OCR action');
-  assert.match(guideText, /does not start OCR automatically/i, 'Textbook guide must state that OCR is not automatic');
+  assert.match(guideText, /OCR is user-triggered/i, 'Visible textbook guide text must say OCR is user-triggered');
+  const scannedFaq = page.locator('details').filter({ hasText: 'Does PDF Unit Cutter split every scanned textbook automatically?' });
+  assert.equal(await scannedFaq.count(), 1, 'Textbook guide must expose the scanned-PDF automation FAQ');
+  await scannedFaq.locator('summary').click();
+  assert.match(await scannedFaq.innerText(), /does not start OCR automatically/i, 'Expanded textbook FAQ must state that OCR is not automatic');
   assert.match(guideText, /Afaan Oromo has no official Tesseract OCR model/i, 'Textbook guide must not overstate language support');
 
   // SEO discovery endpoints must expose the public docs and keep held routes private.

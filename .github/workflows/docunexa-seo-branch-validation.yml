@@ -21,6 +21,8 @@ on:
       - "test/seo-brand-discovery.test.ts"
       - "test/seo-inventory.test.ts"
       - "test/llms-full-index.test.ts"
+      - "test/seo-content-browser.mjs"
+      - "test/phase5-tools-browser.mjs"
       - "scripts/run-tests.mjs"
       - "package.json"
       - "package-lock.json"
