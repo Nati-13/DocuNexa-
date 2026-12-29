@@ -42,7 +42,7 @@ export interface ManualToolEntry {
   canonicalUrl: string;
 }
 
-export const MANUAL_REVISION = '2026-12-21';
+export const MANUAL_REVISION = '2026-12-29';
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
@@ -110,7 +110,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Open several exported files and verify their first and last pages before sharing or deleting the source.',
     ],
     bullets: [
-      'Scanned image-only PDFs may need OCR first so that headings and table-of-contents text can be detected.',
+      'When a document is scanned or has too little selectable text, PDF Unit Cutter can run its browser-based OCR flow during analysis. Keep the tab open while OCR finishes, then review and correct the suggested headings and physical page ranges before exporting.',
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
@@ -280,7 +280,8 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     title: '12. Revision history',
     intro: 'This is the first consolidated customer manual edition. Future revisions should reflect verified changes to the public tool registry, access policy, plan definitions, and customer-facing workflows.',
     bullets: [
-      '2026-12-21 — Initial release-candidate edition: added the complete 43-tool public catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
+      '2026-12-21 — Initial release-candidate edition: added the public tool catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.
+      '2026-12-29 — Updated the manual to reflect the validated 41-tool public catalogue, held translation routes, and browser-based OCR in the PDF Unit Cutter analysis flow.',
       'The online manual and offline HTML download are generated from the same source records so their public tool lists and quota notes do not drift independently.',
       'The individual tool pages, Pricing page, Privacy Policy, and current checkout screen take precedence whenever a displayed product rule changes after this revision.',
     ],
