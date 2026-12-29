@@ -134,6 +134,7 @@ async function run() {
   const fullAiIndex = readFileSync('src/app/llms-full.txt/route.ts', 'utf8');
   const downloadSource = readFileSync('src/app/manual/download/route.ts', 'utf8');
   const textbookGuide = readFileSync('src/app/guides/split-textbook-pdf-into-chapters/page.tsx', 'utf8');
+  const unitCutterPage = readFileSync('src/app/tools/pdf-unit-cutter/page.tsx', 'utf8');
 
   assert.ok(manualPage.includes('canonical: CANONICAL_URL'), 'Online manual has a canonical URL');
   assert.ok(manualPage.includes("'@type': 'TechArticle'") && manualPage.includes("'@type': 'HowTo'") && manualPage.includes("'@type': 'FAQPage'"), 'Online manual provides article, HowTo, and FAQ structured data');
@@ -145,6 +146,8 @@ async function run() {
   assert.ok(textbookGuide.includes('click Run OCR Recognition'), 'Textbook guide explains the Unit Cutter OCR button in the scanned-document prompt');
   assert.ok(textbookGuide.includes('does not start OCR automatically'), 'Textbook guide discloses that OCR requires a user action');
   assert.ok(!textbookGuide.includes('automatically during its Analyze & Detect Units flow'), 'Textbook guide must not claim scanned-PDF OCR runs automatically');
+  assert.ok(unitCutterPage.includes('{fileInfo.isScanned && ('), 'Scanned PDFs must retain the OCR prompt even when initial detection produced provisional section rows');
+  assert.ok(!unitCutterPage.includes('{fileInfo.isScanned && parts.length === 0 && ('), 'Provisional detected sections must not hide the scanned-PDF OCR action');
 
   const download = downloadManual();
   assert.equal(download.status, 200, 'Offline manual download responds successfully');

@@ -1129,7 +1129,7 @@ export default function PdfUnitCutterPage() {
             </div>
 
             {/* Scanned Document Alert & OCR Trigger */}
-            {fileInfo.isScanned && parts.length === 0 && (
+            {fileInfo.isScanned && (
               <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-amber-800 dark:text-amber-200">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
