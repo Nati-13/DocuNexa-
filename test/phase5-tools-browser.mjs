@@ -759,13 +759,19 @@ try {
     await page.getByRole('button', { name: 'Run OCR Recognition' }).click();
 
     try {
-      await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 180000 });
+      // Analyze & Detect Units creates a provisional single range before OCR.
+      // It is not evidence that OCR completed. Successful handleRunOcr clears
+      // fileInfo.isScanned, which removes this prompt from the page.
+      await page.getByText('Scanned / Image-Based PDF Detected', { exact: true })
+        .waitFor({ state: 'hidden', timeout: 180000 });
+      await page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 15000 });
     } catch (cause) {
       throw new Error(
-        'PDF Unit Cutter browser OCR did not complete. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
+        'PDF Unit Cutter browser OCR did not complete or clear the scanned-document prompt. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
         '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
         '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
         '; HTTP errors: ' + JSON.stringify(diagnostics.httpErrors) +
+        '; OCR transcripts: ' + JSON.stringify(diagnostics.ocrTranscripts) +
         '; failed OCR requests: ' + JSON.stringify(diagnostics.failedRequests) +
         '; OCR responses: ' + JSON.stringify(diagnostics.ocrResponses) +
         '; server logs: ' + serverOutput.slice(-12000) +
