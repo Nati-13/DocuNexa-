@@ -506,7 +506,7 @@ const grade11ActualOpeningOcr: Array<{ pageNumber: number; lines: string[] }> = 
 for (const opening of grade11ActualOpeningOcr) {
   const page: PageTextData = {
     pageNumber: opening.pageNumber,
-    rawText: opening.lines.join('\\n'),
+    rawText: opening.lines.join('\n'),
     lines: [...opening.lines],
     hasSubstantialText: true,
   };
