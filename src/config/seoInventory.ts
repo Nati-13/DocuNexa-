@@ -55,7 +55,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     howToSteps: [
       'Upload your textbook or course PDF document into the workspace.',
-      'Click "Analyze & Detect Units". When the PDF is scanned or has too little selectable text, the Unit Cutter starts its built-in browser-based OCR flow before detecting units.'
+      'Click "Analyze & Detect Units". When the PDF is scanned or has too little selectable text, the Unit Cutter starts its built-in browser-based OCR flow before detecting units.',
       'Review detected units, confidence scores, and preview page boundaries in the visual workspace.',
       'Adjust, split, or merge sections as needed, then click "Process & Download Units".',
     ],
