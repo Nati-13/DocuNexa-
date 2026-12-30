@@ -324,13 +324,15 @@ export const OWNER_OPERATIONS_SECTIONS: OwnerOperationsSection[] = [
     title: '14. Current Production safeguards and release gates (2026-12-30)',
     summary: 'This dated snapshot records known blockers. Recheck live configuration, migration ledgers, Preview state and Owner approvals before acting; it is not a live deployment-status feed.',
     checks: [
-      'Draft security/reconciliation PRs #42, #44, #45 and #46 have Staging-first consent or ACL changes. Their exact-head tests and Staging validation do not authorize a Production migration.',
+      'Draft security/reconciliation PRs #42, #44, #45, #46 and #50 contain Staging-first consent, ACL, rate-limit and cleanup changes. Their current exact-head CI and Staging base validation do not authorize a Production migration.',
       'Consent: Staging has the hardened atomic replace and withdrawal RPCs. Production still has the earlier replacement function and lacks the withdrawal RPC. Reconcile the migration ledger and independently review the exact migration before any Production rollout.',
-      'Database least privilege: Staging removed direct client mutation/truncate grants from admin_audit_logs, payment_receipts and the reviewed legacy public tables. The direct tool_access_settings public read path is also removed in Staging. Production remains on its earlier ACL state until each reviewed forward migration is authorized.',
+      'Database least privilege: Staging authenticated users can SELECT payment_receipts through the owner-scoped policy but cannot INSERT, UPDATE, DELETE or TRUNCATE; anon has no access. Production authenticated users still have SELECT, INSERT, UPDATE, DELETE and TRUNCATE on payment_receipts. The service_role can still TRUNCATE payment_receipts and ai_usage_ledger in both environments until PRs #45 and #46 follow-up migrations are approved and applied.',
+      'AI usage ledger: anon and authenticated have no direct table privileges in either environment, but the legacy authenticated SELECT policy still exists and service_role TRUNCATE remains granted until PR #46 applies its follow-up migration.',
+      'Expired rate-limit retention: Staging currently has 201 rate_limits rows, all older than the one-day cleanup threshold; Production has 365 rows, 363 older than that threshold. Neither environment has the PR #50 cleanup function/job yet. Its proposed migration deletes only rows expired for more than one day in batches of 5,000 every 15 minutes; it remains unapplied pending exact-head CI and Staging validation.',
       'Production receipt issuing is not provisioned: signing key-ring and PKCS#12 PDF certificate variables, the eligible payment-method allowlist, and verified issuer legal metadata were absent in the 2026-12-30 environment-presence audit. Issuance fails closed when signing material is missing or the allowlist is empty.',
       'The payment-receipts Storage bucket is private and PDF-only with a 5 MiB limit. Production receipt, receipt-event, email-outbox and issuance-job tables were empty at the audit; a successful receipt issuance and email delivery has not been verified.',
       'The receipt cron is configured at 03:00 UTC and requires CRON_SECRET. The inspected Vercel Hobby log window retained about one hour; no invocation appeared in the checked recent window. Do not claim daily cron success without a retained invocation and persisted result.',
-      'Production AI and visitor Support Assistant are hard-disabled. Keep NVIDIA API Catalog trial restricted to fixed-prompt Owner-only synthetic evaluation; never send customer documents or visitor messages to it.',
+      'Production AI and visitor Support Assistant are hard-disabled. PR #50 proposes a 10/minute public route guard and a 100/day provider-call cap per hashed client-IP/action key, fail-closed rate-limit behavior, and reservation cancellation on blocked requests. These code changes are not enabled in Production. Keep NVIDIA API Catalog trial restricted to fixed-prompt Owner-only synthetic evaluation; never send customer documents or visitor messages to it.',
       'Phase 7 IP access is not approved for enforcement. Keep mode off until Owner recovery, trusted ingress, concurrency/load, accessibility and lower-powered-device drills are completed.',
       'Supabase Production and Staging security advisors reported Leaked Password Protection Disabled. This requires an authorized Auth configuration change through Supabase Dashboard settings; do not attempt to change Auth configuration using database SQL.',
       'Production backup/restore readiness was not verifiable using the connected project operations during this review. Treat backup state as unknown until the Owner verifies a restorable backup and documented rollback procedure.',
@@ -348,6 +350,7 @@ export const OWNER_OPERATIONS_SECTIONS: OwnerOperationsSection[] = [
       { label: 'Audit-log hardening PR #44', href: 'https://github.com/Nati-13/DocuNexa-/pull/44' },
       { label: 'Receipt ACL hardening PR #45', href: 'https://github.com/Nati-13/DocuNexa-/pull/45' },
       { label: 'Public-table ACL hardening PR #46', href: 'https://github.com/Nati-13/DocuNexa-/pull/46' },
+      { label: 'Website Support Chat rate-limit and cleanup PR #50', href: 'https://github.com/Nati-13/DocuNexa-/pull/50' },
     ],
   },
   {
@@ -570,7 +573,7 @@ const CATEGORY_DIAGNOSTICS: Record<string, { checks: string[]; caution: string }
       'For thumbnail/reorder UI, check PDF render worker and page preview load separately from export.',
       'For ZIP/multi-file output, check file count, duplicate names, ZIP generation, and downloaded archive contents.',
     ],
-    caution: 'Textbook detection is a suggestion: validate boundaries and compare the first/last page of every exported section. Scanned PDFs may require OCR before heading detection.',
+    caution: 'Textbook detection is a suggestion: validate boundaries and compare the first/last page of every exported section. When initial text extraction identifies a scanned/low-text PDF, the first Analyze & Detect Units action routes it through browser OCR; use Run OCR Recognition to retry with another language when needed.',
   },
   optimize: {
     checks: [
@@ -578,7 +581,7 @@ const CATEGORY_DIAGNOSTICS: Record<string, { checks: string[]; caution: string }
       'For repair, confirm the exact supported recoverable condition; a damaged XREF table or lost page stream is not guaranteed recoverable.',
       'For OCR, check worker download, language-data availability, scan quality, page count, rendered pixel limits, browser memory, and transcript/PDF output separately.',
     ],
-    caution: 'OCR and Repair PDF are Beta. Verify language support and documented page/pixel limits. Ethiopic/Amharic OCR may be transcript-only with bundled fonts.',
+    caution: 'OCR and Repair PDF are Beta. Verify language support and documented page/pixel limits. The OCR PDF UTF-8 transcript preserves recognized Amharic/Ethiopic text, but its generated PDF currently has a searchable text layer only for standard Latin/WinAnsi characters; use the transcript to search or copy the complete Ethiopic text.',
   },
   'convert-to': {
     checks: [
