@@ -434,18 +434,18 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     inputFormat: 'PDF (.pdf), Images (.jpg, .png, .webp)',
     outputFormat: 'OCR PDF (.pdf) and UTF-8 transcript (.txt)',
     whatItDoes:
-      'OCR PDF recognizes supported scanned documents and images in the browser, always exports a UTF-8 transcript, and attempts an Ethiopic searchable PDF layer with bundled Noto Sans Ethiopic when the recognized script requires it; the generated layer is independently verified.',
+      'OCR PDF recognizes supported scanned documents and images in the browser, always exports a UTF-8 transcript, and attempts an Ethiopic searchable PDF layer with bundled Noto Sans Ethiopic when the recognized script requires it; the generated layer is accepted only when every recognized Ethiopic character can be extracted again.',
     capabilities: [
       'Pure client-side text recognition powered by Tesseract.js in a Web Worker',
       'Dedicated language models for English (eng) and Amharic (amh)',
       'Page-by-page OCR execution with live progress reporting',
-      'Attempts to embed bundled Noto Sans Ethiopic for recognized Ethiopic characters and independently verifies the generated PDF text layer',
+      'Attempts to embed bundled Noto Sans Ethiopic and independently verifies that every recognized Ethiopic character can be extracted again from the generated PDF text layer',
       'Always exports a complete UTF-8 transcript as the fallback when Ethiopic embedding or text-layer verification fails',
     ],
     limitations: [
       'OCR PDF (Beta): Supports up to 80 pages, 20 million rendered pixels per page and 100 million total rendered pixels at 2x scale; larger page dimensions are rejected before the OCR worker starts',
       'Accuracy depends on scan quality; handwritten, low-contrast, or skewed scans have lower recognition accuracy than clean typography',
-      'Ethiopic/Amharic searchability depends on successful bundled-font loading and independent output verification; use the UTF-8 transcript whenever the generated PDF cannot verify Ethiopic characters',
+      'Ethiopic/Amharic searchability depends on successful bundled-font loading and complete recognized-character verification; use the UTF-8 transcript whenever any recognized character is missing from the generated PDF text layer',
     ],
     howToSteps: [
       'Upload your scanned PDF document or page image.',
