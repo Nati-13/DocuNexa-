@@ -181,7 +181,10 @@ async function runSeoInventoryAudit() {
     ocrSeo.inputFormat.includes('.webp') &&
     ocrSeo.outputFormat.includes('.pdf') &&
     ocrSeo.outputFormat.includes('.txt') &&
-    ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi'));
+    ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
+    ocrSeo.capabilities.some((capability) => capability.includes('independently verifies')) &&
+    ocrSeo.limitations.some((limit) => limit.includes('independent output verification')) &&
+    !ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi characters only'));
   assert(
     'OCR Search Content Matches Implemented Inputs and Outputs',
     ocrFormatClaimsMatch,
