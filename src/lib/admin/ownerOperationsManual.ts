@@ -584,7 +584,7 @@ const CATEGORY_DIAGNOSTICS: Record<string, { checks: string[]; caution: string }
       'For repair, confirm the exact supported recoverable condition; a damaged XREF table or lost page stream is not guaranteed recoverable.',
       'For OCR, check worker download, language-data availability, scan quality, page count, rendered pixel limits, browser memory, and transcript/PDF output separately.',
     ],
-    caution: 'OCR and Repair PDF are Beta. Verify language support and documented page/pixel limits. For recognized Ethiopic/Amharic text, OCR PDF attempts to embed the bundled Noto Sans Ethiopic font and independently verifies the generated text layer; if the check fails, the UTF-8 transcript remains the complete text deliverable.',
+    caution: 'OCR and Repair PDF are Beta. Verify language support and documented page/pixel limits. For recognized Ethiopic/Amharic text, OCR PDF attempts to embed the bundled Noto Sans Ethiopic font and checks that every recognized Ethiopic character can be extracted again from the generated PDF; if any character is missing or the count differs, the UTF-8 transcript remains the complete text deliverable.',
   },
   'convert-to': {
     checks: [
