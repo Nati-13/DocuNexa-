@@ -40,7 +40,7 @@ function run() {
   const brandSuffix = ' | DocuNexa';
   for (const rel of titleBudgetFiles) {
     const pageSource = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const titleMatch = pageSource.match(/export const metadata[\\s\\S]*?title:\\s*(['"`])([^'"`]+)\\1/);
+    const titleMatch = pageSource.match(/export const metadata[\s\S]*?title:\s*(['"`])([^'"`]+)\1/);
     assert.ok(titleMatch, `metadata.title must exist in ${rel}`);
     assert.ok(
       titleMatch[2].length + brandSuffix.length <= 60,
@@ -56,7 +56,7 @@ function run() {
   ];
   for (const rel of descriptionBudgetFiles) {
     const pageSource = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const descriptionMatch = pageSource.match(/description:\\s*(['"])([\\s\\S]*?)\\1,/);
+    const descriptionMatch = pageSource.match(/description:\s*(['"])([\s\S]*?)\1,/);
     assert.ok(descriptionMatch, `metadata.description must exist in ${rel}`);
     assert.ok(
       descriptionMatch[2].length <= 160,
@@ -82,7 +82,7 @@ function run() {
     assert.ok(!metaMatch[2].includes('| DocuNexa'), `${rel} metadata.title must not duplicate | DocuNexa`);
   }
 
-  console.log('5. Testing /faq route, shared FAQs, and sitemap...');
+  console.log('6. Testing /faq route, shared FAQs, and sitemap...');
   const faqs = getFaqs();
   assert.ok(faqs.length >= 5);
   assert.ok(fs.existsSync(path.join(ROOT, 'src/app/faq/page.tsx')));
@@ -96,7 +96,7 @@ function run() {
   const faqMatches = sitemapSrc.match(/`\$\{CANONICAL_BASE\}\/faq`/g) ?? [];
   assert.equal(faqMatches.length, 1, '/faq must appear exactly once in sitemap.ts');
 
-  console.log('6. Testing llms.txt and llms-full.txt /faq links...');
+  console.log('7. Testing llms.txt and llms-full.txt /faq links...');
   const llmsTxtSrc = fs.readFileSync(path.join(ROOT, 'src/app/llms.txt/route.ts'), 'utf8');
   assert.match(llmsTxtSrc, /https:\/\/docunexa\.pro\.et\/faq/, 'llms.txt must include /faq');
   const llmsFullSrc = fs.readFileSync(path.join(ROOT, 'src/app/llms-full.txt/route.ts'), 'utf8');
@@ -106,7 +106,7 @@ function run() {
     'llms-full.txt must not link FAQ to homepage',
   );
 
-  console.log('7. Testing homepage links to /faq...');
+  console.log('8. Testing homepage links to /faq...');
   const homeSrc = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
   assert.match(homeSrc, /href="\/faq"/, 'Homepage must link to /faq');
   assert.match(homeSrc, /Read all FAQs/, 'Homepage must display Read all FAQs link');
