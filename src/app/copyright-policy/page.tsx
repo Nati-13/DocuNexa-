@@ -7,7 +7,7 @@ import { Copyright, ShieldCheck, CheckCircle2, AlertCircle, FileText } from 'luc
 export const metadata: Metadata = {
   title: 'Copyright & IP Policy — DocuNexa',
   description:
-    'DocuNexa Copyright & Intellectual Property Policy. User document ownership guarantees, platform branding rights, and formal copyright infringement notification procedures.',
+    'DocuNexa policy on user document ownership, platform branding, and reporting copyright infringement.',
   alternates: {
     canonical: 'https://docunexa.pro.et/copyright-policy',
   },
