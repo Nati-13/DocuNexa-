@@ -624,6 +624,8 @@ async function runSeoInventoryAudit() {
         step.includes('Run OCR Recognition')
       ) &&
       unitCutterSeo.limitations.some((limit) => limit.includes('downloaded on demand')) &&
+      unitCutterSeo.limitations.some((limit) => limit.includes('automatically starts browser OCR')) &&
+      !unitCutterSeo.limitations.some((limit) => limit.includes('OCR is user-triggered')) &&
       !unitCutterSeo.limitations.some((limit) => limit.includes('OCR PDF first')),
     'Scanned documents are routed into OCR by the initial analysis action, with a retry action and on-demand model limits disclosed'
   );
