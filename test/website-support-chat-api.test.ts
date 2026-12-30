@@ -33,6 +33,7 @@ import {
 import { AiGateway } from '../src/lib/ai/gateway';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { SUPPORT_CHAT_RATE_LIMITS } from '../src/lib/support/aiChatRateLimits';
+import { guardApiRequest } from '../src/lib/security/apiGuard';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
@@ -62,6 +63,44 @@ async function runTests() {
       perDay: 100,
       failClosedOnUnavailable: true,
     });
+  });
+
+  await test('guardApiRequest fails closed with RATE_LIMIT_UNAVAILABLE when the persistent quota RPC is unavailable', async () => {
+    const previousTestEnv = process.env.DOCUNEXA_TEST_ENV;
+    let rpcCalls = 0;
+    setMockAdminSupabaseClient({
+      rpc: async (functionName: string) => {
+        rpcCalls += 1;
+        assert.strictEqual(functionName, 'check_rate_limit');
+        return { data: null, error: new Error('synthetic rate-limit database outage') };
+      },
+    });
+    process.env.DOCUNEXA_TEST_ENV = 'false';
+    try {
+      const request = new NextRequest('http://localhost:3000/api/test-rate-limit', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.240' },
+        body: '{}',
+      });
+      const guarded = await guardApiRequest(request, {
+        allowedMethods: ['POST'],
+        rateLimitAction: 'synthetic-support-chat-daily',
+        maxRequests: 100,
+        windowSeconds: 24 * 60 * 60,
+        failClosedOnUnavailable: true,
+      });
+
+      assert.strictEqual(rpcCalls, 1, 'The persistent rate-limit RPC must be attempted exactly once');
+      assert.ok(guarded.errorResponse, 'Unavailable persistent storage must reject the request');
+      assert.strictEqual(guarded.errorResponse?.status, 503);
+      assert.strictEqual(guarded.errorResponse?.headers.get('Retry-After'), '5');
+      const payload = await guarded.errorResponse!.json();
+      assert.strictEqual(payload.error, 'RATE_LIMIT_UNAVAILABLE');
+    } finally {
+      setMockAdminSupabaseClient(null);
+      if (previousTestEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
+      else process.env.DOCUNEXA_TEST_ENV = previousTestEnv;
+    }
   });
 
   // --- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---
