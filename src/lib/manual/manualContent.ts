@@ -299,6 +299,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     bullets: [
       '2026-12-21 — Initial release-candidate edition: added the complete public tool catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
       '2026-12-30 — Added a direct PDF download generated from the same current public manual source, including the live tool catalogue, access notices, limitations, and per-tool daily allowances.',
+      '2026-12-30 — Corrected scanned PDF instructions to match the automatic OCR handoff and retry controls; made the published OCR model list follow the verified language registry; aligned the Translate PDF FAQ with public-tool availability; and clarified the Amharic UTF-8 transcript versus Latin/WinAnsi searchable-PDF limitation.',
       'The online manual and offline HTML download are generated from the same source records so their public tool lists and quota notes do not drift independently.',
       'The individual tool pages, Pricing page, Privacy Policy, and current checkout screen take precedence whenever a displayed product rule changes after this revision.',
     ],
