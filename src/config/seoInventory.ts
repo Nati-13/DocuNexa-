@@ -434,17 +434,18 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     inputFormat: 'PDF (.pdf), Images (.jpg, .png, .webp)',
     outputFormat: 'OCR PDF (.pdf) and UTF-8 transcript (.txt)',
     whatItDoes:
-      'OCR PDF applies in-browser optical character recognition to supported scanned documents and images. It exports a UTF-8 transcript and an OCR PDF; searchable PDF text depends on script and font support.',
+      'OCR PDF recognizes supported scanned documents and images in the browser, always exports a UTF-8 transcript, and attempts an Ethiopic searchable PDF layer with bundled Noto Sans Ethiopic when the recognized script requires it; the generated layer is independently verified.',
     capabilities: [
       'Pure client-side text recognition powered by Tesseract.js in a Web Worker',
       'Dedicated language models for English (eng) and Amharic (amh)',
       'Page-by-page OCR execution with live progress reporting',
-      'Exports a UTF-8 text transcript and an OCR PDF; searchable text-layer support depends on the script and available font encoding',
+      'Attempts to embed bundled Noto Sans Ethiopic for recognized Ethiopic characters and independently verifies the generated PDF text layer',
+      'Always exports a complete UTF-8 transcript as the fallback when Ethiopic embedding or text-layer verification fails',
     ],
     limitations: [
       'OCR PDF (Beta): Supports up to 80 pages, 20 million rendered pixels per page and 100 million total rendered pixels at 2x scale; larger page dimensions are rejected before the OCR worker starts',
       'Accuracy depends on scan quality; handwritten, low-contrast, or skewed scans have lower recognition accuracy than clean typography',
-      'Amharic/Ethiopic text is preserved in the UTF-8 transcript, but the searchable PDF text layer currently supports Latin/WinAnsi characters only',
+      'Ethiopic/Amharic searchability depends on successful bundled-font loading and independent output verification; use the UTF-8 transcript whenever the generated PDF cannot verify Ethiopic characters',
     ],
     howToSteps: [
       'Upload your scanned PDF document or page image.',
