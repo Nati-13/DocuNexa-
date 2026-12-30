@@ -2724,6 +2724,9 @@ export default function UniversalToolPage() {
                     <h3 className="text-base font-bold text-ink">{ocrResult.verifiedSearchable ? 'Searchable OCR PDF & Transcript Ready' : 'OCR PDF & UTF-8 Transcript Ready — PDF search layer not fully verified'}</h3>
                     <span className="text-xs text-muted">
                       {ocrResult.totalPages} pages processed • {ocrResult.recognizedCharCount} characters recognized
+                      {ocrResult.hasEthiopicCharacters && (
+                        <span> • {ocrResult.verifiedEthiopicCharacterCount}/{ocrResult.recognizedEthiopicCharacterCount} Ethiopic characters independently verified</span>
+                      )}
                     </span>
                   </div>
                   <div className="flex gap-2">
