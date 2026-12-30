@@ -108,7 +108,7 @@ async function run() {
   assert.ok(
     amharicOcrFaq?.answer.includes('UTF-8 transcript') &&
       amharicOcrFaq.answer.includes('Noto Sans Ethiopic font') &&
-      amharicOcrFaq.answer.includes('independently verifies the generated text layer') &&
+      amharicOcrFaq.answer.includes('independently verifies that every recognized Ethiopic character can be extracted again') &&
       amharicOcrFaq.answer.includes('If Ethiopic characters cannot be verified in the PDF'),
     'The Amharic FAQ must explain Ethiopic font embedding and the complete-transcript fallback',
   );
@@ -127,7 +127,7 @@ async function run() {
     );
   }
   assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
-  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('automatic OCR handoff') && item.includes('Noto Sans Ethiopic embedding') && item.includes('transcript fallback')), 'Manual revision history records the December 30 OCR workflow and Ethiopic verification changes');
+  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('automatic OCR handoff') && item.includes('Noto Sans Ethiopic embedding') && item.includes('complete-character verification') && item.includes('transcript fallback')), 'Manual revision history records the December 30 OCR workflow and Ethiopic verification changes');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
       assert.ok(link.href.startsWith('/') && !link.href.startsWith('//'), 'Manual link is a same-site path: ' + link.href);
