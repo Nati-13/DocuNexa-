@@ -23,15 +23,14 @@ export interface ToolSeoRecord {
 export const CANONICAL_BASE = 'https://docunexa.pro.et';
 
 const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
-const OCR_UNSUPPORTED_LANGUAGE_NAMES = Object.values(SUPPORTED_LANGUAGES)
+const OCR_UNSUPPORTED_LANGUAGE_NOTES = Object.values(SUPPORTED_LANGUAGES)
   .filter((language) => !language.ocrSupported)
-  .map((language) => language.name);
+  .map((language) => language.name + ' has no official Tesseract OCR model.')
+  .join(' ');
 const OCR_MODEL_CAPABILITY =
   SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models are available on demand: ' +
   OCR_MODEL_NAMES.join(', ') +
-  (OCR_UNSUPPORTED_LANGUAGE_NAMES.length
-    ? '; ' + OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract OCR model'
-    : '');
+  (OCR_UNSUPPORTED_LANGUAGE_NOTES ? '; ' + OCR_UNSUPPORTED_LANGUAGE_NOTES : '');
 
 export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
   // 1. PDF Unit Cutter (Flagship)
@@ -63,7 +62,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     limitations: [
       'OCR is user-triggered after a scanned or low-text document is detected; select a supported language and click Run OCR Recognition',
-      'Tesseract language data is downloaded on demand; recognition quality depends on scan clarity, language, and browser resources.' + (OCR_UNSUPPORTED_LANGUAGE_NAMES.length ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract model.' : ''),
+      'Tesseract language data is downloaded on demand; recognition quality depends on scan clarity, language, and browser resources.' + (OCR_UNSUPPORTED_LANGUAGE_NOTES ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NOTES : ''),
       'Processing extremely large multi-gigabyte files is bounded by client device RAM and browser memory',
       'Non-standard heading numbering schemes may require manual boundary adjustment',
     ],
