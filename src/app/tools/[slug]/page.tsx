@@ -2725,7 +2725,7 @@ export default function UniversalToolPage() {
                     <span className="text-xs text-muted">
                       {ocrResult.totalPages} pages processed • {ocrResult.recognizedCharCount} characters recognized
                       {ocrResult.hasEthiopicCharacters && (
-                        <span> • {ocrResult.verifiedEthiopicCharacterCount}/{ocrResult.recognizedEthiopicCharacterCount} Ethiopic characters independently verified</span>
+                        <span> • Ethiopic text-layer sequence {ocrResult.verifiedSearchable ? 'verified' : 'not fully verified'} ({ocrResult.verifiedEthiopicCharacterCount}/{ocrResult.recognizedEthiopicCharacterCount} characters extracted)</span>
                       )}
                     </span>
                   </div>
