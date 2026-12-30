@@ -2163,23 +2163,63 @@ export function buildPartsForLevel(
     const recoveredOffsets: number[] = [];
 
     for (const heading of physicalMap.values()) {
-      const headingTitle = heading.title
-        .replace(new RegExp('^' + heading.prefix + '\\\\s+' + heading.numberRaw + '\\\\b', 'i'), '')
-        .replace(/^[\\s:.-–—]+/, '');
-      const normalizedHeadingTitle = normalizeTocTitle(headingTitle);
-      if (normalizedHeadingTitle.length < 8) continue;
+      const normalizedHeadingTitles: string[] = [];
+      const normalizeTocTitle = (value: string) => value
+        .normalize('NFKC')
+        .toLocaleLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // First use the recognized heading title after removing its unit label.
+      const titleFromHeading = heading.title
+        .replace(/^(?:UNIT|CHAPTER|MODULE)\s+[0-9IVXLCDM]+\b\s*/i, '')
+        .replace(/^[\s:.-–—]+/, '');
+      const normalizedHeadingTitle = normalizeTocTitle(titleFromHeading);
+      if (normalizedHeadingTitle.length >= 8) normalizedHeadingTitles.push(normalizedHeadingTitle);
+
+      // Also use the physical page's top text. This recovers split titles and
+      // pages where OCR reads the decorative unit numeral incorrectly.
+      const physicalPage = pages.find((page) => page.pageNumber === heading.pageNumber);
+      if (physicalPage) {
+        const titleLines = physicalPage.lines.slice(0, 8)
+          .map((line) => line.normalize('NFKC').trim()
+            .replace(/^(?:UNIT|CHAPTER|MODULE)\s+[0-9IVXLCDM]+\b\s*/i, '')
+            .trim())
+          .filter((line) =>
+            line.length >= 3 &&
+            line.length <= 100 &&
+            !/^(?:UNIT|CHAPTER|MODULE)\b/i.test(line) &&
+            !/^(?:UNIT\s+)?(?:OBJECTIVES|OUTCOMES|LEARNING\s+OUTCOMES?)\b/i.test(line) &&
+            !/^(?:AT\s+THE\s+END|AFTER\s+COMPLETING)\b/i.test(line)
+          );
+        for (let lineIndex = 0; lineIndex < titleLines.length; lineIndex++) {
+          for (let width = 1; width <= 3 && lineIndex + width <= titleLines.length; width++) {
+            const candidate = normalizeTocTitle(titleLines.slice(lineIndex, lineIndex + width).join(' '));
+            if (candidate.length >= 8) normalizedHeadingTitles.push(candidate);
+          }
+        }
+      }
+
+      const candidates = Array.from(new Set(normalizedHeadingTitles));
+      if (candidates.length === 0) continue;
 
       let matchedPrintedPage: number | null = null;
       for (const tocPageNumber of tocPages) {
         const tocPage = pages.find((page) => page.pageNumber === tocPageNumber);
         if (!tocPage) continue;
         for (let lineIndex = 0; lineIndex < tocPage.lines.length; lineIndex++) {
-          const normalizedLine = normalizeTocTitle(tocPage.lines[lineIndex]);
-          if (
-            normalizedLine !== normalizedHeadingTitle &&
-            !normalizedLine.startsWith(normalizedHeadingTitle + ' ') &&
-            !normalizedHeadingTitle.startsWith(normalizedLine + ' ')
-          ) continue;
+          const tocTitleText = tocPage.lines[lineIndex]
+            .normalize('NFKC')
+            .trim()
+            .replace(/[.\s_…]{2,}\s*[0-9٠-٩۰-۹]{1,4}\s*$/, '')
+            .trim();
+          const normalizedLine = normalizeTocTitle(tocTitleText);
+          if (!candidates.some((candidate) =>
+            normalizedLine === candidate ||
+            normalizedLine.startsWith(candidate + ' ') ||
+            candidate.startsWith(normalizedLine + ' ')
+          )) continue;
 
           for (let nextIndex = lineIndex + 1; nextIndex <= Math.min(tocPage.lines.length - 1, lineIndex + 2); nextIndex++) {
             const pageLine = tocPage.lines[nextIndex].normalize('NFKC').trim();
