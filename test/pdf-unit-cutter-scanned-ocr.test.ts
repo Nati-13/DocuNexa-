@@ -197,7 +197,7 @@ assert.ok(
   'The bundled Noto Sans Ethiopic font must exist as a complete base64-encoded font asset',
 );
 
-void (async () => {
+async function verifyNotoSansEthiopicPdfRoundTrip(): Promise<void> {
   const fontkit = (await import('@pdf-lib/fontkit')).default;
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit as any);
@@ -228,10 +228,7 @@ void (async () => {
     if (pdf) await pdf.destroy();
     try { await loadingTask.destroy(); } catch { /* best-effort test cleanup */ }
   }
-})().catch((error) => {
-  console.error('Noto Sans Ethiopic PDF.js round-trip test failed:', error);
-  process.exitCode = 1;
-});
+}
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
@@ -898,6 +895,7 @@ async function runOcrLoopWithCancellation(totalPages: number, cancelAtPage: numb
 }
 
 async function runAsyncTests() {
+  await verifyNotoSansEthiopicPdfRoundTrip();
   // Unit Cutter pages use sparse-text segmentation because contents pages
   // contain independent columns/rows and dotted leaders rather than one text block.
   let configuredWorkerParameters: Record<string, unknown> | null = null;
