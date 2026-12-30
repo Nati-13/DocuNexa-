@@ -116,6 +116,9 @@ async function run() {
 
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
+  const manualSitemapEntry = sitemapItems.find((item) => item.url === 'https://docunexa.pro.et/manual');
+  assert.ok(manualSitemapEntry?.lastModified instanceof Date, 'Manual sitemap entry has an explicit last-modified date');
+  assert.equal(manualSitemapEntry.lastModified.toISOString(), '2026-12-30T00:00:00.000Z', 'Manual sitemap date matches the public manual revision');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'HTML download attachment is excluded from the sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download-pdf'), 'PDF download attachment is excluded from the sitemap');
   assert.equal(sitemapUrls.length, 68, 'Production sitemap includes the new manual URL');
