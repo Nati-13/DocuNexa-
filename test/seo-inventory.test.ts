@@ -198,7 +198,7 @@ async function runSeoInventoryAudit() {
   assert(
     'Scanned OCR Guide Explains Ethiopic Font Verification',
     scannedOcrGuide.includes('Noto Sans Ethiopic font') &&
-      scannedOcrGuide.includes('every recognized Ethiopic character can be extracted again') &&
+      scannedOcrGuide.includes('the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR') &&
       scannedOcrGuide.includes('complete transcript') &&
       !scannedOcrGuide.includes('currently limited to Latin/WinAnsi characters'),
     'The public OCR guide explains conditional font embedding, independent verification, and the UTF-8 transcript fallback',
