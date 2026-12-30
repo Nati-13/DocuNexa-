@@ -130,7 +130,8 @@ async function runTests() {
       });
       assert.equal(blocked.errorResponse?.status, 429, 'the 101st request must be rejected');
       const payload = await blocked.errorResponse!.json();
-      assert.equal(payload.error, 'RATE_LIMIT_EXCEEDED');
+      assert.equal(payload.error, 'Too many requests. Please slow down and try again later.');
+      assert.ok(Number(blocked.errorResponse?.headers.get('Retry-After')) > 0);
     } finally {
       resetInMemoryRateLimits();
       if (previousTestEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
