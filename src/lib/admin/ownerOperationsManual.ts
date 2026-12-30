@@ -336,6 +336,9 @@ export const OWNER_OPERATIONS_SECTIONS: OwnerOperationsSection[] = [
       'Phase 7 IP access is not approved for enforcement. Keep mode off until Owner recovery, trusted ingress, concurrency/load, accessibility and lower-powered-device drills are completed.',
       'Supabase Production and Staging security advisors reported Leaked Password Protection Disabled. This requires an authorized Auth configuration change through Supabase Dashboard settings; do not attempt to change Auth configuration using database SQL.',
       'Production backup/restore readiness was not verifiable using the connected project operations during this review. Treat backup state as unknown until the Owner verifies a restorable backup and documented rollback procedure.',
+      'PDF Unit Cutter acceptance: the Grade 11 290-page transcript fixture has a regression check for the ten expected unit ranges, but the complete protected Preview upload, OCR, boundary review, cut, and PDF/ZIP download flow has not been accepted with an Owner-authenticated browser session. Do not describe the live end-to-end acceptance as complete.',
+      'Exact-head validation: PRs #39, #45, #46, #47 and #50 were still queued or pending at the last workflow check. No failures were reported, but these checks are not green; do not apply their follow-up migrations to Staging until the relevant exact-head checks pass.',
+      'Independent review: an external reviewer was requested on the open security and release PRs, but no review had been submitted at the last check. A requested reviewer is not an approval or a completed independent security review.',
     ],
     actions: [
       'Before any Production schema migration, obtain independent reviewer approval, capture and verify a current Production backup/restore point, test the rollback/forward-recovery plan, confirm the exact migration version and affected rows, then obtain explicit Owner authorization.',
