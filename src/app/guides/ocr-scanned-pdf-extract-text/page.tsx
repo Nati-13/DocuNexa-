@@ -6,7 +6,7 @@ const CANONICAL_URL = 'https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-te
 export const metadata: Metadata = {
   title: 'How to OCR a Scanned PDF and Extract Text',
   description:
-    'Turn scanned PDFs and page images into UTF-8 text with browser OCR. Learn language selection, page limits, searchability, and Amharic caveats.',
+    'Turn scanned PDFs and images into UTF-8 text with browser OCR. Review search-layer verification and Ethiopic transcript fallback.',
   alternates: { canonical: CANONICAL_URL },
   openGraph: {
     title: 'How to OCR a Scanned PDF and Extract Text',
@@ -57,7 +57,7 @@ const faqItems = [
   {
     question: 'Does OCR PDF support Amharic?',
     answer:
-      'The tool has an Amharic recognition option and preserves the recognized transcript as UTF-8. The current searchable PDF text layer is limited to Latin/WinAnsi characters, so Amharic text may be available in the transcript without being fully searchable inside the PDF.',
+      'The tool has an Amharic recognition option and preserves the transcript as UTF-8. It attempts to embed the bundled Noto Sans Ethiopic font and independently checks the generated PDF text layer. If Ethiopic characters are not verified, use the complete transcript for search and copying.',
   },
   {
     question: 'How many pages can I OCR at once?',
@@ -85,7 +85,7 @@ const structuredData = [
       'A practical guide to OCR for scanned PDF documents and page images, including output formats and language limitations.',
     mainEntityOfPage: CANONICAL_URL,
     datePublished: '2026-12-20',
-    dateModified: '2026-12-20',
+    dateModified: '2026-12-30',
     inLanguage: 'en',
     author: {
       '@type': 'Organization',
@@ -217,11 +217,11 @@ export default function OcrScannedPdfGuidePage() {
           <h2 id="ocr-language" className="text-2xl font-bold">English and Amharic OCR: an important difference</h2>
           <p className="leading-relaxed text-muted">
             OCR PDF currently offers English and Amharic recognition models. The complete
-            recognized transcript is preserved as UTF-8, but the searchable PDF text layer is
-            currently limited to Latin/WinAnsi characters. Amharic/Ethiopic recognition may
-            therefore appear in the downloadable text transcript without being fully searchable
-            in the generated PDF. Do not advertise this beta as a guaranteed searchable Amharic
-            PDF converter.
+            recognized transcript is preserved as UTF-8. For Amharic/Ethiopic characters, OCR PDF
+            attempts to embed the bundled Noto Sans Ethiopic font and independently verifies the
+            generated text layer. If the check fails, the PDF may not be searchable in Ethiopic;
+            use the transcript for complete Amharic text search and copying. Do not treat the font
+            attempt as a guarantee—inspect the output verification result.
           </p>
           <p className="leading-relaxed text-muted">
             On first use, the browser may download the public OCR language data needed by
