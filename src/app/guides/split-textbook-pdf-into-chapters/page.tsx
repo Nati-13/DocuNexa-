@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 const steps = [
   {
     name: 'Check whether the PDF contains selectable text',
-    text: 'Open the textbook and check whether chapter headings can be selected or searched. For a scanned or low-text PDF, run Analyze & Detect Units first. When the scanned-document prompt appears, choose a supported document language and click Run OCR Recognition. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and page ranges.',
+    text: 'Open the textbook and check whether chapter headings can be selected or searched. Click Analyze & Detect Units. If the initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting units. When a document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language; if recognition remains uncertain, choose another supported language and click Run OCR Recognition to retry. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and page ranges.',
   },
   {
     name: 'Choose chapter detection or a page-range split',
@@ -73,7 +73,7 @@ const faqItems = [
   {
     question: 'Can I split a scanned textbook?',
     answer:
-      'A scanned PDF may contain page images rather than selectable text. Run Analyze & Detect Units; when the scanned-document prompt appears, select a supported document language and click Run OCR Recognition. OCR is user-triggered and runs in the browser. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF.',
+      'A scanned PDF may contain page images rather than selectable text. Click Analyze & Detect Units. If the initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting units. If the document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language and use Run OCR Recognition to retry with another supported language when needed. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF.',
   },
   {
     question: 'Can I split a PDF by its table of contents?',
@@ -88,7 +88,7 @@ const faqItems = [
   {
     question: 'Does PDF Unit Cutter split every scanned textbook automatically?',
     answer:
-      'No. PDF Unit Cutter does not start OCR automatically. For a scanned or low-text PDF, choose a supported language in the scanned-document prompt and click Run OCR Recognition. OCR and chapter-boundary accuracy depend on scan quality, supported language models, and page layout; review the results and adjust uncertain section boundaries manually.',
+      'No. Starting Analyze & Detect Units automatically routes a scanned or low-text PDF through browser OCR before chapter detection, but that does not guarantee correct chapter boundaries. Confirm the Document Language, review the recognized headings and every proposed range, and correct uncertain sections manually. Use Run OCR Recognition to retry with a different supported language when needed.',
   },
   {
     question: 'Can I correct a chapter boundary before downloading?',
@@ -254,7 +254,7 @@ export default function SplitTextbookPdfGuidePage() {
         <section className="space-y-4" aria-labelledby="scanned-textbooks">
           <h2 id="scanned-textbooks" className="text-2xl font-bold">What if the textbook is scanned?</h2>
           <p className="leading-relaxed text-muted">
-            When PDF Unit Cutter identifies a scanned or low-text textbook, select a supported document language in the scanned-document prompt and click Run OCR Recognition. OCR is user-triggered and runs in the browser. {OCR_MODEL_SUMMARY} {OCR_UNSUPPORTED_MODEL_NOTE} Keep the tab open while recognition runs, then review the headings and physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>. The standalone OCR workflow’s UTF-8 transcript may preserve Amharic text even when the PDF search layer cannot represent all characters.
+            Click Analyze & Detect Units to begin. When initial text extraction identifies a scanned or low-text textbook, OCR starts automatically as part of Analyze & Detect Units before chapter detection. If the document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language; use Run OCR Recognition to retry with another supported language if needed. {OCR_MODEL_SUMMARY} {OCR_UNSUPPORTED_MODEL_NOTE} Keep the tab open while recognition runs, then review the headings and physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>. The standalone OCR workflow’s UTF-8 transcript may preserve Amharic text even when the PDF search layer cannot represent all characters.
           </p>
           <p className="text-sm text-muted">
             If the headings are unusual or a scan remains difficult to read, use manual section
