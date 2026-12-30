@@ -107,9 +107,10 @@ async function run() {
   const amharicOcrFaq = MANUAL_FAQ.find((item) => item.question === 'Can OCR read Amharic?');
   assert.ok(
     amharicOcrFaq?.answer.includes('UTF-8 transcript') &&
-      amharicOcrFaq.answer.includes('searchable text layer only for standard Latin/WinAnsi characters') &&
-      !amharicOcrFaq.answer.includes('bundled fonts'),
-    'The Amharic FAQ must distinguish transcript support from the current searchable PDF font limitation',
+      amharicOcrFaq.answer.includes('Noto Sans Ethiopic font') &&
+      amharicOcrFaq.answer.includes('independently verifies the generated text layer') &&
+      amharicOcrFaq.answer.includes('If Ethiopic characters cannot be verified in the PDF'),
+    'The Amharic FAQ must explain Ethiopic font embedding and the complete-transcript fallback',
   );
   const ocrLanguageFaq = MANUAL_FAQ.find((item) => item.question.includes('Which languages support OCR'));
   assert.ok(ocrLanguageFaq, 'Manual includes the Unit Cutter OCR language FAQ');
