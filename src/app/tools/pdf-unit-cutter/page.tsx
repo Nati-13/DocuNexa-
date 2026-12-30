@@ -434,7 +434,7 @@ export default function PdfUnitCutterPage() {
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
       setAppendixRange(initialLevel === 1 ? result.appendixRange : undefined);
-      setDetectionSummary({}
+      setDetectionSummary({
         isUncertain: result.isUncertain,
         uncertaintyReason: result.uncertaintyReason,
         overallConfidence: result.overallConfidence,
@@ -774,7 +774,7 @@ export default function PdfUnitCutterPage() {
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
       setAppendixRange(initialLevel === 1 ? result.appendixRange : undefined);
-      setDetectionSummary({}
+      setDetectionSummary({
         isUncertain: result.isUncertain || noHeadingsFound,
         uncertaintyReason: result.uncertaintyReason ||
           (noHeadingsFound
