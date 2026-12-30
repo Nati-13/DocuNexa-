@@ -50,8 +50,25 @@ async function run() {
     assert.ok(chapterIds.includes(id), 'Manual contains required chapter: ' + id);
   }
   assert.ok((MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter')?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
+  const unitCutterManual = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter');
+  assert.ok(
+    unitCutterManual?.steps?.some((step) => step.includes('Run OCR Recognition')),
+    'PDF Unit Cutter instructions explain the built-in scanned-document OCR prompt',
+  );
+  assert.ok(
+    unitCutterManual?.bullets?.some((item) => item.includes('nine Tesseract OCR models') && item.includes('Simplified Chinese')),
+    'PDF Unit Cutter manual documents the nine currently shipped OCR models',
+  );
+  assert.ok(
+    !unitCutterManual?.bullets?.some((item) => item === 'Scanned image-only PDFs may need OCR first so that headings and table-of-contents text can be detected.'),
+    'The manual must not imply that users need a separate OCR-first workflow',
+  );
   assert.ok(MANUAL_FAQ.length >= 9, 'Manual includes a useful FAQ');
   assert.ok(MANUAL_FAQ.some((item) => item.question.includes('download a PDF')), 'Manual explains the direct PDF download');
+  assert.ok(
+    MANUAL_FAQ.some((item) => item.question.includes('Which languages support OCR') && item.answer.includes('Afaan Oromo has no official Tesseract model')),
+    'Manual discloses the nine available Unit Cutter OCR models and Afaan Oromo model limitation',
+  );
   assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
