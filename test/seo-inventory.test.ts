@@ -6,6 +6,7 @@ import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
+import { getFaqs } from '../src/config/faqs';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
@@ -83,6 +84,18 @@ async function runSeoInventoryAudit() {
   // --------------------------------------------------
   // 1. TOOL INVENTORY CONSISTENCY
   // --------------------------------------------------
+  const ocrFaq = getFaqs().find((item) => item.question === 'What are the limits on OCR PDF?');
+  assert(
+    'OCR FAQ matches the implemented Ethiopic text-layer limitation',
+    Boolean(
+      ocrFaq &&
+      ocrFaq.answer.includes('UTF-8 transcript preserves recognized Ethiopic/Amharic characters') &&
+      ocrFaq.answer.includes('searchable text layer only for standard Latin/WinAnsi characters') &&
+      !ocrFaq.answer.includes('Noto Sans Ethiopic')
+    ),
+    'The FAQ must distinguish the full UTF-8 transcript from the Latin/WinAnsi-only searchable PDF layer'
+  );
+
   console.log('--- 1. TOOL INVENTORY & REGISTRY INTEGRITY ---');
 
   assert(
