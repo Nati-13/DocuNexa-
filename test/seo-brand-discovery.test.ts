@@ -27,7 +27,44 @@ function run() {
   assert.match(layoutSrc, /docunexa-brandmark\.png/, 'Organization.logo must use raster PNG');
   assert.match(layoutSrc, /https:\/\/t\.me\/docunexa_bot/, 'Organization.sameAs must include official Telegram bot');
 
-  console.log('4. Testing no duplicate | DocuNexa in metadata.title...');
+  console.log('4. Testing search-result title and description lengths...');
+  const titleBudgetFiles = [
+    'src/app/contact/page.tsx',
+    'src/app/guides/page.tsx',
+    'src/app/how-it-works/page.tsx',
+    'src/app/security/page.tsx',
+    'src/app/subprocessors/page.tsx',
+    'src/app/support/page.tsx',
+    'src/app/tools/layout.tsx',
+  ];
+  const brandSuffix = ' | DocuNexa';
+  for (const rel of titleBudgetFiles) {
+    const pageSource = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const titleMatch = pageSource.match(/export const metadata[\\s\\S]*?title:\\s*(['"`])([^'"`]+)\\1/);
+    assert.ok(titleMatch, `metadata.title must exist in ${rel}`);
+    assert.ok(
+      titleMatch[2].length + brandSuffix.length <= 60,
+      `${rel} rendered title must be <=60 characters; got ${titleMatch[2].length + brandSuffix.length}`,
+    );
+  }
+
+  const descriptionBudgetFiles = [
+    'src/app/accessibility/page.tsx',
+    'src/app/copyright-policy/page.tsx',
+    'src/app/payment-policy/page.tsx',
+    'src/app/terms-of-service/page.tsx',
+  ];
+  for (const rel of descriptionBudgetFiles) {
+    const pageSource = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const descriptionMatch = pageSource.match(/description:\\s*(['"])([\\s\\S]*?)\\1,/);
+    assert.ok(descriptionMatch, `metadata.description must exist in ${rel}`);
+    assert.ok(
+      descriptionMatch[2].length <= 160,
+      `${rel} meta description must be <=160 characters; got ${descriptionMatch[2].length}`,
+    );
+  }
+
+  console.log('5. Testing no duplicate | DocuNexa in metadata.title...');
   const titleFiles = [
     'src/app/not-found.tsx',
     'src/app/tools/layout.tsx',
