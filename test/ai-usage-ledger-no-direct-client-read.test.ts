@@ -17,6 +17,11 @@ assert.match(
   'The obsolete authenticated SELECT policy must be removed',
 );
 assert.match(
+  migration,
+  /REVOKE TRUNCATE ON TABLE public\.ai_usage_ledger FROM service_role/i,
+  'The server-side usage ledger must not be truncatable by the service role',
+);
+assert.match(
   ledger,
   /createAdminSupabaseClient\(\)/,
   'The AI ledger must keep using the server-only Supabase client',
