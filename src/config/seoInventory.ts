@@ -84,7 +84,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'split-pdf',
     name: 'Split PDF',
     category: 'organize',
-    title: 'Split PDF Online — Divide PDF by Custom Page Ranges | DocuNexa',
+    title: 'Split PDF by Page Range | DocuNexa',
     description:
       'Split PDF files into custom page ranges or equal page intervals. Review page numbers before exporting separate PDF files; free-tier daily allowances apply.',
     h1: 'Split PDF',
@@ -172,7 +172,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'remove-pages',
     name: 'Remove Pages',
     category: 'organize',
-    title: 'Remove Pages from PDF Online — Delete Unwanted Pages | DocuNexa',
+    title: 'Remove PDF Pages Online | DocuNexa',
     description:
       'Remove selected, blank, or duplicate pages from a PDF, then export a new document with the remaining pages in order.',
     h1: 'Remove Pages',
@@ -214,7 +214,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'extract-pages',
     name: 'Extract Pages',
     category: 'organize',
-    title: 'Extract Pages from PDF Online — Save Specific Pages | DocuNexa',
+    title: 'Extract PDF Pages Online | DocuNexa',
     description:
       'Extract selected PDF pages or page ranges into a separate PDF file. Choose the page numbers, review the selection, and export.',
     h1: 'Extract Pages',
@@ -296,7 +296,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'scan-to-pdf',
     name: 'Scan to PDF',
     category: 'organize',
-    title: 'Scan to PDF Online — Convert Camera Photos & Scans to PDF | DocuNexa',
+    title: 'Scan to PDF Online | DocuNexa',
     description:
       'Combine selected PDF documents and scanned images in their original selection order. Each image becomes a PDF page and existing PDF pages are preserved.',
     h1: 'Scan to PDF',
@@ -340,7 +340,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'compress-pdf',
     name: 'Compress PDF',
     category: 'optimize',
-    title: 'Compress PDF Online — Reduce PDF File Size Privately | DocuNexa',
+    title: 'Compress PDF Online | DocuNexa',
     description:
       'Re-serialize PDF objects to optimize structure; compare parser checks and output size. Some files may become larger rather than smaller.',
     h1: 'Compress PDF',
@@ -383,7 +383,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'repair-pdf',
     name: 'Repair PDF',
     category: 'optimize',
-    title: 'Repair PDF Online — Diagnose and Normalize Damaged PDFs | DocuNexa',
+    title: 'Repair PDF Online | DocuNexa',
     description:
       'Diagnose damaged PDFs in your browser and normalize supported files. This beta cannot rebuild damaged XREF tables or recover missing page streams.',
     h1: 'Repair PDF',
@@ -469,7 +469,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'jpg-to-pdf',
     name: 'JPG to PDF',
     category: 'convert-to',
-    title: 'JPG to PDF Online — Convert Images to PDF in Browser | DocuNexa',
+    title: 'JPG to PDF Converter | DocuNexa',
     description:
       'Convert JPG, PNG, WEBP, and BMP images into a clean, uniform PDF document. Batch combine images with client-side browser processing.',
     h1: 'JPG to PDF',
@@ -512,7 +512,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'word-to-pdf',
     name: 'Word to PDF',
     category: 'convert-to',
-    title: 'Word to PDF Online — Convert DOCX to PDF Privately | DocuNexa',
+    title: 'Word to PDF Online | DocuNexa',
     description:
       'Convert Microsoft Word (.docx) documents into printable PDF files. Review page layout and fonts in the generated PDF before sharing.',
     h1: 'Word to PDF',
@@ -554,7 +554,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'powerpoint-to-pdf',
     name: 'PowerPoint to PDF',
     category: 'convert-to',
-    title: 'PowerPoint to PDF Online — Convert PPTX Slides to PDF | DocuNexa',
+    title: 'PowerPoint to PDF | DocuNexa',
     description:
       'Convert PowerPoint (.pptx) presentations into landscape PDF pages. Review slide scaling and page orientation in the exported PDF.',
     h1: 'PowerPoint to PDF',
@@ -596,7 +596,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'excel-to-pdf',
     name: 'Excel to PDF',
     category: 'convert-to',
-    title: 'Excel to PDF Online — Convert Spreadsheets to PDF Tables | DocuNexa',
+    title: 'Excel to PDF Online | DocuNexa',
     description:
       'Convert Excel (.xlsx) and CSV spreadsheets into paginated PDF tables. Review sheet layout, page scaling, and printed columns before export.',
     h1: 'Excel to PDF',
@@ -763,7 +763,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'pdf-to-powerpoint',
     name: 'PDF to PowerPoint',
     category: 'convert-from',
-    title: 'PDF to PowerPoint Online — Convert PDF to PPTX Slides | DocuNexa',
+    title: 'PDF to PowerPoint | DocuNexa',
     description:
       'Convert PDF pages to PowerPoint slides. Pages are images; extracted text is added to speaker notes, not editable slide objects.',
     h1: 'PDF to PowerPoint',
@@ -806,7 +806,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'pdf-to-excel',
     name: 'PDF to Excel',
     category: 'convert-from',
-    title: 'PDF to Excel Online — Extract Tables to XLSX Spreadsheets | DocuNexa',
+    title: 'PDF to Excel Converter | DocuNexa',
     description:
       'Extract structured tables and numerical data from PDFs into Excel (.xlsx) spreadsheets using SheetJS. Includes genuine table confidence scores.',
     h1: 'PDF to Excel',
@@ -848,7 +848,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'pdf-to-pdfa',
     name: 'PDF to PDF/A',
     category: 'convert-from',
-    title: 'PDF to PDF/A (Beta) — Prepare PDF for Long-Term Archiving | DocuNexa',
+    title: 'PDF to PDF/A (Beta) | DocuNexa',
     description:
       'Prepare PDFs for long-term archiving with PDF/A-2b, an sRGB ICC profile, and XMP metadata. Conformance is not certified without veraPDF (Beta).',
     h1: 'PDF to PDF/A',
@@ -932,7 +932,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'add-page-numbers',
     name: 'Add Page Numbers',
     category: 'edit',
-    title: 'Add Page Numbers to PDF Online — Insert Custom Pagination | DocuNexa',
+    title: 'Add Page Numbers to PDF | DocuNexa',
     description:
       'Stamp customizable page numbers onto your PDF documents. Configure positions, numbering formats, and starting offsets with client-side browser processing.',
     h1: 'Add Page Numbers',
@@ -1055,7 +1055,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'edit-pdf',
     name: 'Text Annotation Stamp (Beta)',
     category: 'edit',
-    title: 'Text Annotation Stamp (Beta) — Add Text Overlays to PDF | DocuNexa',
+    title: 'PDF Text Stamp (Beta) | DocuNexa',
     description:
       'Place custom text annotations, approval stamps, and header text onto PDF pages with exact coordinates, custom colors, and opacity in your browser.',
     h1: 'Text Annotation Stamp (Beta)',
@@ -1184,7 +1184,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'unlock-pdf',
     name: 'Unlock PDF',
     category: 'security',
-    title: 'Unlock PDF with Password — Save an Unencrypted PDF | DocuNexa',
+    title: 'Unlock PDF with Password | DocuNexa',
     description:
       'Create an unencrypted PDF with the correct document password. DocuNexa decrypts supported files in your browser; it cannot crack unknown passwords.',
     h1: 'Unlock PDF',
@@ -1229,7 +1229,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'sign-pdf',
     name: 'Sign PDF',
     category: 'security',
-    title: 'Sign PDF Online — Draw, Type & Stamp Signatures on PDF | DocuNexa',
+    title: 'Sign PDF Online | DocuNexa',
     description:
       'Draw, type, or upload your signature and place it securely on PDF contracts and documents. Fast, private client-side signature appearance stamping.',
     h1: 'Sign PDF',
@@ -1270,7 +1270,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'redact-pdf',
     name: 'Redact PDF',
     category: 'security',
-    title: 'Redact PDF Online — Draw Blackout Rectangles on PDF | DocuNexa',
+    title: 'Redact PDF Online | DocuNexa',
     description:
       'Experimental blackout tool hidden from public navigation pending independent security verification. Do not use for certified redaction.',
     h1: 'Redact PDF',
@@ -1310,7 +1310,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'compare-pdf',
     name: 'Compare PDF',
     category: 'security',
-    title: 'Compare PDF Online — Text and Page Layout Differences | DocuNexa',
+    title: 'Compare PDF Documents | DocuNexa',
     description:
       'Compare two PDF versions page-by-page for added and removed selectable text, page-size changes, and rotation differences. Runs in your browser.',
     h1: 'Compare PDF',
@@ -1352,7 +1352,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'ai-summarizer',
     name: 'Document Summarizer',
     category: 'intelligence',
-    title: 'Document Summarizer — PDF Key Points & Study Notes | DocuNexa',
+    title: 'PDF Summarizer & Study Notes | DocuNexa',
     description:
       'Create a structured PDF overview, key takeaways, and study questions with browser-based layout heuristics. This beta is not a generative AI summarizer.',
     h1: 'Document Summarizer',
@@ -1395,7 +1395,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'translate-pdf',
     name: 'Translate PDF',
     category: 'intelligence',
-    title: 'Translate PDF — Availability Paused Pending Translation Validation | DocuNexa',
+    title: 'Translate PDF — Paused for Validation | DocuNexa',
     description:
       'Currently hidden from public navigation pending validation. The existing local glossary substitutes selected terms in extracted text; it does not provide full-sentence, layout-preserving PDF translation.',
     h1: 'Translate PDF',
@@ -1437,7 +1437,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'pdf-to-markdown',
     name: 'PDF to Markdown',
     category: 'intelligence',
-    title: 'PDF to Markdown Online — Convert PDF Structure to Clean MD | DocuNexa',
+    title: 'PDF to Markdown Converter | DocuNexa',
     description:
       'Convert PDF document hierarchy into clean, structured Markdown for Obsidian, Notion, or GitHub. Client-side conversion in your browser.',
     h1: 'PDF to Markdown',
@@ -1480,7 +1480,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'batch-pdf-processing',
     name: 'Batch PDF Processing',
     category: 'optimize',
-    title: 'Batch PDF Processing — Merge, Split and Compress Files | DocuNexa',
+    title: 'Batch PDF Processing | DocuNexa',
     description: 'Merge, split, or compress up to 10 PDFs in one browser session. Limits: 20 MB per file and 50 MB combined.',
     h1: 'Batch PDF Processing',
     canonicalUrl: `${CANONICAL_BASE}/tools/batch-pdf-processing`,
@@ -1522,7 +1522,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'ai-pdf-translator',
     name: 'English–Amharic Glossary Translator',
     category: 'intelligence',
-    title: 'English–Amharic PDF Glossary Translator — Availability Paused Pending Validation | DocuNexa',
+    title: 'English–Amharic Glossary — Paused | DocuNexa',
     description: 'Currently hidden from public navigation pending validation of a complete translated-PDF output. Existing code performs glossary word substitution only; it is not AI or full-sentence PDF translation.',
     h1: 'English–Amharic Glossary Translator',
     canonicalUrl: `${CANONICAL_BASE}/tools/ai-pdf-translator`,
@@ -1644,7 +1644,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'chat-with-pdf',
     name: 'Search Inside PDF',
     category: 'intelligence',
-    title: 'Search Inside PDF (Open Beta) — Local Text Retrieval | DocuNexa',
+    title: 'Search Inside PDF (Beta) | DocuNexa',
     description: 'Find matching passages in searchable PDFs with local keyword retrieval and page references. No conversational or generative AI model is used.',
     h1: 'Search Inside PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/chat-with-pdf`,
@@ -1685,7 +1685,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'secure-pdf-redaction',
     name: 'Secure PDF Redaction',
     category: 'security',
-    title: 'Secure PDF Redaction (Open Beta) — Raster Content Removal | DocuNexa',
+    title: 'Secure PDF Redaction (Beta) | DocuNexa',
     description: 'Redact selected PDF page regions locally by rasterizing affected pages. Review every page; this beta is not certified forensic redaction.',
     h1: 'Secure PDF Redaction',
     canonicalUrl: `${CANONICAL_BASE}/tools/secure-pdf-redaction`,
@@ -1727,7 +1727,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'pdf-metadata-editor',
     name: 'PDF Metadata Editor',
     category: 'edit',
-    title: 'PDF Metadata Editor (Open Beta) — Edit Document Properties | DocuNexa',
+    title: 'PDF Metadata Editor (Beta) | DocuNexa',
     description: 'Edit standard PDF title, author, subject, keywords, creator, and producer fields. XMP and embedded metadata may remain.',
     h1: 'PDF Metadata Editor',
     canonicalUrl: `${CANONICAL_BASE}/tools/pdf-metadata-editor`,
@@ -1767,7 +1767,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'flatten-pdf',
     name: 'Flatten PDF',
     category: 'edit',
-    title: 'Flatten PDF (Open Beta) — Flatten Interactive Form Fields | DocuNexa',
+    title: 'Flatten PDF Forms (Beta) | DocuNexa',
     description: 'Flatten supported PDF AcroForm fields into page content. XFA forms, comments, stamps, and unrelated annotations are not supported.',
     h1: 'Flatten PDF',
     canonicalUrl: `${CANONICAL_BASE}/tools/flatten-pdf`,
