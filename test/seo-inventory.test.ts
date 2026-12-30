@@ -90,6 +90,7 @@ async function runSeoInventoryAudit() {
     Boolean(
       ocrFaq &&
       ocrFaq.answer.includes('UTF-8 transcript') &&
+      ocrFaq.answer.includes('provides a UTF-8 transcript when recognition completes') &&
       ocrFaq.answer.includes('Noto Sans Ethiopic font') &&
       ocrFaq.answer.includes('independently verifies') &&
       ocrFaq.answer.includes('If the Ethiopic text layer cannot be verified')
