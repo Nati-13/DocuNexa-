@@ -316,7 +316,7 @@ export const MANUAL_FAQ: ManualFaq[] = [
   },
   {
     question: 'Can OCR read Amharic?',
-    answer: 'Amharic OCR support depends on the selected tool and available language data. The OCR tool notes that Ethiopic text may be transcript-only with bundled fonts. Review the output rather than assuming a perfect searchable PDF.',
+    answer: 'The current OCR PDF tool can recognize Amharic and preserves recognized Ethiopic characters in its UTF-8 transcript. Its generated PDF currently provides a searchable text layer only for standard Latin/WinAnsi characters, so use the transcript download to search or copy the complete Amharic text. Review the result because OCR accuracy depends on scan quality.',
   },
   {
     question: 'Does Translate PDF translate every sentence?',
