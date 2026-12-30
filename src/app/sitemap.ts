@@ -58,7 +58,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`,
-      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      lastModified: new Date('2026-12-30T00:00:00.000Z'),
       changeFrequency: 'monthly',
       priority: 0.85,
     },
