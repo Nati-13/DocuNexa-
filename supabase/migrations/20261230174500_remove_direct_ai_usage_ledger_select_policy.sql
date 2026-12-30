@@ -8,4 +8,6 @@ SET LOCAL statement_timeout = '30s';
 DROP POLICY IF EXISTS "Users can view own ai usage ledger"
   ON public.ai_usage_ledger;
 
+REVOKE TRUNCATE ON TABLE public.ai_usage_ledger FROM service_role;
+
 COMMIT;
