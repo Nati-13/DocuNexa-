@@ -371,6 +371,13 @@ async function runSeoInventoryAudit() {
     sitemapUrlSet.has(`${CANONICAL_BASE}/manual`),
     'The canonical customer manual is included in the production sitemap'
   );
+  const faqSitemapItem = sitemapItems.find((item) => item.url === `${CANONICAL_BASE}/faq`);
+  assert(
+    'FAQ Sitemap Last-Modified Matches Latest Content',
+    faqSitemapItem?.lastModified instanceof Date &&
+      faqSitemapItem.lastModified.toISOString().startsWith('2026-12-28'),
+    'The FAQ sitemap date matches its latest verified content update on 2026-12-28'
+  );
   assert(
     'Sitemap Excludes Manual Download Route',
     !sitemapUrlSet.has(`${CANONICAL_BASE}/manual/download`),
