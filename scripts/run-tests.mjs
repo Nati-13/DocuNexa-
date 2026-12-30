@@ -158,6 +158,7 @@ export const TEST_SUITES = [
   'test/receipt-storage-read-error-integrity.test.ts',
   'test/owner-operations-manual.test.ts',
   'test/public-table-client-privilege-hardening.test.ts',
+  'test/tool-access-settings-no-public-direct-access.test.ts',
 ];
 
 // OS passthrough variables needed for Node.js and tsx to run
