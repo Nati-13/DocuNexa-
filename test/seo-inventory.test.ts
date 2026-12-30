@@ -191,6 +191,19 @@ async function runSeoInventoryAudit() {
     'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, and the searchable-layer script limitation'
   );
 
+  const scannedOcrGuide = readFileSync(
+    resolve(process.cwd(), 'src/app/guides/ocr-scanned-pdf-extract-text/page.tsx'),
+    'utf8',
+  );
+  assert(
+    'Scanned OCR Guide Explains Ethiopic Font Verification',
+    scannedOcrGuide.includes('Noto Sans Ethiopic font') &&
+      scannedOcrGuide.includes('independently verifies') &&
+      scannedOcrGuide.includes('complete transcript') &&
+      !scannedOcrGuide.includes('currently limited to Latin/WinAnsi characters'),
+    'The public OCR guide explains conditional font embedding, independent verification, and the UTF-8 transcript fallback',
+  );
+
   // --------------------------------------------------
   // 2. METADATA UNIQUENESS & INTEGRITY
   // --------------------------------------------------
