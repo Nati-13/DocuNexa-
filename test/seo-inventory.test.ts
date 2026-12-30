@@ -182,8 +182,8 @@ async function runSeoInventoryAudit() {
     ocrSeo.outputFormat.includes('.pdf') &&
     ocrSeo.outputFormat.includes('.txt') &&
     ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
-    ocrSeo.capabilities.some((capability) => capability.includes('independently verifies')) &&
-    ocrSeo.limitations.some((limit) => limit.includes('independent output verification')) &&
+    ocrSeo.capabilities.some((capability) => capability.includes('every recognized Ethiopic character can be extracted again')) &&
+    ocrSeo.limitations.some((limit) => limit.includes('complete recognized-character verification')) &&
     !ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi characters only'));
   assert(
     'OCR Search Content Matches Implemented Inputs and Outputs',
@@ -198,7 +198,7 @@ async function runSeoInventoryAudit() {
   assert(
     'Scanned OCR Guide Explains Ethiopic Font Verification',
     scannedOcrGuide.includes('Noto Sans Ethiopic font') &&
-      scannedOcrGuide.includes('independently verifies') &&
+      scannedOcrGuide.includes('every recognized Ethiopic character can be extracted again') &&
       scannedOcrGuide.includes('complete transcript') &&
       !scannedOcrGuide.includes('currently limited to Latin/WinAnsi characters'),
     'The public OCR guide explains conditional font embedding, independent verification, and the UTF-8 transcript fallback',
