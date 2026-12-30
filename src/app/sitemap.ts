@@ -12,7 +12,7 @@ const CATALOG_LAST_MODIFIED = new Date('2026-12-29T00:00:00.000Z');
 const UNIT_CUTTER_LAST_MODIFIED = new Date('2026-12-29T00:00:00.000Z');
 const MANUAL_LAST_MODIFIED = new Date('2026-12-29T00:00:00.000Z');
 const TEXTBOOK_GUIDE_LAST_MODIFIED = new Date('2026-12-29T00:00:00.000Z');
-const FAQ_LAST_MODIFIED = new Date('2026-12-23T00:00:00.000Z');
+const FAQ_LAST_MODIFIED = new Date('2026-12-28T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   if (isDocuNexaPublicBetaMode()) return [];
