@@ -1,15 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual';
 
 const CANONICAL_URL = 'https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters';
 
+const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+const OCR_UNSUPPORTED_LANGUAGE_NAMES = Object.values(SUPPORTED_LANGUAGES)
+  .filter((language) => !language.ocrSupported)
+  .map((language) => language.name);
+const OCR_MODEL_SUMMARY =
+  SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract language models: ' + OCR_MODEL_NAMES.join(', ') + '.';
+const OCR_UNSUPPORTED_MODEL_NOTE = OCR_UNSUPPORTED_LANGUAGE_NAMES.length
+  ? OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract OCR model.'
+  : '';
+
 export const metadata: Metadata = {
-  title: 'How to Split a Textbook PDF into Chapters and Units',
+  title: 'Split a Textbook PDF into Chapters & Units',
   description:
     'Learn to split textbook PDFs by chapter, unit, or page range. Compare automatic table-of-contents detection, custom ranges, and PDF cropping.',
   alternates: { canonical: CANONICAL_URL },
   openGraph: {
-    title: 'How to Split a Textbook PDF into Chapters and Units',
+    title: 'Split a Textbook PDF into Chapters & Units',
     description:
       'A practical guide to choosing the right PDF workflow for textbook chapters, custom page ranges, and scanned course materials.',
     url: CANONICAL_URL,
@@ -18,7 +29,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'How to Split a Textbook PDF into Chapters and Units',
+    title: 'Split a Textbook PDF into Chapters & Units',
     description:
       'Choose between automatic chapter detection, custom page ranges, and cropping a PDF page.',
   },
@@ -27,7 +38,7 @@ export const metadata: Metadata = {
 const steps = [
   {
     name: 'Check whether the PDF contains selectable text',
-    text: 'Open the textbook and check whether chapter headings can be selected or searched. For a scanned or low-text PDF, run Analyze & Detect Units first. When the scanned-document prompt appears, choose a supported document language and click Run OCR Recognition. Nine verified OCR models are available: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese; Afaan Oromo has no official Tesseract OCR model. Review recognized headings and page ranges.',
+    text: 'Open the textbook and check whether chapter headings can be selected or searched. For a scanned or low-text PDF, run Analyze & Detect Units first. When the scanned-document prompt appears, choose a supported document language and click Run OCR Recognition. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and page ranges.',
   },
   {
     name: 'Choose chapter detection or a page-range split',
@@ -62,7 +73,7 @@ const faqItems = [
   {
     question: 'Can I split a scanned textbook?',
     answer:
-      'A scanned PDF may contain page images rather than selectable text. Run Analyze & Detect Units; when the scanned-document prompt appears, select a supported document language and click Run OCR Recognition. OCR is user-triggered and runs in the browser. PDF Unit Cutter currently has nine verified Tesseract models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract OCR model. Review recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF.',
+      'A scanned PDF may contain page images rather than selectable text. Run Analyze & Detect Units; when the scanned-document prompt appears, select a supported document language and click Run OCR Recognition. OCR is user-triggered and runs in the browser. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF.',
   },
   {
     question: 'Can I split a PDF by its table of contents?',
@@ -90,7 +101,7 @@ const structuredData = [
   {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: 'How to Split a Textbook PDF into Chapters and Units',
+    headline: 'Split a Textbook PDF into Chapters & Units',
     description:
       'A practical guide to choosing chapter detection, page-range splitting, or page cropping for PDF textbooks.',
     mainEntityOfPage: CANONICAL_URL,
@@ -154,7 +165,7 @@ export default function SplitTextbookPdfGuidePage() {
         <header className="space-y-4">
           <p className="text-xs font-bold uppercase tracking-wider text-brand">PDF workflow guide</p>
           <h1 className="text-3xl font-serif font-bold tracking-tight sm:text-5xl">
-            How to Split a Textbook PDF into Chapters and Units
+            Split a Textbook PDF into Chapters & Units
           </h1>
           <p className="max-w-3xl text-base leading-relaxed text-muted sm:text-lg">
             The PDF Unit Cutter works as a PDF chapter splitter when you need to detect chapter
@@ -243,7 +254,7 @@ export default function SplitTextbookPdfGuidePage() {
         <section className="space-y-4" aria-labelledby="scanned-textbooks">
           <h2 id="scanned-textbooks" className="text-2xl font-bold">What if the textbook is scanned?</h2>
           <p className="leading-relaxed text-muted">
-            When PDF Unit Cutter identifies a scanned or low-text textbook, select a supported document language in the scanned-document prompt and click Run OCR Recognition. OCR is user-triggered, runs in the browser, and uses one of nine verified Tesseract language models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, or Simplified Chinese. Afaan Oromo has no official Tesseract OCR model. Keep the tab open while recognition runs, then review the headings and physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>. The standalone OCR workflow’s UTF-8 transcript may preserve Amharic text even when the PDF search layer cannot represent all characters.
+            When PDF Unit Cutter identifies a scanned or low-text textbook, select a supported document language in the scanned-document prompt and click Run OCR Recognition. OCR is user-triggered and runs in the browser. {OCR_MODEL_SUMMARY} {OCR_UNSUPPORTED_MODEL_NOTE} Keep the tab open while recognition runs, then review the headings and physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>. The standalone OCR workflow’s UTF-8 transcript may preserve Amharic text even when the PDF search layer cannot represent all characters.
           </p>
           <p className="text-sm text-muted">
             If the headings are unusual or a scan remains difficult to read, use manual section
