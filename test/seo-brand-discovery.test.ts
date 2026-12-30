@@ -40,7 +40,7 @@ function run() {
   const brandSuffix = ' | DocuNexa';
   for (const rel of titleBudgetFiles) {
     const pageSource = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const titleMatch = pageSource.match(/export const metadata[\s\S]*?title:\s*(['"`])([^'"`]+)\1/);
+    const titleMatch = pageSource.match(/(?:export const metadata|export function generateMetadata)[\s\S]*?title:\s*(['"`])([^'"`]+)\1/);
     assert.ok(titleMatch, `metadata.title must exist in ${rel}`);
     assert.ok(
       titleMatch[2].length + brandSuffix.length <= 60,
