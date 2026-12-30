@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'PDF Security & Browser Processing Architecture',
+  title: 'PDF Security & Browser Processing',
   description:
     'Learn how browser-local PDF tools process files, how password protection works, and which account and network services remain separate.',
   alternates: {
