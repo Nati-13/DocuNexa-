@@ -126,6 +126,26 @@ assert.ok(
     !/onProgress\?\.\((?:8|12|14|pagePct|85|95|100),/.test(searchableOcrSource),
   'Searchable-PDF OCR must report startup, engine, page, and finalization progress through one monotonic reporter'
 );
+
+assert.ok(
+  searchableOcrSource.includes("@pdf-lib/fontkit") &&
+    searchableOcrSource.includes("NotoSansEthiopic-Regular.ttf.b64") &&
+    searchableOcrSource.includes("searchablePdfDoc.embedFont(fontBytes)") &&
+    searchableOcrSource.includes("verifiedEthiopicCharacterCount > 0"),
+  'Searchable OCR must embed the bundled Ethiopic font and independently verify Ethiopic characters in the generated PDF',
+);
+assert.ok(
+  searchableOcrSource.includes("catch (fontError)") &&
+    searchableOcrSource.includes("Ethiopic OCR search font unavailable") &&
+    searchableOcrSource.includes("ethiopicFont = null") &&
+    searchableOcrSource.includes("complete UTF-8 transcript"),
+  'If the optional Ethiopic font cannot load, OCR must still return the PDF and full transcript with an explicit fallback',
+);
+assert.ok(
+  searchableOcrSource.includes("text layer did not pass Ethiopic-character verification") &&
+    !searchableOcrSource.includes("currently bundled fonts"),
+  'The OCR disclaimer must report the actual verification result, not imply the Ethiopic font is absent',
+);
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
