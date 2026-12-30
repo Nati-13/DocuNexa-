@@ -11,7 +11,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { NextRequest } from 'next/server';
-import { GET as receiptCronGet, POST as receiptCronPost } from '../src/app/api/cron/receipts/route';
+import {
+  GET as receiptCronGet,
+  POST as receiptCronPost,
+  timingSafeSecretEquals,
+} from '../src/app/api/cron/receipts/route';
 import { processReceiptEmailOutboxBatch } from '../src/lib/receipts/emailOutbox';
 import { triggerReceiptIssuanceForConfirmedOrder } from '../src/lib/receipts/serverIntegration';
 import { InMemoryReceiptStorageAdapter } from '../src/lib/receipts/storage';
@@ -292,6 +296,14 @@ async function setupPgliteWithMigrations(): Promise<PGlite> {
   assert.equal(exclRes.triggered, false);
   assert.match(exclRes.reason || '', /PAYMENT_METHOD_NOT_ELIGIBLE/);
   console.log('✓ Tests 7-8 Passed: Empty eligible-method allowlist and ineligible method exclusion verified.');
+
+  // Constant-time fixed-size digest comparison covers equal, unequal-length and Unicode inputs.
+  assert.equal(timingSafeSecretEquals('valid-secret', 'valid-secret'), true);
+  assert.equal(timingSafeSecretEquals('valid-secret', 'wrong-secret'), false);
+  assert.equal(timingSafeSecretEquals('short', 'a-much-longer-secret'), false);
+  assert.equal(timingSafeSecretEquals('crøn-secret-🔐', 'crøn-secret-🔐'), true);
+  assert.equal(timingSafeSecretEquals('crøn-secret-🔐', 'crøn-secret-🔑'), false);
+  console.log('✓ Cron auth helper uses fixed-size digest comparison for equal, unequal-length and Unicode values.');
 
   // 10. Worker authorization (/api/cron/receipts) rejects missing or incorrect secrets
   const prevCron = process.env.CRON_SECRET;
