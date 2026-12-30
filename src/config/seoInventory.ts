@@ -48,10 +48,10 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     inputFormat: 'PDF (.pdf)',
     outputFormat: 'PDF (.pdf), ZIP bundle (.zip), Project (.json)',
     whatItDoes:
-      'PDF Unit Cutter is a PDF chapter and unit splitter for textbooks, syllabi, and course packs. It reads bookmarks, table-of-contents entries, and headings to suggest boundaries you can review and edit before exporting individual PDFs or a ZIP. For scanned or low-text PDFs, it offers optional client-side OCR from the scanned-document prompt after you select a supported language and click Run OCR Recognition.',
+      'PDF Unit Cutter is a PDF chapter and unit splitter for textbooks, syllabi, and course packs. It reads bookmarks, table-of-contents entries, and headings to suggest boundaries you can review and edit before exporting individual PDFs or a ZIP. For scanned or low-text PDFs, the first Analyze & Detect Units action automatically routes the document through client-side OCR after text extraction identifies the scan; users can confirm the Document Language and retry recognition when the result is uncertain.',
     capabilities: [
       'Multi-engine structure detection: embedded PDF outline/bookmarks, Table of Contents parsing, and heading heuristics',
-      'Optional client-side OCR for scanned or low-text PDFs, started by the user from the scanned-document prompt after selecting a supported language and clicking Run OCR Recognition',
+      'Built-in client-side OCR for scanned or low-text PDFs, automatically started by Analyze & Detect Units when initial text extraction identifies the scan; users can retry recognition with Run OCR Recognition',
       OCR_MODEL_CAPABILITY,
       'Automatic printed-page to PDF page offset calibration for accurate section boundaries',
       'Confidence indicators (High, Medium, Low) for each detected unit boundary',
@@ -69,7 +69,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     howToSteps: [
       'Upload your textbook or course PDF document into the workspace.',
-      'Click "Analyze & Detect Units". If the document is scanned or has too little selectable text, select a supported document language in the scanned-document prompt and click "Run OCR Recognition". Review the recognized text and detected unit boundaries.',
+      'Click "Analyze & Detect Units". When initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting chapter boundaries. Confirm the Document Language; if recognition or boundaries remain uncertain, choose another supported language and use "Run OCR Recognition" to retry.',
       'Review detected units, confidence scores, and preview page boundaries in the visual workspace.',
       'Adjust, split, or merge sections as needed, then click "Process & Download Units".',
     ],
