@@ -57,7 +57,7 @@ const faqItems = [
   {
     question: 'Does OCR PDF support Amharic?',
     answer:
-      'The tool has an Amharic recognition option and preserves the transcript as UTF-8. It attempts to embed the bundled Noto Sans Ethiopic font and independently verifies that every recognized Ethiopic character can be extracted again from the generated PDF text layer. If Ethiopic characters are not verified, use the complete transcript for search and copying.',
+      'The tool has an Amharic recognition option and preserves the transcript as UTF-8. It attempts to embed the bundled Noto Sans Ethiopic font and independently verifies that the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR. If Ethiopic characters are not verified, use the complete transcript for search and copying.',
   },
   {
     question: 'How many pages can I OCR at once?',
