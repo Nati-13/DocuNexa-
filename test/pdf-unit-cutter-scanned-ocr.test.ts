@@ -183,7 +183,7 @@ assert.ok(
   'If the optional Ethiopic font cannot load, OCR must still return the PDF and full transcript with an explicit fallback',
 );
 assert.ok(
-  searchableOcrSource.includes("text layer did not pass Ethiopic-character verification") &&
+  searchableOcrSource.includes("did not reproduce the complete recognized Ethiopic character sequence") &&
     !searchableOcrSource.includes("currently bundled fonts"),
   'The OCR disclaimer must report the actual verification result, not imply the Ethiopic font is absent',
 );
