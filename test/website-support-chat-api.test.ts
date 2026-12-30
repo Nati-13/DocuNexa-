@@ -86,12 +86,12 @@ async function runTests() {
     );
     assert.match(
       migration,
-      /LANGUAGE plpgsql\\s+SECURITY DEFINER\\s+SET search_path = ''/i,
+      /LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = ''/i,
       'The cleanup routine must run with a fixed empty search path',
     );
     assert.match(
       migration,
-      /FOR existing_job_id IN[\\s\\S]*?FROM cron\\.job[\\s\\S]*?cron\\.unschedule\\(existing_job_id\\)/i,
+      /FOR existing_job_id IN[\s\S]*?FROM cron\.job[\s\S]*?cron\.unschedule\(existing_job_id\)/i,
       'Reapplying the migration must remove the old named cron job before rescheduling it',
     );
   });
