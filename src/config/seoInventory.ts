@@ -450,7 +450,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Dedicated language models for English (eng) and Amharic (amh)',
       'Page-by-page OCR execution with live progress reporting',
       'Embeds the bundled Noto Sans Ethiopic font when Ethiopic characters are recognized, then independently checks whether the generated PDF text layer preserves those characters',
-      'Always exports a UTF-8 transcript as the complete text fallback when searchable-layer verification fails',
+      'Provides a UTF-8 transcript on completed OCR runs as the complete text fallback when searchable-layer verification fails',
     ],
     limitations: [
       'OCR PDF (Beta): Supports up to 80 pages, 20 million rendered pixels per page and 100 million total rendered pixels at 2x scale; larger page dimensions are rejected before the OCR worker starts',
