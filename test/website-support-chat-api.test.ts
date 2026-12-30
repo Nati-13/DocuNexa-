@@ -9,6 +9,8 @@ import assert from 'assert';
 process.env.DOCUNEXA_TEST_ENV = 'true';
 
 import { NextRequest } from 'next/server';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { POST as supportChatRoute } from '../src/app/api/ai/support-chat/route';
 import {
   SUPPORT_STARTING_QUESTIONS,
@@ -56,6 +58,33 @@ async function runTests() {
       throw err;
     }
   }
+
+  await test('expired hashed rate-limit keys are pruned by a bounded scheduled retention job', () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261230193000_cleanup_expired_rate_limits.sql'),
+      'utf8',
+    );
+    assert.match(
+      migration,
+      /WHERE rl\\.reset_at < pg_catalog\\.clock_timestamp\\(\\) - INTERVAL '1 day'/i,
+      'Only keys whose reset window expired more than one day ago may be pruned',
+    );
+    assert.match(
+      migration,
+      /LIMIT 5000\\s+FOR UPDATE SKIP LOCKED/i,
+      'Each cleanup run must delete a bounded batch without waiting on active rows',
+    );
+    assert.match(
+      migration,
+      /cron\\.schedule\\([\\s\\S]*?'docunexa-expired-rate-limits'[\\s\\S]*?'\\*\\/15 \\* \\* \\* \\*'/i,
+      'Cleanup must be scheduled every fifteen minutes',
+    );
+    assert.match(
+      migration,
+      /REVOKE ALL ON FUNCTION private\\.cleanup_expired_rate_limits\\(\\)\\s+FROM PUBLIC, anon, authenticated/i,
+      'Client roles must not be able to invoke the private cleanup routine',
+    );
+  });
 
   await test('Website support chat applies persistent per-minute and per-day quotas that fail closed', () => {
     assert.deepStrictEqual(SUPPORT_CHAT_RATE_LIMITS, {
