@@ -110,18 +110,6 @@ export async function POST(req: NextRequest) {
   });
   if (errorResponse) return errorResponse;
 
-  // A separate persistent daily allowance also protects anonymous visitors.
-  // The API guard hashes the trusted client IP; no raw IP is stored in the key.
-  const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
-    allowedMethods: ['POST'],
-    maxBodyBytes: 16 * 1024,
-    rateLimitAction: 'ai-support-chat-daily',
-    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
-    windowSeconds: 24 * 60 * 60,
-    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
-  });
-  if (dailyRateLimitError) return dailyRateLimitError;
-
   // Dedicated support flag. The global AI gateway/document AI remains separate.
   if (!isWebsiteAiSupportEnabled()) {
     return secureJsonResponse(
@@ -251,6 +239,18 @@ export async function POST(req: NextRequest) {
       requestId,
     );
   }
+
+  // A separate persistent daily allowance also protects anonymous visitors.
+  // The API guard hashes the trusted client IP; no raw IP is stored in the key.
+  const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'ai-support-chat-daily',
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+    windowSeconds: 24 * 60 * 60,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
+  });
+  if (dailyRateLimitError) return dailyRateLimitError;
 
   const systemPrompt =
     buildSupportChatSystemPrompt({ language: 'en' }) +
