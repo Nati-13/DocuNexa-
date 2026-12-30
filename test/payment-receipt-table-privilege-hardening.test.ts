@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const migrationPath = 'supabase/migrations/20261230132700_reconcile_payment_receipt_table_privileges.sql';
+const migrationPath = 'supabase/migrations/20261230132743_reconcile_payment_receipt_table_privileges.sql';
 const migration = readFileSync(resolve(process.cwd(), migrationPath), 'utf8');
 const listRoute = readFileSync(
   resolve(process.cwd(), 'src/app/api/account/receipts/route.ts'),
