@@ -131,8 +131,8 @@ async function run() {
 
   const pdfDownload = await downloadManualPdf();
   assert.equal(pdfDownload.status, 200, 'Public PDF manual endpoint responds successfully');
-  assert.match(pdfDownload.headers.get('content-type') || '', /application\\/pdf/, 'PDF manual endpoint uses the PDF media type');
-  assert.match(pdfDownload.headers.get('content-disposition') || '', /DocuNexa-User-Manual-2026-12-30\\.pdf/, 'PDF manual has a dated download filename');
+  assert.equal(pdfDownload.headers.get('content-type'), 'application/pdf', 'PDF manual endpoint uses the PDF media type');
+  assert.ok((pdfDownload.headers.get('content-disposition') || '').includes('DocuNexa-User-Manual-2026-12-30.pdf'), 'PDF manual has a dated download filename');
   const pdfBytes = new Uint8Array(await pdfDownload.arrayBuffer());
   assert.equal(new TextDecoder().decode(pdfBytes.slice(0, 5)), '%PDF-', 'Downloaded manual starts with a valid PDF signature');
   const parsedPdf = await PDFDocument.load(pdfBytes);
