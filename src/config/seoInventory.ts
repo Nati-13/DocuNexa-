@@ -1,5 +1,6 @@
 import { ALL_TOOLS, getToolBySlug } from './tools';
 import { ToolCategory } from '@/types';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual';
 
 export interface ToolSeoRecord {
   slug: string;
@@ -21,6 +22,16 @@ export interface ToolSeoRecord {
 
 export const CANONICAL_BASE = 'https://docunexa.pro.et';
 
+const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+const OCR_UNSUPPORTED_LANGUAGE_NAMES = Object.values(SUPPORTED_LANGUAGES)
+  .filter((language) => !language.ocrSupported)
+  .map((language) => language.name);
+const OCR_MODEL_CAPABILITY =
+  SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models are available on demand' +
+  (OCR_UNSUPPORTED_LANGUAGE_NAMES.length
+    ? '; ' + OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract OCR model'
+    : '');
+
 export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
   // 1. PDF Unit Cutter (Flagship)
   {
@@ -40,7 +51,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     capabilities: [
       'Multi-engine structure detection: embedded PDF outline/bookmarks, Table of Contents parsing, and heading heuristics',
       'Optional client-side OCR for scanned or low-text PDFs, started by the user from the scanned-document prompt after selecting a supported language and clicking Run OCR Recognition',
-      'Nine verified Tesseract OCR models are available on demand; Afaan Oromo has no official Tesseract OCR model',
+      OCR_MODEL_CAPABILITY,
       'Automatic printed-page to PDF page offset calibration for accurate section boundaries',
       'Confidence indicators (High, Medium, Low) for each detected unit boundary',
       'Side-by-side Visual Structure Workspace with live PDF page preview',
