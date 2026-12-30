@@ -197,7 +197,7 @@ assert.ok(
   'The bundled Noto Sans Ethiopic font must exist as a complete base64-encoded font asset',
 );
 
-{
+void (async () => {
   const fontkit = (await import('@pdf-lib/fontkit')).default;
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit as any);
@@ -228,7 +228,10 @@ assert.ok(
     if (pdf) await pdf.destroy();
     try { await loadingTask.destroy(); } catch { /* best-effort test cleanup */ }
   }
-}
+})().catch((error) => {
+  console.error('Noto Sans Ethiopic PDF.js round-trip test failed:', error);
+  process.exitCode = 1;
+});
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
