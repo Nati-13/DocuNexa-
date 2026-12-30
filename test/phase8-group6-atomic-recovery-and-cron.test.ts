@@ -14,8 +14,8 @@ import { NextRequest } from 'next/server';
 import {
   GET as receiptCronGet,
   POST as receiptCronPost,
-  timingSafeSecretEquals,
 } from '../src/app/api/cron/receipts/route';
+import { timingSafeSecretEquals } from '../src/lib/security/timingSafeSecret';
 import { processReceiptEmailOutboxBatch } from '../src/lib/receipts/emailOutbox';
 import { triggerReceiptIssuanceForConfirmedOrder } from '../src/lib/receipts/serverIntegration';
 import { InMemoryReceiptStorageAdapter } from '../src/lib/receipts/storage';
