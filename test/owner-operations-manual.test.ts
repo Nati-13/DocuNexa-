@@ -66,6 +66,6 @@ assert.ok(releaseGateSection?.actions.some((item) => item.includes('explicit Own
 const unitCutterDiagnostics = tools.find((tool) => tool.slug === 'pdf-unit-cutter');
 const ocrDiagnostics = tools.find((tool) => tool.slug === 'ocr-pdf');
 assert.ok(unitCutterDiagnostics?.categoryCaution.includes('first Analyze & Detect Units action routes it through browser OCR'), 'Owner diagnostics describe the actual Unit Cutter OCR handoff');
-assert.ok(ocrDiagnostics?.categoryCaution.includes('Noto Sans Ethiopic font') && ocrDiagnostics.categoryCaution.includes('every recognized Ethiopic character can be extracted again') && ocrDiagnostics.categoryCaution.includes('UTF-8 transcript remains the complete text deliverable'), 'Owner diagnostics disclose Ethiopic font verification and transcript fallback');
+assert.ok(ocrDiagnostics?.categoryCaution.includes('Noto Sans Ethiopic font') && ocrDiagnostics.categoryCaution.includes('the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR') && ocrDiagnostics.categoryCaution.includes('UTF-8 transcript remains the complete text deliverable'), 'Owner diagnostics disclose Ethiopic font verification and transcript fallback');
 
 console.log('Owner operations manual integrity: ' + tools.length + ' published tools, ' + TOOL_CATEGORIES.length + ' categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');
