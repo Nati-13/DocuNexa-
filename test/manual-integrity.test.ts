@@ -83,6 +83,20 @@ async function run() {
     !unitCutterManual?.bullets?.some((item) => item === 'Scanned image-only PDFs may need OCR first so that headings and table-of-contents text can be detected.'),
     'The manual must not imply that users need a separate OCR-first workflow',
   );
+  const allManualText = MANUAL_CHAPTERS.flatMap((chapter) => [
+    chapter.intro,
+    ...(chapter.paragraphs || []),
+    ...(chapter.bullets || []),
+    ...(chapter.steps || []),
+  ]).join(' ');
+  assert.ok(
+    !/scanned-document prompt|OCR is not automatic/i.test(allManualText),
+    'No manual chapter retains the superseded prompt-only OCR instructions',
+  );
+  assert.ok(
+    allManualText.includes('browser OCR starts automatically before chapter detection'),
+    'Troubleshooting instructions explain the automatic OCR handoff',
+  );
   assert.ok(MANUAL_FAQ.length >= 9, 'Manual includes a useful FAQ');
   assert.ok(MANUAL_FAQ.some((item) => item.question.includes('download a PDF')), 'Manual explains the direct PDF download');
   assert.equal(
