@@ -29,7 +29,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${CANONICAL_BASE}/manual`,
-      lastModified: new Date('2026-12-21T00:00:00.000Z'),
+      lastModified: new Date('2026-12-30T00:00:00.000Z'),
       changeFrequency: 'monthly',
       priority: 0.75,
     },
