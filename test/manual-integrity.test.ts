@@ -111,10 +111,20 @@ async function run() {
       !amharicOcrFaq.answer.includes('bundled fonts'),
     'The Amharic FAQ must distinguish transcript support from the current searchable PDF font limitation',
   );
-  assert.ok(
-    MANUAL_FAQ.some((item) => item.question.includes('Which languages support OCR') && item.answer.includes('Afaan Oromo has no official Tesseract model')),
-    'Manual discloses the nine available Unit Cutter OCR models and Afaan Oromo model limitation',
-  );
+  const ocrLanguageFaq = MANUAL_FAQ.find((item) => item.question.includes('Which languages support OCR'));
+  assert.ok(ocrLanguageFaq, 'Manual includes the Unit Cutter OCR language FAQ');
+  for (const code of SUPPORTED_OCR_LANGUAGES) {
+    assert.ok(
+      ocrLanguageFaq.answer.includes(SUPPORTED_LANGUAGES[code].name),
+      'OCR language FAQ includes the supported model: ' + SUPPORTED_LANGUAGES[code].name,
+    );
+  }
+  for (const language of Object.values(SUPPORTED_LANGUAGES).filter((item) => !item.ocrSupported)) {
+    assert.ok(
+      ocrLanguageFaq.answer.includes(language.name + ' has no official Tesseract OCR model'),
+      'OCR language FAQ discloses unsupported language: ' + language.name,
+    );
+  }
   assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
