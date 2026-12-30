@@ -240,18 +240,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // A separate persistent daily allowance also protects anonymous visitors.
-  // The API guard hashes the trusted client IP; no raw IP is stored in the key.
-  const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
-    allowedMethods: ['POST'],
-    maxBodyBytes: 16 * 1024,
-    rateLimitAction: 'ai-support-chat-daily',
-    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
-    windowSeconds: 24 * 60 * 60,
-    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
-  });
-  if (dailyRateLimitError) return dailyRateLimitError;
-
   const systemPrompt =
     buildSupportChatSystemPrompt({ language: 'en' }) +
     '\n\nVERIFIED RETRIEVED ANSWER (the only answer source for this turn):\n' +
@@ -297,6 +285,25 @@ export async function POST(req: NextRequest) {
       model,
     });
     reservationId = reservation.reservationId;
+
+    // Count only requests that have passed the token/spend reservation and are
+    // about to call the configured external provider.
+    const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
+      allowedMethods: ['POST'],
+      maxBodyBytes: 16 * 1024,
+      rateLimitAction: 'ai-support-chat-daily',
+      maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+      windowSeconds: 24 * 60 * 60,
+      failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
+    });
+    if (dailyRateLimitError) {
+      try {
+        await ledger.cancel(reservationId);
+      } catch {
+        // Keep the daily-limit response; reconciliation handles failed cancellation.
+      }
+      return dailyRateLimitError;
+    }
 
     const chatResponse = await provider.executeChat({
       requestId,
