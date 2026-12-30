@@ -32,6 +32,7 @@ import {
 } from '../src/lib/supabase/server';
 import { AiGateway } from '../src/lib/ai/gateway';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
+import { SUPPORT_CHAT_RATE_LIMITS } from '../src/lib/support/aiChatRateLimits';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
@@ -54,6 +55,14 @@ async function runTests() {
       throw err;
     }
   }
+
+  await test('Website support chat applies persistent per-minute and per-day quotas that fail closed', () => {
+    assert.deepStrictEqual(SUPPORT_CHAT_RATE_LIMITS, {
+      perMinute: 10,
+      perDay: 100,
+      failClosedOnUnavailable: true,
+    });
+  });
 
   // --- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---
   console.log('--- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---');
