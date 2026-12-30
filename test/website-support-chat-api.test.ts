@@ -36,6 +36,7 @@ import { AiGateway } from '../src/lib/ai/gateway';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
 import { SUPPORT_CHAT_RATE_LIMITS } from '../src/lib/support/aiChatRateLimits';
 import { guardApiRequest } from '../src/lib/security/apiGuard';
+import { resetInMemoryRateLimits } from '../src/lib/security/rateLimit';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
@@ -94,6 +95,47 @@ async function runTests() {
       /FOR existing_job_id IN[\s\S]*?FROM cron\.job[\s\S]*?cron\.unschedule\(existing_job_id\)/i,
       'Reapplying the migration must remove the old named cron job before rescheduling it',
     );
+  });
+
+  await test('the 101st provider request from one client is blocked by the daily allowance', async () => {
+    const previousTestEnv = process.env.DOCUNEXA_TEST_ENV;
+    process.env.DOCUNEXA_TEST_ENV = 'true';
+    resetInMemoryRateLimits();
+
+    const makeRequest = () => new NextRequest('http://localhost:3000/api/test-support-daily-limit', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.241' },
+      body: '{}',
+    });
+    try {
+      for (let requestNumber = 1; requestNumber <= SUPPORT_CHAT_RATE_LIMITS.perDay; requestNumber += 1) {
+        const result = await guardApiRequest(makeRequest(), {
+          allowedMethods: ['POST'],
+          maxBodyBytes: 16 * 1024,
+          rateLimitAction: 'synthetic-support-daily-boundary',
+          maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+          windowSeconds: 24 * 60 * 60,
+          failClosedOnUnavailable: true,
+        });
+        assert.equal(result.errorResponse, null, `request ${requestNumber} should be within the daily allowance`);
+      }
+
+      const blocked = await guardApiRequest(makeRequest(), {
+        allowedMethods: ['POST'],
+        maxBodyBytes: 16 * 1024,
+        rateLimitAction: 'synthetic-support-daily-boundary',
+        maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+        windowSeconds: 24 * 60 * 60,
+        failClosedOnUnavailable: true,
+      });
+      assert.equal(blocked.errorResponse?.status, 429, 'the 101st request must be rejected');
+      const payload = await blocked.errorResponse!.json();
+      assert.equal(payload.error, 'RATE_LIMIT_EXCEEDED');
+    } finally {
+      resetInMemoryRateLimits();
+      if (previousTestEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
+      else process.env.DOCUNEXA_TEST_ENV = previousTestEnv;
+    }
   });
 
   await test('daily AI support quota is charged only after token/spend reservation and cancels a blocked reservation', () => {
