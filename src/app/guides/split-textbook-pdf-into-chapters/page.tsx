@@ -5,14 +5,13 @@ import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual
 const CANONICAL_URL = 'https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters';
 
 const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
-const OCR_UNSUPPORTED_LANGUAGE_NAMES = Object.values(SUPPORTED_LANGUAGES)
+const OCR_UNSUPPORTED_LANGUAGE_NOTES = Object.values(SUPPORTED_LANGUAGES)
   .filter((language) => !language.ocrSupported)
-  .map((language) => language.name);
+  .map((language) => language.name + ' has no official Tesseract OCR model.')
+  .join(' ');
 const OCR_MODEL_SUMMARY =
   SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract language models: ' + OCR_MODEL_NAMES.join(', ') + '.';
-const OCR_UNSUPPORTED_MODEL_NOTE = OCR_UNSUPPORTED_LANGUAGE_NAMES.length
-  ? OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract OCR model.'
-  : '';
+const OCR_UNSUPPORTED_MODEL_NOTE = OCR_UNSUPPORTED_LANGUAGE_NOTES;
 
 export const metadata: Metadata = {
   title: 'Split a Textbook PDF into Chapters & Units',
