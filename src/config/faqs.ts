@@ -50,7 +50,7 @@ export function getFaqs(): FaqItem[] {
     {
       question: 'What are the limits on OCR PDF?',
       answer:
-        'OCR PDF extracts text from scanned pages in your browser using Tesseract.js (downloading language models on first use). Searchable PDF text layers support standard Latin/WinAnsi characters, and Ethiopic text layers lazy-load Noto Sans Ethiopic when Ethiopic characters are detected.',
+        'OCR PDF extracts text from scanned pages in your browser using Tesseract.js (downloading language models on first use). Its UTF-8 transcript preserves recognized Ethiopic/Amharic characters, but the generated PDF currently provides a searchable text layer only for standard Latin/WinAnsi characters. Use the transcript download to search or copy the complete Ethiopic text; OCR accuracy still depends on scan quality and language support.',
     },
   ];
 }
