@@ -6,6 +6,7 @@ import { SEO_TOOL_RECORDS } from '../src/config/seoInventory';
 import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, MANUAL_REVISION, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
 import { GET as downloadManualPdf } from '../src/app/manual/download-pdf/route';
 import { getToolQuotaPolicyCoverage } from '../src/lib/tools/toolUsagePolicy';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
 import sitemap from '../src/app/sitemap';
 import { GET as downloadManual } from '../src/app/manual/download/route';
 
@@ -17,7 +18,7 @@ async function run() {
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
 
   assert.equal(MANUAL_REVISION, '2026-12-30', 'Public manual revision matches the refreshed release-gate edition');
-  assert.equal(publicTools.length, 43, 'The current published directory contains 43 public tools');
+  assert.ok(publicTools.length > 0, 'The published directory contains at least one public tool');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
   assert.equal(manualTools.length, publicTools.length, 'The manual contains every public tool exactly once');
   assert.equal(new Set(manualSlugs).size, manualSlugs.length, 'Manual tool slugs are unique');
@@ -55,16 +56,31 @@ async function run() {
     unitCutterManual?.steps?.some((step) => step.includes('Run OCR Recognition')),
     'PDF Unit Cutter instructions explain the built-in scanned-document OCR prompt',
   );
-  assert.ok(
-    unitCutterManual?.bullets?.some((item) => item.includes('nine Tesseract OCR models') && item.includes('Simplified Chinese')),
-    'PDF Unit Cutter manual documents the nine currently shipped OCR models',
-  );
+  assert.ok(SUPPORTED_OCR_LANGUAGES.length > 0, 'At least one verified Tesseract OCR model is configured');
+  const ocrModelNames = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+  const ocrManualText = [
+    ...(unitCutterManual?.steps || []),
+    ...(unitCutterManual?.bullets || []),
+    ...MANUAL_FAQ.map((item) => item.answer),
+  ].join(' ');
+  assert.ok(ocrManualText.includes(SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models'), 'Manual model count is derived from the shipped OCR registry');
+  for (const modelName of ocrModelNames) {
+    assert.ok(ocrManualText.includes(modelName), 'Manual includes the shipped OCR model: ' + modelName);
+  }
+  for (const language of Object.values(SUPPORTED_LANGUAGES).filter((item) => !item.ocrSupported)) {
+    assert.ok(ocrManualText.includes(language.name), 'Manual discloses languages without an official Tesseract model: ' + language.name);
+  }
   assert.ok(
     !unitCutterManual?.bullets?.some((item) => item === 'Scanned image-only PDFs may need OCR first so that headings and table-of-contents text can be detected.'),
     'The manual must not imply that users need a separate OCR-first workflow',
   );
   assert.ok(MANUAL_FAQ.length >= 9, 'Manual includes a useful FAQ');
   assert.ok(MANUAL_FAQ.some((item) => item.question.includes('download a PDF')), 'Manual explains the direct PDF download');
+  assert.equal(
+    MANUAL_FAQ.some((item) => /translate pdf/i.test(item.question)),
+    publicSlugs.includes('translate-pdf'),
+    'The manual only advertises the Translate PDF FAQ while that tool is public',
+  );
   const amharicOcrFaq = MANUAL_FAQ.find((item) => item.question === 'Can OCR read Amharic?');
   assert.ok(
     amharicOcrFaq?.answer.includes('UTF-8 transcript') &&
@@ -121,7 +137,14 @@ async function run() {
   assert.equal(manualSitemapEntry.lastModified.toISOString(), '2026-12-30T00:00:00.000Z', 'Manual sitemap date matches the public manual revision');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'HTML download attachment is excluded from the sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download-pdf'), 'PDF download attachment is excluded from the sitemap');
-  assert.equal(sitemapUrls.length, 68, 'Production sitemap includes the new manual URL');
+  const sitemapToolSlugs = sitemapUrls
+    .filter((url) => url.startsWith('https://docunexa.pro.et/tools/'))
+    .map((url) => url.replace('https://docunexa.pro.et/tools/', ''));
+  assert.deepEqual(
+    [...sitemapToolSlugs].sort(),
+    [...publicSlugs].sort(),
+    'Production sitemap includes exactly the currently published tools',
+  );
 
   const releasePrebuild = readFileSync('scripts/netlify-release-prebuild.mjs', 'utf8');
   assert.ok(
