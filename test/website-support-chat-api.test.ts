@@ -86,6 +86,20 @@ async function runTests() {
     );
   });
 
+  await test('daily AI support quota is charged only after token/spend reservation and cancels a blocked reservation', () => {
+    const route = readFileSync(
+      resolve(process.cwd(), 'src/app/api/ai/support-chat/route.ts'),
+      'utf8',
+    );
+    const reservationIndex = route.indexOf('reservationId = reservation.reservationId;');
+    const dailyLimitIndex = route.indexOf("rateLimitAction: 'ai-support-chat-daily'");
+    const providerCallIndex = route.indexOf('const chatResponse = await provider.executeChat({');
+    assert.ok(reservationIndex >= 0 && reservationIndex < dailyLimitIndex, 'The token/spend reservation must succeed before the daily request count is consumed');
+    assert.ok(dailyLimitIndex < providerCallIndex, 'The daily cap must be checked immediately before the external provider request');
+    const dailyCheckBlock = route.slice(dailyLimitIndex, providerCallIndex);
+    assert.ok(dailyCheckBlock.includes('await ledger.cancel(reservationId)'), 'A request rejected by the daily cap must cancel its unused token/spend reservation');
+  });
+
   await test('Website support chat applies persistent per-minute and per-day quotas that fail closed', () => {
     assert.deepStrictEqual(SUPPORT_CHAT_RATE_LIMITS, {
       perMinute: 10,
