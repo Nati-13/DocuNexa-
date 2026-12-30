@@ -151,15 +151,13 @@ export interface OcrResult {
 export function isOcrSearchLayerVerified(
   verifiedTextCount: number,
   hasEthiopicCharacters: boolean,
-  recognizedEthiopicCharacterCount: number,
-  verifiedEthiopicCharacterCount: number,
+  recognizedEthiopicText: string,
+  verifiedEthiopicText: string,
 ): boolean {
   if (!Number.isFinite(verifiedTextCount) || verifiedTextCount <= 0) return false;
   if (!hasEthiopicCharacters) return true;
-  return Number.isFinite(recognizedEthiopicCharacterCount) &&
-    Number.isFinite(verifiedEthiopicCharacterCount) &&
-    recognizedEthiopicCharacterCount > 0 &&
-    verifiedEthiopicCharacterCount === recognizedEthiopicCharacterCount;
+  return recognizedEthiopicText.length > 0 &&
+    verifiedEthiopicText === recognizedEthiopicText;
 }
 
 export interface PreparedOcrInput {
@@ -809,6 +807,7 @@ export async function performPdfOcr(
   let ethiopicFontLoadAttempted = false;
   let totalCharsRecognized = 0;
   let recognizedEthiopicCharacterCount = 0;
+  let recognizedEthiopicText = '';
   let fullTranscript = '';
   let hasEthiopicCharacters = false;
   const pages: PageTextData[] = [];
@@ -868,8 +867,10 @@ export async function performPdfOcr(
         hasSubstantialText: pageText.trim().length > 20,
       });
 
-      const pageEthiopicCharacterCount = (pageText.match(/[\u1200-\u137F]/g) || []).length;
+      const pageEthiopicText = (pageText.match(/[\u1200-\u137F]/g) || []).join('');
+      const pageEthiopicCharacterCount = pageEthiopicText.length;
       recognizedEthiopicCharacterCount += pageEthiopicCharacterCount;
+      recognizedEthiopicText += pageEthiopicText;
       const hasPageEthiopic = pageEthiopicCharacterCount > 0;
       if (hasPageEthiopic) {
         hasEthiopicCharacters = true;
@@ -1021,6 +1022,7 @@ export async function performPdfOcr(
   let verifiedSearchable = false;
   let verifiedTextCount = 0;
   let verifiedEthiopicCharacterCount = 0;
+  let verifiedEthiopicText = '';
 
   const verifyTask = pdfjs.getDocument(getPdfJsDocumentParams(outputBytes));
   try {
@@ -1032,6 +1034,7 @@ export async function performPdfOcr(
         const verifiedPageText = text.items.map((i: any) => i.str || '').join('');
         verifiedTextCount += verifiedPageText.length;
         verifiedEthiopicCharacterCount += (verifiedPageText.match(/[\u1200-\u137F]/g) || []).length;
+        verifiedEthiopicText += (verifiedPageText.match(/[\u1200-\u137F]/g) || []).join('');
       } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
     }
     await verifyDoc.destroy();
@@ -1041,8 +1044,8 @@ export async function performPdfOcr(
     verifiedSearchable = isOcrSearchLayerVerified(
       verifiedTextCount,
       hasEthiopicCharacters,
-      recognizedEthiopicCharacterCount,
-      verifiedEthiopicCharacterCount,
+      recognizedEthiopicText,
+      verifiedEthiopicText,
     );
   } catch (err: any) {
     console.warn('OCR output verification warning:', err);
@@ -1066,7 +1069,7 @@ export async function performPdfOcr(
     success: true,
     hasReadableText: true,
     disclaimer: hasEthiopicCharacters && !verifiedSearchable
-      ? `The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF text layer did not preserve all recognized Ethiopic characters (${verifiedEthiopicCharacterCount} of ${recognizedEthiopicCharacterCount} could be independently extracted). Use the transcript download for complete Amharic text search and copying. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.`
+      ? `The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF text layer did not reproduce the complete recognized Ethiopic character sequence (${verifiedEthiopicCharacterCount} of ${recognizedEthiopicCharacterCount} characters could be extracted). Use the transcript download for complete Amharic text search and copying. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.`
       : verifiedSearchable
         ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
         : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.',
