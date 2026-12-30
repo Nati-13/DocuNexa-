@@ -118,7 +118,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting.',
     steps: [
       'Open PDF Unit Cutter and select the source textbook PDF. Confirm that the document opens and that its page count is detected.',
-      'Choose Analyze & Detect Units. The tool examines available bookmarks, table-of-contents text, and heading structure to suggest sections. If it finds very little selectable text, use the scanned-document prompt: choose a supported language and click Run OCR Recognition.',
+      'Choose Analyze & Detect Units. The tool checks bookmarks, table-of-contents text, and heading structure. If the initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting units; when the document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language before starting. If recognition or boundaries remain uncertain, select another supported language and use Run OCR Recognition to retry.',
       'Review the detected section list, confidence indicators, and page previews. Printed page numbers can differ from PDF page indexes when a document contains a cover or roman-numeral front matter.',
       'Check every start and end page. Use the available controls to rename, move, split, merge, or manually add sections when the suggested boundaries are not correct.',
       'Resolve validation warnings such as overlapping sections, gaps, or duplicate output names. Do not continue until the section list matches the intended chapter boundaries.',
@@ -128,6 +128,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     ],
     bullets: [
       OCR_MODEL_SUMMARY,
+      'For scanned/image-only PDFs, the first Analyze & Detect Units action automatically routes the document through browser OCR when the initial text scan detects very little selectable text. Use Run OCR Recognition to retry with a different supported language when the result remains unverified.',
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
