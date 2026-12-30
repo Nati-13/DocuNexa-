@@ -96,6 +96,12 @@ async function run() {
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download-pdf'), 'PDF download attachment is excluded from the sitemap');
   assert.equal(sitemapUrls.length, 68, 'Production sitemap includes the new manual URL');
 
+  const releasePrebuild = readFileSync('scripts/netlify-release-prebuild.mjs', 'utf8');
+  assert.ok(
+    releasePrebuild.includes("exactVercelManualDocsPreview") &&
+    releasePrebuild.includes("docs/manual-pdf-export-and-operations-refresh-20261230"),
+    'This exact documentation Preview runs the sanitized offline regression and dependency audits',
+  );
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
   const manualClient = readFileSync('src/app/manual/ManualClient.tsx', 'utf8');
   const footer = readFileSync('src/components/layout/Footer.tsx', 'utf8');
