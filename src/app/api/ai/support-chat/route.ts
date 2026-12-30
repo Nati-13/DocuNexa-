@@ -3,6 +3,7 @@ import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/secu
 import { isWebsiteAiSupportEnabled } from '@/lib/security/killSwitches';
 import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
 import { AiUsageLedger } from '@/lib/ai/usageLedger';
+import { SUPPORT_CHAT_RATE_LIMITS } from '@/lib/support/aiChatRateLimits';
 import { SecondaryProviderAdapter } from '@/lib/ai/providers/secondaryAdapter';
 import { AiGatewayError, AiUsageSettlementError } from '@/lib/ai/types';
 import {
@@ -103,10 +104,23 @@ export async function POST(req: NextRequest) {
     allowedMethods: ['POST'],
     maxBodyBytes: 16 * 1024,
     rateLimitAction: 'ai-support-chat',
-    maxRequests: 10,
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perMinute,
     windowSeconds: 60,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
   });
   if (errorResponse) return errorResponse;
+
+  // A separate persistent daily allowance also protects anonymous visitors.
+  // The API guard hashes the trusted client IP; no raw IP is stored in the key.
+  const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
+    allowedMethods: ['POST'],
+    maxBodyBytes: 16 * 1024,
+    rateLimitAction: 'ai-support-chat-daily',
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+    windowSeconds: 24 * 60 * 60,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
+  });
+  if (dailyRateLimitError) return dailyRateLimitError;
 
   // Dedicated support flag. The global AI gateway/document AI remains separate.
   if (!isWebsiteAiSupportEnabled()) {
