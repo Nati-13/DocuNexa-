@@ -182,8 +182,8 @@ async function runSeoInventoryAudit() {
     ocrSeo.outputFormat.includes('.pdf') &&
     ocrSeo.outputFormat.includes('.txt') &&
     ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
-    ocrSeo.capabilities.some((capability) => capability.includes('every recognized Ethiopic character can be extracted again')) &&
-    ocrSeo.limitations.some((limit) => limit.includes('complete recognized-character verification')) &&
+    ocrSeo.capabilities.some((capability) => capability.includes('the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR')) &&
+    ocrSeo.limitations.some((limit) => limit.includes('exact recognized Ethiopic sequence verification')) &&
     !ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi characters only'));
   assert(
     'OCR Search Content Matches Implemented Inputs and Outputs',
