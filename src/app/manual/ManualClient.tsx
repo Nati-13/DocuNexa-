@@ -63,6 +63,9 @@ export function ManualClient({ chapters, faq, tools, revision }: ManualClientPro
             <span className="rounded-full border border-border px-3 py-1">{categories.length} categories</span>
           </div>
           <div className="manual-screen-only mt-6 flex flex-wrap gap-3">
+            <a href="/manual/download-pdf" className="inline-flex items-center rounded-md border border-border px-4 py-2.5 text-sm font-semibold text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              Download PDF
+            </a>
             <a href="/manual/download" className="inline-flex items-center rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
               Download offline HTML
             </a>

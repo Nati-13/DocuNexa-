@@ -32,7 +32,7 @@ const sectionIds = new Set(OWNER_OPERATIONS_SECTIONS.map((section) => section.id
 for (const id of [
   'first-response', 'severity', 'http-errors', 'tool-failures', 'page-failures',
   'auth-signup', 'plans-payments', 'database', 'cron', 'ai-providers',
-  'security', 'deployment', 'seo', 'verification',
+  'security', 'deployment', 'seo', 'release-gates', 'verification',
 ]) {
   assert.ok(sectionIds.has(id), 'Owner manual includes section ' + id);
 }
@@ -54,6 +54,9 @@ assert.ok(gateSource.includes('requireOwner()'), 'Owner gate verifies owner memb
 assert.ok(navSource.includes("href: '/admin/owner-manual'") && navSource.includes("label: 'Owner Manual'") && navSource.includes('ownerOnly: true'), 'Navigation entry is Owner-only');
 assert.ok(!publicFooter.includes('/admin/owner-manual'), 'Public footer does not link to private owner manual');
 assert.ok(!sitemapSource.includes('/admin/owner-manual'), 'Private owner manual is not added to public sitemap');
-assert.ok(OWNER_MANUAL_REVISION === '2026-12-21', 'Owner manual has a revision date');
+assert.ok(OWNER_MANUAL_REVISION === '2026-12-30', 'Owner manual has the current release-gate revision date');
+const releaseGateSection = OWNER_OPERATIONS_SECTIONS.find((section) => section.id === 'release-gates');
+assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production backup/restore readiness')), 'Release gates disclose unverified Production backup readiness');
+assert.ok(releaseGateSection?.actions.some((item) => item.includes('explicit Owner authorization')), 'Release gates require explicit Owner authorization for Production migrations');
 
 console.log('Owner operations manual integrity: 43 published tools, seven categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');

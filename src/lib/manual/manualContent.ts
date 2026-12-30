@@ -42,7 +42,7 @@ export interface ManualToolEntry {
   canonicalUrl: string;
 }
 
-export const MANUAL_REVISION = '2026-12-21';
+export const MANUAL_REVISION = '2026-12-30';
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
@@ -280,7 +280,8 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     title: '12. Revision history',
     intro: 'This is the first consolidated customer manual edition. Future revisions should reflect verified changes to the public tool registry, access policy, plan definitions, and customer-facing workflows.',
     bullets: [
-      '2026-12-21 — Initial release-candidate edition: added the complete 43-tool public catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
+      '2026-12-21 — Initial release-candidate edition: added the complete public tool catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
+      '2026-12-30 — Added a direct PDF download generated from the same current public manual source, including the live tool catalogue, access notices, limitations, and per-tool daily allowances.',
       'The online manual and offline HTML download are generated from the same source records so their public tool lists and quota notes do not drift independently.',
       'The individual tool pages, Pricing page, Privacy Policy, and current checkout screen take precedence whenever a displayed product rule changes after this revision.',
     ],
@@ -293,6 +294,10 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
 ];
 
 export const MANUAL_FAQ: ManualFaq[] = [
+  {
+    question: 'Can I download a PDF copy of the user manual?',
+    answer: 'Yes. Use Download PDF on the public manual page. The PDF is generated from the current public manual and tool catalogue. It does not include the private Owner Operations Manual.',
+  },
   {
     question: 'Are all DocuNexa document tasks fully offline?',
     answer: 'No. Many supported document transformations run locally in the browser, but authentication, entitlement checks, daily-use accounting, support, payments, analytics, consented advertising, and some required public assets use network services.',

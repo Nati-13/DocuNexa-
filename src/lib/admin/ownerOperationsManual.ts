@@ -24,7 +24,7 @@ export interface OwnerToolDiagnostic extends ManualToolEntry {
   categoryCaution: string;
 }
 
-export const OWNER_MANUAL_REVISION = '2026-12-21';
+export const OWNER_MANUAL_REVISION = '2026-12-30';
 
 export const OWNER_OPERATIONS_SECTIONS: OwnerOperationsSection[] = [
   {
@@ -320,8 +320,39 @@ export const OWNER_OPERATIONS_SECTIONS: OwnerOperationsSection[] = [
     links: [{ label: 'GitHub SEO tests', href: 'https://github.com/Nati-13/DocuNexa-/actions' }],
   },
   {
+    id: 'release-gates',
+    title: '14. Current Production safeguards and release gates (2026-12-30)',
+    summary: 'This dated snapshot records known blockers. Recheck live configuration, migration ledgers, Preview state and Owner approvals before acting; it is not a live deployment-status feed.',
+    checks: [
+      'Draft security/reconciliation PRs #42, #44, #45 and #46 have Staging-first consent or ACL changes. Their exact-head tests and Staging validation do not authorize a Production migration.',
+      'Consent: Staging has the hardened atomic replace and withdrawal RPCs. Production still has the earlier replacement function and lacks the withdrawal RPC. Reconcile the migration ledger and independently review the exact migration before any Production rollout.',
+      'Database least privilege: Staging removed direct client mutation/truncate grants from admin_audit_logs, payment_receipts and the reviewed legacy public tables. The direct tool_access_settings public read path is also removed in Staging. Production remains on its earlier ACL state until each reviewed forward migration is authorized.',
+      'Production receipt issuing is not provisioned: signing key-ring and PKCS#12 PDF certificate variables, the eligible payment-method allowlist, and verified issuer legal metadata were absent in the 2026-12-30 environment-presence audit. Issuance fails closed when signing material is missing or the allowlist is empty.',
+      'The payment-receipts Storage bucket is private and PDF-only with a 5 MiB limit. Production receipt, receipt-event, email-outbox and issuance-job tables were empty at the audit; a successful receipt issuance and email delivery has not been verified.',
+      'The receipt cron is configured at 03:00 UTC and requires CRON_SECRET. The inspected Vercel Hobby log window retained about one hour; no invocation appeared in the checked recent window. Do not claim daily cron success without a retained invocation and persisted result.',
+      'Production AI and visitor Support Assistant are hard-disabled. Keep NVIDIA API Catalog trial restricted to fixed-prompt Owner-only synthetic evaluation; never send customer documents or visitor messages to it.',
+      'Phase 7 IP access is not approved for enforcement. Keep mode off until Owner recovery, trusted ingress, concurrency/load, accessibility and lower-powered-device drills are completed.',
+      'Supabase Production and Staging security advisors reported Leaked Password Protection Disabled. This requires an authorized Auth configuration change through Supabase Dashboard settings; do not attempt to change Auth configuration using database SQL.',
+      'Production backup/restore readiness was not verifiable using the connected project operations during this review. Treat backup state as unknown until the Owner verifies a restorable backup and documented rollback procedure.',
+    ],
+    actions: [
+      'Before any Production schema migration, obtain independent reviewer approval, capture and verify a current Production backup/restore point, test the rollback/forward-recovery plan, confirm the exact migration version and affected rows, then obtain explicit Owner authorization.',
+      'Do not merge a Draft PR, promote a Preview, change Production aliases or environment variables, enable AI/receipt email/IP enforcement, or run a Production migration based only on green CI or a READY Preview.',
+      'For receipts, the Owner must provision legitimate Ed25519 record signing and a non-self-signed PKCS#12 PDF certificate, public verification keys, a reviewed payment-method allowlist and verified legal issuer details before enabling issuance. Do not invent legal identity data or generate credentials without approved custody and backup procedures.',
+      'After authorization, verify a controlled end-to-end issuance, private storage write/read, customer owner-scoped download, email-outbox result and cron invocation. Do not use a real customer payment as a test fixture.',
+      'Record the code SHA, migration ledger version, deployment ID, backup/restore evidence, independent reviewer, Owner approval, validation output and remaining risk in the release checklist.',
+    ],
+    links: [
+      { label: 'Release checklist', href: 'https://github.com/Nati-13/DocuNexa-/issues/16' },
+      { label: 'Consent hardening PR #42', href: 'https://github.com/Nati-13/DocuNexa-/pull/42' },
+      { label: 'Audit-log hardening PR #44', href: 'https://github.com/Nati-13/DocuNexa-/pull/44' },
+      { label: 'Receipt ACL hardening PR #45', href: 'https://github.com/Nati-13/DocuNexa-/pull/45' },
+      { label: 'Public-table ACL hardening PR #46', href: 'https://github.com/Nati-13/DocuNexa-/pull/46' },
+    ],
+  },
+  {
     id: 'verification',
-    title: '14. Verification, evidence, and closure criteria',
+    title: '15. Verification, evidence, and closure criteria',
     summary: 'An incident is resolved only when the original defect has been retested, the data state is checked, and monitoring is healthy enough to support the claim.',
     checks: [
       'Re-run the smallest focused regression first. Then run the relevant suite and the full offline test harness when the change affects shared behavior.',

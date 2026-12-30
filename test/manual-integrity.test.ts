@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { PDFDocument } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '../src/config/tools';
 import { SEO_TOOL_RECORDS } from '../src/config/seoInventory';
-import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
+import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, MANUAL_REVISION, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
+import { GET as downloadManualPdf } from '../src/app/manual/download-pdf/route';
 import { getToolQuotaPolicyCoverage } from '../src/lib/tools/toolUsagePolicy';
 import sitemap from '../src/app/sitemap';
 import { GET as downloadManual } from '../src/app/manual/download/route';
@@ -14,6 +16,7 @@ async function run() {
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
 
+  assert.equal(MANUAL_REVISION, '2026-12-30', 'Public manual revision matches the refreshed release-gate edition');
   assert.equal(publicTools.length, 43, 'The current published directory contains 43 public tools');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
   assert.equal(manualTools.length, publicTools.length, 'The manual contains every public tool exactly once');
@@ -47,7 +50,8 @@ async function run() {
     assert.ok(chapterIds.includes(id), 'Manual contains required chapter: ' + id);
   }
   assert.ok((MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter')?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
-  assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
+  assert.ok(MANUAL_FAQ.length >= 9, 'Manual includes a useful FAQ');
+  assert.ok(MANUAL_FAQ.some((item) => item.question.includes('download a PDF')), 'Manual explains the direct PDF download');
   assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
@@ -88,7 +92,8 @@ async function run() {
 
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
-  assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
+  assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'HTML download attachment is excluded from the sitemap');
+  assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download-pdf'), 'PDF download attachment is excluded from the sitemap');
   assert.equal(sitemapUrls.length, 68, 'Production sitemap includes the new manual URL');
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
@@ -97,6 +102,8 @@ async function run() {
   const shortAiIndex = readFileSync('src/app/llms.txt/route.ts', 'utf8');
   const fullAiIndex = readFileSync('src/app/llms-full.txt/route.ts', 'utf8');
   const downloadSource = readFileSync('src/app/manual/download/route.ts', 'utf8');
+  const pdfDownloadSource = readFileSync('src/app/manual/download-pdf/route.ts', 'utf8');
+  const pdfRendererSource = readFileSync('src/lib/manual/manualPdf.ts', 'utf8');
 
   assert.ok(manualPage.includes('canonical: CANONICAL_URL'), 'Online manual has a canonical URL');
   assert.ok(manualPage.includes("'@type': 'TechArticle'") && manualPage.includes("'@type': 'HowTo'") && manualPage.includes("'@type': 'FAQPage'"), 'Online manual provides article, HowTo, and FAQ structured data');
@@ -105,6 +112,9 @@ async function run() {
   assert.ok(footer.includes('href="/manual"'), 'Footer provides a discoverable manual link');
   assert.ok(shortAiIndex.includes('https://docunexa.pro.et/manual') && fullAiIndex.includes('https://docunexa.pro.et/manual'), 'Both AI-readable indexes point to the manual');
   assert.ok(downloadSource.includes('Content-Disposition') && downloadSource.includes('renderStandaloneManualHtml'), 'Download endpoint streams the generated standalone HTML');
+  assert.ok(manualClient.includes('href=\"/manual/download-pdf\"') && manualClient.includes('Download PDF'), 'Online manual exposes a direct PDF download link');
+  assert.ok(pdfDownloadSource.includes('application/pdf') && pdfDownloadSource.includes('renderManualPdf'), 'PDF endpoint serves a generated PDF attachment');
+  assert.ok(!pdfRendererSource.includes('ownerOperationsManual') && !pdfRendererSource.includes('/admin/owner-manual'), 'Public PDF renderer does not import or expose the private Owner runbook');
 
   const download = downloadManual();
   assert.equal(download.status, 200, 'Offline manual download responds successfully');
@@ -112,6 +122,16 @@ async function run() {
   assert.match(download.headers.get('content-disposition') || '', /DocuNexa-User-Manual\.html/, 'Offline manual uses a descriptive filename');
   const downloadedHtml = await download.text();
   assert.ok(downloadedHtml.includes('DocuNexa User Manual'), 'Download endpoint returns the generated manual content');
+
+  const pdfDownload = await downloadManualPdf();
+  assert.equal(pdfDownload.status, 200, 'Public PDF manual endpoint responds successfully');
+  assert.match(pdfDownload.headers.get('content-type') || '', /application\\/pdf/, 'PDF manual endpoint uses the PDF media type');
+  assert.match(pdfDownload.headers.get('content-disposition') || '', /DocuNexa-User-Manual-2026-12-30\\.pdf/, 'PDF manual has a dated download filename');
+  const pdfBytes = new Uint8Array(await pdfDownload.arrayBuffer());
+  assert.equal(new TextDecoder().decode(pdfBytes.slice(0, 5)), '%PDF-', 'Downloaded manual starts with a valid PDF signature');
+  const parsedPdf = await PDFDocument.load(pdfBytes);
+  assert.ok(parsedPdf.getPageCount() >= 10, 'Generated manual PDF includes chapters and the complete public tool catalogue');
+  assert.equal(parsedPdf.getTitle(), 'DocuNexa User Manual', 'Generated PDF metadata has the expected public title');
 
   console.log('Manual integrity: ' + manualTools.length + ' tools across ' + TOOL_CATEGORIES.length + ' categories, access/quota/SEO coverage, standalone HTML, download route, sitemap, navigation, and structured data passed.');
 }
