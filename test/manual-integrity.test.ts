@@ -53,8 +53,17 @@ async function run() {
   assert.ok((MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter')?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
   const unitCutterManual = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter');
   assert.ok(
-    unitCutterManual?.steps?.some((step) => step.includes('Run OCR Recognition')),
-    'PDF Unit Cutter instructions explain the built-in scanned-document OCR prompt',
+    unitCutterManual?.steps?.some((step) =>
+      step.includes('automatically starts browser OCR') &&
+      step.includes('Run OCR & Detect Units') &&
+      step.includes('Run OCR Recognition'),
+    ),
+    'PDF Unit Cutter instructions explain automatic OCR handoff and the explicit retry action',
+  );
+  assert.ok(
+    ![...(unitCutterManual?.steps || []), ...(unitCutterManual?.bullets || [])]
+      .some((item) => /OCR is not automatic|scanned-document prompt/i.test(item)),
+    'The manual must not describe the superseded prompt-only OCR workflow',
   );
   assert.ok(SUPPORTED_OCR_LANGUAGES.length > 0, 'At least one verified Tesseract OCR model is configured');
   const ocrModelNames = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
