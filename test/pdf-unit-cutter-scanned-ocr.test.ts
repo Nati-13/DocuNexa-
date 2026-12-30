@@ -18,34 +18,34 @@ type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
 console.log('--- DOCUNEXA PDF UNIT CUTTER SCANNED OCR TESTS ---');
 
 assert.equal(
-  isOcrSearchLayerVerified(120, false, 0, 0),
+  isOcrSearchLayerVerified(120, false, '', ''),
   true,
   'A non-Ethiopic OCR PDF passes when its saved text layer can be independently extracted',
 );
 assert.equal(
-  isOcrSearchLayerVerified(0, false, 0, 0),
+  isOcrSearchLayerVerified(0, false, '', ''),
   false,
   'An empty PDF text layer must never be marked searchable',
 );
 assert.equal(
-  isOcrSearchLayerVerified(120, true, 12, 3),
+  isOcrSearchLayerVerified(120, true, 'አማርኛ ትግርኛ', 'አማር'),
   false,
   'A partial Ethiopic text-layer match must fail verification and retain transcript fallback',
 );
 assert.equal(
-  isOcrSearchLayerVerified(120, true, 12, 12),
+  isOcrSearchLayerVerified(120, true, 'አማርኛ ትግርኛ', 'አማርኛ ትግርኛ'),
   true,
-  'Every recognized Ethiopic character must be independently extracted before full searchability is claimed',
+  'The complete recognized Ethiopic character sequence must be independently extracted before full searchability is claimed',
 );
 assert.equal(
-  isOcrSearchLayerVerified(120, true, 12, 13),
+  isOcrSearchLayerVerified(120, true, 'አማርኛ ትግርኛ', 'አማርኛ ትግርፋ'),
   false,
-  'Unexpected extra Ethiopic extraction must be treated conservatively as an unverified text layer',
+  'A same-length but different Ethiopic sequence must remain unverified',
 );
 assert.equal(
-  isOcrSearchLayerVerified(120, true, 0, 0),
+  isOcrSearchLayerVerified(120, true, '', ''),
   false,
-  'A document flagged as Ethiopic must have a nonzero recognized-character baseline to pass verification',
+  'A document flagged as Ethiopic must have a nonempty recognized-character baseline to pass verification',
 );
 
 assert.equal(formatElapsedDuration(0), '0.0s', 'Very short upload/OCR operations must show tenths of a second');
@@ -164,9 +164,9 @@ assert.ok(
   searchableOcrSource.includes("@pdf-lib/fontkit") &&
     searchableOcrSource.includes("NotoSansEthiopic-Regular.ttf.b64") &&
     searchableOcrSource.includes("searchablePdfDoc.embedFont(fontBytes)") &&
-    searchableOcrSource.includes("verifiedEthiopicCharacterCount === recognizedEthiopicCharacterCount") &&
+    searchableOcrSource.includes("verifiedEthiopicText === recognizedEthiopicText") &&
     searchableOcrSource.includes("isOcrSearchLayerVerified("),
-  'Searchable OCR must embed the bundled Ethiopic font and verify that every recognized Ethiopic character can be extracted from the generated PDF',
+  'Searchable OCR must embed the bundled Ethiopic font and verify the exact recognized Ethiopic text sequence in the generated PDF',
 );
 assert.ok(
   searchableOcrSource.includes("catch (fontError)") &&
