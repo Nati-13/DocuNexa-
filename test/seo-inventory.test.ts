@@ -391,6 +391,20 @@ async function runSeoInventoryAudit() {
       faqSitemapItem.lastModified.toISOString().startsWith('2026-12-28'),
     'The FAQ sitemap date matches its latest verified content update on 2026-12-28'
   );
+  const sitemapDate = (url: string) => sitemapItems.find((item) => item.url === url)?.lastModified;
+  for (const [url, label] of [
+    [`${CANONICAL_BASE}/tools`, 'tool catalogue'],
+    [`${CANONICAL_BASE}/manual`, 'public manual'],
+    [`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`, 'textbook guide'],
+    [`${CANONICAL_BASE}/tools/pdf-unit-cutter`, 'PDF Unit Cutter'],
+  ] as const) {
+    assert(
+      label + ' sitemap date matches the December 30, 2026 source revision',
+      sitemapDate(url) instanceof Date && sitemapDate(url)?.toISOString() === '2026-12-30T00:00:00.000Z',
+      label + ' sitemap lastModified must reflect its verified December 30 revision',
+    );
+  }
+
   assert(
     'Sitemap Excludes Manual Download Route',
     !sitemapUrlSet.has(`${CANONICAL_BASE}/manual/download`),
