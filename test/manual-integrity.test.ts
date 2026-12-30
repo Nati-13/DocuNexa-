@@ -65,6 +65,13 @@ async function run() {
   );
   assert.ok(MANUAL_FAQ.length >= 9, 'Manual includes a useful FAQ');
   assert.ok(MANUAL_FAQ.some((item) => item.question.includes('download a PDF')), 'Manual explains the direct PDF download');
+  const amharicOcrFaq = MANUAL_FAQ.find((item) => item.question === 'Can OCR read Amharic?');
+  assert.ok(
+    amharicOcrFaq?.answer.includes('UTF-8 transcript') &&
+      amharicOcrFaq.answer.includes('searchable text layer only for standard Latin/WinAnsi characters') &&
+      !amharicOcrFaq.answer.includes('bundled fonts'),
+    'The Amharic FAQ must distinguish transcript support from the current searchable PDF font limitation',
+  );
   assert.ok(
     MANUAL_FAQ.some((item) => item.question.includes('Which languages support OCR') && item.answer.includes('Afaan Oromo has no official Tesseract model')),
     'Manual discloses the nine available Unit Cutter OCR models and Afaan Oromo model limitation',
