@@ -27,7 +27,8 @@ const OCR_UNSUPPORTED_LANGUAGE_NAMES = Object.values(SUPPORTED_LANGUAGES)
   .filter((language) => !language.ocrSupported)
   .map((language) => language.name);
 const OCR_MODEL_CAPABILITY =
-  SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models are available on demand' +
+  SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models are available on demand: ' +
+  OCR_MODEL_NAMES.join(', ') +
   (OCR_UNSUPPORTED_LANGUAGE_NAMES.length
     ? '; ' + OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract OCR model'
     : '');
