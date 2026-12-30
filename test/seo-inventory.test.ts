@@ -92,7 +92,7 @@ async function runSeoInventoryAudit() {
       ocrFaq.answer.includes('UTF-8 transcript') &&
       ocrFaq.answer.includes('provides a UTF-8 transcript when recognition completes') &&
       ocrFaq.answer.includes('Noto Sans Ethiopic font') &&
-      ocrFaq.answer.includes('independently verifies') &&
+      ocrFaq.answer.includes('independently verifies that every recognized Ethiopic character can be extracted again') &&
       ocrFaq.answer.includes('If the Ethiopic text layer cannot be verified')
     ),
     'The FAQ must explain the optional Ethiopic text layer and preserve the transcript as the reliable fallback'
@@ -220,7 +220,7 @@ async function runSeoInventoryAudit() {
   assert(
     'Scanned OCR Guide Explains Ethiopic Font Verification',
     scannedOcrGuide.includes('Noto Sans Ethiopic font') &&
-      scannedOcrGuide.includes('independently verifies') &&
+      scannedOcrGuide.includes('every recognized Ethiopic character can be extracted again') &&
       scannedOcrGuide.includes('complete transcript') &&
       !scannedOcrGuide.includes('currently limited to Latin/WinAnsi characters'),
     'The public OCR guide explains conditional font embedding, independent verification, and the UTF-8 transcript fallback',
