@@ -4,7 +4,7 @@ import { PDFDocument } from 'pdf-lib';
 import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
 import { resolve } from 'node:path';
 import { detectDocumentUnits, findTocPageNumbers, isGenuineHeading } from '../src/lib/detector';
-import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, type UnitCutterTocOcrCandidate, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
+import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, type UnitCutterTocOcrCandidate, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages, isOcrSearchLayerVerified } from '../src/lib/tools/ocrPdf';
 import { PSM } from 'tesseract.js';
 import { formatElapsedDuration } from '../src/lib/tools/elapsedTimer';
 import {
@@ -16,6 +16,37 @@ import {
 type PageTextData = Parameters<typeof detectDocumentUnits>[0][number];
 
 console.log('--- DOCUNEXA PDF UNIT CUTTER SCANNED OCR TESTS ---');
+
+assert.equal(
+  isOcrSearchLayerVerified(120, false, 0, 0),
+  true,
+  'A non-Ethiopic OCR PDF passes when its saved text layer can be independently extracted',
+);
+assert.equal(
+  isOcrSearchLayerVerified(0, false, 0, 0),
+  false,
+  'An empty PDF text layer must never be marked searchable',
+);
+assert.equal(
+  isOcrSearchLayerVerified(120, true, 12, 3),
+  false,
+  'A partial Ethiopic text-layer match must fail verification and retain transcript fallback',
+);
+assert.equal(
+  isOcrSearchLayerVerified(120, true, 12, 12),
+  true,
+  'Every recognized Ethiopic character must be independently extracted before full searchability is claimed',
+);
+assert.equal(
+  isOcrSearchLayerVerified(120, true, 12, 13),
+  false,
+  'Unexpected extra Ethiopic extraction must be treated conservatively as an unverified text layer',
+);
+assert.equal(
+  isOcrSearchLayerVerified(120, true, 0, 0),
+  false,
+  'A document flagged as Ethiopic must have a nonzero recognized-character baseline to pass verification',
+);
 
 assert.equal(formatElapsedDuration(0), '0.0s', 'Very short upload/OCR operations must show tenths of a second');
 assert.equal(formatElapsedDuration(1_250), '1.3s', 'Short operation durations must round to a tenth of a second');
@@ -133,8 +164,9 @@ assert.ok(
   searchableOcrSource.includes("@pdf-lib/fontkit") &&
     searchableOcrSource.includes("NotoSansEthiopic-Regular.ttf.b64") &&
     searchableOcrSource.includes("searchablePdfDoc.embedFont(fontBytes)") &&
-    searchableOcrSource.includes("verifiedEthiopicCharacterCount > 0"),
-  'Searchable OCR must embed the bundled Ethiopic font and independently verify Ethiopic characters in the generated PDF',
+    searchableOcrSource.includes("verifiedEthiopicCharacterCount === recognizedEthiopicCharacterCount") &&
+    searchableOcrSource.includes("isOcrSearchLayerVerified("),
+  'Searchable OCR must embed the bundled Ethiopic font and verify that every recognized Ethiopic character can be extracted from the generated PDF',
 );
 assert.ok(
   searchableOcrSource.includes("catch (fontError)") &&
