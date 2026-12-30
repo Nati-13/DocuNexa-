@@ -2146,6 +2146,87 @@ export function buildPartsForLevel(
     }
   }
 
+  // Some textbooks (including Grade 11 English) list top-level units as
+  // unnumbered title/page rows, so extractTocEntries cannot supply the printed
+  // page numbers needed by the regular calibration above. Recover offset
+  // evidence only when a physical unit heading title can be matched to a TOC
+  // title row and followed by a standalone printed page number.
+  let appendixOffset = consensusOffset;
+  let appendixOffsetReliable = isOffsetReliable;
+  if (targetLevel === 1 && !appendixOffsetReliable && physicalMap.size >= 2) {
+    const normalizeTocTitle = (value: string) => value
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const recoveredOffsets: number[] = [];
+
+    for (const heading of physicalMap.values()) {
+      const headingTitle = heading.title
+        .replace(new RegExp('^' + heading.prefix + '\\\\s+' + heading.numberRaw + '\\\\b', 'i'), '')
+        .replace(/^[\\s:.-–—]+/, '');
+      const normalizedHeadingTitle = normalizeTocTitle(headingTitle);
+      if (normalizedHeadingTitle.length < 8) continue;
+
+      let matchedPrintedPage: number | null = null;
+      for (const tocPageNumber of tocPages) {
+        const tocPage = pages.find((page) => page.pageNumber === tocPageNumber);
+        if (!tocPage) continue;
+        for (let lineIndex = 0; lineIndex < tocPage.lines.length; lineIndex++) {
+          const normalizedLine = normalizeTocTitle(tocPage.lines[lineIndex]);
+          if (
+            normalizedLine !== normalizedHeadingTitle &&
+            !normalizedLine.startsWith(normalizedHeadingTitle + ' ') &&
+            !normalizedHeadingTitle.startsWith(normalizedLine + ' ')
+          ) continue;
+
+          for (let nextIndex = lineIndex + 1; nextIndex <= Math.min(tocPage.lines.length - 1, lineIndex + 2); nextIndex++) {
+            const pageLine = tocPage.lines[nextIndex].normalize('NFKC').trim();
+            if (!/^[0-9٠-٩۰-۹]{1,4}$/.test(pageLine)) continue;
+            const printedPage = parseMultilingualNumber(pageLine);
+            if (printedPage !== null && printedPage > 0) {
+              matchedPrintedPage = printedPage;
+              break;
+            }
+          }
+          if (matchedPrintedPage !== null) break;
+        }
+        if (matchedPrintedPage !== null) break;
+      }
+
+      if (matchedPrintedPage !== null) {
+        recoveredOffsets.push(heading.pageNumber - matchedPrintedPage);
+      }
+    }
+
+    if (recoveredOffsets.length >= 2) {
+      const freq = new Map<number, number>();
+      for (const off of recoveredOffsets) freq.set(off, (freq.get(off) || 0) + 1);
+      let maxCount = 0;
+      let candidateOffset: number | null = null;
+      let tieAtMax = false;
+      for (const [off, count] of freq.entries()) {
+        if (count > maxCount) {
+          maxCount = count;
+          candidateOffset = off;
+          tieAtMax = false;
+        } else if (count === maxCount) {
+          tieAtMax = true;
+        }
+      }
+      if (
+        !tieAtMax &&
+        candidateOffset !== null &&
+        maxCount >= 2 &&
+        maxCount >= Math.ceil(recoveredOffsets.length * 0.6)
+      ) {
+        appendixOffset = candidateOffset;
+        appendixOffsetReliable = true;
+      }
+    }
+  }
+
   // Candidate Units
   const candidateMap = new Map<
     string,
@@ -2407,7 +2488,7 @@ export function buildPartsForLevel(
   // calibrate the unit ranges. Require a reliable printed-to-physical offset;
   // never guess an appendix boundary from a title-like phrase in body text.
   let appendixRange: { start: number; end: number } | undefined;
-  if (targetLevel === 1 && isOffsetReliable && consensusOffset !== null && deduplicated.length > 0) {
+  if (targetLevel === 1 && appendixOffsetReliable && appendixOffset !== null && deduplicated.length > 0) {
     const appendixPrintedPages: number[] = [];
     for (const page of pages) {
       if (!tocPages.has(page.pageNumber)) continue;
@@ -2434,7 +2515,7 @@ export function buildPartsForLevel(
     }
 
     if (appendixPrintedPages.length > 0) {
-      const firstAppendixPhysicalPage = Math.min(...appendixPrintedPages) + consensusOffset;
+      const firstAppendixPhysicalPage = Math.min(...appendixPrintedPages) + appendixOffset;
       const lastUnitStart = deduplicated[deduplicated.length - 1].physicalPage;
       if (firstAppendixPhysicalPage > lastUnitStart && firstAppendixPhysicalPage <= totalPages) {
         appendixRange = { start: firstAppendixPhysicalPage, end: totalPages };
