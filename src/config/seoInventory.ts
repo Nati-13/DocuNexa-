@@ -63,7 +63,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     ],
     limitations: [
       'OCR is user-triggered after a scanned or low-text document is detected; select a supported language and click Run OCR Recognition',
-      'Tesseract language data is downloaded on demand; recognition quality depends on scan clarity, language, and browser resources. Afaan Oromo has no official model.',
+      'Tesseract language data is downloaded on demand; recognition quality depends on scan clarity, language, and browser resources.' + (OCR_UNSUPPORTED_LANGUAGE_NAMES.length ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NAMES.join(', ') + ' has no official Tesseract model.' : ''),
       'Processing extremely large multi-gigabyte files is bounded by client device RAM and browser memory',
       'Non-standard heading numbering schemes may require manual boundary adjustment',
     ],
