@@ -1328,6 +1328,8 @@ export interface UnitDetectionResult {
   level2Parts?: DetectedPart[];
   hasFrontMatter: boolean;
   frontMatterRange?: { start: number; end: number };
+  /** Appendix pages discovered from a reliably calibrated table of contents. */
+  appendixRange?: { start: number; end: number };
   isUncertain: boolean;
   uncertaintyReason?: string;
   assignedPagesCount: number;
@@ -2087,6 +2089,8 @@ export function buildPartsForLevel(
   parts: DetectedPart[];
   hasFrontMatter: boolean;
   frontMatterRange?: { start: number; end: number };
+  /** Appendix pages discovered from a reliably calibrated table of contents. */
+  appendixRange?: { start: number; end: number };
   isUncertain: boolean;
   uncertaintyReason?: string;
   assignedPagesCount: number;
@@ -2399,6 +2403,45 @@ export function buildPartsForLevel(
     ? { start: 1, end: firstUnitStart - 1 }
     : undefined;
 
+  // Detect terminal appendices from the same searchable TOC pages used to
+  // calibrate the unit ranges. Require a reliable printed-to-physical offset;
+  // never guess an appendix boundary from a title-like phrase in body text.
+  let appendixRange: { start: number; end: number } | undefined;
+  if (targetLevel === 1 && isOffsetReliable && consensusOffset !== null && deduplicated.length > 0) {
+    const appendixPrintedPages: number[] = [];
+    for (const page of pages) {
+      if (!tocPages.has(page.pageNumber)) continue;
+      for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex++) {
+        const line = page.lines[lineIndex].normalize('NFKC').trim();
+        if (!/^APPENDIX(?:ES)?\s+(?:[IVXLCDM]+|[0-9]+)\b/i.test(line)) continue;
+
+        // Prefer a trailing page number on the appendix row. Some PDF extractors
+        // separate the title and leader page number, so allow the next two lines
+        // only when one contains a standalone number.
+        let printedPage: number | null = null;
+        const trailingPage = line.match(/([0-9٠-٩۰-۹]{1,4})\s*$/);
+        if (trailingPage) printedPage = parseMultilingualNumber(trailingPage[1]);
+        if (printedPage === null) {
+          for (let nextIndex = lineIndex + 1; nextIndex <= Math.min(page.lines.length - 1, lineIndex + 2); nextIndex++) {
+            const nextLine = page.lines[nextIndex].normalize('NFKC').trim();
+            if (!/^[0-9٠-٩۰-۹]{1,4}$/.test(nextLine)) continue;
+            printedPage = parseMultilingualNumber(nextLine);
+            if (printedPage !== null) break;
+          }
+        }
+        if (printedPage !== null && printedPage > 0) appendixPrintedPages.push(printedPage);
+      }
+    }
+
+    if (appendixPrintedPages.length > 0) {
+      const firstAppendixPhysicalPage = Math.min(...appendixPrintedPages) + consensusOffset;
+      const lastUnitStart = deduplicated[deduplicated.length - 1].physicalPage;
+      if (firstAppendixPhysicalPage > lastUnitStart && firstAppendixPhysicalPage <= totalPages) {
+        appendixRange = { start: firstAppendixPhysicalPage, end: totalPages };
+      }
+    }
+  }
+
   for (let i = 0; i < deduplicated.length; i++) {
     const current = deduplicated[i];
     const startPage = current.physicalPage;
@@ -2406,6 +2449,8 @@ export function buildPartsForLevel(
     let endPage = totalPages;
     if (i < deduplicated.length - 1) {
       endPage = Math.max(startPage, deduplicated[i + 1].physicalPage - 1);
+    } else if (appendixRange) {
+      endPage = appendixRange.start - 1;
     }
 
     const safeTitle = current.title.replace(/[:\-–—\s]+/g, ' ').trim();
@@ -2470,6 +2515,7 @@ export function buildPartsForLevel(
     parts,
     hasFrontMatter,
     frontMatterRange,
+    appendixRange,
     isUncertain,
     uncertaintyReason,
     assignedPagesCount,

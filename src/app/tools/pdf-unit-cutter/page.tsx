@@ -109,6 +109,7 @@ export default function PdfUnitCutterPage() {
   // Front matter & analysis summary
   const [hasFrontMatter, setHasFrontMatter] = useState<boolean>(false);
   const [frontMatterRange, setFrontMatterRange] = useState<{ start: number; end: number } | undefined>();
+  const [appendixRange, setAppendixRange] = useState<{ start: number; end: number } | undefined>();
   const [detectionSummary, setDetectionSummary] = useState<{
     isUncertain?: boolean;
     uncertaintyReason?: string;
@@ -247,6 +248,7 @@ export default function PdfUnitCutterPage() {
       setOriginalParts([]);
       setHasFrontMatter(false);
       setFrontMatterRange(undefined);
+      setAppendixRange(undefined);
       setDetectionSummary({});
       setIsBoundariesConfirmed(false);
       setCompletionItems(null);
@@ -289,6 +291,7 @@ export default function PdfUnitCutterPage() {
     setIsConfirmationOpen(false);
     setHasFrontMatter(false);
     setFrontMatterRange(undefined);
+    setAppendixRange(undefined);
     setDetectionSummary({});
     setIsBoundariesConfirmed(false);
     setCompletionItems(null);
@@ -430,7 +433,8 @@ export default function PdfUnitCutterPage() {
       setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
-      setDetectionSummary({
+      setAppendixRange(initialLevel === 1 ? result.appendixRange : undefined);
+      setDetectionSummary({}
         isUncertain: result.isUncertain,
         uncertaintyReason: result.uncertaintyReason,
         overallConfidence: result.overallConfidence,
@@ -597,6 +601,39 @@ export default function PdfUnitCutterPage() {
     setParts(sanitized);
   };
 
+  const handleAppendices = (action: 'separate' | 'include' | 'exclude') => {
+    if (!appendixRange || !fileInfo) return;
+    setIsBoundariesConfirmed(false);
+
+    if (action === 'separate') {
+      const appendixPart: DetectedPart = {
+        id: `appendices-${Date.now()}`,
+        title: 'Appendices',
+        startPage: appendixRange.start,
+        endPage: appendixRange.end,
+        filename: sanitizeFilename(
+          `${fileInfo.name.replace(/\.pdf$/i, '')} - Appendices.pdf`
+        ),
+        confidence: 'High',
+        source: 'manual',
+      };
+      setParts((prev) => [...prev, appendixPart]);
+    } else if (action === 'include') {
+      setParts((prev) => {
+        if (prev.length === 0) return prev;
+        const lastIndex = prev.reduce(
+          (bestIndex, part, index, all) => part.endPage > all[bestIndex].endPage ? index : bestIndex,
+          0
+        );
+        return prev.map((part, index) => index === lastIndex ? { ...part, endPage: appendixRange.end } : part);
+      });
+    }
+
+    // Excluding the appendix deliberately leaves those physical pages outside
+    // the output ranges; the range warning remains visible to the user.
+    setAppendixRange(undefined);
+  };
+
   const handleFrontMatter = (action: 'separate' | 'include' | 'exclude') => {
     if (!frontMatterRange) return;
     setIsBoundariesConfirmed(false);
@@ -736,7 +773,8 @@ export default function PdfUnitCutterPage() {
       setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
-      setDetectionSummary({
+      setAppendixRange(initialLevel === 1 ? result.appendixRange : undefined);
+      setDetectionSummary({}
         isUncertain: result.isUncertain || noHeadingsFound,
         uncertaintyReason: result.uncertaintyReason ||
           (noHeadingsFound
@@ -1452,6 +1490,8 @@ export default function PdfUnitCutterPage() {
                   validation={validation}
                   hasFrontMatter={hasFrontMatter}
                   frontMatterRange={frontMatterRange}
+                  appendixRange={hierarchyLevel === 1 ? appendixRange : undefined}
+                  onHandleAppendices={handleAppendices}
                   selectedFolderText={selectedFolderText}
                   isFolderSupported={isFolderSupported}
                   onUpdatePart={handleUpdatePart}

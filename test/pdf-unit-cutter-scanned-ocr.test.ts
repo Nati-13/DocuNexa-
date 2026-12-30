@@ -283,6 +283,8 @@ const grade11TocSix = [
   '9A Listening Skills . . 226','9B Speaking Skills . . 229','9C Reading Skills . . 234','9D Vocabulary Skills . . 238','9E Grammar Skills . . 243','9F Writing Skills . . 249',
   'Artificial Intelligence','253',
   '10A Listening Skills . . 253','10B Speaking Skills . . 256','10C Reading Skills . . 258','10D Vocabulary Skills . . 260','10E Grammar Skills . . 263','10F Writing Skills . . 269',
+  'Appendix I: Regular and Irregular Verb Forms . . . 273',
+  'Appendix II: Phrasal Verbs . . . . . 279',
 ];
 grade11Pages[4] = { pageNumber: 5, rawText: grade11TocFive.join('\n'), lines: grade11TocFive, hasSubstantialText: true };
 grade11Pages[5] = { pageNumber: 6, rawText: grade11TocSix.join('\n'), lines: grade11TocSix, hasSubstantialText: true };
@@ -547,8 +549,13 @@ assert.deepEqual(
 );
 assert.deepEqual(
   grade11ActualResult.parts.map((part) => part.endPage),
-  [38, 69, 96, 121, 146, 170, 209, 230, 258, 290],
-  'Real Grade 11 OCR must end each unit immediately before the next unit or EOF'
+  [38, 69, 96, 121, 146, 170, 209, 230, 258, 278],
+  'Real Grade 11 OCR must stop Unit 10 before the separately listed appendices'
+);
+assert.deepEqual(
+  grade11ActualResult.appendixRange,
+  { start: 279, end: 290 },
+  'The two appendix TOC entries must map through the verified +6 offset to physical pages 279–290'
 );
 assert.equal(
   grade11ActualResult.isUncertain,
