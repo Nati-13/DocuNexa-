@@ -171,7 +171,7 @@ assert.ok(
   searchableOcrSource.includes("@pdf-lib/fontkit") &&
     searchableOcrSource.includes("NotoSansEthiopic-Regular.ttf.b64") &&
     searchableOcrSource.includes("searchablePdfDoc.embedFont(fontBytes)") &&
-    searchableOcrSource.includes("verifiedEthiopicText === recognizedEthiopicText") &&
+    ocrEngineSource.includes("verifiedEthiopicText === recognizedEthiopicText") &&
     searchableOcrSource.includes("isOcrSearchLayerVerified("),
   'Searchable OCR must embed the bundled Ethiopic font and verify the exact recognized Ethiopic text sequence in the generated PDF',
 );
