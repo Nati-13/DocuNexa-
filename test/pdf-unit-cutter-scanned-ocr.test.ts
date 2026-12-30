@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PDFDocument } from 'pdf-lib';
+import { getPdfJs, getPdfJsDocumentParams } from '../src/lib/pdfReader';
 import { resolve } from 'node:path';
 import { detectDocumentUnits, findTocPageNumbers, isGenuineHeading } from '../src/lib/detector';
 import { applyUnitCutterOcrParameters, createMonotonicOcrProgressReporter, getUnitCutterOcrRectangle, isUnitCutterOcrHeadingCandidate, createUnitCutterTocOcrPlan, confirmUnitCutterTocPhysicalHeading, type UnitCutterTocOcrCandidate, hasUnitCutterLearningOutcomesMarker, getUnitCutterOcrWorkerCount, awaitUnitCutterOcrPage, UNIT_CUTTER_OCR_PAGE_TIMEOUT_MS, UNIT_CUTTER_TOC_DISCOVERY_PAGE_COUNT, UNIT_CUTTER_TOC_DISCOVERY_SCALE, UNIT_CUTTER_TOC_CONFIRMATION_SCALE, UNIT_CUTTER_OCR_BODY_SCALE, UNIT_CUTTER_OCR_FULL_PAGE_COUNT, UNIT_CUTTER_OCR_UPPER_REGION_RATIO, awaitOcrWorkerStartup, OCR_WORKER_STARTUP_TIMEOUT_MS, recognizePdfPages } from '../src/lib/tools/ocrPdf';
@@ -146,6 +148,48 @@ assert.ok(
     !searchableOcrSource.includes("currently bundled fonts"),
   'The OCR disclaimer must report the actual verification result, not imply the Ethiopic font is absent',
 );
+
+const ethiopicFontData = readFileSync(
+  resolve(process.cwd(), 'public/fonts/NotoSansEthiopic-Regular.ttf.b64'),
+  'utf8',
+).trim();
+assert.ok(
+  ethiopicFontData.length > 200_000 && ethiopicFontData.startsWith('AAEAAA'),
+  'The bundled Noto Sans Ethiopic font must exist as a complete base64-encoded font asset',
+);
+
+{
+  const fontkit = (await import('@pdf-lib/fontkit')).default;
+  const document = await PDFDocument.create();
+  document.registerFontkit(fontkit as any);
+  const fontBytes = new Uint8Array(Buffer.from(ethiopicFontData, 'base64'));
+  const ethiopicFont = await document.embedFont(fontBytes);
+  const page = document.addPage([360, 140]);
+  const sample = 'አማርኛ ትግርኛ';
+  page.drawText(sample, { x: 16, y: 64, size: 16, font: ethiopicFont });
+  const bytes = await document.save();
+
+  const pdfjs = await getPdfJs();
+  const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(bytes));
+  let pdf: any = null;
+  try {
+    pdf = await loadingTask.promise;
+    const pdfPage = await pdf.getPage(1);
+    try {
+      const content = await pdfPage.getTextContent();
+      const extracted = content.items.map((item: any) => item.str || '').join('');
+      assert.ok(
+        extracted.includes(sample),
+        'PDF.js must independently extract the Ethiopic text after the Noto font has been embedded',
+      );
+    } finally {
+      if (typeof pdfPage.cleanup === 'function') pdfPage.cleanup();
+    }
+  } finally {
+    if (pdf) await pdf.destroy();
+    try { await loadingTask.destroy(); } catch { /* best-effort test cleanup */ }
+  }
+}
 const pageOnlyOcrStart = ocrEngineSource.indexOf('export async function recognizePdfPages(');
 const pageOnlyOcrSource = ocrEngineSource.slice(pageOnlyOcrStart);
 assert.ok(
