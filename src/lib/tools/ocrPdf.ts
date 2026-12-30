@@ -135,12 +135,31 @@ export interface OcrResult {
   recognizedCharCount: number;
   verifiedSearchable: boolean;
   hasEthiopicCharacters: boolean;
+  recognizedEthiopicCharacterCount: number;
   verifiedEthiopicCharacterCount: number;
   success: boolean;
   hasReadableText: boolean;
   disclaimer: string;
   recommendation?: string;
   pages: PageTextData[];
+}
+
+/** A searchable OCR PDF passes only when every recognized Ethiopic character
+ * can be extracted again from the saved PDF. A partial match must use the
+ * complete UTF-8 transcript fallback rather than being labeled searchable.
+ */
+export function isOcrSearchLayerVerified(
+  verifiedTextCount: number,
+  hasEthiopicCharacters: boolean,
+  recognizedEthiopicCharacterCount: number,
+  verifiedEthiopicCharacterCount: number,
+): boolean {
+  if (!Number.isFinite(verifiedTextCount) || verifiedTextCount <= 0) return false;
+  if (!hasEthiopicCharacters) return true;
+  return Number.isFinite(recognizedEthiopicCharacterCount) &&
+    Number.isFinite(verifiedEthiopicCharacterCount) &&
+    recognizedEthiopicCharacterCount > 0 &&
+    verifiedEthiopicCharacterCount === recognizedEthiopicCharacterCount;
 }
 
 export interface PreparedOcrInput {
@@ -789,6 +808,7 @@ export async function performPdfOcr(
   let ethiopicFont: Awaited<ReturnType<typeof searchablePdfDoc.embedFont>> | null = null;
   let ethiopicFontLoadAttempted = false;
   let totalCharsRecognized = 0;
+  let recognizedEthiopicCharacterCount = 0;
   let fullTranscript = '';
   let hasEthiopicCharacters = false;
   const pages: PageTextData[] = [];
@@ -848,7 +868,9 @@ export async function performPdfOcr(
         hasSubstantialText: pageText.trim().length > 20,
       });
 
-      const hasPageEthiopic = /[\u1200-\u137F]/.test(pageText);
+      const pageEthiopicCharacterCount = (pageText.match(/[\u1200-\u137F]/g) || []).length;
+      recognizedEthiopicCharacterCount += pageEthiopicCharacterCount;
+      const hasPageEthiopic = pageEthiopicCharacterCount > 0;
       if (hasPageEthiopic) {
         hasEthiopicCharacters = true;
         if (!ethiopicFont && !ethiopicFontLoadAttempted) {
@@ -980,6 +1002,7 @@ export async function performPdfOcr(
       recognizedCharCount: 0,
       verifiedSearchable: false,
       hasEthiopicCharacters: false,
+      recognizedEthiopicCharacterCount: 0,
       verifiedEthiopicCharacterCount: 0,
       success: false,
       hasReadableText: false,
@@ -1015,7 +1038,12 @@ export async function performPdfOcr(
     // A PDF is not advertised as Ethiopic-searchable unless the reopened
     // output contains recognized Ethiopic characters. The UTF-8 transcript
     // remains the complete text deliverable whenever that check does not pass.
-    verifiedSearchable = verifiedTextCount > 0 && (!hasEthiopicCharacters || verifiedEthiopicCharacterCount > 0);
+    verifiedSearchable = isOcrSearchLayerVerified(
+      verifiedTextCount,
+      hasEthiopicCharacters,
+      recognizedEthiopicCharacterCount,
+      verifiedEthiopicCharacterCount,
+    );
   } catch (err: any) {
     console.warn('OCR output verification warning:', err);
   } finally {
@@ -1033,11 +1061,12 @@ export async function performPdfOcr(
     recognizedCharCount: totalCharsRecognized,
     verifiedSearchable,
     hasEthiopicCharacters,
+    recognizedEthiopicCharacterCount,
     verifiedEthiopicCharacterCount,
     success: true,
     hasReadableText: true,
-    disclaimer: hasEthiopicCharacters && verifiedEthiopicCharacterCount === 0
-      ? 'The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF text layer did not pass Ethiopic-character verification; use the transcript download for complete Amharic text search and copying. The PDF may still contain a searchable layer for supported Latin/WinAnsi text. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
+    disclaimer: hasEthiopicCharacters && !verifiedSearchable
+      ? `The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF text layer did not preserve all recognized Ethiopic characters (${verifiedEthiopicCharacterCount} of ${recognizedEthiopicCharacterCount} could be independently extracted). Use the transcript download for complete Amharic text search and copying. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.`
       : verifiedSearchable
         ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
         : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.',
