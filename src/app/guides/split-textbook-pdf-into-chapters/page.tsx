@@ -105,7 +105,7 @@ const structuredData = [
       'A practical guide to choosing chapter detection, page-range splitting, or page cropping for PDF textbooks.',
     mainEntityOfPage: CANONICAL_URL,
     datePublished: '2026-12-20',
-    dateModified: '2026-12-29',
+    dateModified: '2026-12-30',
     inLanguage: 'en',
     author: {
       '@type': 'Organization',
