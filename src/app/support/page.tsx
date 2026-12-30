@@ -7,7 +7,7 @@ import { getActiveTelegramBotHandle } from '@/lib/telegram/constants';
 export function generateMetadata(): Metadata {
   const telegramBotHandle = getActiveTelegramBotHandle();
   return {
-    title: 'DocuNexa Support — Help Center, Telegram & Website Ticket',
+    title: 'DocuNexa Support & Help Center',
     description: `Need help with PDF Unit Cutter, coupons, or plan upgrades? Contact DocuNexa support via Telegram ${telegramBotHandle} or submit a support ticket.`,
     alternates: {
       canonical: 'https://docunexa.pro.et/support',
