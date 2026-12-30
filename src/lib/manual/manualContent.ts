@@ -46,15 +46,14 @@ export interface ManualToolEntry {
 export const MANUAL_REVISION = '2026-12-30';
 
 const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
-const OCR_UNSUPPORTED_LANGUAGES = Object.values(SUPPORTED_LANGUAGES)
+const OCR_UNSUPPORTED_LANGUAGE_NOTES = Object.values(SUPPORTED_LANGUAGES)
   .filter((language) => !language.ocrSupported)
-  .map((language) => language.name);
+  .map((language) => language.name + ' has no official Tesseract OCR model.')
+  .join(' ');
 const OCR_MODEL_SUMMARY =
   'PDF Unit Cutter offers ' + SUPPORTED_OCR_LANGUAGES.length +
   ' verified Tesseract OCR models: ' + OCR_MODEL_NAMES.join(', ') + '.' +
-  (OCR_UNSUPPORTED_LANGUAGES.length
-    ? ' ' + OCR_UNSUPPORTED_LANGUAGES.join(', ') + ' does not have an official Tesseract OCR model.'
-    : '') +
+  (OCR_UNSUPPORTED_LANGUAGE_NOTES ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NOTES : '') +
   ' OCR runs in your browser; first use may download the selected language data.';
 const isTranslatePdfPublic = ALL_TOOLS.some(
   (tool) => tool.slug === 'translate-pdf' && !tool.isHidden && tool.status !== 'hidden',
