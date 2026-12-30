@@ -60,6 +60,8 @@ assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production ba
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production authenticated users still have SELECT, INSERT, UPDATE, DELETE and TRUNCATE on payment_receipts')), 'Release gates disclose the verified Production receipt-table ACL risk');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('PR #50') && item.includes('100/day provider-call cap')), 'Release gates record the proposed website-support quotas without implying Production enablement');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('365 rows, 363 older than that threshold')), 'Release gates record current rate-limit table retention evidence');
+assert.ok(releaseGateSection?.checks.some((item) => item.includes('Grade 11 290-page') && item.includes('Owner-authenticated browser session')), 'Release gates disclose pending live Grade 11 end-to-end acceptance');
+assert.ok(releaseGateSection?.checks.some((item) => item.includes('no review had been submitted')), 'Release gates distinguish reviewer requests from independent approval');
 assert.ok(releaseGateSection?.actions.some((item) => item.includes('explicit Owner authorization')), 'Release gates require explicit Owner authorization for Production migrations');
 const unitCutterDiagnostics = tools.find((tool) => tool.slug === 'pdf-unit-cutter');
 const ocrDiagnostics = tools.find((tool) => tool.slug === 'ocr-pdf');
