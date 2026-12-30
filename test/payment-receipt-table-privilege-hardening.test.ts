@@ -23,6 +23,14 @@ assert.match(
   /GRANT SELECT ON TABLE public\.payment_receipts TO authenticated/i,
   'Authenticated customers retain the SELECT capability gated by the owner-only RLS policy',
 );
+assert.match(
+  readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/20261230190000_deny_service_role_receipt_truncate.sql'),
+    'utf8',
+  ),
+  /REVOKE TRUNCATE ON TABLE public\.payment_receipts FROM service_role/i,
+  'The backend service role must not be able to truncate the payment receipt ledger',
+);
 assert.doesNotMatch(
   migration,
   /GRANT\s+(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/i,
