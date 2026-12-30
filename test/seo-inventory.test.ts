@@ -5,7 +5,7 @@ import robots from '../src/app/robots';
 import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
 import { getFaqs } from '../src/config/faqs';
 
 async function runSeoInventoryAudit() {
@@ -274,7 +274,7 @@ async function runSeoInventoryAudit() {
     },
     {
       path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx',
-      expected: 'How to Split a Textbook PDF into Chapters and Units',
+      expected: 'Split a Textbook PDF into Chapters & Units',
     },
     {
       path: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx',
@@ -606,13 +606,14 @@ async function runSeoInventoryAudit() {
     'Captures visual preview, split/merge section editing, and manual sections'
   );
 
+  const unsupportedOcrLanguages = Object.values(SUPPORTED_LANGUAGES).filter((language) => !language.ocrSupported);
   assert(
-    'Scanned-PDF OCR Documents Nine Verified Models',
+    'Scanned-PDF OCR Uses the Current Verified Model Catalogue',
     unitCutterSeo.capabilities.some((c) => c.toLowerCase().includes('client-side ocr')) &&
-      unitCutterSeo.capabilities.some((c) => c.includes('Nine verified Tesseract OCR models')) &&
-      SUPPORTED_OCR_LANGUAGES.length === 9 &&
-      !SUPPORTED_OCR_LANGUAGES.includes('om'),
-    'The flagship SEO record matches the nine verified Tesseract models; Afaan Oromo is not falsely advertised as OCR-supported'
+      unitCutterSeo.capabilities.some((c) => c.includes(SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models')) &&
+      SUPPORTED_OCR_LANGUAGES.every((code) => SUPPORTED_LANGUAGES[code].ocrSupported && !!SUPPORTED_LANGUAGES[code].tesseractCode) &&
+      unsupportedOcrLanguages.every((language) => unitCutterSeo.capabilities.some((capability) => capability.includes(language.name + ' has no official Tesseract OCR model'))),
+    'The flagship SEO record reflects every configured official model and does not advertise languages without one'
   );
 
   assert(
