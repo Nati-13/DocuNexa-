@@ -6,6 +6,7 @@ import {
   type ToolQuotaTier,
 } from '@/lib/tools/toolUsagePolicy';
 import { requiresProTestAccess } from '@/lib/tools/featureEntitlements';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual';
 
 export interface ManualChapter {
   id: string;
@@ -43,6 +44,22 @@ export interface ManualToolEntry {
 }
 
 export const MANUAL_REVISION = '2026-12-30';
+
+const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+const OCR_UNSUPPORTED_LANGUAGES = Object.values(SUPPORTED_LANGUAGES)
+  .filter((language) => !language.ocrSupported)
+  .map((language) => language.name);
+const OCR_MODEL_SUMMARY =
+  'PDF Unit Cutter offers ' + SUPPORTED_OCR_LANGUAGES.length +
+  ' verified Tesseract OCR models: ' + OCR_MODEL_NAMES.join(', ') + '.' +
+  (OCR_UNSUPPORTED_LANGUAGES.length
+    ? ' ' + OCR_UNSUPPORTED_LANGUAGES.join(', ') + ' does not have an official Tesseract OCR model.'
+    : '') +
+  ' OCR runs in your browser; first use may download the selected language data.';
+const isTranslatePdfPublic = ALL_TOOLS.some(
+  (tool) => tool.slug === 'translate-pdf' && !tool.isHidden && tool.status !== 'hidden',
+);
+
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
@@ -110,7 +127,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Open several exported files and verify their first and last pages before sharing or deleting the source.',
     ],
     bullets: [
-      'For scanned or image-only PDFs, use the built-in scanned-document prompt to run OCR. The PDF Unit Cutter offers nine Tesseract OCR models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. OCR runs in your browser; first use may download the selected language data.',
+      OCR_MODEL_SUMMARY,
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
@@ -312,16 +329,16 @@ export const MANUAL_FAQ: ManualFaq[] = [
   },
   {
     question: 'Which languages support OCR in PDF Unit Cutter?',
-    answer: 'The current PDF Unit Cutter build includes nine Tesseract OCR models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract model; searchable Oromo PDFs can still be analyzed and manually split by physical page range.',
+    answer: OCR_MODEL_SUMMARY + ' Searchable PDFs in languages without a Tesseract model can still be analyzed and manually split by physical page range.',
   },
   {
     question: 'Can OCR read Amharic?',
     answer: 'The current OCR PDF tool can recognize Amharic and preserves recognized Ethiopic characters in its UTF-8 transcript. Its generated PDF currently provides a searchable text layer only for standard Latin/WinAnsi characters, so use the transcript download to search or copy the complete Amharic text. Review the result because OCR accuracy depends on scan quality.',
   },
-  {
+  ...(isTranslatePdfPublic ? [{
     question: 'Does Translate PDF translate every sentence?',
     answer: 'No. The currently described Translate PDF beta applies a limited local English-to-Amharic glossary to selectable PDF text. It is not full-sentence translation and does not produce a fully translated PDF.',
-  },
+  }] : []),
   {
     question: 'Is Sign PDF a cryptographic digital signature?',
     answer: 'No. Sign PDF stamps a visible signature appearance onto a page. It is not a certificate-backed cryptographic digital signature.',
