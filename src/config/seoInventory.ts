@@ -61,7 +61,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Save and restore cutting plans via lightweight JSON project files',
     ],
     limitations: [
-      'OCR is user-triggered after a scanned or low-text document is detected; select a supported language and click Run OCR Recognition',
+      'When initial text extraction detects a scanned or low-text PDF, Analyze & Detect Units automatically starts browser OCR before chapter detection; use Run OCR Recognition to retry with another supported language when needed',
       'Tesseract language data is downloaded on demand; recognition quality depends on scan clarity, language, and browser resources.' + (OCR_UNSUPPORTED_LANGUAGE_NOTES ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NOTES : ''),
       'Processing extremely large multi-gigabyte files is bounded by client device RAM and browser memory',
       'Non-standard heading numbering schemes may require manual boundary adjustment',
