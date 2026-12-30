@@ -787,6 +787,7 @@ export async function performPdfOcr(
   // text-layer drawing cannot silently fail inside the per-word error handler.
   const searchableFont = await searchablePdfDoc.embedFont(StandardFonts.Helvetica);
   let ethiopicFont: Awaited<ReturnType<typeof searchablePdfDoc.embedFont>> | null = null;
+  let ethiopicFontLoadAttempted = false;
   let totalCharsRecognized = 0;
   let fullTranscript = '';
   let hasEthiopicCharacters = false;
@@ -850,18 +851,29 @@ export async function performPdfOcr(
       const hasPageEthiopic = /[\u1200-\u137F]/.test(pageText);
       if (hasPageEthiopic) {
         hasEthiopicCharacters = true;
-        if (!ethiopicFont) {
-          const fontkit = (await import('@pdf-lib/fontkit')).default;
-          searchablePdfDoc.registerFontkit(fontkit as any);
-          const fontOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-          const fontRes = await fetch(fontOrigin + '/fonts/NotoSansEthiopic-Regular.ttf.b64');
-          if (!fontRes.ok) {
-            throw new Error('Failed to load Ethiopic search-layer font.');
+        if (!ethiopicFont && !ethiopicFontLoadAttempted) {
+          ethiopicFontLoadAttempted = true;
+          try {
+            const fontkit = (await import('@pdf-lib/fontkit')).default;
+            searchablePdfDoc.registerFontkit(fontkit as any);
+            const fontOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+            const fontRes = await fetch(fontOrigin + '/fonts/NotoSansEthiopic-Regular.ttf.b64');
+            if (!fontRes.ok) {
+              throw new Error('Failed to load Ethiopic search-layer font.');
+            }
+            const encodedFont = (await fontRes.text()).trim();
+            const binaryFont = atob(encodedFont);
+            const fontBytes = Uint8Array.from(binaryFont, (character) => character.charCodeAt(0));
+            ethiopicFont = await searchablePdfDoc.embedFont(fontBytes);
+          } catch (fontError) {
+            // Keep the OCR PDF and complete UTF-8 transcript available even if
+            // the optional Ethiopic font cannot be loaded or embedded.
+            console.warn(
+              'Ethiopic OCR search font unavailable; retaining the transcript and supported Latin search text.',
+              fontError,
+            );
+            ethiopicFont = null;
           }
-          const encodedFont = (await fontRes.text()).trim();
-          const binaryFont = atob(encodedFont);
-          const fontBytes = Uint8Array.from(binaryFont, (character) => character.charCodeAt(0));
-          ethiopicFont = await searchablePdfDoc.embedFont(fontBytes);
         }
       }
       const pageFont = hasPageEthiopic && ethiopicFont ? ethiopicFont : searchableFont;
@@ -893,10 +905,10 @@ export async function performPdfOcr(
         height: standardViewport.height,
       });
 
-      // Store the recognized Latin/WinAnsi text in a reliable invisible search
-      // layer. Word-level OCR boxes are not stable across Tesseract.js versions;
-      // using the page transcript avoids dropping every word when that optional
-      // metadata is absent. The visible raster remains unchanged.
+      // Store recognized text in a reliable invisible search layer. When the
+      // bundled Ethiopic font loads successfully, the layer includes Ethiopic
+      // characters; otherwise it safely falls back to Latin/WinAnsi text while
+      // preserving the complete UTF-8 transcript. The visible raster is unchanged.
       const searchablePageText = pageText
         .split(/\r?\n/)
         .map((line) =>
@@ -1000,9 +1012,9 @@ export async function performPdfOcr(
       } finally { if (typeof page.cleanup === 'function') page.cleanup(); }
     }
     await verifyDoc.destroy();
-    // A partial Latin-only layer is not advertised as fully searchable when
-    // Tesseract recognized Ethiopic/Amharic characters that the embedded font
-    // cannot encode. The UTF-8 transcript remains the complete text deliverable.
+    // A PDF is not advertised as Ethiopic-searchable unless the reopened
+    // output contains recognized Ethiopic characters. The UTF-8 transcript
+    // remains the complete text deliverable whenever that check does not pass.
     verifiedSearchable = verifiedTextCount > 0 && (!hasEthiopicCharacters || verifiedEthiopicCharacterCount > 0);
   } catch (err: any) {
     console.warn('OCR output verification warning:', err);
@@ -1025,7 +1037,7 @@ export async function performPdfOcr(
     success: true,
     hasReadableText: true,
     disclaimer: hasEthiopicCharacters && verifiedEthiopicCharacterCount === 0
-      ? 'The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF does not contain a searchable Ethiopic text layer with the currently bundled fonts; use the transcript download for complete Amharic text search and copying. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
+      ? 'The complete OCR transcript is preserved as UTF-8, including Ethiopic/Amharic characters. The generated PDF text layer did not pass Ethiopic-character verification; use the transcript download for complete Amharic text search and copying. The PDF may still contain a searchable layer for supported Latin/WinAnsi text. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
       : verifiedSearchable
         ? 'The generated PDF text layer was independently reopened and verified. Review OCR accuracy against the original scan; recognition is not guaranteed. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.'
         : 'OCR text was recognized and the UTF-8 transcript is available, but the generated PDF text layer could not be independently verified. Use the transcript as the reliable text output. Source pages are rasterized as images; original vector content, hyperlinks, forms, and text layout are not preserved.',
