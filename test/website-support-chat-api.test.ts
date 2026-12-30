@@ -66,22 +66,22 @@ async function runTests() {
     );
     assert.match(
       migration,
-      /WHERE rl\\.reset_at < pg_catalog\\.clock_timestamp\\(\\) - INTERVAL '1 day'/i,
+      /WHERE rl\.reset_at < pg_catalog\.clock_timestamp\(\) - INTERVAL '1 day'/i,
       'Only keys whose reset window expired more than one day ago may be pruned',
     );
     assert.match(
       migration,
-      /LIMIT 5000\\s+FOR UPDATE SKIP LOCKED/i,
+      /LIMIT 5000\s+FOR UPDATE SKIP LOCKED/i,
       'Each cleanup run must delete a bounded batch without waiting on active rows',
     );
     assert.match(
       migration,
-      /cron\\.schedule\\([\\s\\S]*?'docunexa-expired-rate-limits'[\\s\\S]*?'\\*\\/15 \\* \\* \\* \\*'/i,
+      /cron\.schedule\([\s\S]*?'docunexa-expired-rate-limits'[\s\S]*?'\*\/15 \* \* \* \*'/i,
       'Cleanup must be scheduled every fifteen minutes',
     );
     assert.match(
       migration,
-      /REVOKE ALL ON FUNCTION private\\.cleanup_expired_rate_limits\\(\\)\\s+FROM PUBLIC, anon, authenticated/i,
+      /REVOKE ALL ON FUNCTION private\.cleanup_expired_rate_limits\(\)\s+FROM PUBLIC, anon, authenticated/i,
       'Client roles must not be able to invoke the private cleanup routine',
     );
   });
