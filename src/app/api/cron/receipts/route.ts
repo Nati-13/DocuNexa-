@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { timingSafeSecretEquals } from '@/lib/security/timingSafeSecret';
 import {
   processReceiptEmailOutboxBatch,
   type ReceiptEmailBatchSummary,
@@ -13,17 +13,6 @@ import {
 } from '@/lib/receipts/serverIntegration';
 
 export const dynamic = 'force-dynamic';
-
-/**
- * Compares secrets without exposing equality through string-comparison timing.
- * Hashes both variable-length inputs to a fixed-size digest before the
- * constant-time comparison (timingSafeEqual requires equal-length buffers).
- */
-export function timingSafeSecretEquals(candidate: string, expected: string): boolean {
-  const candidateDigest = createHash('sha256').update(candidate, 'utf8').digest();
-  const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
-  return timingSafeEqual(candidateDigest, expectedDigest);
-}
 
 /**
  * Validates the cron caller authentication secret.
