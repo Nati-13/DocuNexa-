@@ -155,6 +155,7 @@ export const TEST_SUITES = [
   'test/phase8-group5-sdk-licensing.test.ts',
   'test/phase8-group6-atomic-recovery-and-cron.test.ts',
   'test/phase8-group6-payment-receipts.test.ts',
+  'test/payment-receipt-table-privilege-hardening.test.ts',
   'test/receipt-storage-read-error-integrity.test.ts',
   'test/owner-operations-manual.test.ts',
 ];
