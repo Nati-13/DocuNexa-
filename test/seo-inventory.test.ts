@@ -617,13 +617,15 @@ async function runSeoInventoryAudit() {
   );
 
   assert(
-    'Scanned-PDF Instructions Match The User-Triggered OCR Flow',
+    'Scanned-PDF Instructions Match The Automatic OCR Handoff',
     unitCutterSeo.howToSteps.some((step) =>
-        step.includes('Analyze & Detect Units') && step.includes('select a supported document language') && step.includes('Run OCR Recognition')
+        step.includes('Analyze & Detect Units') &&
+        step.includes('automatically starts browser OCR') &&
+        step.includes('Run OCR Recognition')
       ) &&
       unitCutterSeo.limitations.some((limit) => limit.includes('downloaded on demand')) &&
       !unitCutterSeo.limitations.some((limit) => limit.includes('OCR PDF first')),
-    'Scanned documents are directed to the actual user-triggered Unit Cutter OCR prompt, with on-demand model-download and quality limits disclosed'
+    'Scanned documents are routed into OCR by the initial analysis action, with a retry action and on-demand model limits disclosed'
   );
 
 
