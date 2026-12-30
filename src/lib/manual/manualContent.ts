@@ -101,7 +101,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting.',
     steps: [
       'Open PDF Unit Cutter and select the source textbook PDF. Confirm that the document opens and that its page count is detected.',
-      'Choose Analyze & Detect Units. The tool examines available bookmarks, table-of-contents text, and heading structure to suggest sections.',
+      'Choose Analyze & Detect Units. The tool examines available bookmarks, table-of-contents text, and heading structure to suggest sections. If it finds very little selectable text, use the scanned-document prompt: choose a supported language and click Run OCR Recognition.',
       'Review the detected section list, confidence indicators, and page previews. Printed page numbers can differ from PDF page indexes when a document contains a cover or roman-numeral front matter.',
       'Check every start and end page. Use the available controls to rename, move, split, merge, or manually add sections when the suggested boundaries are not correct.',
       'Resolve validation warnings such as overlapping sections, gaps, or duplicate output names. Do not continue until the section list matches the intended chapter boundaries.',
@@ -110,7 +110,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Open several exported files and verify their first and last pages before sharing or deleting the source.',
     ],
     bullets: [
-      'Scanned image-only PDFs may need OCR first so that headings and table-of-contents text can be detected.',
+      'For scanned or image-only PDFs, use the built-in scanned-document prompt to run OCR. The PDF Unit Cutter offers nine Tesseract OCR models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. OCR runs in your browser; first use may download the selected language data.',
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
@@ -218,7 +218,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Corrupt or unreadable PDF: make a fresh copy, confirm it opens in a trusted PDF reader, and try the Repair PDF beta only for the documented recoverable cases. It does not rebuild every damaged PDF structure.',
       'Password-protected PDF: use Unlock PDF only when you know the correct password and are authorized to create an unencrypted copy.',
       'Slow or failed large task: close other heavy tabs, keep the browser open, retry with a smaller page range, or split the work into smaller files. Browser memory and device capacity affect results.',
-      'Scanned PDF has no selectable text: run OCR first, select an available language, and review the transcript. OCR quality depends on scan quality and language support.',
+      'Scanned PDF has no selectable text: in PDF Unit Cutter choose Analyze & Detect Units, select a language in the scanned-document prompt, and click Run OCR Recognition. Review the detected boundaries and outputs; OCR quality depends on scan quality and language support.',
       'Conversion looks different from the source: read the conversion tool’s limitation notes. Some converters rebuild text or tables, and PDF-to-PowerPoint creates image-based slide artwork rather than editable native shapes.',
       'Download did not start: allow downloads for the site, check the browser download panel, and make sure the destination drive has free space. Retry after confirming that no earlier output is still downloading.',
       'Sign-in or verification issue: check the email address, resend cooldown, spam folder, and code expiry. Do not share a code with anyone.',
@@ -309,6 +309,10 @@ export const MANUAL_FAQ: ManualFaq[] = [
   {
     question: 'Does PDF Unit Cutter automatically split every textbook correctly?',
     answer: 'No. It suggests boundaries from bookmarks, table-of-contents entries, and heading patterns. Review every boundary and correct gaps or overlaps before exporting.',
+  },
+  {
+    question: 'Which languages support OCR in PDF Unit Cutter?',
+    answer: 'The current PDF Unit Cutter build includes nine Tesseract OCR models: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract model; searchable Oromo PDFs can still be analyzed and manually split by physical page range.',
   },
   {
     question: 'Can OCR read Amharic?',
