@@ -414,6 +414,7 @@ async function runSeoInventoryAudit() {
     [`${CANONICAL_BASE}/manual`, 'public manual'],
     [`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`, 'textbook guide'],
     [`${CANONICAL_BASE}/tools/pdf-unit-cutter`, 'PDF Unit Cutter'],
+    [`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`, 'scanned OCR guide'],
   ] as const) {
     assert(
       label + ' sitemap date matches the December 30, 2026 source revision',
