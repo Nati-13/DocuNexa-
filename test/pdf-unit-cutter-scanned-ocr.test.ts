@@ -125,6 +125,13 @@ assert.ok(
   'Automatic OCR handoff must reuse the first daily access check and must not charge twice'
 );
 assert.ok(
+  unitCutterPageSource.includes("Ethiopic text-layer sequence") &&
+    unitCutterPageSource.includes("'not fully verified'") &&
+    unitCutterPageSource.includes('verifiedEthiopicCharacterCount') &&
+    unitCutterPageSource.includes('recognizedEthiopicCharacterCount'),
+  'OCR result UI must distinguish complete Ethiopic sequence verification from matching character counts',
+);
+assert.ok(
   unitCutterPageSource.includes("'Run OCR & Detect Units'"),
   'The primary action must tell users that scanned documents run OCR and unit detection together'
 );
