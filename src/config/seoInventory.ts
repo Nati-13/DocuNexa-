@@ -449,12 +449,13 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Pure client-side text recognition powered by Tesseract.js in a Web Worker',
       'Dedicated language models for English (eng) and Amharic (amh)',
       'Page-by-page OCR execution with live progress reporting',
-      'Exports a UTF-8 text transcript and an OCR PDF; searchable text-layer support depends on the script and available font encoding',
+      'Embeds the bundled Noto Sans Ethiopic font when Ethiopic characters are recognized, then independently checks whether the generated PDF text layer preserves those characters',
+      'Always exports a UTF-8 transcript as the complete text fallback when searchable-layer verification fails',
     ],
     limitations: [
       'OCR PDF (Beta): Supports up to 80 pages, 20 million rendered pixels per page and 100 million total rendered pixels at 2x scale; larger page dimensions are rejected before the OCR worker starts',
       'Accuracy depends on scan quality; handwritten, low-contrast, or skewed scans have lower recognition accuracy than clean typography',
-      'Amharic/Ethiopic text is preserved in the UTF-8 transcript, but the searchable PDF text layer currently supports Latin/WinAnsi characters only',
+      'Ethiopic/Amharic searchability depends on the bundled font loading and independent output verification; use the UTF-8 transcript whenever the generated PDF cannot verify Ethiopic characters',
     ],
     howToSteps: [
       'Upload your scanned PDF document or page image.',
