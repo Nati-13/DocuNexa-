@@ -97,6 +97,13 @@ async function runSeoInventoryAudit() {
     `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 44)`
   );
 
+  const overlongSeoTitles = SEO_TOOL_RECORDS.filter((record) => record.title.length > 60);
+  assert(
+    'SEO titles fit the 60-character title budget',
+    overlongSeoTitles.length === 0,
+    overlongSeoTitles.map((record) => record.slug + ': ' + record.title.length).join(', ') || 'All tool titles are 60 characters or fewer'
+  );
+
   const registeredSlugs = new Set(ALL_TOOLS.map((t) => t.slug));
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((s) => s.slug));
 
