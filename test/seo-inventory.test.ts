@@ -86,14 +86,15 @@ async function runSeoInventoryAudit() {
   // --------------------------------------------------
   const ocrFaq = getFaqs().find((item) => item.question === 'What are the limits on OCR PDF?');
   assert(
-    'OCR FAQ matches the implemented Ethiopic text-layer limitation',
+    'OCR FAQ documents Ethiopic font embedding and verified transcript fallback',
     Boolean(
       ocrFaq &&
-      ocrFaq.answer.includes('UTF-8 transcript preserves recognized Ethiopic/Amharic characters') &&
-      ocrFaq.answer.includes('searchable text layer only for standard Latin/WinAnsi characters') &&
-      !ocrFaq.answer.includes('Noto Sans Ethiopic')
+      ocrFaq.answer.includes('UTF-8 transcript') &&
+      ocrFaq.answer.includes('Noto Sans Ethiopic font') &&
+      ocrFaq.answer.includes('independently verifies') &&
+      ocrFaq.answer.includes('If the Ethiopic text layer cannot be verified')
     ),
-    'The FAQ must distinguish the full UTF-8 transcript from the Latin/WinAnsi-only searchable PDF layer'
+    'The FAQ must explain the optional Ethiopic text layer and preserve the transcript as the reliable fallback'
   );
 
   console.log('--- 1. TOOL INVENTORY & REGISTRY INTEGRITY ---');
@@ -202,11 +203,13 @@ async function runSeoInventoryAudit() {
     ocrSeo.inputFormat.includes('.webp') &&
     ocrSeo.outputFormat.includes('.pdf') &&
     ocrSeo.outputFormat.includes('.txt') &&
-    ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi'));
+    ocrSeo.limitations.some((limit) => limit.includes('independent output verification')) &&
+    ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
+    ocrSeo.capabilities.some((capability) => capability.includes('UTF-8 transcript'));
   assert(
     'OCR Search Content Matches Implemented Inputs and Outputs',
     ocrFormatClaimsMatch,
-    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, and the searchable-layer script limitation'
+    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, Ethiopic font embedding, independent verification, and transcript fallback'
   );
 
   // --------------------------------------------------
