@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const migrationPath = 'supabase/migrations/20261230074100_restrict_admin_audit_log_truncate.sql';
+const migrationPath = 'supabase/migrations/20261230052717_restrict_admin_audit_log_truncate.sql';
 const migration = readFileSync(resolve(process.cwd(), migrationPath), 'utf8');
 
 assert.match(
