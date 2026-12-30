@@ -84,6 +84,16 @@ async function runTests() {
       /REVOKE ALL ON FUNCTION private\.cleanup_expired_rate_limits\(\)\s+FROM PUBLIC, anon, authenticated/i,
       'Client roles must not be able to invoke the private cleanup routine',
     );
+    assert.match(
+      migration,
+      /LANGUAGE plpgsql\\s+SECURITY DEFINER\\s+SET search_path = ''/i,
+      'The cleanup routine must run with a fixed empty search path',
+    );
+    assert.match(
+      migration,
+      /FOR existing_job_id IN[\\s\\S]*?FROM cron\\.job[\\s\\S]*?cron\\.unschedule\\(existing_job_id\\)/i,
+      'Reapplying the migration must remove the old named cron job before rescheduling it',
+    );
   });
 
   await test('daily AI support quota is charged only after token/spend reservation and cancels a blocked reservation', () => {
