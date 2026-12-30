@@ -31,6 +31,7 @@ function run() {
   const titleBudgetFiles = [
     'src/app/contact/page.tsx',
     'src/app/guides/page.tsx',
+    'src/app/guides/split-textbook-pdf-into-chapters/page.tsx',
     'src/app/how-it-works/page.tsx',
     'src/app/security/page.tsx',
     'src/app/subprocessors/page.tsx',
