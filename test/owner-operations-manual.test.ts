@@ -82,6 +82,14 @@ assert.ok(
 );
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('authenticated also retains all those privileges on payment_receipts') && item.includes('TRUNCATE bypasses RLS')), 'Release gates disclose the verified Production receipt-table ACL risk');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('PR #50') && item.includes('100/day provider-call cap')), 'Release gates record the proposed website-support quotas without implying Production enablement');
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('does not contain WEBSITE_SUPPORT_API_KEY') &&
+    item.includes('explicitly rejects the NVIDIA API Catalog trial endpoint') &&
+    item.includes('non-zero per-token prices'),
+  ),
+  'Production Support Assistant credential, licensed endpoint and pricing gaps are explicit',
+);
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('366 rate_limits rows, 365 older than the one-day threshold')), 'Release gates record current rate-limit table retention evidence');
 assert.ok(
   releaseGateSection?.checks.some((item) =>
