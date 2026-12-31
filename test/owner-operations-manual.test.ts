@@ -47,6 +47,9 @@ const gateSource = readFileSync('src/components/admin/AdminOwnerGate.tsx', 'utf8
 const navSource = readFileSync('src/components/admin/AdminNav.tsx', 'utf8');
 const publicFooter = readFileSync('src/components/layout/Footer.tsx', 'utf8');
 const sitemapSource = readFileSync('src/app/sitemap.ts', 'utf8');
+const downloadRouteSource = readFileSync('src/app/api/admin/owner-manual/download-pdf/route.ts', 'utf8');
+const ownerPdfSource = readFileSync('src/lib/admin/ownerOperationsManualPdf.ts', 'utf8');
+const ownerComponentSource = readFileSync('src/components/admin/OwnerOperationsManual.tsx', 'utf8');
 
 assert.ok(pageSource.includes('AdminOwnerGate'), 'Owner manual page is wrapped in the server-side Owner gate');
 assert.ok(pageSource.includes('index: false') && pageSource.includes('follow: false'), 'Owner manual is explicitly noindex/nofollow');
@@ -54,6 +57,18 @@ assert.ok(gateSource.includes('requireOwner()'), 'Owner gate verifies owner memb
 assert.ok(navSource.includes("href: '/admin/owner-manual'") && navSource.includes("label: 'Owner Manual'") && navSource.includes('ownerOnly: true'), 'Navigation entry is Owner-only');
 assert.ok(!publicFooter.includes('/admin/owner-manual'), 'Public footer does not link to private owner manual');
 assert.ok(!sitemapSource.includes('/admin/owner-manual'), 'Private owner manual is not added to public sitemap');
+assert.ok(downloadRouteSource.includes('await requireOwner()'), 'Private PDF API verifies Owner membership server-side');
+assert.ok(
+  downloadRouteSource.indexOf('await requireOwner()') < downloadRouteSource.indexOf('renderOwnerOperationsManualPdf()'),
+  'Owner authorization must complete before the PDF is generated',
+);
+assert.ok(downloadRouteSource.includes("rateLimitAction: 'admin-owner-manual-pdf'") && downloadRouteSource.includes('failClosedOnUnavailable: true'), 'Owner PDF downloads are rate-limited and fail closed');
+assert.ok(downloadRouteSource.includes("'Cache-Control': 'private, no-store, max-age=0'"), 'Owner PDF response is private and never cached');
+assert.ok(downloadRouteSource.includes("'X-Robots-Tag': 'noindex, nofollow, noarchive'"), 'Owner PDF response is excluded from indexing and archival');
+assert.ok(downloadRouteSource.includes("filename=\"DocuNexa-Operations-Recovery-Manual-2026-12-31.pdf\""), 'Owner PDF uses a distinct private-runbook filename');
+assert.ok(ownerComponentSource.includes('/api/admin/owner-manual/download-pdf'), 'Owner page links to the private download route');
+assert.ok(ownerPdfSource.includes('PRIVATE - OWNER ONLY') && ownerPdfSource.includes('Private Owner Operations'), 'Generated PDF is labelled as private Owner content');
+assert.ok(ownerPdfSource.includes('OWNER_OPERATIONS_SECTIONS') && ownerPdfSource.includes('OWNER_ERROR_GUIDES') && ownerPdfSource.includes('buildOwnerToolDiagnostics'), 'Generated PDF includes runbook chapters, error guides and tool diagnostics');
 assert.ok(OWNER_MANUAL_REVISION === '2026-12-31', 'Owner manual has the current release-gate revision date');
 const releaseGateSection = OWNER_OPERATIONS_SECTIONS.find((section) => section.id === 'release-gates');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production backup/restore readiness')), 'Release gates disclose unverified Production backup readiness');
