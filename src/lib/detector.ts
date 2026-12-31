@@ -2074,6 +2074,28 @@ export function calculatePartConfidence(
 }
 
 /**
+ * Finds a trailing appendix/annex section after the final top-level unit.
+ * Only the first eight lines of each later page are considered, so an
+ * ordinary in-body reference to an appendix does not truncate a unit.
+ */
+function findTrailingAppendixStartPage(
+  pages: PageTextData[],
+  afterPage: number
+): number | null {
+  const appendixHeading = /^\s*(?:\[|\()?\s*(?:APPENDIX|APPENDICES|ANNEX|ANNEXES)\b(?:\s+(?:[IVXLCDM]+|[A-Z]|[0-9]+)\b)?(?:\s*[:.)\-–—]|\s+|$)/i;
+
+  for (const page of pages) {
+    if (page.pageNumber <= afterPage) continue;
+    const topLines = page.lines.slice(0, 8);
+    if (topLines.some((line) => appendixHeading.test(line.normalize('NFKC').trim()))) {
+      return page.pageNumber;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Builds contiguous, non-overlapping parts for a specific hierarchy level (1 or 2).
  */
 export function buildPartsForLevel(
@@ -2570,8 +2592,12 @@ export function buildPartsForLevel(
     let endPage = totalPages;
     if (i < deduplicated.length - 1) {
       endPage = Math.max(startPage, deduplicated[i + 1].physicalPage - 1);
-    } else if (appendixRange) {
-      endPage = appendixRange.start - 1;
+    } else if (targetLevel === 1) {
+      const trailingAppendixStart =
+        appendixRange?.start ?? findTrailingAppendixStartPage(pages, startPage);
+      if (trailingAppendixStart !== null) {
+        endPage = Math.max(startPage, trailingAppendixStart - 1);
+      }
     }
 
     const safeTitle = current.title.replace(/[:\-–—\s]+/g, ' ').trim();
