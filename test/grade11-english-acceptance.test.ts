@@ -33,7 +33,7 @@ const EXPECTED_UNITS = [
 function createPageText(pageNumber: number, lines: string[]): PageTextData {
   return {
     pageNumber,
-    rawText: lines.join('\\n'),
+    rawText: lines.join('\n'),
     lines,
     hasSubstantialText: lines.some((line) => line.trim().length > 0),
   };
@@ -72,7 +72,7 @@ function runGrade11EnglishAcceptance() {
     const actual = result.parts[index];
     assert.equal(actual.startPage, expected.startPage, `Unit ${expected.unit} starts on physical page ${expected.startPage}`);
     assert.equal(actual.endPage, expected.endPage, `Unit ${expected.unit} ends on physical page ${expected.endPage}`);
-    assert.match(actual.title, new RegExp(expected.title.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'i'));
+    assert.ok(actual.title.toLowerCase().includes(expected.title.toLowerCase()), `Unit ${expected.unit} title includes ${expected.title}`);
   }
 
   assert.equal(result.parts[9].endPage, 278, 'Unit 10 excludes Appendix I and all trailing reference pages');
