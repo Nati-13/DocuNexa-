@@ -85,7 +85,7 @@ const structuredData = [
       'A practical guide to OCR for scanned PDF documents and page images, including output formats and language limitations.',
     mainEntityOfPage: CANONICAL_URL,
     datePublished: '2026-12-20',
-    dateModified: '2026-12-30',
+    dateModified: '2026-12-31',
     inLanguage: 'en',
     author: {
       '@type': 'Organization',
