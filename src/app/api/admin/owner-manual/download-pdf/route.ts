@@ -67,7 +67,15 @@ export async function GET(req: NextRequest): Promise<Response> {
             ? 'Owner authorization is temporarily unavailable.'
             : 'The private Owner manual PDF could not be generated.',
       },
-      { status },
+      {
+        status,
+        headers: {
+          'Cache-Control': 'private, no-store, max-age=0',
+          'Pragma': 'no-cache',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          'Vary': 'Cookie',
+        },
+      },
       requestId,
     );
   }
