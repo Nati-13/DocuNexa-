@@ -1345,6 +1345,107 @@ export interface UnitDetectionResult {
  * establishes printed-to-physical page offset when matching evidence exists,
  * and creates contiguous, verified page ranges.
  */
+
+/**
+ * Detect textbook unit openings whose graphic banners may not be present in
+ * the extracted text. Each physical page must contain a structural label,
+ * learning outcomes/competencies, and its first numbered subsection N.1.
+ * This uses the physical page itself, not a guessed printed-page offset.
+ */
+function detectContentsLearningOutcomeUnitOpenings(
+  pages: PageTextData[],
+  tocPages: Set<number>
+): RawHeadingMatch[] {
+  const openings: RawHeadingMatch[] = [];
+  const structureLabel = /^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|MAIN\s+CONTENTS|SECTION)\b/i;
+  const learningLabel =
+    /^(?:LEARNING\s+OUTCOMES?\b|LEARNING\s+COMPETENC(?:Y|IES)\b|LEARNING\s+OBJECTIVES?\b|UNIT\s+OBJECTIVES?\b)/i;
+  const firstSubsection = /^\s*(\d{1,3})\s*\.\s*1(?!\s*\.\s*\d)(?:\b|(?=[.:]))/;
+
+  for (const page of pages) {
+    if (tocPages.has(page.pageNumber) || !Array.isArray(page.lines)) continue;
+    const lines = page.lines
+      .map((line) => String(line || '').normalize('NFKC').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (lines.length < 4) continue;
+
+    const markerIndex = lines.findIndex((line) => structureLabel.test(line));
+    if (markerIndex < 0 || markerIndex > 30) continue;
+    const learningIndex = lines.findIndex(
+      (line, index) => index > markerIndex && index <= markerIndex + 8 && learningLabel.test(line)
+    );
+    if (learningIndex < 0) continue;
+
+    let subsectionIndex = -1;
+    let unitNumber = 0;
+    for (let index = learningIndex + 1; index < Math.min(lines.length, learningIndex + 24); index += 1) {
+      const match = lines[index].match(firstSubsection);
+      if (!match) continue;
+      unitNumber = Number.parseInt(match[1], 10);
+      subsectionIndex = index;
+      break;
+    }
+    if (!Number.isInteger(unitNumber) || unitNumber < 1 || unitNumber > 100 || subsectionIndex < 0) {
+      continue;
+    }
+
+    // The running header is before the standalone printed page number.
+    // Start after that number so an earlier unit's header cannot overwrite
+    // the actual title (notably at the end of Grade 12).
+    const printedPageIndex = lines.findIndex(
+      (line, index) => index < Math.min(markerIndex, 8) && /^\d{1,4}$/.test(line)
+    );
+    const titleStart = printedPageIndex >= 0 ? printedPageIndex + 1 : Math.min(1, markerIndex);
+    const rawTitleLines = lines.slice(titleStart, markerIndex).filter((line) => {
+      if (!line || /^\d{1,4}$/.test(line)) return false;
+      if (/^(?:AGRICULTURE\s+GRADE\s+\d+|STUDENT\s+TEXTBOOK|GRADE\s+\d+|UNIT\s+\d+|CHAPTER\s+\d+)$/i.test(line)) return false;
+      const letters = (line.match(/\p{L}/gu) || []).length;
+      return letters >= 3 && line.length <= 120;
+    }).slice(-5);
+
+    // Some PDF extractors return a complete banner title and then the same
+    // title split over two or three lines. Keep the most complete form once.
+    const normalizedTitles = rawTitleLines.map((line) =>
+      line.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim()
+    );
+    const titleLines = rawTitleLines.filter((line, index) => {
+      const normalized = normalizedTitles[index];
+      return normalized.length >= 3 && !normalizedTitles.some(
+        (other, otherIndex) =>
+          otherIndex !== index &&
+          other.length > normalized.length &&
+          other.includes(normalized)
+      );
+    });
+    const title = titleLines.join(' ').replace(/\s+/g, ' ').trim();
+    const titleLetters = (title.match(/\p{L}/gu) || []).length;
+    if (title.length < 4 || title.length > 140 || titleLetters < 3) continue;
+
+    openings.push({
+      pageNumber: page.pageNumber,
+      prefix: 'Unit',
+      numberValue: unitNumber,
+      numberRaw: String(unitNumber),
+      title: 'Unit ' + unitNumber + ' – ' + title,
+      confidence: 'High',
+      matchedLine: lines[markerIndex] + ' / ' + lines[learningIndex] + ' / ' + lines[subsectionIndex],
+      lineIndex: markerIndex,
+      source: 'heading',
+      level: 1,
+    });
+  }
+
+  // Multiple distinct unit numbers in increasing physical order are required
+  // before callers may trust this structural pattern over printed-page offsets.
+  const byUnit = new Map<number, RawHeadingMatch>();
+  for (const opening of openings.sort((a, b) => a.pageNumber - b.pageNumber)) {
+    if (!byUnit.has(opening.numberValue)) byUnit.set(opening.numberValue, opening);
+  }
+  return Array.from(byUnit.values()).sort(
+    (a, b) => a.pageNumber - b.pageNumber || a.numberValue - b.numberValue
+  );
+}
+
 export function detectDocumentUnits(
   pages: PageTextData[],
   totalPages: number,
@@ -1797,6 +1898,25 @@ export function detectDocumentUnits(
     rawHeadings.splice(0, rawHeadings.length, ...correctedHeadings);
   }
 
+  // Physical unit-opening structure is stronger than printed-page offset
+  // calibration when graphic unit banners are missing from the text layer.
+  const structuralUnitOpenings = detectContentsLearningOutcomeUnitOpenings(pages, tocPages);
+  const trustedPhysicalUnitMarkers =
+    structuralUnitOpenings.length >= 3 &&
+    structuralUnitOpenings.every((opening, index, all) =>
+      index === 0 ||
+      (opening.numberValue > all[index - 1].numberValue &&
+        opening.pageNumber > all[index - 1].pageNumber)
+    );
+
+  if (trustedPhysicalUnitMarkers) {
+    const structuralNumbers = new Set(structuralUnitOpenings.map((opening) => opening.numberValue));
+    const retainedHeadings = rawHeadings.filter(
+      (heading) => heading.level !== 1 || !structuralNumbers.has(heading.numberValue)
+    );
+    rawHeadings.splice(0, rawHeadings.length, ...retainedHeadings, ...structuralUnitOpenings);
+  }
+
   // Build Level 1 (Chapters/Units) and Level 2 (Sections/Topics) structures
   const level1Result = buildPartsForLevel(
     1,
@@ -1806,7 +1926,8 @@ export function detectDocumentUnits(
     originalFilename,
     outlineSections,
     tocPages,
-    pages
+    pages,
+    trustedPhysicalUnitMarkers
   );
 
   const level2Result = buildPartsForLevel(
@@ -2106,7 +2227,8 @@ export function buildPartsForLevel(
   originalFilename: string,
   outlineSections: DocumentSection[] | null | undefined,
   tocPages: Set<number>,
-  pages: PageTextData[]
+  pages: PageTextData[],
+  trustPhysicalUnitMarkers = false
 ): {
   parts: DetectedPart[];
   hasFrontMatter: boolean;
@@ -2132,15 +2254,17 @@ export function buildPartsForLevel(
     }
   }
 
-  // Offset calibration
+  // Do not infer a printed-page offset when repeated physical page markers
+  // independently establish the unit openings.
   const offsetEvidence: number[] = [];
-  for (const toc of eligibleTocEntries) {
-    if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
-    const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
-    if (physicalMap.has(key)) {
-      const physHeading = physicalMap.get(key)!;
-      const offset = physHeading.pageNumber - toc.printedPage;
-      offsetEvidence.push(offset);
+  if (!trustPhysicalUnitMarkers) {
+    for (const toc of eligibleTocEntries) {
+      if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
+      const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
+      if (physicalMap.has(key)) {
+        const physHeading = physicalMap.get(key)!;
+        offsetEvidence.push(physHeading.pageNumber - toc.printedPage);
+      }
     }
   }
 
@@ -2175,7 +2299,7 @@ export function buildPartsForLevel(
   // title row and followed by a standalone printed page number.
   let appendixOffset = consensusOffset;
   let appendixOffsetReliable = isOffsetReliable;
-  if (targetLevel === 1 && !appendixOffsetReliable && physicalMap.size >= 2) {
+  if (!trustPhysicalUnitMarkers && targetLevel === 1 && !appendixOffsetReliable && physicalMap.size >= 2) {
     const normalizeTocTitle = (value: string) => value
       .normalize('NFKC')
       .toLocaleLowerCase()
