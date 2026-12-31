@@ -127,7 +127,7 @@ async function run() {
     );
   }
   assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
-  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('automatic OCR handoff') && item.includes('Noto Sans Ethiopic embedding') && item.includes('exact-sequence verification') && item.includes('transcript fallback')), 'Manual revision history records the December 30 OCR workflow and Ethiopic verification changes');
+  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('automatic OCR handoff') && item.includes('Noto Sans Ethiopic embedding') && item.includes('exact Ethiopic sequence verification') && item.includes('transcript fallback')), 'Manual revision history records the December 30 OCR workflow and Ethiopic verification changes');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
       assert.ok(link.href.startsWith('/') && !link.href.startsWith('//'), 'Manual link is a same-site path: ' + link.href);
