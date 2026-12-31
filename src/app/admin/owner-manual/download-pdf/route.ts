@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { requireOwner } from '@/lib/admin/auth';
-import { renderOwnerOperationsPdf } from '@/lib/admin/ownerOperationsPdf';
+import { renderOwnerOperationsManualPdf } from '@/lib/admin/ownerOperationsManualPdf';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -12,7 +12,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
     // the private runbook content. This endpoint is not a public file URL.
     await requireOwner();
 
-    const bytes = await renderOwnerOperationsPdf();
+    const bytes = await renderOwnerOperationsManualPdf();
     const date = new Date().toISOString().slice(0, 10);
     return new Response(Buffer.from(bytes), {
       status: 200,
