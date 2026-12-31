@@ -409,18 +409,18 @@ async function runSeoInventoryAudit() {
     'The FAQ sitemap date matches its latest verified content update on 2026-12-28'
   );
   const sitemapDate = (url: string) => sitemapItems.find((item) => item.url === url)?.lastModified;
-  for (const [url, label] of [
-    [`${CANONICAL_BASE}/tools`, 'tool catalogue'],
-    [`${CANONICAL_BASE}/manual`, 'public manual'],
-    [`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`, 'textbook guide'],
-    [`${CANONICAL_BASE}/tools/pdf-unit-cutter`, 'PDF Unit Cutter'],
-    [`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`, 'scanned OCR guide'],
+  for (const [url, label, expectedDate] of [
+    [`${CANONICAL_BASE}/tools`, 'tool catalogue', '2026-12-30T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/manual`, 'public manual', '2026-12-31T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`, 'textbook guide', '2026-12-30T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/tools/pdf-unit-cutter`, 'PDF Unit Cutter', '2026-12-30T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`, 'scanned OCR guide', '2026-12-31T00:00:00.000Z'],
   ] as const) {
     const lastModified = sitemapDate(url);
     assert(
-      label + ' sitemap date matches the December 30, 2026 source revision',
-      lastModified instanceof Date && lastModified.toISOString() === '2026-12-30T00:00:00.000Z',
-      label + ' sitemap lastModified must reflect its verified December 30 revision',
+      label + ' sitemap date matches its verified source revision',
+      lastModified instanceof Date && lastModified.toISOString() === expectedDate,
+      label + ' sitemap lastModified must reflect its verified source revision ' + expectedDate,
     );
   }
 
