@@ -1500,7 +1500,7 @@ function findTrailingAppendixStartPage(
   pages: PageTextData[],
   afterPage: number
 ): number | null {
-  const appendixHeading = /^\\s*[\\[(]?\\s*(?:APPENDIX|APPENDICES|ANNEX|ANNEXES)\\b(?:\\s+(?:[IVXLCDM]+|[A-Z]|[0-9]+)\\b)?(?:\\s*[:.)\\-–—]|\\s+|$)/i;
+  const appendixHeading = /^\s*(?:\[|\()?\s*(?:APPENDIX|APPENDICES|ANNEX|ANNEXES)\b(?:\s+(?:[IVXLCDM]+|[A-Z]|[0-9]+)\b)?(?:\s*[:.)\-–—]|\s+|$)/i;
 
   for (const page of pages) {
     if (page.pageNumber <= afterPage) continue;
