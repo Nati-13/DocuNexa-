@@ -86,7 +86,7 @@ assert.ok(
 assert.ok(
   releaseGateSection?.checks.some((item) =>
     item.includes('legacy authenticated SELECT policy has been removed from Staging') &&
-    item.includes('Production still has the legacy policy'),
+    item.includes('Production still has the legacy authenticated own-row SELECT policy'),
   ),
   'Release gates record AI-ledger policy state by environment',
 );
