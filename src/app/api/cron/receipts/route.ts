@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase/server';
 import { guardApiRequest, secureJsonResponse } from '@/lib/security/apiGuard';
 import { recordSystemError } from '@/lib/monitoring/errorTracker';
+import { timingSafeSecretEquals } from '@/lib/security/timingSafeSecret';
 import {
   processReceiptEmailOutboxBatch,
   type ReceiptEmailBatchSummary,
@@ -29,13 +30,13 @@ function verifyReceiptCronAuth(req: NextRequest): { authorized: boolean; reason?
   const authHeader = req.headers.get('authorization');
   if (authHeader) {
     const parts = authHeader.split(' ');
-    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer' && parts[1] === cronSecret) {
+    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer' && timingSafeSecretEquals(parts[1], cronSecret)) {
       return { authorized: true };
     }
   }
 
   const xCronSecret = req.headers.get('x-cron-secret');
-  if (xCronSecret && xCronSecret === cronSecret) {
+  if (xCronSecret && timingSafeSecretEquals(xCronSecret, cronSecret)) {
     return { authorized: true };
   }
 
