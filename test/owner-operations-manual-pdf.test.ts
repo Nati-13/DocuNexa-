@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { renderOwnerOperationsManualPdf } from '../src/lib/admin/ownerOperationsManualPdf';
 
@@ -14,6 +15,25 @@ async function runOwnerManualPdfTest() {
   assert.equal(parsed.getAuthor(), 'DocuNexa');
   assert.match(parsed.getSubject() || '', /Private Owner-only/);
   assert.ok(parsed.getKeywords()?.includes('incident response'));
+
+  const route = readFileSync('src/app/admin/owner-manual/download-pdf/route.ts', 'utf8');
+  const ownerCheckIndex = route.indexOf('await requireOwner();');
+  const pdfRenderIndex = route.indexOf('await renderOwnerOperationsManualPdf();');
+  assert.ok(ownerCheckIndex >= 0, 'The export route must require an authenticated Owner.');
+  assert.ok(pdfRenderIndex > ownerCheckIndex, 'Owner authorization must happen before private PDF rendering.');
+  assert.match(route, /private, no-store, max-age=0, must-revalidate/);
+  assert.match(route, /X-Robots-Tag/);
+  assert.match(route, /noindex, nofollow, noarchive/);
+
+  const page = readFileSync('src/app/admin/owner-manual/page.tsx', 'utf8');
+  assert.match(page, /<AdminOwnerGate>/);
+  const component = readFileSync('src/components/admin/OwnerOperationsManual.tsx', 'utf8');
+  assert.match(component, /href="\/admin\/owner-manual\/download-pdf"/);
+  assert.match(component, /Download Owner Manual PDF/);
+  const footer = readFileSync('src/components/layout/Footer.tsx', 'utf8');
+  const sitemap = readFileSync('src/app/sitemap.ts', 'utf8');
+  assert.doesNotMatch(footer, /owner-manual/i);
+  assert.doesNotMatch(sitemap, /owner-manual/i);
 
   console.log(
     'Owner operations manual PDF integrity: ' +
