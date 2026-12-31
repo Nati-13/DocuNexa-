@@ -191,7 +191,7 @@ async function runGrade11ReferenceCorpusTest() {
   );
   const detectedUnitNumbers = detected.parts.map((part) => {
     const heading = part.originalHeading || part.title;
-    const match = heading.match(/UNIT\\s+(\\d+)\\b/i);
+    const match = /^UNIT (10|[1-9])(?: |$)/i.exec(heading);
     return match ? Number(match[1]) : null;
   });
   assert.deepEqual(
