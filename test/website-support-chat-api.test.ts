@@ -9,6 +9,8 @@ import assert from 'assert';
 process.env.DOCUNEXA_TEST_ENV = 'true';
 
 import { NextRequest } from 'next/server';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { POST as supportChatRoute } from '../src/app/api/ai/support-chat/route';
 import {
   SUPPORT_STARTING_QUESTIONS,
@@ -32,6 +34,9 @@ import {
 } from '../src/lib/supabase/server';
 import { AiGateway } from '../src/lib/ai/gateway';
 import { AiUsageLedger } from '../src/lib/ai/usageLedger';
+import { SUPPORT_CHAT_RATE_LIMITS } from '../src/lib/support/aiChatRateLimits';
+import { guardApiRequest } from '../src/lib/security/apiGuard';
+import { resetInMemoryRateLimits } from '../src/lib/security/rateLimit';
 import { MockProviderAdapter } from '../src/lib/ai/providers/mockAdapter';
 import { SecondaryProviderAdapter } from '../src/lib/ai/providers/secondaryAdapter';
 
@@ -54,6 +59,145 @@ async function runTests() {
       throw err;
     }
   }
+
+  await test('expired hashed rate-limit keys are pruned by a bounded scheduled retention job', () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261230193000_cleanup_expired_rate_limits.sql'),
+      'utf8',
+    );
+    assert.match(
+      migration,
+      /WHERE rl\.reset_at < pg_catalog\.clock_timestamp\(\) - INTERVAL '1 day'/i,
+      'Only keys whose reset window expired more than one day ago may be pruned',
+    );
+    assert.match(
+      migration,
+      /LIMIT 5000\s+FOR UPDATE SKIP LOCKED/i,
+      'Each cleanup run must delete a bounded batch without waiting on active rows',
+    );
+    assert.match(
+      migration,
+      /cron\.schedule\([\s\S]*?'docunexa-expired-rate-limits'[\s\S]*?'\*\/15 \* \* \* \*'/i,
+      'Cleanup must be scheduled every fifteen minutes',
+    );
+    assert.match(
+      migration,
+      /REVOKE ALL ON FUNCTION private\.cleanup_expired_rate_limits\(\)\s+FROM PUBLIC, anon, authenticated/i,
+      'Client roles must not be able to invoke the private cleanup routine',
+    );
+    assert.match(
+      migration,
+      /LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = ''/i,
+      'The cleanup routine must run with a fixed empty search path',
+    );
+    assert.match(
+      migration,
+      /FOR existing_job_id IN[\s\S]*?FROM cron\.job[\s\S]*?cron\.unschedule\(existing_job_id\)/i,
+      'Reapplying the migration must remove the old named cron job before rescheduling it',
+    );
+  });
+
+  await test('the 101st provider request from one client is blocked by the daily allowance', async () => {
+    const previousTestEnv = process.env.DOCUNEXA_TEST_ENV;
+    process.env.DOCUNEXA_TEST_ENV = 'true';
+    resetInMemoryRateLimits();
+
+    const makeRequest = () => new NextRequest('http://localhost:3000/api/test-support-daily-limit', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.241' },
+      body: '{}',
+    });
+    try {
+      for (let requestNumber = 1; requestNumber <= SUPPORT_CHAT_RATE_LIMITS.perDay; requestNumber += 1) {
+        const result = await guardApiRequest(makeRequest(), {
+          allowedMethods: ['POST'],
+          maxBodyBytes: 16 * 1024,
+          rateLimitAction: 'synthetic-support-daily-boundary',
+          maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+          windowSeconds: 24 * 60 * 60,
+          failClosedOnUnavailable: true,
+        });
+        assert.equal(result.errorResponse, null, `request ${requestNumber} should be within the daily allowance`);
+      }
+
+      const blocked = await guardApiRequest(makeRequest(), {
+        allowedMethods: ['POST'],
+        maxBodyBytes: 16 * 1024,
+        rateLimitAction: 'synthetic-support-daily-boundary',
+        maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+        windowSeconds: 24 * 60 * 60,
+        failClosedOnUnavailable: true,
+      });
+      assert.equal(blocked.errorResponse?.status, 429, 'the 101st request must be rejected');
+      const payload = await blocked.errorResponse!.json();
+      assert.equal(payload.error, 'Too many requests. Please slow down and try again later.');
+      assert.ok(Number(blocked.errorResponse?.headers.get('Retry-After')) > 0);
+    } finally {
+      resetInMemoryRateLimits();
+      if (previousTestEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
+      else process.env.DOCUNEXA_TEST_ENV = previousTestEnv;
+    }
+  });
+
+  await test('daily AI support quota is charged only after token/spend reservation and cancels a blocked reservation', () => {
+    const route = readFileSync(
+      resolve(process.cwd(), 'src/app/api/ai/support-chat/route.ts'),
+      'utf8',
+    );
+    const reservationIndex = route.indexOf('reservationId = reservation.reservationId;');
+    const dailyLimitIndex = route.indexOf("rateLimitAction: 'ai-support-chat-daily'");
+    const providerCallIndex = route.indexOf('const chatResponse = await provider.executeChat({');
+    assert.ok(reservationIndex >= 0 && reservationIndex < dailyLimitIndex, 'The token/spend reservation must succeed before the daily request count is consumed');
+    assert.ok(dailyLimitIndex < providerCallIndex, 'The daily cap must be checked immediately before the external provider request');
+    const dailyCheckBlock = route.slice(dailyLimitIndex, providerCallIndex);
+    assert.ok(dailyCheckBlock.includes('await ledger.cancel(reservationId)'), 'A request rejected by the daily cap must cancel its unused token/spend reservation');
+  });
+
+  await test('Website support chat applies persistent per-minute and per-day quotas that fail closed', () => {
+    assert.deepStrictEqual(SUPPORT_CHAT_RATE_LIMITS, {
+      perMinute: 10,
+      perDay: 100,
+      failClosedOnUnavailable: true,
+    });
+  });
+
+  await test('guardApiRequest fails closed with RATE_LIMIT_UNAVAILABLE when the persistent quota RPC is unavailable', async () => {
+    const previousTestEnv = process.env.DOCUNEXA_TEST_ENV;
+    let rpcCalls = 0;
+    setMockAdminSupabaseClient({
+      rpc: async (functionName: string) => {
+        rpcCalls += 1;
+        assert.strictEqual(functionName, 'check_rate_limit');
+        return { data: null, error: new Error('synthetic rate-limit database outage') };
+      },
+    });
+    process.env.DOCUNEXA_TEST_ENV = 'false';
+    try {
+      const request = new NextRequest('http://localhost:3000/api/test-rate-limit', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.240' },
+        body: '{}',
+      });
+      const guarded = await guardApiRequest(request, {
+        allowedMethods: ['POST'],
+        rateLimitAction: 'synthetic-support-chat-daily',
+        maxRequests: 100,
+        windowSeconds: 24 * 60 * 60,
+        failClosedOnUnavailable: true,
+      });
+
+      assert.strictEqual(rpcCalls, 1, 'The persistent rate-limit RPC must be attempted exactly once');
+      assert.ok(guarded.errorResponse, 'Unavailable persistent storage must reject the request');
+      assert.strictEqual(guarded.errorResponse?.status, 503);
+      assert.strictEqual(guarded.errorResponse?.headers.get('Retry-After'), '5');
+      const payload = await guarded.errorResponse!.json();
+      assert.strictEqual(payload.error, 'RATE_LIMIT_UNAVAILABLE');
+    } finally {
+      setMockAdminSupabaseClient(null);
+      if (previousTestEnv === undefined) delete process.env.DOCUNEXA_TEST_ENV;
+      else process.env.DOCUNEXA_TEST_ENV = previousTestEnv;
+    }
+  });
 
   // --- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---
   console.log('--- 1. VERIFIED KNOWLEDGE BASE & SUGGESTIONS ---');

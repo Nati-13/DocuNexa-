@@ -1,0 +1,49 @@
+name: DocuNexa Website Support Chat Security Validation
+
+on:
+  push:
+    branches:
+      - fix/ai-support-chat-daily-rate-limit-20261230
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/docunexa-support-chat-security-validation.yml"
+      - "src/app/api/ai/support-chat/route.ts"
+      - "src/lib/support/aiChatRateLimits.ts"
+      - "src/lib/security/apiGuard.ts"
+      - "src/lib/security/rateLimit.ts"
+      - "src/lib/ai/**"
+      - "test/website-support-chat-api.test.ts"
+      - "scripts/run-tests.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-support-chat-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Support quota regression, typecheck, lint and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run isolated website support chat security suite
+        run: npm test -- website-support-chat-api
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build

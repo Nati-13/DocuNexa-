@@ -3,6 +3,7 @@ import { guardApiRequest, readBoundedJson, secureJsonResponse } from '@/lib/secu
 import { isWebsiteAiSupportEnabled } from '@/lib/security/killSwitches';
 import { getAiRequesterEntitlement } from '@/lib/ai/requestEntitlements';
 import { AiUsageLedger } from '@/lib/ai/usageLedger';
+import { SUPPORT_CHAT_RATE_LIMITS } from '@/lib/support/aiChatRateLimits';
 import { SecondaryProviderAdapter } from '@/lib/ai/providers/secondaryAdapter';
 import { AiGatewayError, AiUsageSettlementError } from '@/lib/ai/types';
 import {
@@ -103,8 +104,9 @@ export async function POST(req: NextRequest) {
     allowedMethods: ['POST'],
     maxBodyBytes: 16 * 1024,
     rateLimitAction: 'ai-support-chat',
-    maxRequests: 10,
+    maxRequests: SUPPORT_CHAT_RATE_LIMITS.perMinute,
     windowSeconds: 60,
+    failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
   });
   if (errorResponse) return errorResponse;
 
@@ -283,6 +285,25 @@ export async function POST(req: NextRequest) {
       model,
     });
     reservationId = reservation.reservationId;
+
+    // Count only requests that have passed the token/spend reservation and are
+    // about to call the configured external provider.
+    const { errorResponse: dailyRateLimitError } = await guardApiRequest(req, {
+      allowedMethods: ['POST'],
+      maxBodyBytes: 16 * 1024,
+      rateLimitAction: 'ai-support-chat-daily',
+      maxRequests: SUPPORT_CHAT_RATE_LIMITS.perDay,
+      windowSeconds: 24 * 60 * 60,
+      failClosedOnUnavailable: SUPPORT_CHAT_RATE_LIMITS.failClosedOnUnavailable,
+    });
+    if (dailyRateLimitError) {
+      try {
+        await ledger.cancel(reservationId);
+      } catch {
+        // Keep the daily-limit response; reconciliation handles failed cancellation.
+      }
+      return dailyRateLimitError;
+    }
 
     const chatResponse = await provider.executeChat({
       requestId,
