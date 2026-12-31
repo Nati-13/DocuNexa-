@@ -64,13 +64,13 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
       'Save and restore cutting plans via lightweight JSON project files',
     ],
     limitations: [
-      'OCR language models are downloaded on demand and require an internet connection when first used; recognition quality depends on language, scan quality, and page layout',
+      'When initial text extraction identifies a scanned or low-text PDF, Analyze & Detect Units automatically starts browser OCR; language models are downloaded on demand and require an internet connection on first use. Recognition quality depends on language, scan quality, and page layout',
       'Long scans are processed page-by-page, but total runtime and practical file size remain limited by the user device and browser memory',
       'OCR-derived boundaries must be reviewed; ambiguous scans or non-standard heading schemes may require manual page-range adjustment',
     ],
     howToSteps: [
       'Upload your textbook or course PDF document into the workspace.',
-      'For a scanned/image-only PDF, confirm the Document Language and click "Analyze & Detect Units"; the Unit Cutter automatically runs browser OCR before detecting chapter boundaries. If recognition is uncertain, choose another supported language and use "Run OCR Recognition" or "Run OCR & Detect Units" to retry recognition and detection.',
+      'For a scanned/image-only PDF, confirm the Document Language and click "Analyze & Detect Units"; when initial text extraction identifies the scan, the tool automatically starts browser OCR before detecting chapter boundaries. If recognition is uncertain, choose another supported language and use "Run OCR Recognition" or "Run OCR & Detect Units" to retry recognition and detection.',
       'For a searchable PDF, click "Analyze & Detect Units" to run multi-engine structure detection.',
       'Review detected units, confidence scores, and physical page boundaries in the visual workspace.',
       'Adjust, split, or merge sections as needed, confirm the displayed page ranges, then click "CUT PDF" to export.',
