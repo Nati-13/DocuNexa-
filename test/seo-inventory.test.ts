@@ -204,7 +204,7 @@ async function runSeoInventoryAudit() {
     ocrSeo.inputFormat.includes('.webp') &&
     ocrSeo.outputFormat.includes('.pdf') &&
     ocrSeo.outputFormat.includes('.txt') &&
-    ocrSeo.limitations.some((limit) => limit.includes('independent output verification')) &&
+    ocrSeo.limitations.some((limit) => limit.includes('exact recognized Ethiopic sequence verification')) &&
     ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
     ocrSeo.capabilities.some((capability) => capability.includes('UTF-8 transcript'));
   assert(
@@ -303,7 +303,7 @@ async function runSeoInventoryAudit() {
     },
     {
       path: 'src/app/guides/page.tsx',
-      expected: 'PDF Guides — Split, OCR, Convert & Protect Documents',
+      expected: 'PDF Guides for Split, OCR & Convert',
     },
   ];
   const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
