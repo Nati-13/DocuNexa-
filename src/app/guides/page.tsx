@@ -36,7 +36,7 @@ const guides = [
     href: '/guides/ocr-scanned-pdf-extract-text',
     title: 'How to OCR a Scanned PDF and Extract Text',
     description:
-      'Understand image-only PDFs, language selection, UTF-8 transcripts, searchable text layers, Amharic limitations, and browser page limits.',
+      'Understand image-only PDFs, language selection, UTF-8 transcripts, exact Ethiopic text-layer verification, transcript fallback, and browser page limits.',
     topics: ['Scanned PDF', 'English and Amharic OCR', 'Text extraction'],
   },
   {
