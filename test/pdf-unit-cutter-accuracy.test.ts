@@ -533,8 +533,9 @@ async function run() {
   for (const item of grade12Units) {
     const lines = [
       'Agriculture Grade 12',
-      ...(item.unit >= 16 ? ['Gender and Human Nutrition'] : []),
+      ...(item.unit === 16 ? ['Gender and Human Nutrition'] : []),
       String(item.printed),
+      ...(item.unit === 17 ? ['Gender and Human Nutrition'] : []),
       item.title,
       ...(
         item.unit === 1
