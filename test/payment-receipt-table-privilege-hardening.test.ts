@@ -37,7 +37,7 @@ assert.doesNotMatch(
   'The migration must not grant client-side mutation privileges',
 );
 const truncateGuard = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20261231180000_prevent_payment_receipts_truncate.sql'),
+  resolve(process.cwd(), 'supabase/migrations/20261231180355_prevent_payment_receipts_truncate.sql'),
   'utf8',
 );
 assert.ok(
