@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "datasetType": "docunexa-reviewed-unit-boundary-reference",
+  "pageIndexConvention": "1-based physical PDF page indexes. Do not confuse these with the printed textbook page numbers.",
+  "labelStatus": "assistant-reviewed-candidate; require owner approval before treating as final acceptance labels",
+  "use": "Seed a deterministic Grade 11 textbook reference for PDF Unit Cutter regression and acceptance checks. This is metadata-only test data, not model training.",
+  "privacy": "Only textbook metadata, unit titles, physical page ranges, file size and SHA-256 are included. The copyrighted textbook PDF and page images are not embedded.",
+  "documents": [
+    {
+      "id": "et-grade11-english-reference-001",
+      "sourceFileName": "grade-11-english.pdf",
+      "displayName": "English Student Textbook Grade 11",
+      "subject": "English",
+      "grade": 11,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Environmental Hazards",
+          "startPage": 7,
+          "endPage": 38
+        },
+        {
+          "unit": 2,
+          "title": "Civilization",
+          "startPage": 39,
+          "endPage": 69
+        },
+        {
+          "unit": 3,
+          "title": "Causes of Road Traffic Accidents",
+          "startPage": 70,
+          "endPage": 96
+        },
+        {
+          "unit": 4,
+          "title": "People and Natural Resources",
+          "startPage": 97,
+          "endPage": 121
+        },
+        {
+          "unit": 5,
+          "title": "Irrigation",
+          "startPage": 122,
+          "endPage": 146
+        },
+        {
+          "unit": 6,
+          "title": "Global Warming",
+          "startPage": 147,
+          "endPage": 170
+        },
+        {
+          "unit": 7,
+          "title": "Patriotism",
+          "startPage": 171,
+          "endPage": 209
+        },
+        {
+          "unit": 8,
+          "title": "Efficiency of Health Services",
+          "startPage": 210,
+          "endPage": 230
+        },
+        {
+          "unit": 9,
+          "title": "Indigenous Conflict Resolution",
+          "startPage": 231,
+          "endPage": 258
+        },
+        {
+          "unit": 10,
+          "title": "Artificial Intelligence",
+          "startPage": 259,
+          "endPage": 278
+        }
+      ],
+      "frontMatterPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "appendices": [
+        {
+          "title": "Appendix I: Regular and Irregular Verb Forms",
+          "startPage": 279,
+          "endPage": 284
+        },
+        {
+          "title": "Appendix II: Phrasal Verbs",
+          "startPage": 285,
+          "endPage": 290
+        }
+      ],
+      "trailingBlankPages": [],
+      "physicalPageCount": 290,
+      "sourceFileSizeBytes": 146206485,
+      "sha256": "e4c2a0b2385ff013357c350d515ba62b482ee3c8cdddcbfd3db89ac29a6998ee",
+      "validationStatus": "pdf_inspected",
+      "boundarySource": "uploaded_pdf_metadata_and_rendered_physical_page_boundary_inspection",
+      "ownerApproval": "pending",
+      "notes": [
+        "The original file was inspected as an unencrypted 290-page PDF; size 146206485 bytes.",
+        "SHA-256 was computed from the complete source PDF. The binary is intentionally excluded from Git because the textbook is copyrighted.",
+        "PDF page 7 begins Unit 1. Unit openings and the preceding unit-end pages were visually checked at every transition through PDF page 279, where Appendix I begins.",
+        "Appendix I occupies physical pages 279-284; Appendix II begins on physical page 285 and continues through physical page 290.",
+        "Physical PDF page numbers are one-based and differ from printed textbook page labels by the six front-matter pages.",
+        "These ranges are a verified detector-reference candidate; owner approval of actual DocuNexa detector output and unit exports remains pending."
+      ]
+    }
+  ],
+  "datasetRevision": 1,
+  "documentCount": 1,
+  "referenceUnitCount": 10,
+  "appendixSectionCount": 2,
+  "appendixSectionsAreUnits": false,
+  "validationPolicy": {
+    "pdfInspected": "Source bytes, physical page count, SHA-256 and unit-opening/appendix page boundaries were inspected.",
+    "ownerApproval": "The owner must still review the actual PDF Unit Cutter detection result and exported files and mark it Correct before the candidate becomes an accepted golden example.",
+    "binaryHandling": "Original copyrighted textbooks are not committed to the repository; when the source PDF is available locally, the optional binary check verifies its size, page count and SHA-256."
+  }
+}
