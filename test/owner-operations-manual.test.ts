@@ -132,12 +132,16 @@ assert.ok(releaseGateSection?.checks.some((item) => item.includes('Grade 11 290-
 assert.ok(
   releaseGateSection?.checks.some((item) =>
     item.includes('APPROVED reviews on exact current heads of PR #46') &&
-    item.includes('PR #47') &&
+    item.includes('PR #47 was approved on c922fc0') &&
+    item.includes('approval was dismissed') &&
+    item.includes('current head 27bb5301') &&
     item.includes('PR #50') &&
-    item.includes('No review has been submitted on PRs #39, #41, #42, #44, #45, #48, #49 or #52'),
+    item.includes('No review has been submitted on PRs #39, #41, #42, #44, #45, #48 or #49') &&
+    item.includes('PR #52 also remains without review'),
   ),
-  'Release gates distinguish exact-head approvals from outstanding review requests',
+  'Release gates distinguish current approvals from dismissed approvals on superseded heads',
 );
+
 assert.ok(releaseGateSection?.actions.some((item) => item.includes('explicit Owner authorization')), 'Release gates require explicit Owner authorization for Production migrations');
 const unitCutterDiagnostics = tools.find((tool) => tool.slug === 'pdf-unit-cutter');
 const ocrDiagnostics = tools.find((tool) => tool.slug === 'ocr-pdf');
