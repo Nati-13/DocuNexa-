@@ -1196,7 +1196,7 @@ export const SEO_TOOL_RECORDS: ToolSeoRecord[] = [
     slug: 'unlock-pdf',
     name: 'Unlock PDF',
     category: 'security',
-    title: 'Unlock PDF with Password | DocuNexa',
+    title: 'Unlock PDF with Password — Unencrypted PDF | DocuNexa',
     description:
       'Create an unencrypted PDF with the correct document password. DocuNexa decrypts supported files in your browser; it cannot crack unknown passwords.',
     h1: 'Unlock PDF',
