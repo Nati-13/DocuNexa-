@@ -72,13 +72,14 @@ assert.ok(ownerPdfSource.includes('OWNER_OPERATIONS_SECTIONS') && ownerPdfSource
 assert.ok(OWNER_MANUAL_REVISION === '2026-12-31', 'Owner manual has the current release-gate revision date');
 const releaseGateSection = OWNER_OPERATIONS_SECTIONS.find((section) => section.id === 'release-gates');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production backup/restore readiness')), 'Release gates disclose unverified Production backup readiness');
-assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production authenticated users still have SELECT, INSERT, UPDATE, DELETE and TRUNCATE on payment_receipts')), 'Release gates disclose the verified Production receipt-table ACL risk');
+assert.ok(releaseGateSection?.checks.some((item) => item.includes('authenticated also retains all those privileges on payment_receipts') && item.includes('TRUNCATE bypasses RLS')), 'Release gates disclose the verified Production receipt-table ACL risk');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('PR #50') && item.includes('100/day provider-call cap')), 'Release gates record the proposed website-support quotas without implying Production enablement');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('366 rate_limits rows, 365 older than the one-day threshold')), 'Release gates record current rate-limit table retention evidence');
 assert.ok(
   releaseGateSection?.checks.some((item) =>
-    item.includes('Staging authenticated users have owner-scoped SELECT only') &&
-    item.includes('Production authenticated users still have SELECT, INSERT, UPDATE, DELETE and TRUNCATE'),
+    item.includes('Staging anon/authenticated have no direct privileges') &&
+    item.includes('authenticated retains owner-scoped SELECT only on coupon_redemptions, payment_orders, profiles, support_tickets and payment_receipts') &&
+    item.includes('Production still grants anon and authenticated'),
   ),
   'Release gates distinguish verified Staging receipt privileges from the remaining Production ACL risk',
 );
