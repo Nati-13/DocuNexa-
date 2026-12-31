@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity, AlertTriangle, BookOpen, CheckCircle2, ChevronDown, Database,
-  Search, ShieldAlert, Wrench, ExternalLink,
+  Download, Search, ShieldAlert, Wrench, ExternalLink,
 } from 'lucide-react';
 import type {
   OwnerErrorGuide, OwnerOperationsSection, OwnerToolDiagnostic,
@@ -87,6 +87,9 @@ export function OwnerOperationsManual({ sections, errors, tools, revision }: Own
           <Link href="/admin/tools" className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-ink">
             Tool Access <ExternalLink size={13} />
           </Link>
+          <a href="/api/admin/owner-manual/download-pdf" className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-ink" rel="nofollow">
+            <Download size={15} /> Download private PDF
+          </a>
         </div>
       </header>
 
