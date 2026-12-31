@@ -99,10 +99,17 @@ assert.ok(
 );
 assert.ok(
   releaseGateSection?.checks.some((item) =>
-    item.includes('PR #39 SEO/manual validation is still in progress') &&
+    item.includes('PR #39 has 12/12 GitHub workflows green') &&
     item.includes('HTTP 402'),
   ),
   'Release gates record the current SEO CI and Vercel Preview build blocker',
+);
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('anon and authenticated SELECT, INSERT, UPDATE, DELETE and TRUNCATE on admin_audit_logs, rate_limits and tool_access_settings') &&
+    item.includes('TRUNCATE bypasses RLS'),
+  ),
+  'Release gates disclose Production client TRUNCATE grants that bypass RLS',
 );
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Grade 11 290-page') && item.includes('Owner-authenticated browser session')), 'Release gates disclose pending live Grade 11 end-to-end acceptance');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('no review had been submitted')), 'Release gates distinguish reviewer requests from independent approval');
