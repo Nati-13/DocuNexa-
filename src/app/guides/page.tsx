@@ -4,7 +4,7 @@ import Link from 'next/link';
 const CANONICAL_URL = 'https://docunexa.pro.et/guides';
 
 export const metadata: Metadata = {
-  title: 'PDF Guides — Split, OCR, Convert & Protect Documents',
+  title: 'PDF Guides for Split, OCR & Convert',
   description:
     'Practical PDF guides explain how to split textbook chapters, OCR scanned documents, and choose PDF-to-Office conversion tools.',
   alternates: { canonical: CANONICAL_URL },
@@ -36,7 +36,7 @@ const guides = [
     href: '/guides/ocr-scanned-pdf-extract-text',
     title: 'How to OCR a Scanned PDF and Extract Text',
     description:
-      'Understand image-only PDFs, language selection, UTF-8 transcripts, searchable text layers, Amharic limitations, and browser page limits.',
+      'Understand image-only PDFs, language selection, UTF-8 transcripts, exact Ethiopic text-layer verification, transcript fallback, and browser page limits.',
     topics: ['Scanned PDF', 'English and Amharic OCR', 'Text extraction'],
   },
   {

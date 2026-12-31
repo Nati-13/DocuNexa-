@@ -20,7 +20,7 @@ const seo = {
 };
 
 export const metadata: Metadata = {
-  title: 'PDF Tools Online — Split, Merge, Convert & Edit | DocuNexa',
+  title: 'PDF Tools Online — Split, Merge, Convert & Edit',
   description:
     `Browse ${PUBLIC_TOOL_COUNT} PDF and document tools. Split textbooks, merge, compress, convert, edit, inspect, and secure files. Free tier with per-tool daily limits.`,
   keywords: seo.keywords,

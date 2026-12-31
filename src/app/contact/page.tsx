@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Contact DocuNexa — Support, Feedback & Bug Reports',
+  title: 'Contact DocuNexa Support',
   description:
     'Get in touch with the DocuNexa maintainer for bug reports, tool feedback, feature suggestions, or general project inquiries.',
   alternates: {

@@ -41,6 +41,9 @@ async function run() {
   assert.ok(body.includes('### Related search phrases'), 'Reference must include search-intent language');
   assert.ok(body.includes('Hosted AI inference for PDF Intelligence is currently paused'), 'AI availability must be truthful');
   assert.ok(!body.includes('/tools/redact-pdf'), 'Hidden tools must not be promoted in the public AI reference');
+  for (const hiddenSlug of ['translate-pdf', 'ai-pdf-translator']) {
+    assert.ok(!body.includes(`/tools/${hiddenSlug}`), hiddenSlug + ' must stay out of the public AI reference');
+  }
 
   const beforeBeta = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
   try {

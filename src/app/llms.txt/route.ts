@@ -31,6 +31,7 @@ export function GET(): Response {
     '- [User Manual](https://docunexa.pro.et/manual): Complete customer instructions, plan limits, safety, support, and troubleshooting.',
     '- [Full AI-readable tool reference](https://docunexa.pro.et/llms-full.txt): Detailed descriptions, formats, capabilities, limits, and steps for every public tool.',
     '- [Pricing](https://docunexa.pro.et/pricing): Current free and paid plan information.',
+    '- [Frequently asked questions](https://docunexa.pro.et/faq): Answers on browser-local processing, PDF Unit Cutter vs Split PDF, daily limits, OCR, and Office conversions.',
     '- [Textbook PDF chapter guide](https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters): Compare automatic chapter detection, custom page-range splitting, and page cropping.',
     '- [PDF guides](https://docunexa.pro.et/guides): Browse all practical PDF workflow guides.',
     '- [Scanned PDF OCR guide](https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-text): Learn how OCR handles scanned PDF and image inputs, UTF-8 transcripts, and searchable text limitations.',

@@ -1,15 +1,25 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual';
 
 const CANONICAL_URL = 'https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters';
 
+const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+const OCR_UNSUPPORTED_LANGUAGE_NOTES = Object.values(SUPPORTED_LANGUAGES)
+  .filter((language) => !language.ocrSupported)
+  .map((language) => language.name + ' has no official Tesseract OCR model.')
+  .join(' ');
+const OCR_MODEL_SUMMARY =
+  SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract language models: ' + OCR_MODEL_NAMES.join(', ') + '.';
+const OCR_UNSUPPORTED_MODEL_NOTE = OCR_UNSUPPORTED_LANGUAGE_NOTES;
+
 export const metadata: Metadata = {
-  title: 'How to Split a Textbook PDF into Chapters and Units',
+  title: 'Split a Textbook PDF into Chapters & Units',
   description:
     'Learn to split textbook PDFs by chapter, unit, or page range. Compare automatic table-of-contents detection, custom ranges, and PDF cropping.',
   alternates: { canonical: CANONICAL_URL },
   openGraph: {
-    title: 'How to Split a Textbook PDF into Chapters and Units',
+    title: 'Split a Textbook PDF into Chapters & Units',
     description:
       'A practical guide to choosing the right PDF workflow for textbook chapters, custom page ranges, and scanned course materials.',
     url: CANONICAL_URL,
@@ -18,7 +28,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'How to Split a Textbook PDF into Chapters and Units',
+    title: 'Split a Textbook PDF into Chapters & Units',
     description:
       'Choose between automatic chapter detection, custom page ranges, and cropping a PDF page.',
   },
@@ -27,7 +37,7 @@ export const metadata: Metadata = {
 const steps = [
   {
     name: 'Check whether the PDF contains selectable text',
-    text: 'Open the textbook and check whether chapter headings can be selected or searched. A scanned image-only PDF may need OCR before heading and table-of-contents detection can work.',
+    text: 'Open the textbook and check whether chapter headings can be selected or searched. Click Analyze & Detect Units. If the initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting units. When a document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language; if recognition remains uncertain, choose another supported language and click Run OCR Recognition to retry. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and page ranges.',
   },
   {
     name: 'Choose chapter detection or a page-range split',
@@ -62,7 +72,7 @@ const faqItems = [
   {
     question: 'Can I split a scanned textbook?',
     answer:
-      'A scanned PDF may contain page images rather than selectable text. Run OCR PDF first if you need a text layer for heading or table-of-contents detection. OCR accuracy depends on scan quality; Amharic/Ethiopic text may be available in the UTF-8 transcript without a fully searchable PDF text layer.',
+      'A scanned PDF may contain page images rather than selectable text. Click Analyze & Detect Units. If the initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting units. If the document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language and use Run OCR Recognition to retry with another supported language when needed. ' + OCR_MODEL_SUMMARY + ' ' + OCR_UNSUPPORTED_MODEL_NOTE + ' Review recognized headings and physical page ranges because accuracy depends on scan quality and language support. For a separate OCR transcript or OCR PDF output, use OCR PDF.',
   },
   {
     question: 'Can I split a PDF by its table of contents?',
@@ -77,7 +87,7 @@ const faqItems = [
   {
     question: 'Does PDF Unit Cutter split every scanned textbook automatically?',
     answer:
-      'No. Image-only scans need OCR first so heading and table-of-contents text can be recognized. OCR output must be checked, and unusual layouts may still require manual section boundaries.',
+      'No. Starting Analyze & Detect Units automatically routes a scanned or low-text PDF through browser OCR before chapter detection, but that does not guarantee correct chapter boundaries. Confirm the Document Language, review the recognized headings and every proposed range, and correct uncertain sections manually. Use Run OCR Recognition to retry with a different supported language when needed.',
   },
   {
     question: 'Can I correct a chapter boundary before downloading?',
@@ -90,12 +100,12 @@ const structuredData = [
   {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: 'How to Split a Textbook PDF into Chapters and Units',
+    headline: 'Split a Textbook PDF into Chapters & Units',
     description:
       'A practical guide to choosing chapter detection, page-range splitting, or page cropping for PDF textbooks.',
     mainEntityOfPage: CANONICAL_URL,
     datePublished: '2026-12-20',
-    dateModified: '2026-12-20',
+    dateModified: '2026-12-30',
     inLanguage: 'en',
     author: {
       '@type': 'Organization',
@@ -154,7 +164,7 @@ export default function SplitTextbookPdfGuidePage() {
         <header className="space-y-4">
           <p className="text-xs font-bold uppercase tracking-wider text-brand">PDF workflow guide</p>
           <h1 className="text-3xl font-serif font-bold tracking-tight sm:text-5xl">
-            How to Split a Textbook PDF into Chapters and Units
+            Split a Textbook PDF into Chapters & Units
           </h1>
           <p className="max-w-3xl text-base leading-relaxed text-muted sm:text-lg">
             The PDF Unit Cutter works as a PDF chapter splitter when you need to detect chapter
@@ -243,13 +253,7 @@ export default function SplitTextbookPdfGuidePage() {
         <section className="space-y-4" aria-labelledby="scanned-textbooks">
           <h2 id="scanned-textbooks" className="text-2xl font-bold">What if the textbook is scanned?</h2>
           <p className="leading-relaxed text-muted">
-            A scanned PDF may contain photographs of pages instead of selectable text. In that
-            case, heading and table-of-contents detection may not have enough text to analyze.
-            Run <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>
-            {' '}first to create an OCR transcript and PDF output, then inspect the recognition
-            results. OCR quality depends on image clarity, contrast, skew, and language support.
-            For Amharic/Ethiopic pages, the UTF-8 transcript may preserve text even when the PDF’s
-            searchable text layer cannot represent all characters.
+            Click Analyze & Detect Units to begin. When initial text extraction identifies a scanned or low-text textbook, OCR starts automatically as part of Analyze & Detect Units before chapter detection. If the document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language; use Run OCR Recognition to retry with another supported language if needed. {OCR_MODEL_SUMMARY} {OCR_UNSUPPORTED_MODEL_NOTE} Keep the tab open while recognition runs, then review the headings and physical page ranges. Accuracy depends on image clarity, contrast, skew, and language support. For a separate OCR transcript or OCR PDF output, use <Link href="/tools/ocr-pdf" className="font-semibold text-brand hover:underline">OCR PDF</Link>. The standalone OCR workflow’s UTF-8 transcript may preserve Amharic text even when the PDF search layer cannot represent all characters.
           </p>
           <p className="text-sm text-muted">
             If the headings are unusual or a scan remains difficult to read, use manual section

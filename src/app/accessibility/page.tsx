@@ -7,7 +7,7 @@ import { Accessibility, CheckCircle2, AlertTriangle, Eye, Monitor, Keyboard } fr
 export const metadata: Metadata = {
   title: 'Accessibility Statement — DocuNexa',
   description:
-    'DocuNexa Accessibility Statement. Our commitment to digital inclusion, WCAG 2.1 AA objectives, supported accessibility features, known limitations, and feedback channels.',
+    'Accessibility features, WCAG 2.1 AA objectives, known limits, and ways to report barriers on DocuNexa.',
   alternates: {
     canonical: 'https://docunexa.pro.et/accessibility',
   },

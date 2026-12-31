@@ -1,0 +1,98 @@
+name: DocuNexa SEO Branch Validation
+
+on:
+  push:
+    branches:
+      - seo/brand-discovery-indexing
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/docunexa-seo-branch-validation.yml"
+      - "src/app/sitemap.ts"
+      - "src/config/seoInventory.ts"
+      - "src/lib/manual/manualContent.ts"
+      - "src/app/manual/**"
+      - "src/app/faq/**"
+      - "src/app/guides/**"
+      - "src/app/llms.txt/**"
+      - "src/app/llms-full.txt/**"
+      - "test/manual-integrity.test.ts"
+      - "test/seo-brand-discovery.test.ts"
+      - "test/seo-inventory.test.ts"
+      - "test/llms-full-index.test.ts"
+      - "test/seo-content-browser.mjs"
+      - "test/phase5-tools-browser.mjs"
+      - "scripts/run-tests.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-seo-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: SEO/manual regression, typecheck, lint, build and dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate deterministic test-only fixtures
+        run: |
+          npx tsx test/make-sample-images.ts
+          npx tsx test/make-sample-files.ts
+
+      - name: Full offline regression suite
+        run: npm test
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Production build
+        run: npm run build
+
+      - name: Install Chromium for browser acceptance
+        run: npx playwright install --with-deps chromium
+
+      - name: FAQ, manual, guide and flagship desktop/mobile browser acceptance
+        run: node test/seo-content-browser.mjs
+
+      - name: Homepage, tools directory and Unit Cutter OCR browser acceptance
+        run: node test/phase5-tools-browser.mjs
+
+      - name: Enforce full and production dependency audits
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > full-audit.json
+          npm audit --omit=dev --json > production-audit.json
+          node <<'NODE'
+          const fs = require('node:fs');
+          let failed = false;
+          for (const path of ['full-audit.json', 'production-audit.json']) {
+            const audit = JSON.parse(fs.readFileSync(path, 'utf8'));
+            const counts = audit.metadata?.vulnerabilities || {};
+            console.log(path + ': ' + JSON.stringify(counts));
+            if ((counts.total || 0) !== 0) {
+              console.error('Dependency advisories remain in ' + path);
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          console.log('PASS: no reported vulnerabilities in full or production dependencies.');
+          NODE

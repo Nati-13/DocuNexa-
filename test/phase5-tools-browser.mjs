@@ -292,6 +292,15 @@ try {
   }
   assert.deepEqual(failedRoutes, [], 'Every published live-tool route must return HTTP 200');
 
+  for (const hiddenTranslationSlug of ['translate-pdf', 'ai-pdf-translator']) {
+    const hiddenResponse = await fetch(baseUrl + '/tools/' + hiddenTranslationSlug);
+    assert.equal(
+      hiddenResponse.status,
+      404,
+      hiddenTranslationSlug + ' must remain unavailable until PDF translation output is validated'
+    );
+  }
+
   // Public Beta routes expose documentation. Intelligence-category tools
   // render a server-side Pro/Admin landing page to guests and do not mount the
   // interactive workspace. Other Beta tools mount their public workspace.
@@ -1540,7 +1549,7 @@ try {
     console.log('SKIP: AI Humanizer daily quota browser test requires a dedicated Pro/Admin storage state.');
   }
 
-  console.log('PASS: 43-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
+  console.log('PASS: 41-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
   if (hasProBrowserSession) {
     console.log('PASS: Authenticated Pro/Admin browser workflows ran with the supplied dedicated storage state.');
   } else {

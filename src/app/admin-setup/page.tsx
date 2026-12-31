@@ -4,7 +4,7 @@ import { AdminSetupForm } from '../admin/setup/AdminSetupForm';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Administrator Setup | DocuNexa',
+  title: 'Administrator Setup',
   description: 'First-time administrative configuration for DocuNexa.',
   alternates: { canonical: 'https://docunexa.pro.et/admin-setup' },
   robots: {

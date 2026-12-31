@@ -271,7 +271,7 @@ export default function UniversalToolPage() {
     }
   };
 
-  if (!tool || tool.isHidden) {
+  if (!tool || tool.isHidden || tool.status === 'hidden' {
     notFound();
   }
 

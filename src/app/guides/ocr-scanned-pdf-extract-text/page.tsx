@@ -85,7 +85,7 @@ const structuredData = [
       'A practical guide to OCR for scanned PDF documents and page images, including output formats and language limitations.',
     mainEntityOfPage: CANONICAL_URL,
     datePublished: '2026-12-20',
-    dateModified: '2026-12-30',
+    dateModified: '2026-12-31',
     inLanguage: 'en',
     author: {
       '@type': 'Organization',
@@ -218,7 +218,7 @@ export default function OcrScannedPdfGuidePage() {
           <p className="leading-relaxed text-muted">
             OCR PDF currently offers English and Amharic recognition models. The complete
             recognized transcript is preserved as UTF-8. For Amharic/Ethiopic characters, OCR PDF
-            attempts to embed the bundled Noto Sans Ethiopic font and independently verifies that every recognized Ethiopic character can be extracted again from the generated PDF text layer. If the check fails, the PDF may not be searchable in Ethiopic;
+            attempts to embed the bundled Noto Sans Ethiopic font and independently verifies that the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR. If the check fails, the PDF may not be searchable in Ethiopic;
             use the transcript for complete Amharic text search and copying. Do not treat the font
             attempt as a guarantee—inspect the output verification result.
           </p>

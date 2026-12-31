@@ -24,8 +24,8 @@ assert.match(
 );
 assert.match(
   layout,
-  /https:\/\/docunexa\.pro\.et\/images\/docunexa-business-logo\.svg/,
-  'Organization JSON-LD must use the square high-resolution business logo',
+  /https:\/\/docunexa\.pro\.et\/images\/docunexa-brandmark\.png/,
+  'Organization JSON-LD must use the square 512x512 raster brandmark',
 );
 
 const brand = pngSize('public/images/docunexa-brandmark.png');

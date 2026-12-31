@@ -171,7 +171,7 @@ export default async function ToolSlugLayout({
   const { slug } = await params;
   const tool = getToolBySlug(slug);
 
-  if (!tool) {
+  if (!tool || tool.isHidden || tool.status === 'hidden') {
     notFound();
   }
 

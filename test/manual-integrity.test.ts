@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ALL_TOOLS, TOOL_CATEGORIES } from '../src/config/tools';
 import { SEO_TOOL_RECORDS } from '../src/config/seoInventory';
-import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
+import { buildManualCatalog, MANUAL_CHAPTERS, MANUAL_FAQ, MANUAL_REVISION, renderStandaloneManualHtml } from '../src/lib/manual/manualContent';
 import { getToolQuotaPolicyCoverage } from '../src/lib/tools/toolUsagePolicy';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
 import sitemap from '../src/app/sitemap';
 import { GET as downloadManual } from '../src/app/manual/download/route';
 
@@ -13,8 +14,12 @@ async function run() {
   const manualSlugs = manualTools.map((tool) => tool.slug);
   const publicSlugs = publicTools.map((tool) => tool.slug);
   const seoSlugs = new Set(SEO_TOOL_RECORDS.map((record) => record.slug));
+  const unitCutterSeo = SEO_TOOL_RECORDS.find((record) => record.slug === 'pdf-unit-cutter');
+  assert.ok(unitCutterSeo?.capabilities.some((item) => item.includes('automatically started by Analyze & Detect Units') && item.includes('Run OCR Recognition')), 'SEO tool reference documents automatic scanned-PDF OCR and the retry action');
+  assert.ok(unitCutterSeo?.howToSteps.some((step) => step.includes('automatically starts browser OCR') && step.includes('Run OCR Recognition')), 'SEO tool instructions describe the automatic OCR handoff and retry action');
+  assert.ok(!unitCutterSeo?.limitations.some((item) => /require running OCR PDF first/i.test(item)), 'SEO metadata must not claim a separate OCR PDF step is required for Unit Cutter');
 
-  assert.equal(publicTools.length, 41, 'The current published directory contains 41 validated public tools');
+  assert.equal(publicTools.length, 41, 'The published directory contains 41 validated public tools; held translation routes are excluded');
   assert.equal(TOOL_CATEGORIES.length, 7, 'The public catalogue contains seven categories');
   assert.equal(manualTools.length, publicTools.length, 'The manual contains every public tool exactly once');
   assert.equal(new Set(manualSlugs).size, manualSlugs.length, 'Manual tool slugs are unique');
@@ -33,6 +38,8 @@ async function run() {
   }
 
   assert.ok(!manualSlugs.includes('redact-pdf'), 'Hidden legacy Redact PDF is excluded');
+  assert.ok(!manualSlugs.includes('translate-pdf'), 'Unvalidated PDF translation is excluded from the manual');
+  assert.ok(!manualSlugs.includes('ai-pdf-translator'), 'Unvalidated Amharic glossary translation is excluded from the manual');
   assert.ok(manualSlugs.includes('secure-pdf-redaction'), 'Published Secure PDF Redaction beta remains documented');
   assert.ok(manualTools.some((tool) => tool.categoryId === 'intelligence' && tool.access.includes('Pro subscription')), 'PDF Intelligence access gate is disclosed');
   assert.ok(manualTools.some((tool) => tool.status === 'Beta'), 'Beta tools are distinguished from generally available tools');
@@ -46,9 +53,57 @@ async function run() {
   for (const id of ['overview', 'getting-started', 'tool-catalogue', 'unit-cutter', 'accounts', 'plans-quotas', 'privacy-security', 'support', 'troubleshooting', 'service-recovery', 'glossary', 'revision-history']) {
     assert.ok(chapterIds.includes(id), 'Manual contains required chapter: ' + id);
   }
-  assert.ok((MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter')?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
-  assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
-  assert.ok(MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history')?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
+  const unitCutterChapter = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'unit-cutter');
+  assert.ok((unitCutterChapter?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
+  assert.ok(
+    unitCutterChapter?.steps?.some((step) =>
+      step.includes('browser OCR starts automatically') && step.includes('Run OCR & Detect Units'),
+    ),
+    'Manual explains automatic scanned-PDF OCR and the combined primary action',
+  );
+  assert.ok(
+    unitCutterChapter?.steps?.some((step) => step.includes('Run OCR Recognition to retry')),
+    'Manual explains the explicit language retry action',
+  );
+  const unitCutterManualText = [
+    ...(unitCutterChapter?.steps || []),
+    ...(unitCutterChapter?.bullets || []),
+  ].join(' ');
+  assert.ok(
+    unitCutterManualText.includes(SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models'),
+    'Unit Cutter model count is derived from the shared OCR language registry',
+  );
+  for (const code of SUPPORTED_OCR_LANGUAGES) {
+    assert.ok(
+      unitCutterManualText.includes(SUPPORTED_LANGUAGES[code].name),
+      'Unit Cutter manual lists supported OCR model: ' + SUPPORTED_LANGUAGES[code].name,
+    );
+  }
+  for (const language of Object.values(SUPPORTED_LANGUAGES).filter((item) => !item.ocrSupported)) {
+    assert.ok(
+      unitCutterManualText.includes(language.name + ' has no official Tesseract OCR model'),
+      'Unit Cutter manual discloses unsupported OCR language: ' + language.name,
+    );
+  }
+  assert.ok(
+    !unitCutterManualText.includes('OCR is not automatic') && !unitCutterManualText.includes('scanned-document prompt'),
+    'Unit Cutter manual does not retain the superseded prompt-only OCR instructions',
+  );
+  assert.ok(!SUPPORTED_OCR_LANGUAGES.includes('om'), 'Afaan Oromo is not advertised as an OCR-supported language without an official model');
+  assert.ok(MANUAL_FAQ.length >= 7, 'Manual includes a useful FAQ after hidden-tool questions are filtered');
+  const amharicFaq = MANUAL_FAQ.find((item) => item.question.includes('Can OCR read Amharic'));
+  assert.ok(
+    amharicFaq?.answer.includes('Noto Sans Ethiopic font') &&
+      amharicFaq.answer.includes('exact Ethiopic character sequence') &&
+      amharicFaq.answer.includes('complete UTF-8 transcript'),
+    'Amharic OCR FAQ explains exact Ethiopic verification and transcript fallback',
+  );
+  const revisionHistory = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history');
+  assert.ok(revisionHistory?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
+  assert.ok(revisionHistory?.bullets?.some((item) => item.includes('41-tool public catalogue')), 'Manual revision history records the current validated 41-tool public catalogue');
+  assert.ok(revisionHistory?.bullets?.some((item) => item.includes('automatic browser OCR') && item.includes('exact Ethiopic sequence verification') && item.includes('transcript fallback')), 'Manual revision history records the December 31 OCR workflow and exact text-layer verification');
+  assert.ok(!revisionHistory?.bullets?.some((item) => item.includes('43-tool public catalogue')), 'Manual revision history does not publish the superseded 43-tool count');
+  assert.equal(MANUAL_REVISION, '2026-12-31', 'Manual revision date reflects the December 31, 2026 OCR and catalogue corrections');
   for (const chapter of MANUAL_CHAPTERS) {
     for (const link of chapter.links || []) {
       assert.ok(link.href.startsWith('/') && !link.href.startsWith('//'), 'Manual link is a same-site path: ' + link.href);
@@ -64,6 +119,8 @@ async function run() {
   assert.ok(html.includes('00:00 UTC') && html.includes('10 minutes'), 'Important account and quota timing is documented');
   assert.ok(html.includes('20-minute validity window') || html.includes('20-minute'), 'Payment order expiry guidance is included');
   assert.ok(!html.includes('/tools/redact-pdf'), 'Offline manual does not expose the hidden legacy tool');
+  assert.ok(!html.includes('/tools/translate-pdf'), 'Offline manual does not expose unvalidated PDF translation');
+  assert.ok(!html.includes('/tools/ai-pdf-translator'), 'Offline manual does not expose unvalidated Amharic glossary translation');
   assert.ok(!/<script[^>]+src=|<link[^>]+stylesheet/i.test(html), 'Offline manual does not depend on external scripts or stylesheets');
 
   const originalEnv = {
@@ -89,7 +146,26 @@ async function run() {
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert.ok(sitemapUrls.includes('https://docunexa.pro.et/manual'), 'Canonical manual page is included in the production sitemap');
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
-  assert.equal(sitemapUrls.length, 25 + publicTools.length, 'Production sitemap contains fixed public pages plus every validated public tool');
+  assert.equal(sitemapUrls.length, 26 + publicTools.length, 'Production sitemap contains 26 fixed public URLs plus 41 validated public tools; hidden translators are excluded');
+  const sitemapByUrl = new Map(sitemapItems.map((item) => [item.url, item]));
+  for (const [url, expectedDate] of [
+    ['https://docunexa.pro.et/tools', '2026-12-30T00:00:00.000Z'],
+    ['https://docunexa.pro.et/manual', '2026-12-31T00:00:00.000Z'],
+    ['https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters', '2026-12-30T00:00:00.000Z'],
+    ['https://docunexa.pro.et/tools/pdf-unit-cutter', '2026-12-30T00:00:00.000Z'],
+    ['https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-text', '2026-12-31T00:00:00.000Z'],
+  ] as const) {
+    assert.equal(
+      new Date(sitemapByUrl.get(url)?.lastModified ?? 0).toISOString(),
+      expectedDate,
+      url + ' sitemap lastModified matches its verified source revision',
+    );
+  }
+  assert.equal(
+    new Date(sitemapByUrl.get('https://docunexa.pro.et/faq')?.lastModified ?? 0).toISOString(),
+    '2026-12-28T00:00:00.000Z',
+    'FAQ sitemap lastModified matches its verified December 28 content update',
+  );
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
   const manualClient = readFileSync('src/app/manual/ManualClient.tsx', 'utf8');
@@ -97,6 +173,8 @@ async function run() {
   const shortAiIndex = readFileSync('src/app/llms.txt/route.ts', 'utf8');
   const fullAiIndex = readFileSync('src/app/llms-full.txt/route.ts', 'utf8');
   const downloadSource = readFileSync('src/app/manual/download/route.ts', 'utf8');
+  const textbookGuide = readFileSync('src/app/guides/split-textbook-pdf-into-chapters/page.tsx', 'utf8');
+  const unitCutterPage = readFileSync('src/app/tools/pdf-unit-cutter/page.tsx', 'utf8');
 
   assert.ok(manualPage.includes('canonical: CANONICAL_URL'), 'Online manual has a canonical URL');
   assert.ok(manualPage.includes("'@type': 'TechArticle'") && manualPage.includes("'@type': 'HowTo'") && manualPage.includes("'@type': 'FAQPage'"), 'Online manual provides article, HowTo, and FAQ structured data');
@@ -105,6 +183,11 @@ async function run() {
   assert.ok(footer.includes('href="/manual"'), 'Footer provides a discoverable manual link');
   assert.ok(shortAiIndex.includes('https://docunexa.pro.et/manual') && fullAiIndex.includes('https://docunexa.pro.et/manual'), 'Both AI-readable indexes point to the manual');
   assert.ok(downloadSource.includes('Content-Disposition') && downloadSource.includes('renderStandaloneManualHtml'), 'Download endpoint streams the generated standalone HTML');
+  assert.ok(textbookGuide.includes('OCR starts automatically as part of Analyze & Detect Units'), 'Textbook guide explains automatic scanned-PDF OCR handoff');
+  assert.ok(textbookGuide.includes('Run OCR Recognition to retry'), 'Textbook guide explains the language retry action');
+  assert.ok(!textbookGuide.includes('does not start OCR automatically'), 'Textbook guide must not retain superseded prompt-only OCR wording');
+  assert.ok(unitCutterPage.includes('{fileInfo.isScanned && ('), 'Scanned PDFs must retain the OCR prompt even when initial detection produced provisional section rows');
+  assert.ok(!unitCutterPage.includes('{fileInfo.isScanned && parts.length === 0 && ('), 'Provisional detected sections must not hide the scanned-PDF OCR action');
 
   const download = downloadManual();
   assert.equal(download.status, 200, 'Offline manual download responds successfully');

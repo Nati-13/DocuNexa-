@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 export const metadata = {
-  title: 'How DocuNexa PDF Tools Work — Browser Processing & Limits',
+  title: 'How DocuNexa PDF Tools Work',
   description:
     'See how DocuNexa processes supported PDFs in your browser, applies daily tool limits, and suggests textbook chapter boundaries.',
   alternates: {

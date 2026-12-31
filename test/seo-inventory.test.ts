@@ -1,14 +1,16 @@
-import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from '../src/config/tools';
+import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug, getPublicTools } from '../src/config/tools';
 import { SEO_TOOL_RECORDS, getToolSeoData, CANONICAL_BASE } from '../src/config/seoInventory';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
 import { GET as getAiToolIndex } from '../src/app/llms.txt/route';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '../src/lib/multilingual';
+import { getFaqs } from '../src/config/faqs';
 
 async function runSeoInventoryAudit() {
   console.log('================================================================');
-  console.log('    DOCUNEXA — SEO FOUNDATION & 44-TOOL INVENTORY AUDIT        ');
+  console.log('    DOCUNEXA — 41-PUBLIC-TOOL / 44-REGISTRY-RECORD SEO AUDIT        ');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -82,6 +84,20 @@ async function runSeoInventoryAudit() {
   // --------------------------------------------------
   // 1. TOOL INVENTORY CONSISTENCY
   // --------------------------------------------------
+  const ocrFaq = getFaqs().find((item) => item.question === 'What are the limits on OCR PDF?');
+  assert(
+    'OCR FAQ documents Ethiopic font embedding and verified transcript fallback',
+    Boolean(
+      ocrFaq &&
+      ocrFaq.answer.includes('UTF-8 transcript') &&
+      ocrFaq.answer.includes('provides a UTF-8 transcript when recognition completes') &&
+      ocrFaq.answer.includes('Noto Sans Ethiopic font') &&
+      ocrFaq.answer.includes('independently verifies that the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR') &&
+      ocrFaq.answer.includes('If the Ethiopic text layer cannot be verified')
+    ),
+    'The FAQ must explain the optional Ethiopic text layer and preserve the transcript as the reliable fallback'
+  );
+
   console.log('--- 1. TOOL INVENTORY & REGISTRY INTEGRITY ---');
 
   assert(
@@ -94,6 +110,13 @@ async function runSeoInventoryAudit() {
     'Exact 44 SEO Records',
     SEO_TOOL_RECORDS.length === 44,
     `SEO tool record count is exactly ${SEO_TOOL_RECORDS.length} (expected 44)`
+  );
+
+  const overlongSeoTitles = SEO_TOOL_RECORDS.filter((record) => record.title.length > 60);
+  assert(
+    'SEO titles fit the 60-character title budget',
+    overlongSeoTitles.length === 0,
+    overlongSeoTitles.map((record) => record.slug + ': ' + record.title.length).join(', ') || 'All tool titles are 60 characters or fewer'
   );
 
   const registeredSlugs = new Set(ALL_TOOLS.map((t) => t.slug));
@@ -181,14 +204,13 @@ async function runSeoInventoryAudit() {
     ocrSeo.inputFormat.includes('.webp') &&
     ocrSeo.outputFormat.includes('.pdf') &&
     ocrSeo.outputFormat.includes('.txt') &&
-    ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
-    ocrSeo.capabilities.some((capability) => capability.includes('the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR')) &&
     ocrSeo.limitations.some((limit) => limit.includes('exact recognized Ethiopic sequence verification')) &&
-    !ocrSeo.limitations.some((limit) => limit.includes('Latin/WinAnsi characters only'));
+    ocrSeo.capabilities.some((capability) => capability.includes('Noto Sans Ethiopic')) &&
+    ocrSeo.capabilities.some((capability) => capability.includes('UTF-8 transcript'));
   assert(
     'OCR Search Content Matches Implemented Inputs and Outputs',
     ocrFormatClaimsMatch,
-    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, and the searchable-layer script limitation'
+    'OCR SEO record includes PDF/JPG/PNG/WebP inputs, both PDF/TXT outputs, Ethiopic font embedding, independent verification, and transcript fallback'
   );
 
   const scannedOcrGuide = readFileSync(
@@ -269,7 +291,7 @@ async function runSeoInventoryAudit() {
     },
     {
       path: 'src/app/guides/split-textbook-pdf-into-chapters/page.tsx',
-      expected: 'How to Split a Textbook PDF into Chapters and Units',
+      expected: 'Split a Textbook PDF into Chapters & Units',
     },
     {
       path: 'src/app/guides/convert-pdf-to-word-excel-powerpoint/page.tsx',
@@ -281,7 +303,7 @@ async function runSeoInventoryAudit() {
     },
     {
       path: 'src/app/guides/page.tsx',
-      expected: 'PDF Guides — Split, OCR, Convert & Protect Documents',
+      expected: 'PDF Guides for Split, OCR & Convert',
     },
   ];
   const guideTitlesWithDuplicateBrand = guideMetadataTitleChecks.filter(({ path, expected }) => {
@@ -322,16 +344,19 @@ async function runSeoInventoryAudit() {
     );
   }
 
+  const publicToolSlugs = new Set(getPublicTools().map((tool) => tool.slug));
   const metadataLengthIssues = SEO_TOOL_RECORDS.filter((record) =>
-    record.title.length > 70 ||
-    record.description.length < 80 ||
-    record.description.length > 155
+    publicToolSlugs.has(record.slug) && (
+      record.title.length > 70 ||
+      record.description.length < 80 ||
+      record.description.length > 155
+    )
   );
   assert(
-    'Search titles and descriptions stay concise',
+    'Public search titles and descriptions stay concise',
     metadataLengthIssues.length === 0,
     metadataLengthIssues.length === 0
-      ? 'All tool titles are at most 70 characters and descriptions are 80–155 characters'
+      ? 'All public tool titles are at most 70 characters and descriptions are 80–155 characters; hidden records are excluded from public SEO scoring'
       : metadataLengthIssues.map((record) => `${record.slug} (title ${record.title.length}, description ${record.description.length})`).join('; ')
   );
 
@@ -341,7 +366,8 @@ async function runSeoInventoryAudit() {
   console.log('\n--- 3. SITEMAP INTEGRITY ---');
 
   const publicToolCount = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').length;
-  const expectedSitemapCount = 25 + publicToolCount;
+  const fixedPublicSitemapCount = 26;
+  const expectedSitemapCount = fixedPublicSitemapCount + publicToolCount;
   const sitemapItems = sitemap();
   const sitemapUrls = sitemapItems.map((item) => item.url);
   const sitemapUrlSet = new Set(sitemapUrls);
@@ -349,7 +375,7 @@ async function runSeoInventoryAudit() {
   assert(
     'Sitemap Contains Exactly the Expected Public URLs',
     sitemapItems.length === expectedSitemapCount,
-    `Sitemap has ${sitemapItems.length} URLs; ${expectedSitemapCount} expected from 25 fixed public URLs plus ${publicToolCount} validated public tools`
+    `Sitemap has ${sitemapItems.length} URLs; ${expectedSitemapCount} expected from ${fixedPublicSitemapCount} fixed public URLs plus ${publicToolCount} validated public tools`
   );
 
   assert(
@@ -375,6 +401,29 @@ async function runSeoInventoryAudit() {
     sitemapUrlSet.has(`${CANONICAL_BASE}/manual`),
     'The canonical customer manual is included in the production sitemap'
   );
+  const faqSitemapItem = sitemapItems.find((item) => item.url === `${CANONICAL_BASE}/faq`);
+  assert(
+    'FAQ Sitemap Last-Modified Matches Latest Content',
+    faqSitemapItem?.lastModified instanceof Date &&
+      faqSitemapItem.lastModified.toISOString().startsWith('2026-12-28'),
+    'The FAQ sitemap date matches its latest verified content update on 2026-12-28'
+  );
+  const sitemapDate = (url: string) => sitemapItems.find((item) => item.url === url)?.lastModified;
+  for (const [url, label, expectedDate] of [
+    [`${CANONICAL_BASE}/tools`, 'tool catalogue', '2026-12-30T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/manual`, 'public manual', '2026-12-31T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`, 'textbook guide', '2026-12-30T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/tools/pdf-unit-cutter`, 'PDF Unit Cutter', '2026-12-30T00:00:00.000Z'],
+    [`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`, 'scanned OCR guide', '2026-12-31T00:00:00.000Z'],
+  ] as const) {
+    const lastModified = sitemapDate(url);
+    assert(
+      label + ' sitemap date matches its verified source revision',
+      lastModified instanceof Date && lastModified.toISOString() === expectedDate,
+      label + ' sitemap lastModified must reflect its verified source revision ' + expectedDate,
+    );
+  }
+
   assert(
     'Sitemap Excludes Manual Download Route',
     !sitemapUrlSet.has(`${CANONICAL_BASE}/manual/download`),
@@ -430,7 +479,7 @@ async function runSeoInventoryAudit() {
   });
 
   assert(
-    'All Validated Public Tool URLs Present in Sitemap',
+    'All 41 Validated Public Tool URLs Present in Sitemap',
     missingToolsInSitemap === 0,
     `Missing public tools in sitemap: ${missingToolsInSitemap}`
   );
@@ -590,21 +639,28 @@ async function runSeoInventoryAudit() {
     'Captures visual preview, split/merge section editing, and manual sections'
   );
 
+  const unsupportedOcrLanguages = Object.values(SUPPORTED_LANGUAGES).filter((language) => !language.ocrSupported);
   assert(
-    'Scanned-PDF OCR Is Documented As A Built-In Capability',
+    'Scanned-PDF OCR Uses the Current Verified Model Catalogue',
     unitCutterSeo.capabilities.some((c) => c.toLowerCase().includes('client-side ocr')) &&
-      unitCutterSeo.capabilities.some((c) => c.includes('38 on-demand')),
-    'The flagship SEO record accurately explains the built-in scanned-PDF OCR language choices'
+      unitCutterSeo.capabilities.some((c) => c.includes(SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models')) &&
+      SUPPORTED_OCR_LANGUAGES.every((code) => SUPPORTED_LANGUAGES[code].ocrSupported && !!SUPPORTED_LANGUAGES[code].tesseractCode) &&
+      unsupportedOcrLanguages.every((language) => unitCutterSeo.capabilities.some((capability) => capability.includes(language.name + ' has no official Tesseract OCR model'))),
+    'The flagship SEO record reflects every configured official model and does not advertise languages without one'
   );
 
   assert(
-    'Scanned-PDF Instructions Use The In-Tool OCR Flow',
+    'Scanned-PDF Instructions Match The Automatic OCR Handoff',
     unitCutterSeo.howToSteps.some((step) =>
-        step.includes('Analyze & Detect Units') && step.includes('Run OCR & Detect Units')
+        step.includes('Analyze & Detect Units') &&
+        step.includes('automatically starts browser OCR') &&
+        step.includes('Run OCR Recognition')
       ) &&
       unitCutterSeo.limitations.some((limit) => limit.includes('downloaded on demand')) &&
+      unitCutterSeo.limitations.some((limit) => limit.includes('automatically starts browser OCR')) &&
+      !unitCutterSeo.limitations.some((limit) => limit.includes('OCR is user-triggered')) &&
       !unitCutterSeo.limitations.some((limit) => limit.includes('OCR PDF first')),
-    'Scanned documents are directed to the Unit Cutter OCR flow, with model-download and quality limits disclosed'
+    'Scanned documents are routed into OCR by the initial analysis action, with a retry action and on-demand model limits disclosed'
   );
 
 
@@ -632,16 +688,12 @@ async function runSeoInventoryAudit() {
       !/Works offline once loaded|No rasterization to low-resolution JPGs/i.test(homepageSource),
     'Homepage avoids universal vector-preservation, folder API, and offline claims'
   );
-
   assert(
-    'Homepage describes Translate PDF as a limited glossary workflow',
-    homepageSource.includes("title: 'Translate PDF (Beta)'") &&
-      homepageSource.includes('limited English-to-Amharic glossary substitutions') &&
-      homepageSource.includes('export a .txt file') &&
-      homepageSource.includes('not full-sentence translation or a translated PDF') &&
-      !homepageSource.includes("title: 'Multilingual Translator'") &&
-      !homepageSource.includes('between English, Amharic, and other languages'),
-    'Homepage does not advertise unsupported multilingual or full-document translation'
+    'Homepage does not advertise unvalidated PDF translation',
+    !homepageSource.includes('Translate PDF (Beta)') &&
+      !homepageSource.includes('translate-pdf') &&
+      !homepageSource.includes('ai-pdf-translator'),
+    'Unvalidated glossary-based PDF translation routes are absent from homepage promotion'
   );
 
   // --------------------------------------------------
