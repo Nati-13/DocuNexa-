@@ -90,7 +90,7 @@ async function run() {
     'Unit Cutter manual does not retain the superseded prompt-only OCR instructions',
   );
   assert.ok(!SUPPORTED_OCR_LANGUAGES.includes('om'), 'Afaan Oromo is not advertised as an OCR-supported language without an official model');
-  assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
+  assert.ok(MANUAL_FAQ.length >= 7, 'Manual includes a useful FAQ after hidden-tool questions are filtered');
   const amharicFaq = MANUAL_FAQ.find((item) => item.question.includes('Can OCR read Amharic'));
   assert.ok(
     amharicFaq?.answer.includes('Noto Sans Ethiopic font') &&
