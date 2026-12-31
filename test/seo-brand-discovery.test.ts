@@ -91,7 +91,7 @@ function run() {
   assert.match(sitemapSrc, /\/faq/, 'sitemap.ts must include /faq');
   assert.match(
     sitemapSrc,
-    /FAQ_LAST_MODIFIED\s*=\s*new Date\('2026-12-23T00:00:00\.000Z'\)/,
+    /FAQ_LAST_MODIFIED\s*=\s*new Date\('2026-12-28T00:00:00\.000Z'\)/,
     'sitemap.ts must use 2026-12-28T00:00:00.000Z for FAQ_LAST_MODIFIED',
   );
   const faqMatches = sitemapSrc.match(/`\$\{CANONICAL_BASE\}\/faq`/g) ?? [];
