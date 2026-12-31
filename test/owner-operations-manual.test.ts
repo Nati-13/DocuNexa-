@@ -106,7 +106,7 @@ assert.ok(
 );
 assert.ok(
   releaseGateSection?.checks.some((item) =>
-    item.includes('anon and authenticated SELECT, INSERT, UPDATE, DELETE and TRUNCATE on admin_audit_logs, rate_limits and tool_access_settings') &&
+    item.includes('anon and authenticated SELECT/INSERT/UPDATE/DELETE/TRUNCATE on admin_audit_logs, analytics_events, coupon_redemptions, coupons, password_resets, payment_orders, profiles, rate_limits and tool_access_settings') &&
     item.includes('TRUNCATE bypasses RLS'),
   ),
   'Release gates disclose Production client TRUNCATE grants that bypass RLS',
