@@ -132,6 +132,7 @@ export const TEST_SUITES = [
   'test/unit-cutter-hardening.test.ts',
   'test/large-pdf-analysis.test.ts',
   'test/grade10-hierarchy-correction.test.ts',
+  'test/grade11-reference-corpus.test.ts',
   'test/grade10-information-acceptance.test.ts',
   'test/ai-model-routing.test.ts',
   'test/nvidia-synthetic-evaluation.test.ts',
