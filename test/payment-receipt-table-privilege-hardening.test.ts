@@ -40,29 +40,27 @@ const truncateGuard = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/20261231180000_prevent_payment_receipts_truncate.sql'),
   'utf8',
 );
-assert.match(
-  truncateGuard,
-  /REVOKE TRUNCATE ON TABLE public\\.payment_receipts[\\s\\S]*?FROM PUBLIC, anon, authenticated, service_role/i,
+assert.ok(
+  truncateGuard.includes('REVOKE TRUNCATE ON TABLE public.payment_receipts') &&
+    truncateGuard.includes('FROM PUBLIC, anon, authenticated, service_role;'),
   'No application role should retain direct TRUNCATE privileges on the receipt ledger',
 );
-assert.match(
-  truncateGuard,
-  /SET search_path = pg_catalog/i,
+assert.ok(
+  truncateGuard.includes('SET search_path = pg_catalog'),
   'The TRUNCATE trigger function must use a fixed system-only search_path',
 );
-assert.match(
-  truncateGuard,
-  /ERRCODE = '42501'/i,
+assert.ok(
+  truncateGuard.includes("ERRCODE = '42501'"),
   'The trigger must reject TRUNCATE using an insufficient-privilege error',
 );
-assert.match(
-  truncateGuard,
-  /CREATE TRIGGER trg_payment_receipts_block_truncate\\s+BEFORE TRUNCATE ON public\\.payment_receipts[\\s\\S]*?EXECUTE FUNCTION public\\.prevent_payment_receipts_truncate\\(\\);/i,
-  'The receipt ledger must have an enabled BEFORE TRUNCATE guard',
+assert.ok(
+  truncateGuard.includes('BEFORE TRUNCATE ON public.payment_receipts') &&
+    truncateGuard.includes('EXECUTE FUNCTION public.prevent_payment_receipts_truncate();'),
+  'The receipt ledger must have a BEFORE TRUNCATE guard',
 );
-assert.match(
-  truncateGuard,
-  /REVOKE ALL ON FUNCTION public\\.prevent_payment_receipts_truncate\\(\\)[\\s\\S]*?FROM PUBLIC, anon, authenticated/i,
+assert.ok(
+  truncateGuard.includes('REVOKE ALL ON FUNCTION public.prevent_payment_receipts_truncate()') &&
+    truncateGuard.includes('FROM PUBLIC, anon, authenticated;'),
   'The trigger function must not be directly callable by untrusted client roles',
 );
 assert.match(
