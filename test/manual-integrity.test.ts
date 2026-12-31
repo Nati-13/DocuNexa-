@@ -88,6 +88,13 @@ async function run() {
   );
   assert.ok(!SUPPORTED_OCR_LANGUAGES.includes('om'), 'Afaan Oromo is not advertised as an OCR-supported language without an official model');
   assert.ok(MANUAL_FAQ.length >= 8, 'Manual includes a useful FAQ');
+  const amharicFaq = MANUAL_FAQ.find((item) => item.question.includes('Can OCR read Amharic'));
+  assert.ok(
+    amharicFaq?.answer.includes('Noto Sans Ethiopic font') &&
+      amharicFaq.answer.includes('exact Ethiopic character sequence') &&
+      amharicFaq.answer.includes('complete UTF-8 transcript'),
+    'Amharic OCR FAQ explains exact Ethiopic verification and transcript fallback',
+  );
   const revisionHistory = MANUAL_CHAPTERS.find((chapter) => chapter.id === 'revision-history');
   assert.ok(revisionHistory?.bullets?.some((item) => item.includes('Initial release-candidate edition')), 'Manual provides a dated initial revision entry');
   assert.ok(revisionHistory?.bullets?.some((item) => item.includes('41-tool public catalogue')), 'Manual revision history records the current validated 41-tool public catalogue');
@@ -138,22 +145,23 @@ async function run() {
   assert.ok(!sitemapUrls.includes('https://docunexa.pro.et/manual/download'), 'Download attachment is excluded from the sitemap');
   assert.equal(sitemapUrls.length, 26 + publicTools.length, 'Production sitemap contains 26 fixed public URLs plus 41 validated public tools; hidden translators are excluded');
   const sitemapByUrl = new Map(sitemapItems.map((item) => [item.url, item]));
-  for (const url of [
-    'https://docunexa.pro.et/tools',
-    'https://docunexa.pro.et/manual',
-    'https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters',
-    'https://docunexa.pro.et/tools/pdf-unit-cutter',
-  ]) {
+  for (const [url, expectedDate] of [
+    ['https://docunexa.pro.et/tools', '2026-12-30T00:00:00.000Z'],
+    ['https://docunexa.pro.et/manual', '2026-12-31T00:00:00.000Z'],
+    ['https://docunexa.pro.et/guides/split-textbook-pdf-into-chapters', '2026-12-30T00:00:00.000Z'],
+    ['https://docunexa.pro.et/tools/pdf-unit-cutter', '2026-12-30T00:00:00.000Z'],
+    ['https://docunexa.pro.et/guides/ocr-scanned-pdf-extract-text', '2026-12-31T00:00:00.000Z'],
+  ] as const) {
     assert.equal(
       new Date(sitemapByUrl.get(url)?.lastModified ?? 0).toISOString(),
-      '2026-12-29T00:00:00.000Z',
-      url + ' sitemap lastModified matches its verified December 29 content update',
+      expectedDate,
+      url + ' sitemap lastModified matches its verified source revision',
     );
   }
   assert.equal(
     new Date(sitemapByUrl.get('https://docunexa.pro.et/faq')?.lastModified ?? 0).toISOString(),
-    '2026-12-23T00:00:00.000Z',
-    'Unchanged FAQ keeps its existing truthful lastModified date',
+    '2026-12-28T00:00:00.000Z',
+    'FAQ sitemap lastModified matches its verified December 28 content update',
   );
 
   const manualPage = readFileSync('src/app/manual/page.tsx', 'utf8');
