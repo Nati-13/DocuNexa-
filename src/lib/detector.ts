@@ -1401,7 +1401,7 @@ function detectContentsLearningOutcomeUnitOpenings(
       if (/^(?:AGRICULTURE\s+GRADE\s+\d+|STUDENT\s+TEXTBOOK|GRADE\s+\d+|UNIT\s+\d+|CHAPTER\s+\d+)$/i.test(line)) return false;
       const letters = (line.match(/\p{L}/gu) || []).length;
       return letters >= 3 && line.length <= 120;
-    }).slice(-5);
+    }).slice(-3);
 
     // Some PDF extractors return a complete banner title and then the same
     // title split over two or three lines. Keep the most complete form once.
