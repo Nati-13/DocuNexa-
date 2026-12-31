@@ -139,12 +139,12 @@ try {
   const catalogue = manualGraph.find((item) => item['@type'] === 'ItemList');
   const manualFaq = manualGraph.find((item) => item['@type'] === 'FAQPage');
   assert.ok(article && howTo && catalogue && manualFaq, 'Manual must expose article, HowTo, public tool ItemList and FAQ structured data');
-  assert.equal(article.dateModified, '2026-12-29', 'Manual structured data must use the current verified revision');
+  assert.equal(article.dateModified, '2026-12-31', 'Manual structured data must use the current verified revision');
   assert.equal(catalogue.numberOfItems, 41, 'Manual structured data must list 41 validated public tools');
   assert.equal(catalogue.itemListElement.length, 41, 'Manual ItemList must contain 41 public tool entries');
   assert.ok(howTo.step.some((step) => /Run OCR Recognition/.test(step.text)), 'Manual HowTo must explain the real user-triggered OCR action');
   assert.ok(manualFaq.mainEntity.length >= 8, 'Manual FAQ structured data must contain the published questions');
-  assert.match(await page.locator('body').innerText(), /Revision 2026-12-29/);
+  assert.match(await page.locator('body').innerText(), /Revision 2026-12-31/);
   assert.match(await page.locator('body').innerText(), /41 public tools/);
 
   const search = page.getByRole('searchbox', { name: 'Search the public tool catalogue' });
