@@ -6,6 +6,7 @@ import {
   type ToolQuotaTier,
 } from '@/lib/tools/toolUsagePolicy';
 import { requiresProTestAccess } from '@/lib/tools/featureEntitlements';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual';
 
 export interface ManualChapter {
   id: string;
@@ -43,6 +44,20 @@ export interface ManualToolEntry {
 }
 
 export const MANUAL_REVISION = '2026-12-29';
+
+const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+const OCR_UNSUPPORTED_LANGUAGE_NOTES = Object.values(SUPPORTED_LANGUAGES)
+  .filter((language) => !language.ocrSupported)
+  .map((language) => language.name + ' has no official Tesseract OCR model.')
+  .join(' ');
+const OCR_MODEL_SUMMARY =
+  SUPPORTED_OCR_LANGUAGES.length + ' verified Tesseract OCR models are available: ' +
+  OCR_MODEL_NAMES.join(', ') + '.' +
+  (OCR_UNSUPPORTED_LANGUAGE_NOTES ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NOTES : '');
+const isTranslatePdfPublic = ALL_TOOLS.some(
+  (tool) => tool.slug === 'translate-pdf' && !tool.isHidden && tool.status !== 'hidden',
+);
+
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
@@ -98,11 +113,11 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
     id: 'unit-cutter',
     title: '4. PDF Unit Cutter — textbook chapters and units',
-    intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting. For scanned or low-text PDFs, optional browser OCR is available from the scanned-document prompt.',
+    intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting. For scanned or low-text PDFs, the first Analyze & Detect Units action automatically routes the document through browser OCR before chapter detection; users can confirm the document language and retry recognition when needed.',
     steps: [
       'Open PDF Unit Cutter and select the source textbook PDF. Confirm that the document opens and that its page count is detected.',
-      'Choose Analyze & Detect Units. The tool examines available bookmarks, table-of-contents text, and heading structure to suggest sections.',
-      'If the scanned-document prompt appears, select a language with a verified OCR model and click Run OCR Recognition. The nine current models cover English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract OCR model. Keep the browser tab open while OCR runs, then review the recognized headings and boundaries.',
+      'Choose Analyze & Detect Units. The tool checks bookmarks, table-of-contents text, and heading structure. If initial text extraction identifies a scanned or low-text PDF, browser OCR starts automatically before unit detection. When the document is already marked as scanned, the main action reads Run OCR & Detect Units.',
+      'Confirm the Document Language before analysis. If recognition or boundaries remain uncertain, select another supported language and click Run OCR Recognition to retry. ' + OCR_MODEL_SUMMARY + ' Keep the browser tab open while OCR runs, then review the recognized headings and boundaries.',
       'Review the detected section list, confidence indicators, and page previews. Printed page numbers can differ from PDF page indexes when a document contains a cover or roman-numeral front matter.',
       'Check every start and end page. Use the available controls to rename, move, split, merge, or manually add sections when the suggested boundaries are not correct.',
       'Resolve validation warnings such as overlapping sections, gaps, or duplicate output names. Do not continue until the section list matches the intended chapter boundaries.',
@@ -111,7 +126,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Open several exported files and verify their first and last pages before sharing or deleting the source.',
     ],
     bullets: [
-      'OCR is not automatic. When PDF Unit Cutter flags a scanned or low-text document, choose a supported OCR language in the scanned-document prompt and click Run OCR Recognition. Nine verified Tesseract models are available: English, Amharic, Tigrinya, Arabic, French, Spanish, Swahili, Hindi, and Simplified Chinese. Afaan Oromo has no official Tesseract OCR model; selectable Afaan Oromo text can still be analyzed, and manual section creation remains available.',
+      'When initial text extraction identifies a scanned or low-text document, Analyze & Detect Units automatically starts browser OCR before unit detection. Confirm the Document Language, then review the recognized headings and all proposed page ranges. Use Run OCR Recognition to retry with another supported language when needed. ' + OCR_MODEL_SUMMARY + ' Searchable PDFs in languages without an official model can still be analyzed and manually split by physical page range.',
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
@@ -219,7 +234,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Corrupt or unreadable PDF: make a fresh copy, confirm it opens in a trusted PDF reader, and try the Repair PDF beta only for the documented recoverable cases. It does not rebuild every damaged PDF structure.',
       'Password-protected PDF: use Unlock PDF only when you know the correct password and are authorized to create an unencrypted copy.',
       'Slow or failed large task: close other heavy tabs, keep the browser open, retry with a smaller page range, or split the work into smaller files. Browser memory and device capacity affect results.',
-      'Scanned PDF has no selectable text: in PDF Unit Cutter, choose a supported language in the scanned-document prompt and click Run OCR Recognition. For a standalone transcript or OCR PDF output, use OCR PDF. Afaan Oromo has no official Tesseract OCR model; review all recognized text and section boundaries.',
+      'Scanned PDF has no selectable text: click Analyze & Detect Units. When initial text extraction detects a scan or low-text PDF, browser OCR starts automatically before chapter detection. Confirm the Document Language; use Run OCR Recognition to retry with another supported language if needed. For a separate transcript or OCR PDF output, use OCR PDF. ' + OCR_MODEL_SUMMARY + ' Review all recognized text and section boundaries.',
       'Conversion looks different from the source: read the conversion tool’s limitation notes. Some converters rebuild text or tables, and PDF-to-PowerPoint creates image-based slide artwork rather than editable native shapes.',
       'Download did not start: allow downloads for the site, check the browser download panel, and make sure the destination drive has free space. Retry after confirming that no earlier output is still downloading.',
       'Sign-in or verification issue: check the email address, resend cooldown, spam folder, and code expiry. Do not share a code with anyone.',
@@ -309,12 +324,12 @@ export const MANUAL_FAQ: ManualFaq[] = [
   },
   {
     question: 'Can OCR read Amharic?',
-    answer: 'Amharic OCR support depends on the selected tool and available language data. The OCR tool notes that Ethiopic text may be transcript-only with bundled fonts. Review the output rather than assuming a perfect searchable PDF.',
+    answer: 'OCR PDF preserves the complete recognized transcript as UTF-8. For Amharic/Ethiopic characters, it attempts to embed the bundled Noto Sans Ethiopic font and independently verifies that the exact Ethiopic character sequence extracted from the generated PDF matches the sequence recognized by OCR. If the sequence does not match or cannot be verified, use the complete UTF-8 transcript for search and copying. Review the output rather than assuming OCR recognition itself is perfect.',
   },
-  {
+  ...(isTranslatePdfPublic ? [{
     question: 'Does Translate PDF translate every sentence?',
     answer: 'No. The currently described Translate PDF beta applies a limited local English-to-Amharic glossary to selectable PDF text. It is not full-sentence translation and does not produce a fully translated PDF.',
-  },
+  }] : []),
   {
     question: 'Is Sign PDF a cryptographic digital signature?',
     answer: 'No. Sign PDF stamps a visible signature appearance onto a page. It is not a certificate-backed cryptographic digital signature.',
