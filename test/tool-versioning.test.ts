@@ -33,7 +33,7 @@ for (const slug of Object.keys(TOOL_VERSION_OVERRIDES)) {
   assert.ok(isToolVersion(TOOL_VERSION_OVERRIDES[slug]!), `Version override ${slug} must follow the padded version format`);
 }
 
-assert.equal(getToolVersion('pdf-unit-cutter'), '2.01.21');
+assert.equal(getToolVersion('pdf-unit-cutter'), '2.01.22');
 assert.equal(getToolVersion('excel-to-pdf'), '2.01.02');
 assert.equal(getToolVersion('ocr-pdf'), '2.01.02');
 assert.equal(getToolVersion('pdf-to-excel'), '2.01.02');
