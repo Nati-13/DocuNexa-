@@ -486,6 +486,99 @@ async function run() {
   assert.equal(realGrade9Result.isUncertain, false, 'Nine explicit TOC offsets must corroborate the +13 offset independently of inferred Unit 1');
   assert.deepEqual(realGrade9Result.frontMatterRange, { start: 1, end: 13 });
 
+
+  console.log('7. Testing Grade 12 Agriculture with 17 graphic-banner unit openings and conflicting printed TOC pagination...');
+  const grade12Units = [
+    { unit: 1, title: 'Vegetable Crops Production and Management', start: 10, end: 29, printed: 1, section: '1.1.Importance, problems and prospects of vegetable crop production in Ethiopia' },
+    { unit: 2, title: 'Fruit Crops Production and Management', start: 30, end: 53, printed: 22, section: '2.1.Definition of some common terms' },
+    { unit: 3, title: 'Root and Tuber Crops Production and Management', start: 54, end: 68, printed: 45, section: '3.1. Definition of terms' },
+    { unit: 4, title: 'Coffee, Tea And Spices Production and Management', start: 69, end: 102, printed: 62, section: '4.1. History, origin, production status and economic importance' },
+    { unit: 5, title: 'Introduction to Plant Biotechnology', start: 103, end: 112, printed: 96, section: '5.1. Introduction to tissue culture', label: 'Section', outcome: 'Learning Outcomes' },
+    { unit: 6, title: 'Beef Cattle Production and Management', start: 113, end: 143, printed: 106, section: '6.1. Beef cattle breeds and methods of selection' },
+    { unit: 7, title: 'Sheep and Goat Production and Management', start: 144, end: 167, printed: 128, section: '7.1. Sheep and goat breeds and selection' },
+    { unit: 8, title: 'Camel Production and Management', start: 168, end: 183, printed: 150, section: '8.1. Camel breeds and selection' },
+    { unit: 9, title: 'Poultry Production and Management', start: 184, end: 199, printed: 166, section: '9.1. Poultry breeds, classification and selection' },
+    { unit: 10, title: 'Fishery Production and Management', start: 200, end: 218, printed: 182, section: '10.1. Basic terms in aquaculture and farmed fish species in Ethiopia' },
+    { unit: 11, title: 'Apiculture', start: 219, end: 234, printed: 201, section: '11.1. Introduction to honey bee management' },
+    { unit: 12, title: 'Nursery and Plantation Technology', start: 235, end: 243, printed: 217, section: '12.1.Nursery establishment and management', label: 'Section', outcome: 'Learning Competencies' },
+    { unit: 13, title: 'Basics of Agro-Forestry Systems and Practices', start: 244, end: 259, printed: 226, section: '13.1. Definition of agro-forestry, agro forestry systems, practices and technologies' },
+    { unit: 14, title: 'Soil and Water Conservation', start: 260, end: 272, printed: 243, section: '14.1. Soil properties' },
+    { unit: 15, title: 'Gender and Human Nutrition', start: 273, end: 280, printed: 257, section: '15.1. Basic gender-related terminologies', outcome: 'Learning Competencies' },
+    { unit: 16, title: 'Safe Food Production and Postharvest Handling', start: 281, end: 291, printed: 268, section: '16.1. Food safety hazards and health risks' },
+    { unit: 17, title: 'Application of Information and Communication Technologies (ICT) in Agriculture', start: 292, end: 302, printed: 281, section: '17.1. Roles of ICT in agriculture', outcome: 'Learning Competencies' },
+  ];
+
+  const grade12Pages: PageTextData[] = Array.from({ length: 302 }, (_, index) =>
+    makePage(index + 1, ['Agriculture Grade 12', 'Body content for physical page ' + (index + 1)])
+  );
+  // The original Grade 12 contents pages contain printed page numbers that
+  // do not consistently agree with the physical opening pages. They must not
+  // override stronger physical opening evidence.
+  const tocGroups = [
+    grade12Units.slice(0, 4),
+    grade12Units.slice(4, 7),
+    grade12Units.slice(7, 10),
+    grade12Units.slice(10, 15),
+    grade12Units.slice(15, 17),
+  ];
+  tocGroups.forEach((group, index) => {
+    grade12Pages[4 + index] = makePage(5 + index, [
+      'Agriculture Grade 12',
+      'CONTENTS',
+      ...group.map((item) => 'Unit ' + item.unit + ' ' + item.title + ' ........ ' + item.printed),
+      ...group.map((item) => item.section),
+    ]);
+  });
+
+  for (const item of grade12Units) {
+    const lines = [
+      'Agriculture Grade 12',
+      ...(item.unit >= 16 ? ['Gender and Human Nutrition'] : []),
+      String(item.printed),
+      item.title,
+      ...(
+        item.unit === 1
+          ? ['Vegetable Crops Production', 'and Management']
+          : item.unit === 2
+            ? ['Fruit Crops Production and', 'Management']
+            : item.unit === 4
+              ? ['Coffee, Tea And Spices', 'Production and Management']
+              : item.unit === 5
+                ? ['Introduction to Plant', 'Biotechnology']
+                : item.unit === 16
+                  ? ['Safe Food Production and', 'Postharvest Handling']
+                  : item.unit === 17
+                    ? ['Application of Information and', 'Communication Technologies (ICT)', 'in Agriculture']
+                    : []
+      ),
+      item.label || 'Contents',
+      item.outcome || 'Learning Outcomes',
+      item.section,
+    ];
+    grade12Pages[item.start - 1] = makePage(item.start, lines);
+  }
+
+  const grade12Result = detectDocumentUnits(grade12Pages, 302, 'grade-12-agriculture.pdf');
+  assert.equal(grade12Result.parts.length, 17, 'Grade 12 must detect all 17 physical textbook units');
+  assert.deepEqual(
+    grade12Result.parts.map((part) => [part.startPage, part.endPage]),
+    grade12Units.map((item) => [item.start, item.end]),
+    'Grade 12 physical unit openings must produce exact, contiguous, non-overlapping ranges'
+  );
+  assert.deepEqual(
+    grade12Result.parts.map((part) => part.title.replace(/^Unit \d+ [–-]\s*/, '')),
+    grade12Units.map((item) => item.title),
+    'Physical opening structure must recover all complete unit titles, including split titles and stale running headers'
+  );
+  assert.deepEqual(
+    grade12Result.frontMatterRange,
+    { start: 1, end: 9 },
+    'Grade 12 cover, publishing information and contents pages must be kept as front matter'
+  );
+  assert.equal(grade12Result.isUncertain, false, 'Verified physical opening markers must override conflicting TOC pagination');
+  assert.equal(grade12Result.assignedPagesCount, 293, 'All pages from Unit 1 through Unit 17 must be assigned');
+  assert.equal(grade12Result.unassignedPagesCount, 9, 'Only the nine recognized front-matter pages may remain outside the unit cuts');
+
   console.log('✅ All PDF Unit Cutter accuracy tests passed!');
 }
 
