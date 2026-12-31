@@ -129,7 +129,15 @@ assert.ok(
   'Release gates disclose Production client TRUNCATE grants that bypass RLS',
 );
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Grade 11 290-page') && item.includes('Owner-authenticated browser session')), 'Release gates disclose pending live Grade 11 end-to-end acceptance');
-assert.ok(releaseGateSection?.checks.some((item) => item.includes('no review had been submitted')), 'Release gates distinguish reviewer requests from independent approval');
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('APPROVED reviews on exact current heads of PR #46') &&
+    item.includes('PR #47') &&
+    item.includes('PR #50') &&
+    item.includes('No review has been submitted on PRs #39, #41, #42, #44, #45, #48, #49 or #52'),
+  ),
+  'Release gates distinguish exact-head approvals from outstanding review requests',
+);
 assert.ok(releaseGateSection?.actions.some((item) => item.includes('explicit Owner authorization')), 'Release gates require explicit Owner authorization for Production migrations');
 const unitCutterDiagnostics = tools.find((tool) => tool.slug === 'pdf-unit-cutter');
 const ocrDiagnostics = tools.find((tool) => tool.slug === 'ocr-pdf');
