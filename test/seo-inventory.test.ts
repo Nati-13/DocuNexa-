@@ -416,9 +416,10 @@ async function runSeoInventoryAudit() {
     [`${CANONICAL_BASE}/tools/pdf-unit-cutter`, 'PDF Unit Cutter'],
     [`${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`, 'scanned OCR guide'],
   ] as const) {
+    const lastModified = sitemapDate(url);
     assert(
       label + ' sitemap date matches the December 30, 2026 source revision',
-      sitemapDate(url) instanceof Date && sitemapDate(url)?.toISOString() === '2026-12-30T00:00:00.000Z',
+      lastModified instanceof Date && lastModified.toISOString() === '2026-12-30T00:00:00.000Z',
       label + ' sitemap lastModified must reflect its verified December 30 revision',
     );
   }
