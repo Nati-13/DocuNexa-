@@ -24,7 +24,7 @@ export const TOOL_VERSION_OVERRIDES: Readonly<Partial<Record<string, ToolVersion
     'pdf-to-excel': '2.01.02',
     'pdf-to-powerpoint': '2.01.02',
     'pdf-metadata-editor': '2.01.02',
-    'pdf-unit-cutter': '2.01.21',
+    'pdf-unit-cutter': '2.01.22',
   });
 
 export function getToolVersion(slug: string): ToolVersion {
