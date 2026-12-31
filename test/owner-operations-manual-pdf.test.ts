@@ -16,7 +16,7 @@ async function runOwnerManualPdfTest() {
   assert.match(parsed.getSubject() || '', /Private Owner-only/);
   assert.ok(parsed.getKeywords()?.includes('incident response'));
 
-  const route = readFileSync('src/app/admin/owner-manual/download-pdf/route.ts', 'utf8');
+  const route = readFileSync('src/app/api/admin/owner-manual/download-pdf/route.ts', 'utf8');
   const ownerCheckIndex = route.indexOf('await requireOwner();');
   const pdfRenderIndex = route.indexOf('await renderOwnerOperationsManualPdf();');
   assert.ok(ownerCheckIndex >= 0, 'The export route must require an authenticated Owner.');
