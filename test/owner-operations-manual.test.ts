@@ -54,12 +54,41 @@ assert.ok(gateSource.includes('requireOwner()'), 'Owner gate verifies owner memb
 assert.ok(navSource.includes("href: '/admin/owner-manual'") && navSource.includes("label: 'Owner Manual'") && navSource.includes('ownerOnly: true'), 'Navigation entry is Owner-only');
 assert.ok(!publicFooter.includes('/admin/owner-manual'), 'Public footer does not link to private owner manual');
 assert.ok(!sitemapSource.includes('/admin/owner-manual'), 'Private owner manual is not added to public sitemap');
-assert.ok(OWNER_MANUAL_REVISION === '2026-12-30', 'Owner manual has the current release-gate revision date');
+assert.ok(OWNER_MANUAL_REVISION === '2026-12-31', 'Owner manual has the current release-gate revision date');
 const releaseGateSection = OWNER_OPERATIONS_SECTIONS.find((section) => section.id === 'release-gates');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production backup/restore readiness')), 'Release gates disclose unverified Production backup readiness');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production authenticated users still have SELECT, INSERT, UPDATE, DELETE and TRUNCATE on payment_receipts')), 'Release gates disclose the verified Production receipt-table ACL risk');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('PR #50') && item.includes('100/day provider-call cap')), 'Release gates record the proposed website-support quotas without implying Production enablement');
-assert.ok(releaseGateSection?.checks.some((item) => item.includes('365 rows, 363 older than that threshold')), 'Release gates record current rate-limit table retention evidence');
+assert.ok(releaseGateSection?.checks.some((item) => item.includes('366 rate_limits rows, 365 older than the one-day threshold')), 'Release gates record current rate-limit table retention evidence');
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('Staging authenticated users have owner-scoped SELECT only') &&
+    item.includes('Production authenticated users still have SELECT, INSERT, UPDATE, DELETE and TRUNCATE'),
+  ),
+  'Release gates distinguish verified Staging receipt privileges from the remaining Production ACL risk',
+);
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('legacy authenticated SELECT policy has been removed from Staging') &&
+    item.includes('Production still has the legacy policy'),
+  ),
+  'Release gates record AI-ledger policy state by environment',
+);
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('active postgres-owned cron job every 15 minutes') &&
+    item.includes('empty search_path') &&
+    item.includes('SKIP LOCKED'),
+  ),
+  'Release gates record the verified Staging rate-limit cleanup function and schedule',
+);
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('PR #39 SEO/manual validation is still in progress') &&
+    item.includes('HTTP 402'),
+  ),
+  'Release gates record the current SEO CI and Vercel Preview build blocker',
+);
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('Grade 11 290-page') && item.includes('Owner-authenticated browser session')), 'Release gates disclose pending live Grade 11 end-to-end acceptance');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('no review had been submitted')), 'Release gates distinguish reviewer requests from independent approval');
 assert.ok(releaseGateSection?.actions.some((item) => item.includes('explicit Owner authorization')), 'Release gates require explicit Owner authorization for Production migrations');
