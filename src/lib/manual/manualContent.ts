@@ -324,6 +324,10 @@ export const MANUAL_FAQ: ManualFaq[] = [
     answer: 'No. It suggests boundaries from bookmarks, table-of-contents entries, and heading patterns. Review every boundary and correct gaps or overlaps before exporting.',
   },
   {
+    question: 'Does PDF Unit Cutter run OCR automatically for scanned PDFs?',
+    answer: 'Yes. When initial text extraction identifies a scanned or low-text PDF, Analyze & Detect Units automatically starts browser OCR before chapter detection. Confirm the Document Language, review all detected boundaries, and use Run OCR Recognition to retry with another supported language when recognition is uncertain.',
+  },
+  {
     question: 'Can OCR read Amharic?',
     answer: 'OCR PDF preserves the complete recognized transcript as UTF-8. For Amharic/Ethiopic characters, it attempts to embed the bundled Noto Sans Ethiopic font and independently verifies that the exact Ethiopic character sequence extracted from the generated PDF matches the sequence recognized by OCR. If the sequence does not match or cannot be verified, use the complete UTF-8 transcript for search and copying. Review the output rather than assuming OCR recognition itself is perfect.',
   },
