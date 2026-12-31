@@ -124,11 +124,15 @@ assert.ok(
   unitCutterPageSource.includes('if (!accessAlreadyChecked)'),
   'Automatic OCR handoff must reuse the first daily access check and must not charge twice'
 );
+const ocrResultPageSource = readFileSync(
+  resolve(process.cwd(), 'src/app/tools/[slug]/page.tsx'),
+  'utf8',
+);
 assert.ok(
-  unitCutterPageSource.includes("Ethiopic text-layer sequence") &&
-    unitCutterPageSource.includes("'not fully verified'") &&
-    unitCutterPageSource.includes('verifiedEthiopicCharacterCount') &&
-    unitCutterPageSource.includes('recognizedEthiopicCharacterCount'),
+  ocrResultPageSource.includes("Ethiopic text-layer sequence") &&
+    ocrResultPageSource.includes("'not fully verified'") &&
+    ocrResultPageSource.includes('verifiedEthiopicCharacterCount') &&
+    ocrResultPageSource.includes('recognizedEthiopicCharacterCount'),
   'OCR result UI must distinguish complete Ethiopic sequence verification from matching character counts',
 );
 assert.ok(
