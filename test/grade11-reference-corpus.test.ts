@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
+import { detectDocumentUnits } from '@/lib/detector';
 
 interface UnitRange {
   unit: number;
@@ -97,6 +98,111 @@ async function runGrade11ReferenceCorpusTest() {
   assert.equal(doc.appendices[1].startPage, doc.appendices[0].endPage + 1);
   assert.equal(doc.appendices[1].endPage, doc.physicalPageCount);
   assert.equal(doc.ownerApproval, 'pending', 'Metadata inspection must not imply owner-approved detector acceptance');
+
+  // Regression: reproduce the inspected book's numbered physical headings
+  // and unnumbered TOC title/page rows. This specifically exercises the
+  // Grade 11 title-to-TOC offset calibration and appendix-range logic without
+  // embedding the copyrighted source PDF in the repository.
+  type DetectorPage = Parameters<typeof detectDocumentUnits>[0][number];
+  const makePage = (pageNumber: number, lines: string[]): DetectorPage => ({
+    pageNumber,
+    lines,
+    rawText: lines.join('\\n'),
+    hasSubstantialText: true,
+  });
+  const syntheticPages: DetectorPage[] = Array.from({ length: 290 }, (_, index) =>
+    makePage(index + 1, [`Textbook body page ${index + 1}`])
+  );
+  syntheticPages[4] = makePage(5, [
+    'Table of Contents',
+    'Environmental Hazards',
+    '1',
+    '1A Listening Skills ........ 2',
+    '1B Speaking Skills ........ 4',
+    'Civilization',
+    '33',
+    '2A Listening Skills ........ 34',
+    '2B Speaking Skills ........ 38',
+    'Causes of Road Traffic Accidents',
+    '64',
+    '3A Listening Skills ........ 64',
+    '3B Speaking Skills ........ 66',
+    'People and Natural Resources',
+    '91',
+    '4A Listening Skills ........ 92',
+    '4B Speaking Skills ........ 93',
+    'Irrigation',
+    '116',
+    '5A Listening Skills ........ 116',
+    '5B Speaking Skills ........ 118',
+  ]);
+  syntheticPages[5] = makePage(6, [
+    'Global Warming',
+    '141',
+    '6A Listening Skills ........ 142',
+    '6B Speaking Skills ........ 143',
+    'Patriotism',
+    '165',
+    '7A Listening Skills ........ 165',
+    '7B Speaking Skills ........ 167',
+    'Efficiency of Health Services',
+    '204',
+    '8A Listening Skills ........ 204',
+    '8B Speaking Skills ........ 205',
+    'Indigenous Conflict Resolution',
+    '225',
+    '9A Listening Skills ........ 226',
+    '9B Speaking Skills ........ 229',
+    'Artificial Intelligence',
+    '253',
+    '10A Listening Skills ........ 253',
+    '10B Speaking Skills ........ 256',
+    'Appendix I: Regular and Irregular Verb Forms ........ 273',
+    'Appendix II: Phrasal Verbs ........ 279',
+  ]);
+  const unitOpenings: Array<[number, number, string]> = [
+    [1, 7, 'Environmental Hazards'],
+    [2, 39, 'Civilization'],
+    [3, 70, 'Causes of Road Traffic Accidents'],
+    [4, 97, 'People and Natural Resources'],
+    [5, 122, 'Irrigation'],
+    [6, 147, 'Global Warming'],
+    [7, 171, 'Patriotism'],
+    [8, 210, 'Efficiency of Health Services'],
+    [9, 231, 'Indigenous Conflict Resolution'],
+    [10, 259, 'Artificial Intelligence'],
+  ];
+  for (const [unitNumber, physicalPage, title] of unitOpenings) {
+    syntheticPages[physicalPage - 1] = makePage(physicalPage, [
+      `UNIT ${unitNumber}`,
+      title,
+      'Unit Objectives',
+      'At the end of this unit, you will be able to:',
+      'Learning objective text.',
+    ]);
+  }
+
+  const detected = detectDocumentUnits(syntheticPages, 290, 'grade-11-english.pdf');
+  assert.equal(detected.parts.length, 10, 'Grade 11 TOC must resolve all 10 top-level units');
+  assert.deepEqual(
+    detected.parts.map((part) => [part.startPage, part.endPage]),
+    expectedUnits.map((unit) => [unit.startPage, unit.endPage]),
+    'Grade 11 detector must map printed TOC pages to the verified physical page ranges',
+  );
+  assert.deepEqual(
+    detected.parts.map((part) => part.title.replace(/\\s+/g, ' ').trim()),
+    expectedUnits.map((unit) => `UNIT ${unit.unit}`),
+    'The detector must retain all ten top-level unit identifiers in order',
+  );
+  assert.deepEqual(
+    detected.appendixRange,
+    { start: 279, end: 290 },
+    'Appendices must be detected separately, not absorbed into Unit 10',
+  );
+  assert.deepEqual(detected.frontMatterRange, { start: 1, end: 6 });
+  assert.equal(detected.isUncertain, false, 'Consistent Grade 11 TOC/body evidence must be confident');
+  assert.equal(detected.assignedPagesCount, 272, 'Only the 10 unit pages should be assigned to unit outputs');
+  assert.equal(detected.unassignedPagesCount, 18, 'Six front-matter and twelve appendix pages remain separate');
 
   // The PDF is deliberately absent from Git. If an owner supplies a local
   // copy beside this test, verify it against the inspected source fingerprint.
