@@ -67,7 +67,7 @@ assert.ok(downloadRouteSource.includes("'Cache-Control': 'private, no-store, max
 assert.ok(downloadRouteSource.includes("'X-Robots-Tag': 'noindex, nofollow, noarchive'"), 'Owner PDF response is excluded from indexing and archival');
 assert.ok(downloadRouteSource.includes("filename=\"DocuNexa-Operations-Recovery-Manual-2026-12-31.pdf\""), 'Owner PDF uses a distinct private-runbook filename');
 assert.ok(ownerComponentSource.includes('/api/admin/owner-manual/download-pdf'), 'Owner page links to the private download route');
-assert.ok(ownerPdfSource.includes('PRIVATE - OWNER ONLY') && ownerPdfSource.includes('Private Owner Operations'), 'Generated PDF is labelled as private Owner content');
+assert.ok(ownerPdfSource.includes('PRIVATE - OWNER ONLY') && ownerPdfSource.includes('PRIVATE OWNER REFERENCE'), 'Generated PDF is labelled as private Owner content');
 assert.ok(ownerPdfSource.includes('OWNER_OPERATIONS_SECTIONS') && ownerPdfSource.includes('OWNER_ERROR_GUIDES') && ownerPdfSource.includes('buildOwnerToolDiagnostics'), 'Generated PDF includes runbook chapters, error guides and tool diagnostics');
 assert.ok(OWNER_MANUAL_REVISION === '2026-12-31', 'Owner manual has the current release-gate revision date');
 const releaseGateSection = OWNER_OPERATIONS_SECTIONS.find((section) => section.id === 'release-gates');
