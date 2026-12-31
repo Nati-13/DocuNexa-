@@ -74,13 +74,20 @@ const exactVercelReleasePreview =
   process.env.VERCEL_ENV === 'preview' &&
   process.env.VERCEL_GIT_COMMIT_REF === betaBranch;
 
-if (!exactNetlifyBetaBuild && !exactVercelReleasePreview) {
+// The manual-export Draft PR opts into the same sanitized offline checks on its
+// exact Vercel Preview only. This does not run the release gate in Production.
+const exactVercelManualDocsPreview =
+  process.env.VERCEL === '1' &&
+  process.env.VERCEL_ENV === 'preview' &&
+  process.env.VERCEL_GIT_COMMIT_REF === 'docs/manual-pdf-export-and-operations-refresh-20261230';
+
+if (!exactNetlifyBetaBuild && !exactVercelReleasePreview && !exactVercelManualDocsPreview) {
   console.log('[Release prebuild gate] Offline tests and dependency audits are skipped outside the exact public Beta branch deployment.');
   process.exit(0);
 }
 
 console.log(
-  `[Release prebuild gate] Exact ${exactNetlifyBetaBuild ? 'Netlify Beta' : 'Vercel release Preview'} branch detected. Only synthetic fixtures and sanitized test credentials are used.`,
+  `[Release prebuild gate] Exact ${exactNetlifyBetaBuild ? 'Netlify Beta' : exactVercelReleasePreview ? 'Vercel release Preview' : 'Vercel manual docs Preview'} branch detected. Only synthetic fixtures and sanitized test credentials are used.`,
 );
 run(process.execPath, [tsxCli, 'test/make-sample-images.ts'], 'Generate synthetic image fixtures');
 run(process.execPath, [tsxCli, 'test/make-sample-files.ts'], 'Generate synthetic document fixtures');

@@ -157,6 +157,7 @@ export const TEST_SUITES = [
   'test/phase8-group6-payment-receipts.test.ts',
   'test/receipt-storage-read-error-integrity.test.ts',
   'test/owner-operations-manual.test.ts',
+  'test/owner-operations-manual-pdf.test.ts',
 ];
 
 // OS passthrough variables needed for Node.js and tsx to run

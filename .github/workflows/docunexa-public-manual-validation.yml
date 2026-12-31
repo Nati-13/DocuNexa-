@@ -1,0 +1,65 @@
+name: DocuNexa Public Manual Validation
+
+on:
+  push:
+    branches:
+      - docs/manual-pdf-export-and-operations-refresh-20261230
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/docunexa-public-manual-validation.yml"
+      - "src/app/manual/**"
+      - "src/app/api/admin/owner-manual/**"
+      - "src/lib/admin/ownerOperationsManualPdf.ts"
+      - "src/components/admin/OwnerOperationsManual.tsx"
+      - "test/owner-operations-manual-pdf.test.ts"
+      - "src/lib/manual/**"
+      - "src/components/layout/Footer.tsx"
+      - "src/lib/tools/toolUsagePolicy.ts"
+      - "src/config/tools.ts"
+      - "src/config/seoInventory.ts"
+      - "src/app/sitemap.ts"
+      - "src/app/llms.txt/**"
+      - "src/app/llms-full.txt/**"
+      - "test/manual-integrity.test.ts"
+      - "test/owner-operations-manual.test.ts"
+      - "scripts/netlify-release-prebuild.mjs"
+      - "scripts/run-tests.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docunexa-public-manual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Public manual HTML/PDF, owner-manual privacy, typecheck, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Generate deterministic test-only fixtures
+        run: |
+          npx tsx test/make-sample-images.ts
+          npx tsx test/make-sample-files.ts
+      - name: Public manual, catalogue, HTML/PDF export and privacy regressions
+        run: npm test -- manual-integrity
+      - name: Owner operations manual privacy and access regression
+        run: npm test -- owner-operations-manual
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build

@@ -6,6 +6,7 @@ import {
   type ToolQuotaTier,
 } from '@/lib/tools/toolUsagePolicy';
 import { requiresProTestAccess } from '@/lib/tools/featureEntitlements';
+import { SUPPORTED_LANGUAGES, SUPPORTED_OCR_LANGUAGES } from '@/lib/multilingual';
 
 export interface ManualChapter {
   id: string;
@@ -42,7 +43,22 @@ export interface ManualToolEntry {
   canonicalUrl: string;
 }
 
-export const MANUAL_REVISION = '2026-12-21';
+export const MANUAL_REVISION = '2026-12-30';
+
+const OCR_MODEL_NAMES = SUPPORTED_OCR_LANGUAGES.map((code) => SUPPORTED_LANGUAGES[code].name);
+const OCR_UNSUPPORTED_LANGUAGE_NOTES = Object.values(SUPPORTED_LANGUAGES)
+  .filter((language) => !language.ocrSupported)
+  .map((language) => language.name + ' has no official Tesseract OCR model.')
+  .join(' ');
+const OCR_MODEL_SUMMARY =
+  'PDF Unit Cutter offers ' + SUPPORTED_OCR_LANGUAGES.length +
+  ' verified Tesseract OCR models: ' + OCR_MODEL_NAMES.join(', ') + '.' +
+  (OCR_UNSUPPORTED_LANGUAGE_NOTES ? ' ' + OCR_UNSUPPORTED_LANGUAGE_NOTES : '') +
+  ' OCR runs in your browser; first use may download the selected language data.';
+const isTranslatePdfPublic = ALL_TOOLS.some(
+  (tool) => tool.slug === 'translate-pdf' && !tool.isHidden && tool.status !== 'hidden',
+);
+
 
 export const MANUAL_CHAPTERS: ManualChapter[] = [
   {
@@ -101,7 +117,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     intro: 'PDF Unit Cutter is designed for textbooks, course packs, and other structured PDFs. It uses bookmarks, table-of-contents entries, and heading patterns to suggest chapter or unit boundaries that you can review before exporting.',
     steps: [
       'Open PDF Unit Cutter and select the source textbook PDF. Confirm that the document opens and that its page count is detected.',
-      'Choose Analyze & Detect Units. The tool examines available bookmarks, table-of-contents text, and heading structure to suggest sections.',
+      'Choose Analyze & Detect Units. The tool checks bookmarks, table-of-contents text, and heading structure. If the initial text extraction identifies a scanned or low-text PDF, Unit Cutter automatically starts browser OCR before detecting units; when the document is already marked as scanned, the main action reads Run OCR & Detect Units. Confirm the Document Language before starting. If recognition or boundaries remain uncertain, select another supported language and use Run OCR Recognition to retry.',
       'Review the detected section list, confidence indicators, and page previews. Printed page numbers can differ from PDF page indexes when a document contains a cover or roman-numeral front matter.',
       'Check every start and end page. Use the available controls to rename, move, split, merge, or manually add sections when the suggested boundaries are not correct.',
       'Resolve validation warnings such as overlapping sections, gaps, or duplicate output names. Do not continue until the section list matches the intended chapter boundaries.',
@@ -110,7 +126,8 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Open several exported files and verify their first and last pages before sharing or deleting the source.',
     ],
     bullets: [
-      'Scanned image-only PDFs may need OCR first so that headings and table-of-contents text can be detected.',
+      OCR_MODEL_SUMMARY,
+      'For scanned/image-only PDFs, the first Analyze & Detect Units action automatically routes the document through browser OCR when the initial text scan detects very little selectable text. Use Run OCR Recognition to retry with a different supported language when the result remains unverified.',
       'Non-standard chapter numbering, unusual page labels, or very large files can require manual correction.',
       'Detection provides suggestions, not a guarantee that every textbook heading is a true chapter boundary.',
       'Use Split PDF when you already know the exact page ranges. Use Crop PDF when you need to trim page margins rather than divide the document into chapters.',
@@ -218,7 +235,7 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
       'Corrupt or unreadable PDF: make a fresh copy, confirm it opens in a trusted PDF reader, and try the Repair PDF beta only for the documented recoverable cases. It does not rebuild every damaged PDF structure.',
       'Password-protected PDF: use Unlock PDF only when you know the correct password and are authorized to create an unencrypted copy.',
       'Slow or failed large task: close other heavy tabs, keep the browser open, retry with a smaller page range, or split the work into smaller files. Browser memory and device capacity affect results.',
-      'Scanned PDF has no selectable text: run OCR first, select an available language, and review the transcript. OCR quality depends on scan quality and language support.',
+      'Scanned PDF has no selectable text: in PDF Unit Cutter confirm Document Language and click Analyze & Detect Units. When initial text extraction identifies a scan, browser OCR starts automatically before chapter detection; an already marked scan shows Run OCR & Detect Units. If recognition or boundaries remain uncertain, choose a different supported language and click Run OCR Recognition to retry. Review every detected boundary and output.',
       'Conversion looks different from the source: read the conversion tool’s limitation notes. Some converters rebuild text or tables, and PDF-to-PowerPoint creates image-based slide artwork rather than editable native shapes.',
       'Download did not start: allow downloads for the site, check the browser download panel, and make sure the destination drive has free space. Retry after confirming that no earlier output is still downloading.',
       'Sign-in or verification issue: check the email address, resend cooldown, spam folder, and code expiry. Do not share a code with anyone.',
@@ -280,7 +297,9 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
     title: '12. Revision history',
     intro: 'This is the first consolidated customer manual edition. Future revisions should reflect verified changes to the public tool registry, access policy, plan definitions, and customer-facing workflows.',
     bullets: [
-      '2026-12-21 — Initial release-candidate edition: added the complete 43-tool public catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
+      '2026-12-21 — Initial release-candidate edition: added the complete public tool catalogue, per-tool access and daily allowance notes, PDF Unit Cutter instructions, account and payment guidance, privacy cautions, troubleshooting, and service-recovery steps.',
+      '2026-12-30 — Added a direct PDF download generated from the same current public manual source, including the live tool catalogue, access notices, limitations, and per-tool daily allowances.',
+      '2026-12-30 — Corrected scanned PDF instructions to match the automatic OCR handoff and retry controls; made the published OCR model list follow the verified language registry; aligned the Translate PDF FAQ with public-tool availability; and documented Noto Sans Ethiopic embedding and exact Ethiopic sequence verification, with transcript fallback whenever the extracted PDF sequence differs from the OCR-recognized sequence.',
       'The online manual and offline HTML download are generated from the same source records so their public tool lists and quota notes do not drift independently.',
       'The individual tool pages, Pricing page, Privacy Policy, and current checkout screen take precedence whenever a displayed product rule changes after this revision.',
     ],
@@ -294,6 +313,10 @@ export const MANUAL_CHAPTERS: ManualChapter[] = [
 
 export const MANUAL_FAQ: ManualFaq[] = [
   {
+    question: 'Can I download a PDF copy of the user manual?',
+    answer: 'Yes. Use Download PDF on the public manual page. The PDF is generated from the current public manual and tool catalogue. It does not include the private Owner Operations Manual.',
+  },
+  {
     question: 'Are all DocuNexa document tasks fully offline?',
     answer: 'No. Many supported document transformations run locally in the browser, but authentication, entitlement checks, daily-use accounting, support, payments, analytics, consented advertising, and some required public assets use network services.',
   },
@@ -306,13 +329,17 @@ export const MANUAL_FAQ: ManualFaq[] = [
     answer: 'No. It suggests boundaries from bookmarks, table-of-contents entries, and heading patterns. Review every boundary and correct gaps or overlaps before exporting.',
   },
   {
-    question: 'Can OCR read Amharic?',
-    answer: 'Amharic OCR support depends on the selected tool and available language data. The OCR tool notes that Ethiopic text may be transcript-only with bundled fonts. Review the output rather than assuming a perfect searchable PDF.',
+    question: 'Which languages support OCR in PDF Unit Cutter?',
+    answer: OCR_MODEL_SUMMARY + ' Searchable PDFs in languages without a Tesseract model can still be analyzed and manually split by physical page range.',
   },
   {
+    question: 'Can OCR read Amharic?',
+    answer: 'The OCR PDF tool preserves recognized Amharic/Ethiopic characters in its UTF-8 transcript. When Ethiopic characters are recognized, the release candidate attempts to embed the bundled Noto Sans Ethiopic font in the PDF and independently verifies that the Ethiopic character sequence extracted from the generated PDF exactly matches the sequence recognized by OCR. If Ethiopic characters cannot be verified in the PDF, use the transcript download for complete Amharic text search and copying. OCR accuracy still depends on scan quality.',
+  },
+  ...(isTranslatePdfPublic ? [{
     question: 'Does Translate PDF translate every sentence?',
     answer: 'No. The currently described Translate PDF beta applies a limited local English-to-Amharic glossary to selectable PDF text. It is not full-sentence translation and does not produce a fully translated PDF.',
-  },
+  }] : []),
   {
     question: 'Is Sign PDF a cryptographic digital signature?',
     answer: 'No. Sign PDF stamps a visible signature appearance onto a page. It is not a certificate-backed cryptographic digital signature.',
