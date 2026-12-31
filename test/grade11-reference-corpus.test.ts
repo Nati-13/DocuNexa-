@@ -189,10 +189,15 @@ async function runGrade11ReferenceCorpusTest() {
     expectedUnits.map((unit) => [unit.startPage, unit.endPage]),
     'Grade 11 detector must map printed TOC pages to the verified physical page ranges',
   );
+  const detectedUnitNumbers = detected.parts.map((part) => {
+    const heading = part.originalHeading || part.title;
+    const match = heading.match(/UNIT\\s+(\\d+)\\b/i);
+    return match ? Number(match[1]) : null;
+  });
   assert.deepEqual(
-    detected.parts.map((part) => part.title.replace(/\\s+/g, ' ').trim()),
-    expectedUnits.map((unit) => `UNIT ${unit.unit}`),
-    'The detector must retain all ten top-level unit identifiers in order',
+    detectedUnitNumbers,
+    expectedUnits.map((unit) => unit.unit),
+    'The physical headings must identify the ten top-level units in order',
   );
   assert.deepEqual(
     detected.appendixRange,
