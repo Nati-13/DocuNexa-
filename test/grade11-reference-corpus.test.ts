@@ -199,6 +199,40 @@ async function runGrade11ReferenceCorpusTest() {
   assert.equal(detected.assignedPagesCount, 272, 'Only the 10 unit pages should be assigned to unit outputs');
   assert.equal(detected.unassignedPagesCount, 18, 'Six front-matter and twelve appendix pages remain separate');
 
+  // Also cover textbooks whose OCR exposes the appendix pages but whose
+  // table of contents does not reliably list them. In that case the detector
+  // must use a top-of-page appendix heading as a conservative final-unit cap.
+  const genericNoTocPages: DetectorPage[] = syntheticPages.map((page) =>
+    makePage(page.pageNumber, [...page.lines])
+  );
+  genericNoTocPages[4] = makePage(5, ['Ordinary front matter text']);
+  genericNoTocPages[5] = makePage(6, ['More ordinary front matter text']);
+  genericNoTocPages[278] = makePage(279, [
+    'UNIT 10',
+    'Appendix I: Regular and Irregular Verb Forms',
+  ]);
+  genericNoTocPages[284] = makePage(285, [
+    'UNIT 10',
+    'Appendix II: Phrasal Verbs',
+  ]);
+
+  const fallbackDetection = detectDocumentUnits(
+    genericNoTocPages,
+    290,
+    'grade-11-english-no-appendix-toc.pdf'
+  );
+  assert.equal(fallbackDetection.parts.length, 10);
+  assert.equal(fallbackDetection.parts[9].startPage, 259);
+  assert.equal(
+    fallbackDetection.parts[9].endPage,
+    278,
+    'Final unit must stop before a trailing appendix even when the TOC omits appendix entries',
+  );
+  assert.ok(
+    fallbackDetection.parts.every((part) => part.endPage < 279),
+    'No detected unit may absorb the trailing appendix pages',
+  );
+
   // The PDF is deliberately absent from Git. If an owner supplies a local
   // copy beside this test, verify it against the inspected source fingerprint.
   const localPdfPath = path.resolve(__dirname, 'grade-11-english.pdf');
