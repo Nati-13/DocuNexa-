@@ -22,6 +22,8 @@ async function runOwnerManualPdfTest() {
   assert.ok(ownerCheckIndex >= 0, 'The export route must require an authenticated Owner.');
   assert.ok(pdfRenderIndex > ownerCheckIndex, 'Owner authorization must happen before private PDF rendering.');
   assert.ok(route.includes("'Cache-Control': 'private, no-store, max-age=0'"));
+  assert.ok(route.includes("'Vary': 'Cookie'"));
+  assert.ok(route.includes("'X-Robots-Tag': 'noindex, nofollow, noarchive'"));
   assert.ok(route.includes("rateLimitAction: 'admin-owner-manual-pdf'"));
   assert.ok(route.includes('maxRequests: 6'));
   assert.match(route, /X-Robots-Tag/);
