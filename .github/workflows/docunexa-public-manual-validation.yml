@@ -10,6 +10,10 @@ on:
     paths:
       - ".github/workflows/docunexa-public-manual-validation.yml"
       - "src/app/manual/**"
+      - "src/app/api/admin/owner-manual/**"
+      - "src/lib/admin/ownerOperationsManualPdf.ts"
+      - "src/components/admin/OwnerOperationsManual.tsx"
+      - "test/owner-operations-manual-pdf.test.ts"
       - "src/lib/manual/**"
       - "src/components/layout/Footer.tsx"
       - "src/lib/tools/toolUsagePolicy.ts"
