@@ -30,8 +30,8 @@ async function runOwnerManualPdfTest() {
   const page = readFileSync('src/app/admin/owner-manual/page.tsx', 'utf8');
   assert.match(page, /<AdminOwnerGate>/);
   const component = readFileSync('src/components/admin/OwnerOperationsManual.tsx', 'utf8');
-  assert.match(component, /href="\/admin\/owner-manual\/download-pdf"/);
-  assert.match(component, /Download Owner Manual PDF/);
+  assert.ok(component.includes('href="/api/admin/owner-manual/download-pdf"'));
+  assert.ok(component.includes('Download private PDF'));
   const footer = readFileSync('src/components/layout/Footer.tsx', 'utf8');
   const sitemap = readFileSync('src/app/sitemap.ts', 'utf8');
   assert.doesNotMatch(footer, /owner-manual/i);
