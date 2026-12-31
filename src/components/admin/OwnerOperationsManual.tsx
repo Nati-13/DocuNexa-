@@ -75,13 +75,6 @@ export function OwnerOperationsManual({ sections, errors, tools, revision }: Own
           controlled tests to establish actual health. Never put secrets or customer document data here.
         </div>
         <div className="mt-6 flex flex-wrap gap-3 text-sm font-semibold">
-          <a
-            href="/admin/owner-manual/download-pdf"
-            download
-            className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2.5 text-brand-fg"
-          >
-            Download Owner Manual PDF
-          </a>
           <Link href="/admin/monitoring" className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2.5 text-brand-fg">
             <Activity size={15} /> Errors & Health
           </Link>
