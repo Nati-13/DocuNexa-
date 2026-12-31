@@ -71,7 +71,15 @@ assert.ok(ownerPdfSource.includes('PRIVATE - OWNER ONLY') && ownerPdfSource.incl
 assert.ok(ownerPdfSource.includes('OWNER_OPERATIONS_SECTIONS') && ownerPdfSource.includes('OWNER_ERROR_GUIDES') && ownerPdfSource.includes('buildOwnerToolDiagnostics'), 'Generated PDF includes runbook chapters, error guides and tool diagnostics');
 assert.ok(OWNER_MANUAL_REVISION === '2026-12-31', 'Owner manual has the current release-gate revision date');
 const releaseGateSection = OWNER_OPERATIONS_SECTIONS.find((section) => section.id === 'release-gates');
-assert.ok(releaseGateSection?.checks.some((item) => item.includes('Production backup/restore readiness')), 'Release gates disclose unverified Production backup readiness');
+assert.ok(
+  releaseGateSection?.checks.some((item) =>
+    item.includes('the Free plan') &&
+    item.includes('do not receive automatic daily backups') &&
+    item.includes('supabase db dump') &&
+    item.includes('No Production backup was created, listed, downloaded or restore-tested'),
+  ),
+  'Release gates disclose the Free-plan manual backup prerequisite and unverified Production restore readiness',
+);
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('authenticated also retains all those privileges on payment_receipts') && item.includes('TRUNCATE bypasses RLS')), 'Release gates disclose the verified Production receipt-table ACL risk');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('PR #50') && item.includes('100/day provider-call cap')), 'Release gates record the proposed website-support quotas without implying Production enablement');
 assert.ok(releaseGateSection?.checks.some((item) => item.includes('366 rate_limits rows, 365 older than the one-day threshold')), 'Release gates record current rate-limit table retention evidence');
