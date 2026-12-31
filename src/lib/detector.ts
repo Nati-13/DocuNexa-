@@ -2730,7 +2730,8 @@ export function buildPartsForLevel(
     const prevNum = i > 0 ? deduplicated[i - 1].numberValue : null;
     const inToc =
       current.source === 'toc' ||
-      eligibleTocEntries.some((t) => t.numberValue === current.numberValue && current.numberValue > 0);
+      eligibleTocEntries.some((t) => t.numberValue === current.numberValue && current.numberValue > 0) ||
+      (trustPhysicalUnitMarkers && current.source === 'heading' && current.numberValue > 0);
 
     const confResult = calculatePartConfidence(
       {
