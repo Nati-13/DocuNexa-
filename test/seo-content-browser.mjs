@@ -143,7 +143,7 @@ try {
   assert.equal(catalogue.numberOfItems, 41, 'Manual structured data must list 41 validated public tools');
   assert.equal(catalogue.itemListElement.length, 41, 'Manual ItemList must contain 41 public tool entries');
   assert.ok(howTo.step.some((step) => /Run OCR Recognition/.test(step.text)), 'Manual HowTo must explain the real user-triggered OCR action');
-  assert.ok(manualFaq.mainEntity.length >= 8, 'Manual FAQ structured data must contain the published questions');
+  assert.ok(manualFaq.mainEntity.length >= 7, 'Manual FAQ structured data must contain all currently published questions; the hidden Translate PDF FAQ is omitted');
   assert.match(await page.locator('body').innerText(), /Revision 2026-12-31/);
   assert.match(await page.locator('body').innerText(), /41 public tools/);
 
