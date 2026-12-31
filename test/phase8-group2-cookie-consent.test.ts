@@ -37,9 +37,16 @@ import {
   setConsentRevocationStore,
   MemoryConsentRevocationStore,
   hashTokenIdentifier,
+  revokeConsentTokenAtomically,
 } from '../src/lib/consent/serverConsent';
 import { POST as consentPOST } from '../src/app/api/consent/route';
 import { POST as analyticsTrackPOST } from '../src/app/api/analytics/track/route';
+
+function getConsentTokenFromHttpOnlyCookie(response: any): string {
+  const token = response.cookies?.get(VERIFIED_CONSENT_COOKIE)?.value as string | undefined;
+  assert.ok(token, 'Consent token must be issued through the HttpOnly cookie, not response JSON');
+  return token;
+}
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -782,9 +789,7 @@ async function runServerConsentSecurityTests() {
     });
     const saveEnabledRes = await consentPOST(saveEnabledReq);
     assert.equal(saveEnabledRes.status, 200);
-    const saveEnabledJson: any = await saveEnabledRes.json();
-    const oldAnalyticsToken = saveEnabledJson.token;
-    assert.ok(oldAnalyticsToken, 'Initial token must be issued');
+    const oldAnalyticsToken = getConsentTokenFromHttpOnlyCookie(saveEnabledRes);
 
     // Confirm old token works before replacement
     assert.equal((await verifyServerConsent(oldAnalyticsToken)).valid, true);
@@ -811,7 +816,7 @@ async function runServerConsentSecurityTests() {
     assert.equal(replaceJson.success, true);
     assert.equal(replaceJson.previousRevoked, true, 'Old cookie token must be revoked on replacement');
 
-    const newDisabledToken = replaceJson.token;
+    const newDisabledToken = getConsentTokenFromHttpOnlyCookie(replaceRes);
     const newPayload = parseConsentTokenPayload(newDisabledToken);
     assert.ok(newPayload?.jti, 'Replacement token must have a jti');
     assert.notEqual(newPayload.jti, oldPayload.jti, 'Replacement token must have a distinct jti identifier');
@@ -894,7 +899,7 @@ async function runServerConsentSecurityTests() {
       }),
     });
     const failReplaceRes = await consentPOST(failReplaceReq);
-    assert.equal(failReplaceRes.status, 500, 'Failed revocation must fail closed with HTTP 500');
+    assert.equal(failReplaceRes.status, 503, 'Failed revocation must fail closed with HTTP 503');
     const failReplaceJson: any = await failReplaceRes.json();
     assert.notEqual(failReplaceJson.success, true, 'Must never report success when revocation fails');
     assert.equal(failReplaceJson.token, undefined, 'Must not return replacement token when revocation fails');
@@ -928,7 +933,7 @@ async function runServerConsentSecurityTests() {
       body: JSON.stringify({ action: 'withdraw' }),
     });
     const failWithdrawRes = await consentPOST(failWithdrawReq);
-    assert.equal(failWithdrawRes.status, 500, 'Failed revocation during withdrawal must return HTTP 500');
+    assert.equal(failWithdrawRes.status, 503, 'Failed revocation during withdrawal must return HTTP 503');
 
     setConsentRevocationStore(memoryStore);
     console.log('✓ Test 30 Passed: Revocation failures strictly fail closed without partial state.');
@@ -974,22 +979,22 @@ async function runServerConsentSecurityTests() {
     const [resA, resB] = await Promise.all([consentPOST(reqAccept), consentPOST(reqReject)]);
     assert.equal(resA.status, 200);
     assert.equal(resB.status, 200);
-    const jsonA: any = await resA.json();
-    const jsonB: any = await resB.json();
 
+    const tokenA = getConsentTokenFromHttpOnlyCookie(resA);
+    const tokenB = getConsentTokenFromHttpOnlyCookie(resB);
     assert.notEqual(
-      parseConsentTokenPayload(jsonA.token)?.jti,
-      parseConsentTokenPayload(jsonB.token)?.jti,
+      parseConsentTokenPayload(tokenA)?.jti,
+      parseConsentTokenPayload(tokenB)?.jti,
       'Concurrent replacements must generate distinct JTIs'
     );
 
-    // Both initialToken and intermediate analytics-enabled jsonA.token MUST be revoked; only latest jsonB.token is active!
+    // Both initialToken and intermediate analytics-enabled tokenA MUST be revoked; only latest tokenB is active!
     assert.equal((await verifyServerConsent(initialToken)).valid, false);
     assert.equal((await verifyServerConsent(initialToken)).reason, 'REVOKED_TOKEN');
-    assert.equal((await verifyServerConsent(jsonA.token)).valid, false, 'Superseded analytics-enabled token MUST be revoked');
-    assert.equal((await verifyServerConsent(jsonA.token)).reason, 'REVOKED_TOKEN');
+    assert.equal((await verifyServerConsent(tokenA)).valid, false, 'Superseded analytics-enabled token MUST be revoked');
+    assert.equal((await verifyServerConsent(tokenA)).reason, 'REVOKED_TOKEN');
 
-    const latestCheck = await verifyServerConsent(jsonB.token);
+    const latestCheck = await verifyServerConsent(tokenB);
     assert.equal(latestCheck.valid, true, 'Latest accepted preference token must remain active');
     assert.equal(latestCheck.payload?.cat.analytics, false);
 
@@ -999,7 +1004,7 @@ async function runServerConsentSecurityTests() {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          cookie: `${VERIFIED_CONSENT_COOKIE}=${jsonA.token}`,
+          cookie: `${VERIFIED_CONSENT_COOKIE}=${tokenA}`,
         },
         body: JSON.stringify({ path: '/' }),
       })
@@ -1038,7 +1043,7 @@ async function runServerConsentSecurityTests() {
       })
     );
     assert.equal(newerRes.status, 200);
-    const newerJson: any = await newerRes.json();
+    const newerToken = getConsentTokenFromHttpOnlyCookie(newerRes);
 
     // Delayed older preference (analytics: true) arrives afterwards with same stale baseToken
     const olderRes = await consentPOST(
@@ -1077,7 +1082,7 @@ async function runServerConsentSecurityTests() {
 
     // Newer preference token MUST still be active & analytics:false; baseToken MUST stay revoked
     assert.equal((await verifyServerConsent(baseToken)).reason, 'REVOKED_TOKEN');
-    const checkNewer = await verifyServerConsent(newerJson.token);
+    const checkNewer = await verifyServerConsent(newerToken);
     assert.equal(checkNewer.valid, true, 'Newer preference must remain intact and authoritative');
     assert.equal(checkNewer.payload?.cat.analytics, false);
     console.log('✓ Test 32 Passed: Delayed older update strictly rejected without overwriting newer preference.');
@@ -1103,7 +1108,19 @@ async function runServerConsentSecurityTests() {
     assert.equal(withdrawn, true);
     assert.equal((await verifyServerConsent(seedToken)).reason, 'REVOKED_TOKEN');
     assert.equal((await verifyServerConsent(saved.token)).reason, 'REVOKED_TOKEN');
-    console.log('✓ Test 33 Passed: Concurrent save + withdraw leaves zero active tokens.');
+
+    // A delayed save that reuses the withdrawn terminal cookie must remain
+    // rejected even if the client supplies a later timestamp.
+    await assert.rejects(
+      () => replaceConsentToken({
+        categories: { necessary: true, analytics: true, advertising: true },
+        previousToken: saved.token,
+        clientSequenceMs: Date.now() + 60_000,
+        store: mixStore,
+      }),
+      (err: any) => err instanceof ConsentPreferenceConflictError
+    );
+    console.log('✓ Test 33 Passed: Concurrent save + withdraw revokes the chain and rejects delayed reactivation.');
   }
 
   // Test 34: Concurrent store outage fails closed AND browser client queue serializes calls
@@ -1143,8 +1160,8 @@ async function runServerConsentSecurityTests() {
     });
 
     const [r1, r2] = await Promise.all([consentPOST(req1), consentPOST(req2)]);
-    assert.equal(r1.status, 500);
-    assert.equal(r2.status, 500);
+    assert.equal(r1.status, 503);
+    assert.equal(r2.status, 503);
     assert.equal(persistedCount, 0, 'Store outage must prevent any partial token activation');
 
     // Verify client-side syncVerifiedConsentWithServer coalesces & orders rapid calls cleanly
@@ -1173,6 +1190,53 @@ async function runServerConsentSecurityTests() {
       setConsentRevocationStore(memoryStore);
     }
     console.log('✓ Test 34 Passed: Concurrent store outages fail closed and client sync queue serializes cleanly.');
+  }
+
+  // Test 35: Revoked tombstones and the durable Supabase lineage RPC.
+  console.log('Test 35: Durable consent lineage revocation and tombstone protection');
+  {
+    const withdrawnJti = 'withdrawn-consent-jti';
+    const withdrawnToken = createSignedConsentToken(
+      { necessary: true, analytics: false, advertising: false },
+      undefined,
+      withdrawnJti
+    );
+    const tombstoneStore = new MemoryConsentRevocationStore();
+    await tombstoneStore.revokeToken(hashTokenIdentifier(withdrawnJti));
+    await assert.rejects(
+      () => recordConsentTokenIssuance(withdrawnToken, tombstoneStore),
+      /Cannot reactivate a revoked consent token/i
+    );
+
+    const tokenHash = 'a'.repeat(64);
+    const calls: Array<{ functionName: string; args: Record<string, unknown> }> = [];
+    const fakeAdmin = {
+      rpc: async (functionName: string, args: Record<string, unknown>) => {
+        calls.push({ functionName, args });
+        return {
+          data: [{ revoked_count: 2, tombstone_recorded: false }],
+          error: null,
+        };
+      },
+    };
+
+    assert.equal(await revokeConsentTokenAtomically(fakeAdmin, tokenHash), true);
+    assert.deepEqual(calls, [{
+      functionName: 'revoke_consent_token_atomic',
+      args: { p_token_hash: tokenHash },
+    }], 'Withdrawal must delegate to the persistent DB lineage transaction');
+
+    await assert.rejects(
+      () => revokeConsentTokenAtomically({
+        rpc: async () => ({ data: null, error: { message: 'database unavailable' } }),
+      }, tokenHash),
+      /Failed to revoke consent token lineage/i
+    );
+    await assert.rejects(
+      () => revokeConsentTokenAtomically(fakeAdmin, 'not-a-hash'),
+      /Invalid consent token hash/i
+    );
+    console.log('✓ Test 35 Passed: Revoked tombstones cannot be reactivated and durable RPC errors fail closed.');
   }
 
   console.log('\n======================================================');
