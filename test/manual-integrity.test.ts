@@ -57,10 +57,13 @@ async function run() {
   assert.ok((unitCutterChapter?.steps?.length || 0) >= 7, 'PDF Unit Cutter has detailed step-by-step instructions');
   assert.ok(
     unitCutterChapter?.steps?.some((step) =>
-      step.includes('browser OCR starts automatically') && step.includes('Run OCR & Detect Units') &&
-      step.includes('Run OCR Recognition'),
+      step.includes('browser OCR starts automatically') && step.includes('Run OCR & Detect Units'),
     ),
-    'Manual explains automatic scanned-PDF OCR, the combined primary action, and retry control',
+    'Manual explains automatic scanned-PDF OCR and the combined primary action',
+  );
+  assert.ok(
+    unitCutterChapter?.steps?.some((step) => step.includes('Run OCR Recognition to retry')),
+    'Manual explains the explicit language retry action',
   );
   const unitCutterManualText = [
     ...(unitCutterChapter?.steps || []),
