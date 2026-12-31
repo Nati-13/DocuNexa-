@@ -1490,6 +1490,29 @@ export function calculatePartConfidence(
 /**
  * Builds contiguous, non-overlapping parts for a specific hierarchy level (1 or 2).
  */
+/**
+ * Finds a trailing appendix/annex section that follows the final detected unit.
+ * Appendices are reference material, not part of the last teaching unit. Only
+ * inspect the first few lines of pages after the final unit to avoid matching
+ * ordinary in-body references to appendices.
+ */
+function findTrailingAppendixStartPage(
+  pages: PageTextData[],
+  afterPage: number
+): number | null {
+  const appendixHeading = /^\\s*[\\[(]?\\s*(?:APPENDIX|APPENDICES|ANNEX|ANNEXES)\\b(?:\\s+(?:[IVXLCDM]+|[A-Z]|[0-9]+)\\b)?(?:\\s*[:.)\\-–—]|\\s+|$)/i;
+
+  for (const page of pages) {
+    if (page.pageNumber <= afterPage) continue;
+    const topLines = page.lines.slice(0, 8);
+    if (topLines.some((line) => appendixHeading.test(line.normalize('NFKC').trim()))) {
+      return page.pageNumber;
+    }
+  }
+
+  return null;
+}
+
 export function buildPartsForLevel(
   targetLevel: HeadingHierarchyLevel,
   rawHeadings: RawHeadingMatch[],
@@ -1762,6 +1785,12 @@ export function buildPartsForLevel(
     let endPage = totalPages;
     if (i < deduplicated.length - 1) {
       endPage = Math.max(startPage, deduplicated[i + 1].physicalPage - 1);
+    } else if (targetLevel === 1) {
+      // Do not silently append reference appendices/annexes to the final unit.
+      const trailingAppendixStart = findTrailingAppendixStartPage(pages, startPage);
+      if (trailingAppendixStart !== null) {
+        endPage = Math.max(startPage, trailingAppendixStart - 1);
+      }
     }
 
     const safeTitle = current.title.replace(/[:\-–—\s]+/g, ' ').trim();
