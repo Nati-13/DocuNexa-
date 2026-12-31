@@ -21,7 +21,9 @@ async function runOwnerManualPdfTest() {
   const pdfRenderIndex = route.indexOf('await renderOwnerOperationsManualPdf();');
   assert.ok(ownerCheckIndex >= 0, 'The export route must require an authenticated Owner.');
   assert.ok(pdfRenderIndex > ownerCheckIndex, 'Owner authorization must happen before private PDF rendering.');
-  assert.match(route, /private, no-store, max-age=0, must-revalidate/);
+  assert.ok(route.includes("'Cache-Control': 'private, no-store, max-age=0'"));
+  assert.ok(route.includes("rateLimitAction: 'admin-owner-manual-pdf'"));
+  assert.ok(route.includes('maxRequests: 6'));
   assert.match(route, /X-Robots-Tag/);
   assert.match(route, /noindex, nofollow, noarchive/);
 
