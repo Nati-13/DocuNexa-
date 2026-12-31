@@ -554,6 +554,7 @@ async function run() {
       item.label || 'Contents',
       item.outcome || 'Learning Outcomes',
       item.section,
+      'At the end of this unit, learners will be able to:',
     ];
     grade12Pages[item.start - 1] = makePage(item.start, lines);
   }
