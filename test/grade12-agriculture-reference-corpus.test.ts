@@ -2,7 +2,7 @@
  * Metadata-only Grade 12 Agriculture golden reference.
  * The copyrighted textbook binary is deliberately excluded from Git.
  * When an owner-provided local copy is available, the optional check verifies
- * its byte size, SHA-256 and 302-page physical structure.
+ * its byte size and 302-page physical structure.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
