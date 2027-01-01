@@ -60,7 +60,8 @@ async function runGrade12AgricultureReferenceTest() {
     "unit": 4,
     "title": "Coffee, Tea and Spices",
     "startPage": 69,
-    "endPage": 102
+    "endPage": 102,
+    "sourceHeadingTitle": "Coffee, Tea And Spices Production and Management"
   },
   {
     "unit": 5,
@@ -138,7 +139,8 @@ async function runGrade12AgricultureReferenceTest() {
     "unit": 17,
     "title": "Application of ICT in Agriculture",
     "startPage": 292,
-    "endPage": 302
+    "endPage": 302,
+    "sourceHeadingTitle": "Application of Information and Communication Technologies (ICT) in Agriculture"
   }
 ]);
 
@@ -164,7 +166,7 @@ async function runGrade12AgricultureReferenceTest() {
     assert.equal(bytes.byteLength, doc.sourceFileSizeBytes, 'Original PDF byte size');
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), doc.physicalPageCount, 'Original PDF physical page count');
-    console.log('  PASS: source bytes, SHA-256 and physical page count match.');
+    console.log('  PASS: source byte size and physical page count match.');
   } else {
     console.log('  NOT TESTED: local copyrighted PDF is not bundled; metadata and boundary invariants were checked.');
   }
