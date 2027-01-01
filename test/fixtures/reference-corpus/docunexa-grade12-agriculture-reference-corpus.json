@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "datasetType": "docunexa-reviewed-unit-boundary-reference",
+  "pageIndexConvention": "1-based physical PDF page indexes. Do not confuse these with printed textbook page numbers.",
+  "labelStatus": "inspected-reference-candidate; require owner approval of the live detector output and exported PDFs before final acceptance",
+  "use": "Seed a metadata-only Grade 12 Agriculture textbook reference for PDF Unit Cutter regression and acceptance evaluation. This is deterministic reference data, not trained model weights.",
+  "privacy": "The copyrighted source PDF is excluded from Git. Only textbook metadata, unit titles, physical page ranges, byte size and SHA-256 are recorded. Rendered page images and full PDF bytes are not stored in the repository.",
+  "documents": [
+    {
+      "id": "et-grade12-agriculture-reference-001",
+      "sourceFileName": "grade-12-agriculure.pdf",
+      "displayName": "Agriculture Student Textbook Grade 12",
+      "subject": "Agriculture",
+      "grade": 12,
+      "units": [
+        {
+          "unit": 1,
+          "title": "Vegetable Crops Production and Management",
+          "startPage": 10,
+          "endPage": 29
+        },
+        {
+          "unit": 2,
+          "title": "Fruit Crops Production and Management",
+          "startPage": 30,
+          "endPage": 53
+        },
+        {
+          "unit": 3,
+          "title": "Root and Tuber Crops Production and Management",
+          "startPage": 54,
+          "endPage": 68
+        },
+        {
+          "unit": 4,
+          "title": "Coffee, Tea and Spices",
+          "startPage": 69,
+          "endPage": 102
+        },
+        {
+          "unit": 5,
+          "title": "Introduction to Plant Biotechnology",
+          "startPage": 103,
+          "endPage": 112
+        },
+        {
+          "unit": 6,
+          "title": "Beef Cattle Production and Management",
+          "startPage": 113,
+          "endPage": 143
+        },
+        {
+          "unit": 7,
+          "title": "Sheep and Goat Production and Management",
+          "startPage": 144,
+          "endPage": 167
+        },
+        {
+          "unit": 8,
+          "title": "Camel Production and Management",
+          "startPage": 168,
+          "endPage": 183
+        },
+        {
+          "unit": 9,
+          "title": "Poultry Production and Management",
+          "startPage": 184,
+          "endPage": 199
+        },
+        {
+          "unit": 10,
+          "title": "Fishery Production and Management",
+          "startPage": 200,
+          "endPage": 218
+        },
+        {
+          "unit": 11,
+          "title": "Apiculture",
+          "startPage": 219,
+          "endPage": 234
+        },
+        {
+          "unit": 12,
+          "title": "Nursery and Plantation Technology",
+          "startPage": 235,
+          "endPage": 243
+        },
+        {
+          "unit": 13,
+          "title": "Basics of Agro-Forestry Systems and Practices",
+          "startPage": 244,
+          "endPage": 259
+        },
+        {
+          "unit": 14,
+          "title": "Soil and Water Conservation",
+          "startPage": 260,
+          "endPage": 272
+        },
+        {
+          "unit": 15,
+          "title": "Gender and Human Nutrition",
+          "startPage": 273,
+          "endPage": 280
+        },
+        {
+          "unit": 16,
+          "title": "Safe Food Production and Postharvest Handling",
+          "startPage": 281,
+          "endPage": 291
+        },
+        {
+          "unit": 17,
+          "title": "Application of Information and Communication Technologies (ICT) in Agriculture",
+          "startPage": 292,
+          "endPage": 302
+        }
+      ],
+      "frontMatterPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "appendices": [],
+      "trailingBlankPages": [],
+      "physicalPageCount": 302,
+      "sourceFileSizeBytes": 39698049,
+      "sha256": "e7aa7559e824916b9020a6e0da8366a8965748f78a0360cebfb575df48cd0836",
+      "validationStatus": "pdf_inspected",
+      "boundarySource": "uploaded_pdf_text_and_rendered_physical_page_boundary_inspection",
+      "ownerApproval": "pending",
+      "notes": [
+        "The uploaded source was inspected as an unencrypted, searchable 302-page PDF; file size 39,698,049 bytes.",
+        "The source PDF is intentionally excluded from Git because it is a copyrighted textbook. Keep only metadata and labels in the repository.",
+        "The contents pages list all 17 unit titles. Physical PDF opening pages were checked to establish the boundaries; printed page labels were not used as physical PDF offsets.",
+        "Physical pages 1-9 are front matter. Unit pages 10-302 form 17 contiguous ranges with no gaps or overlaps.",
+        "Physical page 302 has a stale running header/footer referring to Gender and Human Nutrition; the ICT unit opening on physical page 292 controls the final unit range. Header/footer text must not override a stronger unit-opening structure.",
+        "This reference validates source metadata and labels. Owner review of the actual DocuNexa detector result and all 17 exported PDFs remains a separate acceptance gate."
+      ]
+    }
+  ],
+  "datasetRevision": 1,
+  "documentCount": 1,
+  "referenceUnitCount": 17,
+  "appendixSectionCount": 0,
+  "appendixSectionsAreUnits": false,
+  "validationPolicy": {
+    "pdfInspected": "Source bytes, physical page count, SHA-256 and unit-opening/physical-page boundaries were inspected.",
+    "ownerApproval": "The owner must inspect the live PDF Unit Cutter result, title labels and exported files and mark them Correct before this reference is treated as a final gold acceptance example.",
+    "binaryHandling": "The copyrighted source PDF is not committed. An optional local binary check verifies file size, SHA-256 and physical page count when an owner-supplied copy is placed beside the test."
+  }
+}
