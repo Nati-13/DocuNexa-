@@ -34,6 +34,8 @@ interface PartsTableProps {
   setSplitMode: (mode: 'auto' | 'manual') => void;
   hierarchyLevel?: 1 | 2;
   onSelectHierarchy?: (level: 1 | 2) => void;
+  onAutoDetect?: () => void;
+  isAutoDetecting?: boolean;
   level1Count?: number;
   level2Count?: number;
   overallConfidenceScore?: number;
@@ -52,7 +54,9 @@ interface PartsTableProps {
   validation: ValidationResult;
   hasFrontMatter: boolean;
   frontMatterRange?: { start: number; end: number };
+  appendixRange?: { start: number; end: number };
   onHandleFrontMatter: (action: 'separate' | 'include' | 'exclude') => void;
+  onHandleAppendices: (action: 'separate' | 'include' | 'exclude') => void;
   selectedFolderText?: string;
   onChooseFolder?: () => void;
   isFolderSupported: boolean;
@@ -71,6 +75,8 @@ export const PartsTable: React.FC<PartsTableProps> = ({
   setSplitMode,
   hierarchyLevel = 1,
   onSelectHierarchy,
+  onAutoDetect,
+  isAutoDetecting = false,
   level1Count,
   level2Count,
   overallConfidenceScore,
@@ -89,7 +95,9 @@ export const PartsTable: React.FC<PartsTableProps> = ({
   validation,
   hasFrontMatter,
   frontMatterRange,
+  appendixRange,
   onHandleFrontMatter,
+  onHandleAppendices,
   selectedFolderText,
   onChooseFolder,
   isFolderSupported,
@@ -230,14 +238,22 @@ export const PartsTable: React.FC<PartsTableProps> = ({
           <div className="bg-paper p-1 rounded-md flex items-center space-x-1 border border-border">
             <button
               type="button"
-              onClick={() => setSplitMode('auto')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              onClick={() => {
+                setSplitMode('auto');
+                if (onAutoDetect && !isAutoDetecting) onAutoDetect();
+              }}
+              disabled={isAutoDetecting}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                 splitMode === 'auto'
                   ? 'bg-brand text-brand-fg font-bold shadow-subtle'
                   : 'text-muted hover:text-ink hover:bg-surface'
               }`}
             >
-              Auto Detect Units
+              {onAutoDetect
+                ? isAutoDetecting
+                  ? 'Recognizing Scanned Pages...'
+                  : 'Run OCR & Detect Units'
+                : 'Auto Detect Units'}
             </button>
             <button
               type="button"
@@ -483,6 +499,44 @@ export const PartsTable: React.FC<PartsTableProps> = ({
                   className="px-3 py-1.5 rounded-md bg-surface text-muted font-medium border border-border hover:bg-paper transition-colors cursor-pointer"
                 >
                   Exclude Front Matter
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Appendix Suggestion Alert */}
+      {appendixRange && (
+        <div className="p-4 bg-paper border border-border rounded-md space-y-2 text-ink">
+          <div className="flex items-start space-x-3">
+            <Info className="w-5 h-5 text-brand shrink-0 mt-0.5" />
+            <div className="text-xs text-ink flex-1">
+              <span className="font-semibold">Appendix Pages Detected (Pages {appendixRange.start}–{appendixRange.end}):</span>
+              <p className="text-muted mt-0.5">
+                The Table of Contents places appendices after the final unit. Choose whether to export them separately, keep them with the last unit, or leave them out.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-2.5">
+                <button
+                  type="button"
+                  onClick={() => onHandleAppendices('separate')}
+                  className="px-3 py-1.5 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-medium transition-colors cursor-pointer"
+                >
+                  Create &quot;Appendices&quot; (Pages {appendixRange.start}–{appendixRange.end})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onHandleAppendices('include')}
+                  className="px-3 py-1.5 rounded-md bg-surface text-ink font-medium border border-border hover:bg-paper transition-colors cursor-pointer"
+                >
+                  Include with the final unit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onHandleAppendices('exclude')}
+                  className="px-3 py-1.5 rounded-md bg-surface text-muted font-medium border border-border hover:bg-paper transition-colors cursor-pointer"
+                >
+                  Exclude appendices
                 </button>
               </div>
             </div>

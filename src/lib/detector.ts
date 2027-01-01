@@ -81,37 +81,92 @@ export const ETHIOPIC_NUMERALS: Record<string, number> = {
 export type HeadingHierarchyLevel = 1 | 2 | 3;
 
 /**
- * Level 1 prefixes: Top-level units and chapters eligible for separate PDF output.
- * Across English and all 9 supported localized languages.
+ * The language catalogue is the source of truth for localized heading
+ * vocabulary. Unknown catalogue prefixes default to Level 2 so they cannot
+ * silently create a top-level PDF boundary without an explicit classification.
  */
-export const LEVEL1_PREFIXES =
-  'UNIT|CHAPTER|MODULE|' +
-  'ምዕራፍ|አሃድ|' +
-  'ክፍሊ|' +
-  'BOQONNAA|' +
-  'الوحدة|وحدة|الفصل|فصل|الباب|باب|' +
-  'CHAPITRE|UNITÉ|UNITE|' +
-  'CAPÍTULO|CAPITULO|UNIDAD|MÓDULO|MODULO|' +
-  'SURA|KITENGO|' +
-  'इकाई|अध्याय|' +
-  '单元|章';
+const CATALOG_LEVEL1_BY_LANGUAGE: Record<string, string[]> = {
+  en: ['UNIT', 'CHAPTER', 'MODULE'],
+  am: ['ምዕራፍ', 'አሃድ'],
+  om: ['BOQONNAA'],
+  ti: ['ምዕራፍ'],
+  ar: ['الوحدة', 'وحدة', 'الفصل', 'فصل', 'الباب', 'باب'],
+  fr: ['CHAPITRE', 'UNITÉ'],
+  es: ['CAPÍTULO', 'CAPITULO', 'UNIDAD', 'MÓDULO', 'MODULO'],
+  sw: ['SURA', 'KITENGO'],
+  hi: ['इकाई', 'अध्याय'],
+  zh: ['单元', '章'],
+  zh_tw: ['單元', '章'],
+  de: ['KAPITEL', 'EINHEIT', 'MODUL', 'TEIL'],
+  pt: ['CAPÍTULO', 'UNIDADE', 'MÓDULO', 'MODULO', 'PARTE'],
+  it: ['CAPITOLO', 'UNITÀ', 'MODULO', 'PARTE'],
+  nl: ['HOOFDSTUK', 'EENHEID', 'MODULE', 'DEEL'],
+  ru: ['ГЛАВА', 'ЧАСТЬ', 'МОДУЛЬ'],
+  uk: ['РОЗДІЛ', 'ГЛАВА', 'ЧАСТИНА'],
+  pl: ['ROZDZIAŁ', 'JEDNOSTKA', 'MODUŁ', 'CZĘŚĆ'],
+  cs: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'ČÁST'],
+  sk: ['KAPITOLA', 'JEDNOTKA', 'MODUL', 'ČASŤ'],
+  sv: ['KAPITEL', 'ENHET', 'MODUL', 'DEL'],
+  no: ['KAPITTEL', 'ENHET', 'MODUL', 'DEL'],
+  da: ['KAPITEL', 'ENHED', 'MODUL', 'DEL'],
+  fi: ['LUKU', 'YKSIKKÖ', 'MODUULI', 'OSA'],
+  tr: ['ÜNİTE', 'BÖLÜM', 'MODÜL', 'KISIM'],
+  el: ['ΚΕΦΑΛΑΙΟ', 'ΕΝΟΤΗΤΑ', 'ΜΕΡΟΣ'],
+  he: ['פרק', 'יחידה', 'חלק'],
+  bn: ['অধ্যায়', 'একক', 'অংশ'],
+  ta: ['அத்தியாயம்', 'அலகு', 'பகுதி'],
+  te: ['అధ్యాయం', 'యూనిట్', 'భాగం'],
+  vi: ['CHƯƠNG', 'PHẦN', 'ĐƠN VỊ'],
+  th: ['บทที่', 'หน่วยที่', 'ส่วนที่'],
+  ko: ['단원', '장', '부'],
+  ja: ['単元', '章', '部'],
+  fa: ['فصل', 'بخش', 'واحد'],
+  ur: ['باب', 'یونٹ', 'حصہ'],
+  id: ['BAB', 'UNIT', 'MODUL', 'BAGIAN'],
+  af: ['HOOFSTUK', 'EENHEID', 'MODULE', 'DEEL'],
+  mr: ['प्रकरण', 'घटक', 'भाग'],
+};
 
-/**
- * Level 2 prefixes: Sections, subsections, topics, and lessons that belong inside a parent unit.
- */
-export const LEVEL2_PREFIXES =
-  'SECTION|SUBSECTION|TOPIC|SUBTOPIC|LESSON|PART|' +
-  'ክፍል|ትምህርት|ርዕስ|' +
-  'ትምህርቲ|ኣርእስቲ|' +
-  'KUTAA|BARNOOTA|MATA\\s+DUREE|' +
-  'الدرس|درس|الجزء|جزء|' +
-  'LEÇON|LECON|PARTIE|' +
-  'LECCIÓN|LECCION|PARTE|' +
-  'SEHEMU|SOMO|' +
-  'पाठ|भाग|खण्ड|' +
-  '课|部分|节|章节';
+const escapeHeadingPrefix = (value: string): string =>
+  value.replace(/\s+/g, '\\s+');
 
-export const HEADING_PREFIXES = `${LEVEL1_PREFIXES}|${LEVEL2_PREFIXES}`;
+const catalogEntries = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.headingPrefixes);
+const catalogPrefixes = Array.from(new Set(catalogEntries));
+const catalogLevel1Prefixes = Array.from(
+  new Set(Object.values(CATALOG_LEVEL1_BY_LANGUAGE).flat())
+);
+const catalogLevel1Set = new Set(catalogLevel1Prefixes.map((value) => value.toLocaleUpperCase()));
+const catalogLevel2Prefixes = catalogPrefixes.filter(
+  (value) => !catalogLevel1Set.has(value.toLocaleUpperCase())
+);
+
+/** Level 1 prefixes may create separate PDF outputs. */
+export const LEVEL1_PREFIXES = [
+  'UNIT|CHAPTER|MODULE',
+  'ምዕራፍ|አሃድ|ክፍሊ',
+  'BOQONNAA',
+  'الوحدة|وحدة|الفصل|فصل|الباب|باب',
+  'CHAPITRE|UNITÉ|UNITE|CAPÍTULO|CAPITULO|UNIDAD|MÓDULO|MODULO',
+  'SURA|KITENGO',
+  'इकाई|अध्याय',
+  '单元|章',
+  ...catalogLevel1Prefixes.map(escapeHeadingPrefix),
+].join('|');
+
+/** Level 2 headings are retained for hierarchy but do not cut the top-level document. */
+export const LEVEL2_PREFIXES = [
+  'SECTION|SUBSECTION|TOPIC|SUBTOPIC|LESSON|PART',
+  'ክፍል|ትምህርት|ርዕስ|ትምህርቲ|ኣርእስቲ',
+  'KUTAA|BARNOOTA|MATA\\s+DUREE',
+  'الدرس|درس|الجزء|جزء',
+  'LEÇON|LECON|PARTIE|LECCIÓN|LECCION|PARTE',
+  'SEHEMU|SOMO',
+  'पाठ|भाग|खण्ड',
+  '课|部分|节|章节',
+  ...catalogLevel2Prefixes.map(escapeHeadingPrefix),
+].join('|');
+
+export const HEADING_PREFIXES = `(?:${LEVEL1_PREFIXES}|${LEVEL2_PREFIXES})`;
 
 export const HEADING_NUMBERS =
   '[0-9]{1,4}|[IVXLCDM]{1,6}|[፩-፳]+|[٠-٩]+|[०-९]+|[一二三四五六七八九十百]+|' +
@@ -144,7 +199,10 @@ export interface TocEntry {
   numberValue: number;
   numberRaw: string;
   title: string;
-  printedPage: number;
+  /** Printed TOC page number, omitted when OCR lost it. */
+  printedPage?: number;
+  /** True when inferred from a child section or omitted because OCR lost it. */
+  pageNumberInferred?: boolean;
   matchedLine: string;
   sourcePageNumber: number;
   level: HeadingHierarchyLevel;
@@ -474,7 +532,7 @@ export function isGenuineHeading(
 
   // Language Heuristic A: Chinese circumfix pattern e.g. "第一单元 导论" or "第1章 细胞结构"
   const chineseMatch = trimmed.match(
-    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节)[:.\-–—\s]*(.*)$/
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*)$/
   );
   if (chineseMatch) {
     const rawNum = chineseMatch[1].trim();
@@ -483,13 +541,39 @@ export function isGenuineHeading(
     const numVal = parseUnitNumber(rawNum);
     if (numVal !== null) {
       title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
-      const isLevel1 = prefixName === '单元' || prefixName === '章';
+      const isLevel1 = ['单元', '章', '單元', '部'].includes(prefixName);
       return {
         pageNumber: 0,
         prefix: `第${prefixName}`,
         numberValue: numVal,
         numberRaw: rawNum,
         title: title ? `第${rawNum}${prefixName} – ${title}` : `第${rawNum}${prefixName}`,
+        confidence: 'High',
+        matchedLine: trimmed,
+        lineIndex,
+        source: 'heading',
+        level: isLevel1 ? 1 : 2,
+      };
+    }
+  }
+
+  // Korean textbook headings commonly use the "제1단원" / "제1장" form.
+  const koreanMatch = trimmed.match(
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*)$/
+  );
+  if (koreanMatch) {
+    const rawNum = koreanMatch[1].trim();
+    const prefix = koreanMatch[2].trim();
+    const numVal = parseUnitNumber(rawNum);
+    if (numVal !== null) {
+      const title = (koreanMatch[3] || '').trim();
+      const isLevel1 = /^(단원|장|부)$/.test(prefix);
+      return {
+        pageNumber: 0,
+        prefix,
+        numberValue: numVal,
+        numberRaw: rawNum,
+        title: title ? `제${rawNum}${prefix} – ${title}` : `제${rawNum}${prefix}`,
         confidence: 'High',
         matchedLine: trimmed,
         lineIndex,
@@ -595,6 +679,7 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
     const prevPageWasToc = tocPages.has(page.pageNumber - 1);
+    const priorTocWithinThreePages = [1, 2, 3].some((distance) => tocPages.has(page.pageNumber - distance));
     // If beyond scanLimit and previous page wasn't TOC, stop scanning
     if (i >= scanLimit && !prevPageWasToc) {
       break;
@@ -603,10 +688,21 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
     const lines = page.lines;
     if (!lines || lines.length === 0) continue;
 
-    // Check top 15 lines for TOC title across all 10 supported languages
+    // Check top 15 lines against all language-catalogue TOC titles.
+    const catalogTocTitles = Object.values(SUPPORTED_LANGUAGES).flatMap((spec) => spec.tocKeywords);
     const hasExplicitTitle = lines.slice(0, 15).some((l) => {
-      const upper = l.trim().toUpperCase();
-      return /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
+      const upper = l.trim().normalize('NFKC').toLocaleUpperCase();
+      const matchesCatalog = catalogTocTitles.some((keyword) => {
+        const normalized = keyword.normalize('NFKC').toLocaleUpperCase();
+        const compactScriptKeyword = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/u.test(normalized);
+        return upper === normalized || (compactScriptKeyword && upper.startsWith(normalized)) ||
+          upper.startsWith(normalized + ' ') || upper.startsWith(normalized + ':') ||
+          upper.startsWith(normalized + '：');
+      });
+      const matchesLegacy = /^(TABLE\s*OF\s*CONTENTS|CONTENTS|SOMMAIRE|TABLE\s*DES\s*MATI[ÈE]RES|INHALTSVERZEICHNIS|ማውጫ|የርዕስ\s*ማውጫ|የይዘት\s*ማውጫ|ትሕዝቶ|መውጫ|መርአዪ\s*ትሕዝቶ|BAAFATA|QABIYYEE|BAAFATA\s*QABIYYEE|الفهرس|المحتويات|جدول\s*المحتويات|فهرس\s*المحتويات|المحتوى|CONTENIDO|ÍNDICE|INDICE|TABLA\s*DE\s*CONTENIDO|YALIYOMO|JEDWALI\s*LA\s*YALIYOMO|विषय\s*सूची|अनुक्रमणिका|सामग्री|目录|目次|内容)(?:\b|$|\s|:)/i.test(upper);
+      const compactEnglishTitle = upper.replace(/[^A-Z]/g, '');
+      const matchesFuzzyEnglish = /^(?:CONTEN|CONTENT|CONTENTS?)$/.test(compactEnglishTitle);
+      return matchesCatalog || matchesLegacy || matchesFuzzyEnglish;
     });
 
     const isContinuedTitle = lines.slice(0, 12).some((l) => {
@@ -614,10 +710,18 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
       return /^(CONTENTS\s*\(CONTINUED\)|TABLE OF CONTENTS\s*\(CONT\)|CONTENTS\s*CONT|CONTINUED|የቀጠለ|تابع\s*الفهرس)(?:\b|$|\s|:|\))/i.test(upper);
     });
 
-    // Check if the page is clearly a body chapter opening (has UNIT OUTCOMES, objectives box, etc.)
-    const isBodyChapterOpening = lines.some((l) =>
-      /^\s*(?:UNIT\s+OUTCOMES|LEARNING\s+OBJECTIVES|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT)\b/i.test(l.trim())
-    );
+    // A two-column unit-opening page can have the word "Contents" in the
+    // left column and "Learning Outcomes"/"Learning Competencies" in the
+    // right column on the same reconstructed line. Treat that as body-page
+    // evidence so it is not mistaken for a table-of-contents page.
+    const isBodyChapterOpening = lines.slice(0, 25).some((l) => {
+      const text = l.trim();
+      return (
+        /^\s*(?:UNIT\s+OUTCOMES|LEARNING\s+OBJECTIVES|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT)\b/i.test(text) ||
+        /\bLEARNING\s+(?:OUTCOMES?|COMPETENC(?:Y|IES)|OBJECTIVES?)\b/i.test(text) ||
+        /\bAT\s+THE\s+END\s+OF\s+THIS\s+UNIT\b/i.test(text)
+      );
+    });
 
     // Count lines matching TOC entry patterns
     const tocEntryCount = isBodyChapterOpening
@@ -642,16 +746,29 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
           return false;
         }).length;
 
+    // Sparse-text OCR may keep the decimal numbering but emit printed page
+    // numbers on separate lines. On a page immediately following a known TOC,
+    // multiple numbered child rows are sufficient to mark a continued TOC.
+    const decimalTocEntryCount = lines.filter((line) => {
+      const normalized = line.trim().normalize('NFKC');
+      return /^\s*[0-9]{1,3}\.[0-9]{1,2}\b\s*[\p{L}]/u.test(normalized) &&
+        !isExerciseOrReviewLine(normalized);
+    }).length;
+
     // Check if page contains unit headers inside a TOC (e.g. "UNIT 3 : APPLICATION SOFTWARE")
-    const hasTocUnitHeader = lines.some((l) =>
-      /^\s*(?:UNIT|CHAPTER|MODULE|ምዕራፍ|ክፍል|BOQONNAA|الوحدة)\s+[0-9IVXLCDM]+\b/i.test(l.trim())
-    );
+    const hasTocUnitHeader = lines.some((l) => {
+      const line = l.trim();
+      const headingPattern =
+        '^(?:' + LEVEL1_PREFIXES + ')(?:\\s+(?:ya|cha|la))?\\s+(?:' + HEADING_NUMBERS + ')(?:\\b|(?=[^a-zA-Z0-9]))';
+      return new RegExp(headingPattern, 'i').test(line);
+    });
 
     if (
       !isBodyChapterOpening &&
       (hasExplicitTitle ||
         (isContinuedTitle && (tocEntryCount >= 1 || prevPageWasToc)) ||
-        (prevPageWasToc && (tocEntryCount >= 2 || (hasTocUnitHeader && tocEntryCount >= 1))) ||
+        (prevPageWasToc && (tocEntryCount >= 2 || decimalTocEntryCount >= 2 || (hasTocUnitHeader && tocEntryCount >= 1))) ||
+        (priorTocWithinThreePages && decimalTocEntryCount >= 4) ||
         tocEntryCount >= 3)
     ) {
       tocPages.add(page.pageNumber);
@@ -664,6 +781,40 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
 /**
  * Extracts structured entries from identified TOC pages.
  */
+function isOcrDottedLeaderArtifact(value: string): boolean {
+  const token = value.normalize('NFKC').toLocaleLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+  if (!/^[a-z]+$/.test(token) || token.length < 6) return false;
+  const counts = new Map<string, number>();
+  for (const character of token) counts.set(character, (counts.get(character) || 0) + 1);
+  const dominantRatio = Math.max(...counts.values()) / token.length;
+  const leaderLetterRatio = Array.from(token).filter((character) => 'ceors'.includes(character)).length / token.length;
+  return (token.length < 10 && counts.size <= 3 && dominantRatio >= 0.6) ||
+    (token.length >= 10 && counts.size <= 7 && dominantRatio >= 0.32) ||
+    (token.length >= 16 && dominantRatio >= 0.45) ||
+    (token.length >= 16 && leaderLetterRatio >= 0.75 && counts.size <= 9);
+}
+
+function cleanOcrTocTitle(value: string): string {
+  const parts = value.normalize('NFKC').replace(/[.\s_…]+$/g, '').trim().split(/\s+/).filter(Boolean);
+  while (parts.length > 0 && isOcrDottedLeaderArtifact(parts[parts.length - 1])) parts.pop();
+  return parts.join(' ').replace(/^[.:\-–—\s]+|[.:\-–—\s]+$/g, '').trim();
+}
+
+function pageNumberFollowingTocChild(lines: string[], lineIndex: number, maxLookAhead = 5): number | null {
+  for (let index = lineIndex + 1; index < Math.min(lines.length, lineIndex + maxLookAhead + 1); index++) {
+    const candidate = lines[index].normalize('NFKC').trim();
+    if (!candidate) continue;
+    if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(candidate)) break;
+    if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(candidate)) break;
+    const pageOnly = candidate.match(/^[.\s_\-–—]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
+    if (pageOnly) {
+      const parsed = parseMultilingualNumber(pageOnly[1]);
+      if (parsed !== null && parsed > 0) return parsed;
+    }
+  }
+  return null;
+}
+
 export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<number>): TocEntry[] {
   const targetTocPages = tocPageNumbers || findTocPageNumbers(pages);
   const entries: TocEntry[] = [];
@@ -684,9 +835,14 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
   );
 
   const TOC_CHINESE_REGEX =
-    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
   const TOC_CHINESE_ALT =
-    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
+    /^\s*第\s*([0-9一二三四五六七八九十百]+)\s*(单元|章|课|部分|节|單元|課|部|節)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
+
+  const TOC_KOREAN_REGEX =
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/;
+  const TOC_KOREAN_ALT =
+    /^\s*제\s*([0-9一二三四五六七八九十百]+)\s*(단원|장|과|부)[:.\-–—\s]*(.*?)\s{2,}([0-9٠-٩०-९\d]{1,4})\s*$/;
 
   for (const page of pages) {
     if (!targetTocPages.has(page.pageNumber)) continue;
@@ -707,7 +863,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         const rawNum = decMatch[2];
         const majorNum = parseInt(rawNum.split('.')[0], 10);
         const numVal = Math.floor(parseFloat(rawNum) * 10);
-        let title = decMatch[3]?.trim() || '';
+        let title = cleanOcrTocTitle(decMatch[3]?.trim() || '');
         const rawPageStr = decMatch[4]?.trim();
         const printedPage = parseMultilingualNumber(rawPageStr);
         if (
@@ -746,7 +902,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       if (prefixOnlyMatch) {
         const rawPrefix = prefixOnlyMatch[1].trim();
         const rawNum = prefixOnlyMatch[2].trim();
-        let title = prefixOnlyMatch[3]?.trim() || '';
+        let title = cleanOcrTocTitle(prefixOnlyMatch[3]?.trim() || '');
         const numVal = parseUnitNumber(rawNum);
 
         // Verify this line doesn't already have a trailing page number:
@@ -821,7 +977,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
       if (intParentMatch && !/^\s*[0-9]+\.[0-9]/.test(candidateParentLine)) {
         const rawNum = intParentMatch[1].trim();
         const numVal = parseInt(rawNum, 10);
-        let title = intParentMatch[2]?.trim() || '';
+        let title = cleanOcrTocTitle(intParentMatch[2]?.trim() || '');
         const rawPageStr = intParentMatch[3]?.trim();
         const printedPage = parseMultilingualNumber(rawPageStr);
 
@@ -850,10 +1006,162 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
         }
       }
 
+      // Scanned TOCs may separate the unit number, title, dotted leader and
+      // printed page across several OCR lines. Page numbers are occasionally
+      // emitted before their title row, so inspect both directions.
+      if (!/\s+[0-9٠-٩०-९\d]{1,4}\s*$/.test(line)) {
+        let parentNumberRaw: string | null = null;
+        let parentTitle = '';
+        let titleEndIndex = l;
+        let separatePrintedPage: number | null = null;
+        let printedPageLineIndex = -1;
+
+        const inlineParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*(.*?)\s*$/);
+        const inlineParentTitle = cleanOcrTocTitle(inlineParent?.[2] || '');
+        if (
+          inlineParent &&
+          inlineParentTitle.length > 0 &&
+          !/^\s*[0-9]+\.[0-9]/.test(line)
+        ) {
+          parentNumberRaw = inlineParent[1];
+          parentTitle = inlineParentTitle;
+        } else {
+          const numberOnlyParent = line.match(/^\s*([0-9]{1,3})\s*\.\s*$/);
+          if (numberOnlyParent) {
+            parentNumberRaw = numberOnlyParent[1];
+            for (let titleIndex = l + 1; titleIndex < Math.min(page.lines.length, l + 4); titleIndex++) {
+              const candidate = page.lines[titleIndex]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!candidate || /^[.\s_…]+$/.test(candidate)) continue;
+              if (/^\s*[0-9]{1,3}\s*\./.test(candidate) || /^\s*[0-9٠-٩०-९\d]{1,4}\s*$/.test(candidate)) {
+                break;
+              }
+
+              const trailingPage = candidate.match(/^(.*?)[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+              if (trailingPage) {
+                parentTitle = cleanOcrTocTitle(trailingPage[1]);
+                separatePrintedPage = parseMultilingualNumber(trailingPage[2]);
+                printedPageLineIndex = titleIndex;
+              } else {
+                parentTitle = cleanOcrTocTitle(candidate);
+              }
+              titleEndIndex = titleIndex;
+              break;
+            }
+          }
+        }
+
+        if (
+          parentNumberRaw &&
+          parentTitle.length >= 2 &&
+          parentTitle.length <= 100 &&
+          !isExerciseOrReviewLine(parentTitle)
+        ) {
+          // A page number may follow the title after a dotted leader.
+          if (separatePrintedPage === null) {
+            for (
+              let look = titleEndIndex + 1;
+              look < Math.min(page.lines.length, titleEndIndex + 7);
+              look++
+            ) {
+              const nextLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!nextLine) continue;
+              if (/^\s*[0-9]{1,3}\s*\.\s*[0-9]/.test(nextLine)) break;
+              if (/^\s*[0-9]{1,3}\s*\.\s*[A-Za-z]/.test(nextLine)) break;
+
+              const pageOnlyMatch = nextLine.match(/^[.\s_]*([0-9٠-٩०-९\d]{1,4})[.\s_]*$/);
+              if (pageOnlyMatch) {
+                separatePrintedPage = parseMultilingualNumber(pageOnlyMatch[1]);
+                printedPageLineIndex = look;
+                break;
+              }
+              if (/^[.\s_…]+$/.test(nextLine)) continue;
+              if (isOcrDottedLeaderArtifact(nextLine)) continue;
+              if (nextLine.length <= 2 && !/[\p{L}\p{N}]/u.test(nextLine)) continue;
+              break;
+            }
+          }
+
+          // Do not attach a preceding numeric line to this parent row: on sparse
+          // textbook TOCs it is often the final subsection page of the previous unit.
+          // When a parent's own printed page is absent, the first child's page below
+          // is the only safe provisional source; later child pages are never borrowed.
+
+          let pageNumberInferred = false;
+          // If the parent title survived OCR but its page number did not,
+          // infer only a provisional page from the first numbered child row.
+          // This supports title recovery but is explicitly excluded from
+          // printed-to-physical offset calibration below.
+          if (separatePrintedPage === null) {
+            const childPrefix = new RegExp(
+              `^\\s*${parentNumberRaw}\\.[0-9]+\\b`
+            );
+            for (
+              let look = titleEndIndex + 1;
+              look < Math.min(page.lines.length, titleEndIndex + 28);
+              look++
+            ) {
+              const childLine = page.lines[look]
+                .normalize('NFKC')
+                .replace(/[\u2010-\u2015]/g, '-')
+                .trim();
+              if (!childPrefix.test(childLine)) continue;
+              const childPageMatch = childLine.match(/[.\s_]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+              let childPage = childPageMatch ? parseMultilingualNumber(childPageMatch[1]) : null;
+              // Sparse-text OCR often emits a child row and its printed page
+              // number as separate lines (for example "1.1 Listening Skills" / "2").
+              if (childPage === null) childPage = pageNumberFollowingTocChild(page.lines, look);
+              if (childPage !== null && childPage > 1) {
+                separatePrintedPage = childPage - 1;
+                pageNumberInferred = true;
+              }
+              break;
+            }
+          }
+
+          const numberValue = parseInt(parentNumberRaw, 10);
+          if (
+            separatePrintedPage !== null &&
+            numberValue > 0 &&
+            numberValue <= 100 &&
+            separatePrintedPage > 0
+          ) {
+            const cleanTitle = parentTitle.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
+            const alreadyAdded = entries.some(
+              (entry) =>
+                entry.level === 1 &&
+                entry.numberValue === numberValue &&
+                entry.printedPage === separatePrintedPage
+            );
+            if (!alreadyAdded) {
+              entries.push({
+                prefix: 'Unit',
+                numberValue,
+                numberRaw: parentNumberRaw,
+                title: `Unit ${parentNumberRaw} – ${cleanTitle}`,
+                printedPage: separatePrintedPage,
+                pageNumberInferred,
+                matchedLine: `${line} ${cleanTitle} ... ${separatePrintedPage}`,
+                sourcePageNumber: page.pageNumber,
+                level: 1,
+              });
+            }
+            if (printedPageLineIndex >= 0) l = printedPageLineIndex;
+            continue;
+          }
+        }
+      }
+
       if (isSectionOrSubheadingLine(line)) continue;
 
-      // Check Chinese TOC pattern first
+      // Check Chinese, Japanese, and Korean ordinal heading forms first.
       let chMatch = line.match(TOC_CHINESE_REGEX) || line.match(TOC_CHINESE_ALT);
+      if (!chMatch) chMatch = line.match(TOC_KOREAN_REGEX) || line.match(TOC_KOREAN_ALT);
       if (chMatch) {
         const rawNum = chMatch[1].trim();
         const prefixName = chMatch[2].trim();
@@ -864,12 +1172,15 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
         if (numVal !== null && printedPage !== null && printedPage > 0) {
           title = title.replace(/^[:.\-–—\s]+/, '').replace(/[:.\-–—\s]+$/, '');
-          const isLevel1 = prefixName === '单元' || prefixName === '章';
+          const isKorean = ['단원', '장', '과', '부'].includes(prefixName);
+          const isLevel1 = ['单元', '章', '單元', '部', '단원', '장', '부'].includes(prefixName);
+          const localizedPrefix = isKorean ? `제${prefixName}` : `第${prefixName}`;
+          const localizedHeading = isKorean ? `제${rawNum}${prefixName}` : `第${rawNum}${prefixName}`;
           entries.push({
-            prefix: `第${prefixName}`,
+            prefix: localizedPrefix,
             numberValue: numVal,
             numberRaw: rawNum,
-            title: title ? `第${rawNum}${prefixName} – ${title}` : `第${rawNum}${prefixName}`,
+            title: title ? `${localizedHeading} – ${title}` : localizedHeading,
             printedPage,
             matchedLine: line,
             sourcePageNumber: page.pageNumber,
@@ -890,7 +1201,7 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
 
       const prefix = match[1].trim();
       const rawNum = match[2].trim();
-      let title = match[3] ? match[3].trim() : '';
+      let title = cleanOcrTocTitle(match[3] ? match[3].trim() : '');
       const rawPageStr = match[4].trim();
       const printedPage = parseMultilingualNumber(rawPageStr);
       const numVal = parseUnitNumber(rawNum);
@@ -912,6 +1223,110 @@ export function extractTocEntries(pages: PageTextData[], tocPageNumbers?: Set<nu
     }
   }
 
+  // Sparse-text OCR can recognize a TOC title and its child section numbers
+  // while dropping the parent unit number (for example "National Parks" then
+  // "4.1 Listening Skills"). Recover only when at least two child rows confirm
+  // the same major number and a nearby plausible title is present.
+  const recoveredParentNumbers = new Set(
+    entries.filter((entry) => entry.level === 1).map((entry) => entry.numberValue)
+  );
+
+  for (const page of pages) {
+    if (!targetTocPages.has(page.pageNumber)) continue;
+
+    const childRowsByMajor = new Map<number, Array<{ index: number; raw: string; printedPage: number | null }>>();
+    for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex++) {
+      const raw = page.lines[lineIndex].normalize('NFKC').trim();
+      const child = raw.match(/^\s*([0-9]{1,3})\s*\.\s*([0-9]{1,2})(?=$|[\s.])/);
+      if (!child) continue;
+      const major = Number.parseInt(child[1], 10);
+      const minor = Number.parseInt(child[2], 10);
+      if (major <= 0 || major > 100 || minor <= 0 || minor > 30) continue;
+      const trailingPage = raw.match(/[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+      const printedPage = trailingPage ? parseMultilingualNumber(trailingPage[1]) : pageNumberFollowingTocChild(page.lines, lineIndex);
+      const rows = childRowsByMajor.get(major) || [];
+      rows.push({ index: lineIndex, raw, printedPage });
+      childRowsByMajor.set(major, rows);
+    }
+
+    for (const [major, childRows] of childRowsByMajor.entries()) {
+      if (recoveredParentNumbers.has(major) || childRows.length < 2) continue;
+      const firstChild = childRows[0];
+      let title = '';
+      let titleLineIndex = -1;
+      let titleLinePrintedPage: number | null = null;
+      for (let candidateIndex = firstChild.index - 1; candidateIndex >= Math.max(0, firstChild.index - 7); candidateIndex--) {
+        const raw = page.lines[candidateIndex].normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').trim();
+        if (!raw || isExerciseOrReviewLine(raw)) continue;
+        if (/^[0-9٠-٩०-९\d]{1,4}$/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.?\s*$/.test(raw)) continue;
+        // Prefer the matching integer parent TOC row before nearby OCR leader noise.
+        const parentPrefix = String(major) + '.';
+        if (raw.startsWith(parentPrefix)) {
+          const parentTitle = cleanOcrTocTitle(raw.slice(parentPrefix.length));
+          const parentLetterCount = Array.from(parentTitle).filter((ch) => ch.toLocaleLowerCase() !== ch.toLocaleUpperCase()).length;
+          if (parentTitle.length >= 4 && parentTitle.length <= 100 && parentLetterCount >= 3) {
+            title = parentTitle;
+            titleLineIndex = candidateIndex;
+            titleLinePrintedPage = null;
+            break;
+          }
+        }
+        // Ignore long repeated-character strings generated from dotted TOC leaders.
+        if (isOcrDottedLeaderArtifact(raw)) continue;
+        const compactCandidate = raw.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+        if (compactCandidate.length >= 10 && new Set(compactCandidate).size <= 5) continue;
+        if (/^[0-9]{1,3}\s*\.\s*[0-9]{1,2}\b/.test(raw)) continue;
+        if (/^[0-9]{1,3}\s*\.\s+\S/.test(raw)) continue;
+        if (/^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|CONTENTS\s*\(CONTINUED\))\b/i.test(raw)) continue;
+        if (/^[.\s_…]+$/.test(raw)) continue;
+        const titleWithPage = raw.match(/^(.+?)[.\s_…]{2,}\s*([0-9٠-٩०-९\d]{1,4})\s*$/);
+        const cleanedTitle = cleanOcrTocTitle(titleWithPage ? titleWithPage[1] : raw);
+        const letterCount = (cleanedTitle.match(/\p{L}/gu) || []).length;
+        if (cleanedTitle.length < 4 || cleanedTitle.length > 100 || letterCount < 3) continue;
+        if (/^(?:LISTENING|READING|VOCABULARY|GRAMMAR|SPEAKING|WRITING)\s+SKILLS?$/i.test(cleanedTitle)) continue;
+        title = cleanedTitle;
+        titleLineIndex = candidateIndex;
+        titleLinePrintedPage = titleWithPage ? parseMultilingualNumber(titleWithPage[2]) : null;
+        break;
+      }
+      if (!title || titleLineIndex < 0) continue;
+
+      let explicitPrintedPage = titleLinePrintedPage;
+      if (explicitPrintedPage === null) {
+        const nearbyPages: Array<{ page: number; distance: number }> = [];
+        const start = Math.max(0, titleLineIndex - 2);
+        const end = Math.min(firstChild.index - 1, titleLineIndex + 2);
+        for (let nearbyIndex = start; nearbyIndex <= end; nearbyIndex++) {
+          const candidate = page.lines[nearbyIndex].normalize('NFKC').trim();
+          if (!/^[0-9٠-٩०-९\d]{1,4}$/.test(candidate)) continue;
+          const parsed = parseMultilingualNumber(candidate);
+          if (parsed !== null && parsed > 0) nearbyPages.push({ page: parsed, distance: Math.abs(nearbyIndex - titleLineIndex) });
+        }
+        nearbyPages.sort((a, b) => a.distance - b.distance);
+        explicitPrintedPage = nearbyPages[0]?.page ?? null;
+      }
+
+      // Only the first child row can safely supply the parent's start page; a later child page would shift the parent boundary forward.
+      const childPrintedPage = firstChild.printedPage ?? null;
+      const pageNumberInferred = explicitPrintedPage === null;
+      const printedPage = explicitPrintedPage ?? (childPrintedPage !== null ? childPrintedPage - 1 : null);
+      if (printedPage !== null && printedPage <= 0) continue;
+
+      entries.push({
+        prefix: 'Unit',
+        numberValue: major,
+        numberRaw: String(major),
+        title: 'Unit ' + major + ' – ' + title,
+        ...(printedPage !== null ? { printedPage } : {}),
+        pageNumberInferred,
+        matchedLine: page.lines[titleLineIndex] + ' (parent number corroborated by ' + childRows.length + ' child rows)',
+        sourcePageNumber: page.pageNumber,
+        level: 1,
+      });
+      recoveredParentNumbers.add(major);
+    }
+  }
   return entries;
 }
 
@@ -921,6 +1336,8 @@ export interface UnitDetectionResult {
   level2Parts?: DetectedPart[];
   hasFrontMatter: boolean;
   frontMatterRange?: { start: number; end: number };
+  /** Appendix pages discovered from a reliably calibrated table of contents. */
+  appendixRange?: { start: number; end: number };
   isUncertain: boolean;
   uncertaintyReason?: string;
   assignedPagesCount: number;
@@ -936,6 +1353,121 @@ export interface UnitDetectionResult {
  * establishes printed-to-physical page offset when matching evidence exists,
  * and creates contiguous, verified page ranges.
  */
+
+/**
+ * Detect textbook unit openings whose graphic banners may not be present in
+ * the extracted text. Each physical page must contain a structural label,
+ * learning outcomes/competencies, and its first numbered subsection N.1.
+ * This uses the physical page itself, not a guessed printed-page offset.
+ */
+function detectContentsLearningOutcomeUnitOpenings(
+  pages: PageTextData[],
+  tocPages: Set<number>
+): RawHeadingMatch[] {
+  const openings: RawHeadingMatch[] = [];
+  const structureLabel = /^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|MAIN\s+CONTENTS|SECTION)\b/i;
+  const learningLabel =
+    /\b(?:LEARNING\s+OUTCOMES?\b|LEARNING\s+COMPETENC(?:Y|IES)\b|LEARNING\s+OBJECTIVES?\b|UNIT\s+OBJECTIVES?\b)/i;
+  // Contents pages in two-column textbooks are often reconstructed as one
+  // text line per horizontal row. The left-column N.1 subsection can therefore
+  // precede, follow, or share a row with the right-column learning outcomes.
+  const firstSubsection = /^\s*(\d{1,3})\s*\.\s*1(?!\s*\.\s*\d)(?:\b|(?=[.:]))/;
+
+  for (const page of pages) {
+    if (tocPages.has(page.pageNumber) || !Array.isArray(page.lines)) continue;
+    const lines = page.lines
+      .map((line) => String(line || '').normalize('NFKC').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (lines.length < 4) continue;
+
+    const markerIndex = lines.findIndex((line) => structureLabel.test(line));
+    if (markerIndex < 0 || markerIndex > 30) continue;
+
+    // Some extractors combine both column headings into one line:
+    // "Contents        Learning Outcomes". Others place them on separate
+    // lines. Accept either representation, but require the learning label
+    // close to the structural marker to avoid ordinary numbered body text.
+    const learningIndex = lines.findIndex(
+      (line, index) =>
+        index >= markerIndex &&
+        index <= markerIndex + 40 &&
+        learningLabel.test(line)
+    );
+    if (learningIndex < 0) continue;
+
+    // Read the first numbered subsection after the Contents/Section banner.
+    // This deliberately does not assume it occurs after "Learning Outcomes":
+    // two-column PDF text extraction commonly returns the left column first.
+    let subsectionIndex = -1;
+    let unitNumber = 0;
+    for (let index = markerIndex + 1; index < Math.min(lines.length, markerIndex + 41); index += 1) {
+      const match = lines[index].match(firstSubsection);
+      if (!match) continue;
+      unitNumber = Number.parseInt(match[1], 10);
+      subsectionIndex = index;
+      break;
+    }
+    if (!Number.isInteger(unitNumber) || unitNumber < 1 || unitNumber > 100 || subsectionIndex < 0) {
+      continue;
+    }
+
+    // The running header is before the standalone printed page number.
+    // Start after that number so an earlier unit's header cannot overwrite
+    // the actual title (notably at the end of Grade 12).
+    const printedPageIndex = lines.findIndex(
+      (line, index) => index < Math.min(markerIndex, 8) && /^\d{1,4}$/.test(line)
+    );
+    const titleStart = printedPageIndex >= 0 ? printedPageIndex + 1 : Math.min(1, markerIndex);
+    const rawTitleLines = lines.slice(titleStart, markerIndex).filter((line) => {
+      if (!line || /^\d{1,4}$/.test(line)) return false;
+      if (/^(?:AGRICULTURE\s+GRADE\s+\d+|STUDENT\s+TEXTBOOK|GRADE\s+\d+|UNIT\s+\d+|CHAPTER\s+\d+)$/i.test(line)) return false;
+      const letters = (line.match(/\p{L}/gu) || []).length;
+      return letters >= 3 && line.length <= 120;
+    }).slice(-3);
+
+    // Some PDF extractors return a complete banner title and then the same
+    // title split over two or three lines. Keep the most complete form once.
+    const normalizedTitles = rawTitleLines.map((line) =>
+      line.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim()
+    );
+    const titleLines = rawTitleLines.filter((line, index) => {
+      const normalized = normalizedTitles[index];
+      return normalized.length >= 3 && !normalizedTitles.some(
+        (other, otherIndex) =>
+          otherIndex !== index &&
+          other.length > normalized.length &&
+          other.includes(normalized)
+      );
+    });
+    const title = titleLines.join(' ').replace(/\s+/g, ' ').trim();
+    const titleLetters = (title.match(/\p{L}/gu) || []).length;
+    if (title.length < 4 || title.length > 140 || titleLetters < 3) continue;
+
+    openings.push({
+      pageNumber: page.pageNumber,
+      prefix: 'Unit',
+      numberValue: unitNumber,
+      numberRaw: String(unitNumber),
+      title: 'Unit ' + unitNumber + ' – ' + title,
+      confidence: 'High',
+      matchedLine: lines[markerIndex] + ' / ' + lines[learningIndex] + ' / ' + lines[subsectionIndex],
+      lineIndex: markerIndex,
+      source: 'heading',
+      level: 1,
+    });
+  }
+
+  // Multiple distinct unit numbers in increasing physical order are required
+  // before callers may trust this structural pattern over printed-page offsets.
+  const byUnit = new Map<number, RawHeadingMatch>();
+  for (const opening of openings.sort((a, b) => a.pageNumber - b.pageNumber)) {
+    if (!byUnit.has(opening.numberValue)) byUnit.set(opening.numberValue, opening);
+  }
+  return Array.from(byUnit.values()).sort(
+    (a, b) => a.pageNumber - b.pageNumber || a.numberValue - b.numberValue
+  );
+}
+
 export function detectDocumentUnits(
   pages: PageTextData[],
   totalPages: number,
@@ -1211,6 +1743,202 @@ export function detectDocumentUnits(
     }
   }
 
+  // OCR may miss a vertical "Unit" ribbon, split the title over lines, or
+  // misread one or more letters/numbers. Corroborate the TOC title on physical
+  // unit-opening pages with the textbook's learning-outcomes marker.
+  const normalizePhysicalTitle = (value: string) =>
+    value
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const levenshteinDistance = (left: string, right: string): number => {
+    if (left === right) return 0;
+    if (!left.length) return right.length;
+    if (!right.length) return left.length;
+    let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    for (let row = 1; row <= left.length; row++) {
+      const current = [row];
+      for (let column = 1; column <= right.length; column++) {
+        current[column] = Math.min(
+          current[column - 1] + 1,
+          previous[column] + 1,
+          previous[column - 1] + (left[row - 1] === right[column - 1] ? 0 : 1)
+        );
+      }
+      previous = current;
+    }
+    return previous[right.length];
+  };
+
+  const titleSimilarity = (left: string, right: string): number => {
+    if (!left || !right) return 0;
+    const editScore = 1 - levenshteinDistance(left, right) / Math.max(left.length, right.length);
+
+    // OCR and TOC extraction can truncate the final word(s) of an otherwise
+    // distinctive unit title. Accept a shared prefix only when it contains at
+    // least three words and 12 characters; the learning-outcomes marker on the
+    // physical page supplies the independent chapter-opening corroboration.
+    const isDistinctivePrefix = (shorter: string, longer: string) =>
+      shorter.length >= 12 &&
+      shorter.split(' ').filter(Boolean).length >= 3 &&
+      longer.startsWith(`${shorter} `);
+
+    return isDistinctivePrefix(left, right) || isDistinctivePrefix(right, left)
+      ? Math.max(editScore, 0.86)
+      : editScore;
+  };
+
+  const titleMatchedByPage = new Map<number, TocEntry>();
+  const matchedUnitNumbers = new Set<number>();
+
+  for (const toc of parentTocEntries) {
+    if (matchedUnitNumbers.has(toc.numberValue)) continue;
+    const prefixAndNumber = `${toc.prefix} ${toc.numberRaw}`;
+    const titleOnly = toc.title
+      .slice(prefixAndNumber.length)
+      .replace(/^[:.\-–—\s]+/, '')
+      .trim();
+    const expectedTitle = normalizePhysicalTitle(titleOnly);
+    if (expectedTitle.length < 5) continue;
+
+    let bestMatch:
+      | { pageNumber: number; line: string; score: number }
+      | null = null;
+
+    for (const physicalPage of pages) {
+      if (tocPages.has(physicalPage.pageNumber) || titleMatchedByPage.has(physicalPage.pageNumber)) {
+        continue;
+      }
+      const topLines = physicalPage.lines.slice(0, 24);
+      const hasLearningOutcomesMarker = topLines.some((candidate) =>
+        /\b(?:LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES?|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT|UNIT\s+OBJECTIVES?)\b/i.test(
+          candidate.trim()
+        )
+      );
+      if (!hasLearningOutcomesMarker) continue;
+
+      // OCR sometimes separates a title into adjacent lines. Compare short
+      // one-to-three-line windows, excluding the outcomes marker itself.
+      const titleLines = topLines.filter(
+        (candidate) =>
+          candidate.trim().length >= 3 &&
+          candidate.trim().length <= 100 &&
+          !/\b(?:LEARNING\s+OUTCOMES?|LEARNING\s+OBJECTIVES?|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT|UNIT\s+OBJECTIVES?)\b/i.test(
+            candidate.trim()
+          )
+      );
+      const candidates: string[] = [];
+      for (let lineIndex = 0; lineIndex < titleLines.length; lineIndex++) {
+        for (let width = 1; width <= 3 && lineIndex + width <= titleLines.length; width++) {
+          candidates.push(titleLines.slice(lineIndex, lineIndex + width).join(' '));
+        }
+      }
+
+      let pageBestScore = 0;
+      let pageBestLine = '';
+      for (const candidate of candidates) {
+        const normalized = normalizePhysicalTitle(candidate);
+        if (normalized.length < 4 || normalized.length > 140) continue;
+
+        const variants = [normalized];
+        let tokens = normalized.split(' ');
+        // Leading OCR noise such as "5 2," / "VU," / "~v," is not part of
+        // the chapter title. Keep the unmodified form as a candidate too.
+        while (
+          tokens.length > 1 &&
+          (tokens[0].length <= 2 || /^\d{1,3}$/.test(tokens[0]))
+        ) {
+          tokens = tokens.slice(1);
+          variants.push(tokens.join(' '));
+        }
+
+        const score = Math.max(...variants.map((variant) => titleSimilarity(variant, expectedTitle)));
+        if (score > pageBestScore) {
+          pageBestScore = score;
+          pageBestLine = candidate;
+        }
+      }
+
+      if (
+        pageBestScore >= 0.78 &&
+        (!bestMatch || pageBestScore > bestMatch.score)
+      ) {
+        bestMatch = {
+          pageNumber: physicalPage.pageNumber,
+          line: pageBestLine,
+          score: pageBestScore,
+        };
+      }
+    }
+
+    // A strong title match plus a learning-outcomes marker is independent
+    // evidence of a real unit opening. The 0.78 threshold tolerates observed
+    // scan OCR errors (for example "Faimess" / "Fairness") while rejecting
+    // loosely related page text.
+    if (!bestMatch) continue;
+
+    const matchedHeading: RawHeadingMatch = {
+      pageNumber: bestMatch.pageNumber,
+      prefix: toc.prefix,
+      numberValue: toc.numberValue,
+      numberRaw: toc.numberRaw,
+      title: toc.title,
+      confidence: bestMatch.score >= 0.9 ? 'High' : 'Medium',
+      matchedLine: bestMatch.line,
+      lineIndex: pages.find((page) => page.pageNumber === bestMatch!.pageNumber)?.lines.indexOf(bestMatch.line) ?? 0,
+      source: 'heading',
+      level: 1,
+    };
+
+    titleMatchedByPage.set(bestMatch.pageNumber, toc);
+    matchedUnitNumbers.add(toc.numberValue);
+
+    const existingHeadingIndex = rawHeadings.findIndex(
+      (heading) =>
+        heading.level === 1 &&
+        heading.pageNumber === bestMatch!.pageNumber &&
+        heading.numberValue === toc.numberValue
+    );
+    if (existingHeadingIndex >= 0) {
+      rawHeadings[existingHeadingIndex] = matchedHeading;
+    } else {
+      rawHeadings.push(matchedHeading);
+    }
+  }
+
+  // If a physical opening's number was misread by OCR, the TOC title match
+  // supersedes that numeric heading on the same page; retain its other levels.
+  if (titleMatchedByPage.size > 0) {
+    const correctedHeadings = rawHeadings.filter((heading) => {
+      if (heading.level !== 1) return true;
+      const verifiedToc = titleMatchedByPage.get(heading.pageNumber);
+      return !verifiedToc || heading.numberValue === verifiedToc.numberValue;
+    });
+    rawHeadings.splice(0, rawHeadings.length, ...correctedHeadings);
+  }
+
+  // Physical unit-opening structure is stronger than printed-page offset
+  // calibration when graphic unit banners are missing from the text layer.
+  const structuralUnitOpenings = detectContentsLearningOutcomeUnitOpenings(pages, tocPages);
+  const trustedPhysicalUnitMarkers =
+    structuralUnitOpenings.length >= 3 &&
+    structuralUnitOpenings.every((opening, index, all) =>
+      index === 0 ||
+      (opening.numberValue > all[index - 1].numberValue &&
+        opening.pageNumber > all[index - 1].pageNumber)
+    );
+
+  if (trustedPhysicalUnitMarkers) {
+    const structuralNumbers = new Set(structuralUnitOpenings.map((opening) => opening.numberValue));
+    const retainedHeadings = rawHeadings.filter(
+      (heading) => heading.level !== 1 || !structuralNumbers.has(heading.numberValue)
+    );
+    rawHeadings.splice(0, rawHeadings.length, ...retainedHeadings, ...structuralUnitOpenings);
+  }
+
   // Build Level 1 (Chapters/Units) and Level 2 (Sections/Topics) structures
   const level1Result = buildPartsForLevel(
     1,
@@ -1220,7 +1948,8 @@ export function detectDocumentUnits(
     originalFilename,
     outlineSections,
     tocPages,
-    pages
+    pages,
+    trustedPhysicalUnitMarkers
   );
 
   const level2Result = buildPartsForLevel(
@@ -1488,6 +2217,28 @@ export function calculatePartConfidence(
 }
 
 /**
+ * Finds a trailing appendix/annex section after the final top-level unit.
+ * Only the first eight lines of each later page are considered, so an
+ * ordinary in-body reference to an appendix does not truncate a unit.
+ */
+function findTrailingAppendixStartPage(
+  pages: PageTextData[],
+  afterPage: number
+): number | null {
+  const appendixHeading = /^\s*(?:\[|\()?\s*(?:APPENDIX|APPENDICES|ANNEX|ANNEXES)\b(?:\s+(?:[IVXLCDM]+|[A-Z]|[0-9]+)\b)?(?:\s*[:.)\-–—]|\s+|$)/i;
+
+  for (const page of pages) {
+    if (page.pageNumber <= afterPage) continue;
+    const topLines = page.lines.slice(0, 8);
+    if (topLines.some((line) => appendixHeading.test(line.normalize('NFKC').trim()))) {
+      return page.pageNumber;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Builds contiguous, non-overlapping parts for a specific hierarchy level (1 or 2).
  */
 export function buildPartsForLevel(
@@ -1498,11 +2249,14 @@ export function buildPartsForLevel(
   originalFilename: string,
   outlineSections: DocumentSection[] | null | undefined,
   tocPages: Set<number>,
-  pages: PageTextData[]
+  pages: PageTextData[],
+  trustPhysicalUnitMarkers = false
 ): {
   parts: DetectedPart[];
   hasFrontMatter: boolean;
   frontMatterRange?: { start: number; end: number };
+  /** Appendix pages discovered from a reliably calibrated table of contents. */
+  appendixRange?: { start: number; end: number };
   isUncertain: boolean;
   uncertaintyReason?: string;
   assignedPagesCount: number;
@@ -1522,14 +2276,17 @@ export function buildPartsForLevel(
     }
   }
 
-  // Offset calibration
+  // Do not infer a printed-page offset when repeated physical page markers
+  // independently establish the unit openings.
   const offsetEvidence: number[] = [];
-  for (const toc of eligibleTocEntries) {
-    const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
-    if (physicalMap.has(key)) {
-      const physHeading = physicalMap.get(key)!;
-      const offset = physHeading.pageNumber - toc.printedPage;
-      offsetEvidence.push(offset);
+  if (!trustPhysicalUnitMarkers) {
+    for (const toc of eligibleTocEntries) {
+      if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
+      const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
+      if (physicalMap.has(key)) {
+        const physHeading = physicalMap.get(key)!;
+        offsetEvidence.push(physHeading.pageNumber - toc.printedPage);
+      }
     }
   }
 
@@ -1542,14 +2299,139 @@ export function buildPartsForLevel(
       freq.set(off, (freq.get(off) || 0) + 1);
     }
     let maxCount = 0;
+    let tieAtMax = false;
     for (const [off, count] of freq.entries()) {
       if (count > maxCount) {
         maxCount = count;
         consensusOffset = off;
+        tieAtMax = false;
+      } else if (count === maxCount && count > 0) {
+        tieAtMax = true;
       }
     }
-    if (maxCount >= Math.ceil(offsetEvidence.length * 0.6)) {
+    if (!tieAtMax && maxCount >= 2 && maxCount >= Math.ceil(offsetEvidence.length * 0.6)) {
       isOffsetReliable = true;
+    }
+  }
+
+  // Some textbooks (including Grade 11 English) list top-level units as
+  // unnumbered title/page rows, so extractTocEntries cannot supply the printed
+  // page numbers needed by the regular calibration above. Recover offset
+  // evidence only when a physical unit heading title can be matched to a TOC
+  // title row and followed by a standalone printed page number.
+  let appendixOffset = consensusOffset;
+  let appendixOffsetReliable = isOffsetReliable;
+  if (!trustPhysicalUnitMarkers && targetLevel === 1 && !appendixOffsetReliable && physicalMap.size >= 2) {
+    const normalizeTocTitle = (value: string) => value
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const recoveredOffsets: number[] = [];
+
+    for (const heading of physicalMap.values()) {
+      const normalizedHeadingTitles: string[] = [];
+      const normalizeTocTitle = (value: string) => value
+        .normalize('NFKC')
+        .toLocaleLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // First use the recognized heading title after removing its unit label.
+      const titleFromHeading = heading.title
+        .replace(/^(?:UNIT|CHAPTER|MODULE)\s+[0-9IVXLCDM]+\b\s*/i, '')
+        .replace(/^[\s:.-–—]+/, '');
+      const normalizedHeadingTitle = normalizeTocTitle(titleFromHeading);
+      if (normalizedHeadingTitle.length >= 8) normalizedHeadingTitles.push(normalizedHeadingTitle);
+
+      // Also use the physical page's top text. This recovers split titles and
+      // pages where OCR reads the decorative unit numeral incorrectly.
+      const physicalPage = pages.find((page) => page.pageNumber === heading.pageNumber);
+      if (physicalPage) {
+        const titleLines = physicalPage.lines.slice(0, 8)
+          .map((line) => line.normalize('NFKC').trim()
+            .replace(/^(?:UNIT|CHAPTER|MODULE)\s+[0-9IVXLCDM]+\b\s*/i, '')
+            .trim())
+          .filter((line) =>
+            line.length >= 3 &&
+            line.length <= 100 &&
+            !/^(?:UNIT|CHAPTER|MODULE)\b/i.test(line) &&
+            !/^(?:UNIT\s+)?(?:OBJECTIVES|OUTCOMES|LEARNING\s+OUTCOMES?)\b/i.test(line) &&
+            !/^(?:AT\s+THE\s+END|AFTER\s+COMPLETING)\b/i.test(line)
+          );
+        for (let lineIndex = 0; lineIndex < titleLines.length; lineIndex++) {
+          for (let width = 1; width <= 3 && lineIndex + width <= titleLines.length; width++) {
+            const candidate = normalizeTocTitle(titleLines.slice(lineIndex, lineIndex + width).join(' '));
+            if (candidate.length >= 8) normalizedHeadingTitles.push(candidate);
+          }
+        }
+      }
+
+      const candidates = Array.from(new Set(normalizedHeadingTitles));
+      if (candidates.length === 0) continue;
+
+      let matchedPrintedPage: number | null = null;
+      for (const tocPageNumber of tocPages) {
+        const tocPage = pages.find((page) => page.pageNumber === tocPageNumber);
+        if (!tocPage) continue;
+        for (let lineIndex = 0; lineIndex < tocPage.lines.length; lineIndex++) {
+          const tocTitleText = tocPage.lines[lineIndex]
+            .normalize('NFKC')
+            .trim()
+            .replace(/[.\s_…]{2,}\s*[0-9٠-٩۰-۹]{1,4}\s*$/, '')
+            .trim();
+          const normalizedLine = normalizeTocTitle(tocTitleText);
+          if (!candidates.some((candidate) =>
+            normalizedLine === candidate ||
+            normalizedLine.startsWith(candidate + ' ') ||
+            candidate.startsWith(normalizedLine + ' ')
+          )) continue;
+
+          for (let nextIndex = lineIndex + 1; nextIndex <= Math.min(tocPage.lines.length - 1, lineIndex + 2); nextIndex++) {
+            const pageLine = tocPage.lines[nextIndex].normalize('NFKC').trim();
+            if (!/^[0-9٠-٩۰-۹]{1,4}$/.test(pageLine)) continue;
+            const printedPage = parseMultilingualNumber(pageLine);
+            if (printedPage !== null && printedPage > 0) {
+              matchedPrintedPage = printedPage;
+              break;
+            }
+          }
+          if (matchedPrintedPage !== null) break;
+        }
+        if (matchedPrintedPage !== null) break;
+      }
+
+      if (matchedPrintedPage !== null) {
+        recoveredOffsets.push(heading.pageNumber - matchedPrintedPage);
+      }
+    }
+
+    if (recoveredOffsets.length >= 2) {
+      const freq = new Map<number, number>();
+      for (const off of recoveredOffsets) freq.set(off, (freq.get(off) || 0) + 1);
+      let maxCount = 0;
+      let candidateOffset: number | null = null;
+      let tieAtMax = false;
+      for (const [off, count] of freq.entries()) {
+        if (count > maxCount) {
+          maxCount = count;
+          candidateOffset = off;
+          tieAtMax = false;
+        } else if (count === maxCount) {
+          tieAtMax = true;
+        }
+      }
+      if (
+        !tieAtMax &&
+        candidateOffset !== null &&
+        maxCount >= 2 &&
+        maxCount >= Math.ceil(recoveredOffsets.length * 0.6)
+      ) {
+        appendixOffset = candidateOffset;
+        appendixOffsetReliable = true;
+      }
     }
   }
 
@@ -1582,15 +2464,35 @@ export function buildPartsForLevel(
   let isUncertain = false;
   let uncertaintyReason = '';
 
+  if (offsetEvidence.length >= 2 && !isOffsetReliable) {
+    isUncertain = true;
+    uncertaintyReason =
+      'Conflicting Table of Contents page offsets were detected against physical document headings. Please verify the unit page ranges.';
+  }
+
   for (const toc of eligibleTocEntries) {
     const key = `${toc.prefix.toLowerCase()}_${toc.numberValue}`;
+    // Inferred parent pages only locate possible titles; never use them as
+    // physical cut positions without an independent physical-heading match.
+    if (toc.pageNumberInferred || toc.printedPage === undefined) continue;
     if (candidateMap.has(key)) {
       if (isOffsetReliable && consensusOffset !== null) {
         const calibratedPage = toc.printedPage + consensusOffset;
         const existing = candidateMap.get(key)!;
         // If physical candidate was recorded on a later page (e.g. running header on an odd page),
         // reconcile to the consensus-calibrated chapter opening page
-        if (existing.physicalPage > calibratedPage && calibratedPage >= 1 && calibratedPage <= totalPages) {
+        const physicalHeadingGap = existing.physicalPage - calibratedPage;
+        // Never let a noisy TOC page number move a corroborated physical
+        // chapter opening dozens of pages earlier. OCR can confuse a printed
+        // page with a nearby row number (e.g. 60 -> 3); keep the physical
+        // heading when the discrepancy is larger than a small scan/layout
+        // tolerance, while still allowing a 1–3 page running-header correction.
+        if (
+          physicalHeadingGap > 0 &&
+          physicalHeadingGap <= 3 &&
+          calibratedPage >= 1 &&
+          calibratedPage <= totalPages
+        ) {
           existing.physicalPage = calibratedPage;
         }
       }
@@ -1609,19 +2511,53 @@ export function buildPartsForLevel(
           });
         }
       } else {
-        isUncertain = true;
-        uncertaintyReason =
-          'Printed page numbers in the Table of Contents could not be conclusively verified against physical document headings. Please verify the unit page ranges.';
-        if (toc.printedPage <= totalPages) {
+        // When a Level 2 TOC entry cannot use a trusted printed-page offset,
+        // allow a conservative title-only physical-page match. This is useful
+        // for textbooks that repeat a section title as a running header on
+        // several pages. Choose the first exact match, mark the result uncertain,
+        // and require the user to confirm its boundaries before cutting.
+        let matchedPhysicalPage: number | null = null;
+        if (targetLevel === 2) {
+          const prefixAndNumber = `${toc.prefix} ${toc.numberRaw}`;
+          const titleOnly = toc.title.startsWith(prefixAndNumber)
+            ? toc.title.slice(prefixAndNumber.length).replace(/^[:.\-–—\s]+/, '').trim()
+            : '';
+          const normalizeComparableTitle = (value: string) =>
+            value.normalize('NFKC').toLocaleLowerCase()
+              .replace(/[\p{P}\p{S}]+/gu, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+          const expectedTitle = normalizeComparableTitle(titleOnly);
+          if (expectedTitle.length >= 4) {
+            for (const physicalPage of pages) {
+              if (tocPages.has(physicalPage.pageNumber)) continue;
+              const exactMatch = physicalPage.lines.some(
+                (line) => normalizeComparableTitle(line) === expectedTitle
+              );
+              if (exactMatch && (matchedPhysicalPage === null || physicalPage.pageNumber < matchedPhysicalPage)) {
+                matchedPhysicalPage = physicalPage.pageNumber;
+              }
+            }
+          }
+        }
+
+        if (matchedPhysicalPage !== null) {
           candidateMap.set(key, {
             prefix: toc.prefix,
             numberValue: toc.numberValue,
             title: toc.title,
-            physicalPage: toc.printedPage,
-            confidence: 'Low',
+            physicalPage: matchedPhysicalPage,
+            confidence: 'Medium',
             source: 'toc',
             originalHeading: toc.matchedLine,
           });
+          isUncertain = true;
+          uncertaintyReason =
+            'A section start was inferred by matching its Table of Contents title on a physical page because a reliable page-number offset was unavailable. Please review and confirm the boundary before cutting.';
+        } else {
+          isUncertain = true;
+          uncertaintyReason =
+            'Printed page numbers in the Table of Contents could not be conclusively verified against physical document headings (requires at least 2 agreeing matches without conflict). Please verify the unit page ranges.';
         }
       }
     }
@@ -1687,13 +2623,14 @@ export function buildPartsForLevel(
       for (const de of decimalEntries) {
         const parentNum = parseInt(de.numberRaw.split('.')[0], 10);
         if (parentNum > 0) {
+          const tocPrintedPage = 'printedPage' in de ? (de as TocEntry).printedPage : undefined;
           const physPage =
             'pageNumber' in de && de.pageNumber > 0
               ? de.pageNumber
-              : isOffsetReliable && consensusOffset !== null && 'printedPage' in de
-              ? (de as TocEntry).printedPage + consensusOffset
-              : 'printedPage' in de
-              ? (de as TocEntry).printedPage
+              : tocPrintedPage !== undefined && isOffsetReliable && consensusOffset !== null
+              ? tocPrintedPage + consensusOffset
+              : tocPrintedPage !== undefined
+              ? tocPrintedPage
               : 0;
           if (physPage >= 1 && physPage <= totalPages) {
             if (!parentGroups.has(parentNum) || physPage < parentGroups.get(parentNum)!.minPage) {
@@ -1755,6 +2692,45 @@ export function buildPartsForLevel(
     ? { start: 1, end: firstUnitStart - 1 }
     : undefined;
 
+  // Detect terminal appendices from the same searchable TOC pages used to
+  // calibrate the unit ranges. Require a reliable printed-to-physical offset;
+  // never guess an appendix boundary from a title-like phrase in body text.
+  let appendixRange: { start: number; end: number } | undefined;
+  if (targetLevel === 1 && appendixOffsetReliable && appendixOffset !== null && deduplicated.length > 0) {
+    const appendixPrintedPages: number[] = [];
+    for (const page of pages) {
+      if (!tocPages.has(page.pageNumber)) continue;
+      for (let lineIndex = 0; lineIndex < page.lines.length; lineIndex++) {
+        const line = page.lines[lineIndex].normalize('NFKC').trim();
+        if (!/^APPENDIX(?:ES)?\s+(?:[IVXLCDM]+|[0-9]+)\b/i.test(line)) continue;
+
+        // Prefer a trailing page number on the appendix row. Some PDF extractors
+        // separate the title and leader page number, so allow the next two lines
+        // only when one contains a standalone number.
+        let printedPage: number | null = null;
+        const trailingPage = line.match(/([0-9٠-٩۰-۹]{1,4})\s*$/);
+        if (trailingPage) printedPage = parseMultilingualNumber(trailingPage[1]);
+        if (printedPage === null) {
+          for (let nextIndex = lineIndex + 1; nextIndex <= Math.min(page.lines.length - 1, lineIndex + 2); nextIndex++) {
+            const nextLine = page.lines[nextIndex].normalize('NFKC').trim();
+            if (!/^[0-9٠-٩۰-۹]{1,4}$/.test(nextLine)) continue;
+            printedPage = parseMultilingualNumber(nextLine);
+            if (printedPage !== null) break;
+          }
+        }
+        if (printedPage !== null && printedPage > 0) appendixPrintedPages.push(printedPage);
+      }
+    }
+
+    if (appendixPrintedPages.length > 0) {
+      const firstAppendixPhysicalPage = Math.min(...appendixPrintedPages) + appendixOffset;
+      const lastUnitStart = deduplicated[deduplicated.length - 1].physicalPage;
+      if (firstAppendixPhysicalPage > lastUnitStart && firstAppendixPhysicalPage <= totalPages) {
+        appendixRange = { start: firstAppendixPhysicalPage, end: totalPages };
+      }
+    }
+  }
+
   for (let i = 0; i < deduplicated.length; i++) {
     const current = deduplicated[i];
     const startPage = current.physicalPage;
@@ -1762,6 +2738,12 @@ export function buildPartsForLevel(
     let endPage = totalPages;
     if (i < deduplicated.length - 1) {
       endPage = Math.max(startPage, deduplicated[i + 1].physicalPage - 1);
+    } else if (targetLevel === 1) {
+      const trailingAppendixStart =
+        appendixRange?.start ?? findTrailingAppendixStartPage(pages, startPage);
+      if (trailingAppendixStart !== null) {
+        endPage = Math.max(startPage, trailingAppendixStart - 1);
+      }
     }
 
     const safeTitle = current.title.replace(/[:\-–—\s]+/g, ' ').trim();
@@ -1770,7 +2752,8 @@ export function buildPartsForLevel(
     const prevNum = i > 0 ? deduplicated[i - 1].numberValue : null;
     const inToc =
       current.source === 'toc' ||
-      eligibleTocEntries.some((t) => t.numberValue === current.numberValue && current.numberValue > 0);
+      eligibleTocEntries.some((t) => t.numberValue === current.numberValue && current.numberValue > 0) ||
+      (trustPhysicalUnitMarkers && current.source === 'heading' && current.numberValue > 0);
 
     const confResult = calculatePartConfidence(
       {
@@ -1826,6 +2809,7 @@ export function buildPartsForLevel(
     parts,
     hasFrontMatter,
     frontMatterRange,
+    appendixRange,
     isUncertain,
     uncertaintyReason,
     assignedPagesCount,

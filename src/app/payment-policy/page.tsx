@@ -8,7 +8,7 @@ import { OFFICIAL_CONTRACTS } from '@/lib/payments/cryptoConfig';
 export const metadata: Metadata = {
   title: 'Payment & Crypto Policy — DocuNexa',
   description:
-    'Comprehensive technical and legal policy for DocuNexa payments, supported USDT stablecoin rails (Polygon, Aptos), exact amount matching, and planned international methods.',
+    'Payment terms for active USDT rails on Polygon and Aptos, exact amount matching, and planned payment methods.',
   alternates: {
     canonical: 'https://docunexa.pro.et/payment-policy',
   },

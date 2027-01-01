@@ -5,7 +5,7 @@ import { LegalPageLayout } from '@/components/legal/LegalPageLayout';
 import { Server, ShieldCheck, CheckCircle2, ExternalLink, Globe } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'DocuNexa Subprocessors & Data Processing Directory',
+  title: 'DocuNexa Subprocessors & Data',
   description:
     'See which infrastructure, authentication, email, payment, advertising, OCR CDN, and support providers process operational data for DocuNexa.',
   alternates: {

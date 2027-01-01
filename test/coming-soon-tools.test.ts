@@ -11,7 +11,6 @@ const all = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '', 'all');
 const expectedAvailable = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden');
 
 const openBetaIds = [
-  'ai-pdf-translator',
   'ai-humanizer',
   'ai-writing-detector',
   'chat-with-pdf',
@@ -45,13 +44,20 @@ for (const id of openBetaIds) {
 assert.ok(all.available.some((tool) => tool.id === 'batch-pdf-processing'));
 
 assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-pdf-translator')?.name, 'English–Amharic Glossary Translator');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-pdf-translator')?.status, 'hidden');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-pdf-translator')?.isHidden, true);
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'translate-pdf')?.status, 'hidden');
+assert.equal(ALL_TOOLS.find((tool) => tool.id === 'translate-pdf')?.isHidden, true);
 assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-humanizer')?.name, 'Text Clarity Improver');
 assert.equal(ALL_TOOLS.find((tool) => tool.id === 'ai-writing-detector')?.name, 'Writing Pattern Analyzer');
 assert.equal(ALL_TOOLS.find((tool) => tool.id === 'chat-with-pdf')?.name, 'Search Inside PDF');
 
 const translator = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, '  ENGLISH AMHARIC GLOSSARY  ', 'all');
-assert.deepEqual(translator.available.map((tool) => tool.id), ['ai-pdf-translator']);
+assert.deepEqual(translator.available.map((tool) => tool.id), [], 'Unvalidated glossary translation must remain hidden from public search');
 assert.equal(translator.upcoming.length, 0);
+const genericTranslationSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'translate PDF', 'all');
+assert.deepEqual(genericTranslationSearch.available.map((tool) => tool.id), [], 'Unvalidated Translate PDF must remain hidden from public search');
+assert.equal(genericTranslationSearch.upcoming.length, 0);
 
 const bulkSearch = filterToolDiscovery(ALL_TOOLS, COMING_SOON_TOOLS, 'bulk', 'all');
 assert.deepEqual(bulkSearch.available.map((tool) => tool.id), ['batch-pdf-processing']);
@@ -161,4 +167,4 @@ assert.match(verifyAccessRoute, /verifyServerToolAccess/, 'Execution verificatio
 assert.match(accessSnapshotRoute, /verifyServerToolAccess/, 'Access snapshots must use the shared server gate');
 assert.match(directoryPage, /data-tool-access-badge="pro-admin-test"/, 'The directory must disclose the Pro-only testing restriction');
 
-console.log('PASS: all formerly upcoming tools are routed open-beta workspaces, searchable, discoverable, and uniquely catalogued; PDF Intelligence requires active Pro or verified Admin access.');
+console.log('PASS: validated tools are open-beta workspaces; unvalidated translation tools remain hidden; PDF Intelligence requires active Pro or verified Admin access.');

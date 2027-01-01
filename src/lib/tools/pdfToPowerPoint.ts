@@ -91,7 +91,7 @@ export async function convertPdfToPowerPoint(
           canvas.height = Math.ceil(viewport.height);
           const ctx = canvas.getContext('2d');
           if (!ctx) throw new Error('Your browser could not create a canvas for PDF page ' + pageNum + '.');
-          await page.render({ canvasContext: ctx, viewport }).promise;
+          await page.render({ canvasContext: ctx, viewport, intent: 'print' }).promise;
           dataUrl = canvas.toDataURL('image/jpeg', 0.88);
           if (!dataUrl.startsWith('data:image/jpeg;base64,')) {
             throw new Error('Could not encode PDF page ' + pageNum + ' as a JPEG slide image.');

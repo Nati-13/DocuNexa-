@@ -34,8 +34,10 @@ import { extractPdfTextPages, getPdfJs, getPdfJsDocumentParams, inspectPdfDocume
 import { detectDocumentUnits } from '@/lib/detector';
 import {
   SUPPORTED_LANGUAGES,
+  SUPPORTED_OCR_LANGUAGES,
   SupportedLanguageCode,
-  detectDocumentLanguage
+  detectDocumentLanguage,
+  inferOcrLanguageFromFilename
 } from '@/lib/multilingual';
 import { validateParts, sanitizeFilename, sanitizePageRange } from '@/lib/validator';
 import {
@@ -61,6 +63,7 @@ import { ToolLayout } from '@/components/tools/ToolLayout';
 import { getToolBySlug } from '@/config/tools';
 import { assertToolExecutionAccess } from '@/lib/tools/clientAccess';
 import { applyInstructionToParts, InstructionParseResult } from '@/lib/instructionParser';
+import { formatElapsedDuration } from '@/lib/tools/elapsedTimer';
 
 export default function PdfUnitCutterPage() {
   const tool = getToolBySlug('pdf-unit-cutter')!;
@@ -68,6 +71,9 @@ export default function PdfUnitCutterPage() {
   // Document State
   const [fileInfo, setFileInfo] = useState<PdfFileInfo | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [uploadStartedAt, setUploadStartedAt] = useState<number | null>(null);
+  const [uploadDurationMs, setUploadDurationMs] = useState<number | null>(null);
 
   // Analysis & Parts State
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
@@ -75,7 +81,8 @@ export default function PdfUnitCutterPage() {
   const [analysisProgress, setAnalysisProgress] = useState<{
     current: number;
     total: number;
-    stage?: 'extracting' | 'detecting';
+    stage?: 'extracting' | 'detecting' | 'ocr';
+    status?: string;
   }>({
     current: 0,
     total: 0,
@@ -102,6 +109,7 @@ export default function PdfUnitCutterPage() {
   // Front matter & analysis summary
   const [hasFrontMatter, setHasFrontMatter] = useState<boolean>(false);
   const [frontMatterRange, setFrontMatterRange] = useState<{ start: number; end: number } | undefined>();
+  const [appendixRange, setAppendixRange] = useState<{ start: number; end: number } | undefined>();
   const [detectionSummary, setDetectionSummary] = useState<{
     isUncertain?: boolean;
     uncertaintyReason?: string;
@@ -118,8 +126,12 @@ export default function PdfUnitCutterPage() {
     confidence: ConfidenceLevel;
   } | null>(null);
   const [isOcrProcessing, setIsOcrProcessing] = useState<boolean>(false);
+  const [ocrStartedAt, setOcrStartedAt] = useState<number | null>(null);
+  const [ocrDurationMs, setOcrDurationMs] = useState<number | null>(null);
+  const [ocrRunOutcome, setOcrRunOutcome] = useState<'completed' | 'cancelled' | 'failed' | null>(null);
+  const [elapsedClockMs, setElapsedClockMs] = useState<number>(0);
   const [includeBilingualEnglish, setIncludeBilingualEnglish] = useState<boolean>(true);
-  const isOcrCancelledRef = useRef<boolean>(false);
+  const ocrAbortControllerRef = useRef<AbortController | null>(null);
 
   // Modals & Interactivity
   const [previewPart, setPreviewPart] = useState<DetectedPart | null>(null);
@@ -133,6 +145,7 @@ export default function PdfUnitCutterPage() {
   const [selectedFolderText, setSelectedFolderText] = useState<string>('');
   const selectedDirHandleRef = useRef<any>(null);
   const documentOutlinesRef = useRef<DocumentSection[] | null>(null);
+  const extractedPagesRef = useRef<PageTextData[] | null>(null);
 
   // Project file hidden input
   const projectInputRef = useRef<HTMLInputElement>(null);
@@ -150,6 +163,17 @@ export default function PdfUnitCutterPage() {
   useEffect(() => {
     setIsFolderSupported(isFileSystemAccessSupported());
   }, []);
+
+  // Update active operation timers once per second without running an idle timer.
+  useEffect(() => {
+    if (!isUploading && !isOcrProcessing) return;
+    const updateClock = () => setElapsedClockMs(performance.now());
+    updateClock();
+    const intervalId = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [isUploading, isOcrProcessing]);
+
+  const filenameLanguageHint = fileInfo ? inferOcrLanguageFromFilename(fileInfo.name) : null;
 
   // Compute reactive validation
   const validation: ValidationResult = useMemo(() => {
@@ -184,22 +208,31 @@ export default function PdfUnitCutterPage() {
     return null;
   };
 
-  // Handle PDF file selection
+  // Handle PDF file selection; elapsed time includes reading bytes and PDF validation.
   const handleFileSelect = async (file: File) => {
-    if (!file) return;
+    if (!file || isUploading) return;
 
     if (file.size === 0) {
       alert('The selected file is empty (0 bytes). Please upload a valid PDF document.');
       return;
     }
 
+    extractedPagesRef.current = null;
+    const startedAt = performance.now();
+    setUploadStartedAt(startedAt);
+    setUploadDurationMs(null);
+    setElapsedClockMs(startedAt);
+    setIsUploading(true);
+    setOcrDurationMs(null);
+    setOcrRunOutcome(null);
+
     try {
       const buffer = await file.arrayBuffer();
 
-      // Inspect PDF validity, encryption, and page count while properly destroying PDF.js instances
+      // Inspect PDF validity, encryption, and page count while properly destroying PDF.js instances.
       const { totalPages } = await inspectPdfDocument(buffer);
 
-      // Only commit new buffer and file info once inspection succeeds to prevent stale/corrupt state
+      // Only commit new buffer and file info once inspection succeeds to prevent stale/corrupt state.
       setFileBuffer(buffer);
       setFileInfo({
         file,
@@ -215,12 +248,17 @@ export default function PdfUnitCutterPage() {
       setOriginalParts([]);
       setHasFrontMatter(false);
       setFrontMatterRange(undefined);
+      setAppendixRange(undefined);
       setDetectionSummary({});
       setIsBoundariesConfirmed(false);
       setCompletionItems(null);
+      setUploadDurationMs(Math.max(0, performance.now() - startedAt));
     } catch (err: any) {
       console.error('Error reading PDF file:', err);
       alert(err.message || 'Could not open PDF: Invalid or encrypted PDF document.');
+    } finally {
+      setIsUploading(false);
+      setUploadStartedAt(null);
     }
   };
 
@@ -237,7 +275,11 @@ export default function PdfUnitCutterPage() {
 
   const handleRemoveFile = () => {
     setFileInfo(null);
+    setUploadDurationMs(null);
+    setOcrDurationMs(null);
+    setOcrRunOutcome(null);
     setFileBuffer(null);
+    extractedPagesRef.current = null;
     setHasAnalyzed(false);
     setParts([]);
     setOriginalParts([]);
@@ -249,6 +291,7 @@ export default function PdfUnitCutterPage() {
     setIsConfirmationOpen(false);
     setHasFrontMatter(false);
     setFrontMatterRange(undefined);
+    setAppendixRange(undefined);
     setDetectionSummary({});
     setIsBoundariesConfirmed(false);
     setCompletionItems(null);
@@ -257,8 +300,12 @@ export default function PdfUnitCutterPage() {
   // User cancellation handler for document analysis
   const handleCancelAnalysis = () => {
     if (isCancellingAnalysis || !isAnalyzing) return;
-    isAnalysisCancelledRef.current = true;
     setIsCancellingAnalysis(true);
+    if (isOcrProcessing) {
+      ocrAbortControllerRef.current?.abort();
+      return;
+    }
+    isAnalysisCancelledRef.current = true;
   };
 
   // Analyze PDF Page-by-Page
@@ -304,6 +351,7 @@ export default function PdfUnitCutterPage() {
 
       if (isAnalysisCancelledRef.current) return;
 
+      extractedPagesRef.current = pages;
       documentOutlinesRef.current = outlines || null;
 
       setFileInfo((prev) =>
@@ -315,6 +363,18 @@ export default function PdfUnitCutterPage() {
             }
           : null
       );
+
+      // A scan has no useful text for heading detection yet. Route the first
+      // Auto Detect action directly into OCR instead of producing a false
+      // whole-document fallback and asking the user to click a second button.
+      if (isScanned || avgCharsPerPage < 20) {
+        setHasAnalyzed(false);
+        setParts([]);
+        setOriginalParts([]);
+        setDetectionSummary({});
+        await handleRunOcr(activeBuf, true);
+        return;
+      }
 
       // Detect document language from extracted pages
       const sampleText = pages.slice(0, 15).map((p) => p.rawText).join('\n');
@@ -373,6 +433,7 @@ export default function PdfUnitCutterPage() {
       setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
+      setAppendixRange(initialLevel === 1 ? result.appendixRange : undefined);
       setDetectionSummary({
         isUncertain: result.isUncertain,
         uncertaintyReason: result.uncertaintyReason,
@@ -540,6 +601,39 @@ export default function PdfUnitCutterPage() {
     setParts(sanitized);
   };
 
+  const handleAppendices = (action: 'separate' | 'include' | 'exclude') => {
+    if (!appendixRange || !fileInfo) return;
+    setIsBoundariesConfirmed(false);
+
+    if (action === 'separate') {
+      const appendixPart: DetectedPart = {
+        id: `appendices-${Date.now()}`,
+        title: 'Appendices',
+        startPage: appendixRange.start,
+        endPage: appendixRange.end,
+        filename: sanitizeFilename(
+          `${fileInfo.name.replace(/\.pdf$/i, '')} - Appendices.pdf`
+        ),
+        confidence: 'High',
+        source: 'manual',
+      };
+      setParts((prev) => [...prev, appendixPart]);
+    } else if (action === 'include') {
+      setParts((prev) => {
+        if (prev.length === 0) return prev;
+        const lastIndex = prev.reduce(
+          (bestIndex, part, index, all) => part.endPage > all[bestIndex].endPage ? index : bestIndex,
+          0
+        );
+        return prev.map((part, index) => index === lastIndex ? { ...part, endPage: appendixRange.end } : part);
+      });
+    }
+
+    // Excluding the appendix deliberately leaves those physical pages outside
+    // the output ranges; the range warning remains visible to the user.
+    setAppendixRange(undefined);
+  };
+
   const handleFrontMatter = (action: 'separate' | 'include' | 'exclude') => {
     if (!frontMatterRange) return;
     setIsBoundariesConfirmed(false);
@@ -567,170 +661,161 @@ export default function PdfUnitCutterPage() {
     setHasFrontMatter(false);
   };
 
-  // OCR Enhancement for Scanned Documents
-  const handleRunOcr = async () => {
-    if (!fileInfo) return;
-
-    const activeBuf = await getActiveBuffer();
+  // OCR Enhancement for Scanned Documents. The buffer and access-check
+  // options let the initial Analyze action hand off to OCR without consuming
+  // a second daily run or re-reading the same 78 MB document.
+  async function handleRunOcr(
+    inputBuffer?: ArrayBuffer,
+    accessAlreadyChecked = false
+  ) {
+    if (!fileInfo || isOcrProcessing) return;
+    const activeBuf = inputBuffer || await getActiveBuffer();
     if (!activeBuf) {
       alert('Cannot access PDF document data.');
       return;
     }
 
-    // Determine target OCR language
     let targetLang: SupportedLanguageCode;
-    if (selectedLanguage !== 'auto') {
-      targetLang = selectedLanguage;
-    } else if (detectedLanguage?.code) {
-      targetLang = detectedLanguage.code;
-    } else {
-      alert(
-        'Automatic language detection cannot determine the language of this scanned/image document because no selectable text exists. Please select your document language from the "Document Language" dropdown before starting OCR recognition.'
-      );
-      return;
+    if (selectedLanguage !== 'auto') targetLang = selectedLanguage;
+    else if (detectedLanguage?.code) targetLang = detectedLanguage.code;
+    else {
+      // A scan has no selectable text to classify before OCR. Use an explicit
+      // filename language hint when present; otherwise start with English and
+      // keep the scanned retry action available if recognition is weak.
+      targetLang = inferOcrLanguageFromFilename(fileInfo.name) ?? 'en';
     }
 
-    // Check if OCR is supported for this language
     const spec = SUPPORTED_LANGUAGES[targetLang];
     if (!spec.ocrSupported || !spec.tesseractCode) {
-      alert(
-        `OCR text recognition is NOT SUPPORTED for ${spec.name} because an official Tesseract traineddata model does not exist. However, searchable text PDFs and manual physical page-range splitting are fully supported.`
-      );
+      alert(`OCR text recognition is NOT SUPPORTED for ${spec.name} because an official Tesseract traineddata model does not exist. Searchable PDF text detection and manual physical page-range splitting remain available.`);
       return;
     }
 
-    // Consume a daily run only after the document buffer and OCR language are valid.
-    const access = await assertToolExecutionAccess('pdf-unit-cutter');
-    if (!access.allowed) {
-      alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
-      return;
+    if (!accessAlreadyChecked) {
+      const access = await assertToolExecutionAccess('pdf-unit-cutter');
+      if (!access.allowed) {
+        alert(access.error || 'Authentication required. Please sign in or create an account to use this tool.');
+        return;
+      }
     }
 
-    // Build verified OCR language configuration
-    const activeCodes: string[] = [spec.tesseractCode];
-    if (includeBilingualEnglish && targetLang !== 'en') {
-      activeCodes.push('eng');
-    }
-
+    const activeCodes = [spec.tesseractCode];
+    if (includeBilingualEnglish && targetLang !== 'en') activeCodes.push('eng');
+    const startedAt = performance.now();
+    let runOutcome: 'completed' | 'cancelled' | 'failed' = 'failed';
+    setOcrStartedAt(startedAt);
+    setOcrDurationMs(null);
+    setOcrRunOutcome(null);
+    setElapsedClockMs(startedAt);
+    const controller = new AbortController();
+    ocrAbortControllerRef.current = controller;
+    setIsCancellingAnalysis(false);
     setIsOcrProcessing(true);
     setIsAnalyzing(true);
-    setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'extracting' });
-    isOcrCancelledRef.current = false;
-
-    let worker: any = null;
-    let pdfDoc: any = null;
+    setAnalysisProgress({ current: 0, total: fileInfo.totalPages, stage: 'ocr', status: 'Initializing OCR worker...' });
 
     try {
-      const { createWorker } = await import('tesseract.js');
-      // Pass verified language list for bilingual / mixed-language support
-      worker = await createWorker(activeCodes, 1, {
-        logger: () => {},
-      });
-
-      const pdfjs = await getPdfJs();
-      const loadingTask = pdfjs.getDocument(getPdfJsDocumentParams(activeBuf));
-      pdfDoc = await loadingTask.promise;
-
-      const ocrPages: PageTextData[] = [];
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-
-      let recognizedTotalChars = 0;
-
-      for (let p = 1; p <= fileInfo.totalPages; p++) {
-        if (isOcrCancelledRef.current) {
-          alert('OCR recognition was cancelled by user.');
-          return;
-        }
-
-        setAnalysisProgress({ current: p, total: fileInfo.totalPages, stage: 'extracting' });
-        const page = await pdfDoc.getPage(p);
-        try {
-          const viewport = page.getViewport({ scale: 1.5 });
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          await page.render({ canvasContext: ctx!, viewport }).promise;
-
-          const {
-            data: { text },
-          } = await worker.recognize(canvas);
-
-          const lines = text
-            .split('\n')
-            .map((l: string) => l.trim())
-            .filter(Boolean);
-
-          const charCount = text.replace(/\s/g, '').length;
-          recognizedTotalChars += charCount;
-
-          ocrPages.push({
-            pageNumber: p,
-            rawText: text,
-            lines,
-            hasSubstantialText: lines.length > 0,
-          });
-        } finally {
-          if (typeof page.cleanup === 'function') {
-            page.cleanup();
+      const { recognizePdfPages } = await import('@/lib/tools/ocrPdf');
+      const ocrPages = await recognizePdfPages(
+        activeBuf,
+        activeCodes,
+        (current, total, status) => {
+          if (!controller.signal.aborted) {
+            setAnalysisProgress({ current, total, stage: 'ocr', status });
           }
-        }
-      }
-
-      // Memory cleanup
-      canvas.width = 0;
-      canvas.height = 0;
-
-      if (ocrPages.length < fileInfo.totalPages) {
-        throw new Error(
-          `OCR was incomplete: only processed ${ocrPages.length} of ${fileInfo.totalPages} pages.`
-        );
-      }
-
-      const result = detectDocumentUnits(
-        ocrPages,
-        fileInfo.totalPages,
-        fileInfo.name,
-        documentOutlinesRef.current
+        },
+        controller.signal,
+        extractedPagesRef.current || []
       );
-      setParts(result.parts);
-      setOriginalParts(JSON.parse(JSON.stringify(result.parts)));
+      if (controller.signal.aborted) {
+        runOutcome = 'cancelled';
+        return;
+      }
+      if (ocrPages.length !== fileInfo.totalPages) {
+        throw new Error(`OCR was incomplete: processed ${ocrPages.length} of ${fileInfo.totalPages} pages.`);
+      }
+
+      const recognizedTotalChars = ocrPages.reduce(
+        (total, page) => total + page.rawText.replace(/\\s/g, '').length,
+        0
+      );
+      if (recognizedTotalChars === 0) {
+        throw new Error('OCR recognized no readable characters. The document remains marked as scanned so you can retry with a different language or scan quality.');
+      }
+
+      setAnalysisProgress({
+        current: fileInfo.totalPages,
+        total: fileInfo.totalPages,
+        stage: 'detecting',
+        status: 'OCR complete. Detecting textbook units and chapters...',
+      });
+      const result = detectDocumentUnits(ocrPages, fileInfo.totalPages, fileInfo.name, documentOutlinesRef.current);
+      const l1 = result.level1Parts || [];
+      const l2 = result.level2Parts || [];
+      const hasGenuineL1 = l1.length > 0;
+      const hasGenuineL2 = l2.length > 0;
+      const initialLevel: 1 | 2 = hasGenuineL1 ? 1 : hasGenuineL2 ? 2 : 1;
+      setLevel1Parts(l1);
+      setLevel2Parts(l2);
+      setHierarchyLevel(initialLevel);
+
+      const activeParts =
+        initialLevel === 1
+          ? hasGenuineL1 ? l1 : result.parts
+          : hasGenuineL2 ? l2 : result.parts;
+      const noHeadingsFound =
+        activeParts.length === 0 ||
+        (activeParts.length === 1 && (activeParts[0].id === 'fallback-whole-doc' || result.isUncertain));
+
+      setParts(activeParts);
+      setOriginalParts(JSON.parse(JSON.stringify(activeParts)));
+      setOverallConfidenceScore(result.overallConfidenceScore);
+      setIsInstructionApplied(false);
       setHasFrontMatter(result.hasFrontMatter);
       setFrontMatterRange(result.frontMatterRange);
+      setAppendixRange(initialLevel === 1 ? result.appendixRange : undefined);
       setDetectionSummary({
-        isUncertain: result.isUncertain,
-        uncertaintyReason: result.uncertaintyReason,
+        isUncertain: result.isUncertain || noHeadingsFound,
+        uncertaintyReason: result.uncertaintyReason ||
+          (noHeadingsFound
+            ? 'OCR completed, but no unit or chapter headings were found. The whole-document range is unverified—please verify or use Manual Split.'
+            : undefined),
         overallConfidence: result.overallConfidence,
+        failedPages: result.failedPages,
+        isExtractionIncomplete: result.isExtractionIncomplete,
       });
       setIsBoundariesConfirmed(false);
+      const averageCharsPerPage = recognizedTotalChars / Math.max(1, fileInfo.totalPages);
+      setHasAnalyzed(true);
       setFileInfo((prev) =>
         prev
           ? {
               ...prev,
-              isScanned: false,
-              avgCharsPerPage: Math.round(
-                recognizedTotalChars / Math.max(1, fileInfo.totalPages)
-              ),
+              // Keep the OCR action available when recognition produced too little text.
+              isScanned: averageCharsPerPage < 20 || noHeadingsFound,
+              avgCharsPerPage: Math.round(averageCharsPerPage),
             }
           : null
       );
+      runOutcome = 'completed';
     } catch (err: any) {
-      console.error('OCR processing error:', err);
-      alert(`OCR processing failed: ${err.message || err}`);
+      if (err?.name === 'AbortError') {
+        runOutcome = 'cancelled';
+      } else {
+        runOutcome = 'failed';
+        console.error('OCR processing error:', err);
+        alert(`OCR processing failed: ${err.message || err}`);
+      }
     } finally {
-      if (worker) {
-        try {
-          await worker.terminate();
-        } catch {}
-      }
-      if (pdfDoc) {
-        try {
-          await pdfDoc.destroy();
-        } catch {}
-      }
+      setOcrDurationMs(Math.max(0, performance.now() - startedAt));
+      setOcrRunOutcome(runOutcome);
+      setOcrStartedAt(null);
+      if (ocrAbortControllerRef.current === controller) ocrAbortControllerRef.current = null;
       setIsOcrProcessing(false);
       setIsAnalyzing(false);
+      setIsCancellingAnalysis(false);
     }
-  };
+  }
 
   // Download Single Part
   const handleDownloadSinglePart = async (part: DetectedPart) => {
@@ -973,6 +1058,21 @@ export default function PdfUnitCutterPage() {
         {/* Step 1: Upload Zone if no file loaded */}
         {!fileInfo ? (
           <div className="space-y-4">
+            {isUploading && uploadStartedAt !== null && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="p-4 rounded-md bg-surface border border-border shadow-subtle flex flex-wrap items-center justify-between gap-3 text-sm"
+              >
+                <span className="inline-flex items-center gap-2 font-semibold text-ink">
+                  <Loader2 className="w-4 h-4 animate-spin text-brand" />
+                  Reading and validating PDF locally...
+                </span>
+                <span className="font-semibold text-brand tabular-nums">
+                  Elapsed {formatElapsedDuration(Math.max(0, elapsedClockMs - uploadStartedAt))}
+                </span>
+              </div>
+            )}
             <div className="rounded-md border-2 border-dashed border-border bg-surface hover:border-brand/60 p-8 md:p-12 text-center transition-colors">
               <div className="max-w-md mx-auto space-y-4">
                 <div className="w-12 h-12 mx-auto rounded-md bg-paper border border-border text-brand flex items-center justify-center">
@@ -996,14 +1096,17 @@ export default function PdfUnitCutterPage() {
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) handleFileSelect(file);
+                        e.currentTarget.value = '';
                       }}
+                      disabled={isUploading}
                       className="hidden"
                     />
                   </label>
 
                   <button
                     onClick={handleLoadSample}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-surface hover:bg-paper border border-border text-ink text-sm font-semibold transition-colors"
+                    disabled={isUploading}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-surface hover:bg-paper border border-border text-ink text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     <BookOpen size={16} className="text-brand" />
                     <span>Try with Sample Textbook</span>
@@ -1042,6 +1145,14 @@ export default function PdfUnitCutterPage() {
                     <span>{fileInfo.totalPages} total pages</span>
                     <span>•</span>
                     <span>{(fileInfo.size / (1024 * 1024)).toFixed(2)} MB</span>
+                    {uploadDurationMs !== null && (
+                      <>
+                        <span>•</span>
+                        <span className="text-brand font-medium">
+                          Loaded in {formatElapsedDuration(uploadDurationMs)}
+                        </span>
+                      </>
+                    )}
                     {fileInfo.isScanned && (
                       <>
                         <span>•</span>
@@ -1068,7 +1179,9 @@ export default function PdfUnitCutterPage() {
                           ? analysisProgress.stage === 'detecting'
                             ? `Scanning headings (${analysisProgress.current}/${analysisProgress.total})...`
                             : `Extracting (${analysisProgress.current}/${analysisProgress.total})...`
-                          : 'Analyze & Detect Units'}
+                          : fileInfo.isScanned
+                            ? 'Run OCR & Detect Units'
+                            : 'Analyze & Detect Units'}
                       </span>
                     </button>
                     <button
@@ -1100,17 +1213,18 @@ export default function PdfUnitCutterPage() {
                   onChange={(e) => setSelectedLanguage(e.target.value as any)}
                   className="px-2.5 py-1.5 rounded-md border border-border bg-surface text-ink font-medium focus:border-brand focus:outline-hidden"
                 >
-                  <option value="auto">Auto Detect (All 10 Languages)</option>
-                  <option value="en">English (English)</option>
-                  <option value="am">Amharic (አማርኛ)</option>
-                  <option value="om">Afaan Oromo (Afaan Oromoo)</option>
-                  <option value="ti">Tigrinya (ትግርኛ)</option>
-                  <option value="ar">Arabic (العربية)</option>
-                  <option value="fr">French (Français)</option>
-                  <option value="es">Spanish (Español)</option>
-                  <option value="sw">Swahili (Kiswahili)</option>
-                  <option value="hi">Hindi (हिन्दी)</option>
-                  <option value="zh">Simplified Chinese (简体中文)</option>
+                  <option value="auto">Auto (text PDFs; filename hint / English fallback for scans)</option>
+                  {SUPPORTED_OCR_LANGUAGES.map((code) => {
+                    const lang = SUPPORTED_LANGUAGES[code];
+                    return (
+                      <option key={code} value={code}>
+                        {lang.name} ({lang.nativeName})
+                      </option>
+                    );
+                  })}
+                  <option value="om">
+                    {SUPPORTED_LANGUAGES.om.name} ({SUPPORTED_LANGUAGES.om.nativeName}) — No OCR
+                  </option>
                 </select>
 
                 {detectedLanguage && (
@@ -1124,12 +1238,12 @@ export default function PdfUnitCutterPage() {
               </div>
 
               <span className="text-[11px] text-muted hidden md:inline">
-                Supports English, Amharic, Oromo, Tigrinya, Arabic, French, Spanish, Swahili, Hindi &amp; Chinese
+                Supports {SUPPORTED_OCR_LANGUAGES.length} on-demand OCR language models with optional bilingual (+ English)
               </span>
             </div>
 
             {/* Scanned Document Alert & OCR Trigger */}
-            {fileInfo.isScanned && parts.length === 0 && (
+            {fileInfo.isScanned && (
               <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-amber-800 dark:text-amber-200">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -1138,7 +1252,11 @@ export default function PdfUnitCutterPage() {
                     <p className="text-muted">
                       {selectedLanguage === 'om'
                         ? 'Tesseract OCR does not have an official model for Afaan Oromo. Scanned OCR is not supported, but searchable PDFs and Manual Split are fully functional.'
-                        : 'This PDF has very few selectable text characters. Select your document language above to run client-side OCR text recognition, or use Manual Split.'}
+                        : selectedLanguage === 'auto' && !detectedLanguage?.code
+                        ? filenameLanguageHint
+                          ? `No selectable text is available for language detection. OCR will use ${SUPPORTED_LANGUAGES[filenameLanguageHint].name}, inferred from the filename.`
+                          : 'No selectable text is available for language detection. OCR will start with English; choose another language above when the scan uses a different language.'
+                        : 'This PDF has very few selectable text characters. Run client-side OCR text recognition to detect unit boundaries, or use Manual Split.'}
                     </p>
                     {selectedLanguage !== 'en' && selectedLanguage !== 'om' && (
                       <label className="flex items-center gap-1.5 pt-1 cursor-pointer text-ink font-medium">
@@ -1157,7 +1275,7 @@ export default function PdfUnitCutterPage() {
                   {selectedLanguage !== 'om' && (
                     <button
                       type="button"
-                      onClick={handleRunOcr}
+                      onClick={() => { void handleRunOcr(); }}
                       disabled={isOcrProcessing}
                       className="px-3.5 py-2 rounded-md bg-brand hover:bg-brand/90 text-brand-fg font-semibold transition-colors cursor-pointer disabled:opacity-50"
                     >
@@ -1167,12 +1285,10 @@ export default function PdfUnitCutterPage() {
                   {isOcrProcessing && (
                     <button
                       type="button"
-                      onClick={() => {
-                        isOcrCancelledRef.current = true;
-                      }}
+                      onClick={handleCancelAnalysis}
                       className="px-3 py-2 rounded-md bg-surface border border-border text-accent hover:bg-paper font-semibold transition-colors cursor-pointer"
                     >
-                      Cancel OCR
+                      {isCancellingAnalysis ? 'Cancelling OCR...' : 'Cancel OCR'}
                     </button>
                   )}
                 </div>
@@ -1188,15 +1304,30 @@ export default function PdfUnitCutterPage() {
                     <span>
                       {isCancellingAnalysis
                         ? 'Cancelling analysis and releasing document resources...'
+                        : analysisProgress.stage === 'ocr'
+                        ? (analysisProgress.status || 'Recognizing scanned pages...')
                         : analysisProgress.stage === 'extracting'
                         ? 'Extracting document text page-by-page...'
                         : 'Scanning page headings & Table of Contents...'}
                     </span>
                   </span>
                   <div className="flex items-center gap-3">
+                    {isOcrProcessing && ocrStartedAt !== null && (
+                      <span className="text-brand text-xs font-semibold tabular-nums whitespace-nowrap">
+                        Elapsed {formatElapsedDuration(Math.max(0, elapsedClockMs - ocrStartedAt))}
+                      </span>
+                    )}
                     <span className="text-muted text-xs sm:text-sm">
                       {isCancellingAnalysis
                         ? 'Stopping...'
+                        : analysisProgress.stage === 'ocr' && analysisProgress.current === 0 &&
+                          !analysisProgress.status?.startsWith('Recognizing page') &&
+                          !/recognizing text/i.test(analysisProgress.status || '')
+                        ? 'Preparing OCR model...'
+                        : analysisProgress.stage === 'ocr' && analysisProgress.current >= analysisProgress.total
+                        ? `Completed ${analysisProgress.total} of ${analysisProgress.total} pages`
+                        : analysisProgress.stage === 'ocr'
+                        ? `Page ${Math.min(analysisProgress.total, Math.max(1, Math.ceil(analysisProgress.current)))} of ${analysisProgress.total}`
                         : `Page ${analysisProgress.current} of ${analysisProgress.total}`}
                     </span>
                     <button
@@ -1204,7 +1335,7 @@ export default function PdfUnitCutterPage() {
                       onClick={handleCancelAnalysis}
                       disabled={isCancellingAnalysis}
                       className="px-2.5 py-1 text-xs font-medium rounded border border-border bg-paper hover:bg-surface text-danger transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      title="Cancel document analysis"
+                      title={isOcrProcessing ? 'Cancel OCR recognition' : 'Cancel document analysis'}
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>{isCancellingAnalysis ? 'Cancelling...' : 'Cancel'}</span>
@@ -1216,12 +1347,35 @@ export default function PdfUnitCutterPage() {
                     className="h-full bg-brand rounded-full transition-all duration-300"
                     style={{
                       width:
-                        analysisProgress.stage === 'extracting'
+                        analysisProgress.stage === 'ocr'
+                          ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 95}%`
+                          : analysisProgress.stage === 'extracting'
                           ? `${(analysisProgress.current / Math.max(1, analysisProgress.total)) * 75}%`
                           : `${75 + (analysisProgress.current / Math.max(1, analysisProgress.total)) * 25}%`,
                     }}
                   />
                 </div>
+              </div>
+            )}
+
+            {!isOcrProcessing && ocrDurationMs !== null && ocrRunOutcome && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="px-4 py-3 rounded-md bg-paper border border-border flex flex-wrap items-center gap-2 text-xs"
+              >
+                {ocrRunOutcome === 'completed' ? (
+                  <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                )}
+                <span className="font-semibold text-ink">
+                  {ocrRunOutcome === 'completed'
+                    ? `OCR and unit detection completed in ${formatElapsedDuration(ocrDurationMs)}.`
+                    : ocrRunOutcome === 'cancelled'
+                      ? `OCR cancelled after ${formatElapsedDuration(ocrDurationMs)}.`
+                      : `OCR stopped after ${formatElapsedDuration(ocrDurationMs)} because of an error.`}
+                </span>
               </div>
             )}
 
@@ -1277,6 +1431,27 @@ export default function PdfUnitCutterPage() {
               </div>
             )}
 
+            {/* Unverified Whole-Document Fallback Range Banner */}
+            {hasAnalyzed &&
+              !isAnalyzing &&
+              parts.length === 1 &&
+              (parts[0].id === 'fallback-whole-doc' || detectionSummary.isUncertain) && (
+                <div className="p-4 rounded-md bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold block">
+                        Unverified Whole-Document Range
+                      </span>
+                      <p className="text-muted mt-0.5">
+                        {detectionSummary.uncertaintyReason ||
+                          'No unit or chapter headings were detected. The single range below is an unverified whole-document fallback—run OCR (for scans) or use Manual Split to define custom ranges.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
             {/* Step 3: Detected Units & Parts Table */}
             {parts.length > 0 && (
               <div className="space-y-4">
@@ -1298,6 +1473,15 @@ export default function PdfUnitCutterPage() {
                   originalFileName={fileInfo.name}
                   splitMode={splitMode}
                   setSplitMode={setSplitMode}
+                  onAutoDetect={
+                    fileInfo.isScanned &&
+                    hasAnalyzed &&
+                    parts.length === 1 &&
+                    (parts[0].id === 'fallback-whole-doc' || detectionSummary.isUncertain)
+                      ? () => { void handleRunOcr(); }
+                      : undefined
+                  }
+                  isAutoDetecting={isOcrProcessing}
                   hierarchyLevel={hierarchyLevel}
                   onSelectHierarchy={handleSelectHierarchy}
                   level1Count={level1Parts.length}
@@ -1306,6 +1490,8 @@ export default function PdfUnitCutterPage() {
                   validation={validation}
                   hasFrontMatter={hasFrontMatter}
                   frontMatterRange={frontMatterRange}
+                  appendixRange={hierarchyLevel === 1 ? appendixRange : undefined}
+                  onHandleAppendices={handleAppendices}
                   selectedFolderText={selectedFolderText}
                   isFolderSupported={isFolderSupported}
                   onUpdatePart={handleUpdatePart}

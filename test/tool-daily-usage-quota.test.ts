@@ -23,8 +23,8 @@ async function main() {
   const coverage = getToolQuotaPolicyCoverage();
 
   test('Daily quota policy covers every public tool exactly once', () => {
-    assert.equal(publicTools.length, 43);
-    assert.equal(coverage.publicTools, 43);
+    assert.equal(publicTools.length, 41);
+    assert.equal(coverage.publicTools, 41);
     assert.deepEqual(coverage.missing, []);
     assert.deepEqual(coverage.extra, []);
     for (const tool of publicTools) {
@@ -34,6 +34,8 @@ async function main() {
       }
     }
     assert.equal(getToolDailyRunLimit('redact-pdf', 'free'), 0, 'The hidden legacy redact-pdf route must not be exposed as a public quota tool.');
+    assert.equal(getToolDailyRunLimit('translate-pdf', 'free'), 0, 'Unvalidated Translate PDF must not receive a public quota.');
+    assert.equal(getToolDailyRunLimit('ai-pdf-translator', 'free'), 0, 'Unvalidated glossary translation must not receive a public quota.');
   });
 
   test('Workload classes separate cheap text tasks from resource-intensive tools', () => {
@@ -136,7 +138,7 @@ async function main() {
 
   test('The tool registry and published catalogue counts are consistent', () => {
     assert.equal(ALL_TOOLS.length, 44);
-    assert.equal(publicTools.length, 43);
+    assert.equal(publicTools.length, 41);
   });
 
   console.log('PASS: per-tool policy coverage, tier limits, active subscription resolution, UTC reset, daily cap enforcement, and plan-description consistency.');

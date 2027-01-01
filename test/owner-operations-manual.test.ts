@@ -12,7 +12,7 @@ const tools = buildOwnerToolDiagnostics();
 const publicTools = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden');
 
 assert.equal(tools.length, publicTools.length, 'Owner diagnostics cover every public tool');
-assert.equal(tools.length, 43, 'Current published tool count is 43');
+assert.equal(tools.length, 41, 'Current validated public tool count is 41');
 assert.equal(new Set(tools.map((tool) => tool.slug)).size, tools.length, 'Tool slugs are unique');
 assert.deepEqual(
   [...tools.map((tool) => tool.slug)].sort(),
@@ -56,4 +56,4 @@ assert.ok(!publicFooter.includes('/admin/owner-manual'), 'Public footer does not
 assert.ok(!sitemapSource.includes('/admin/owner-manual'), 'Private owner manual is not added to public sitemap');
 assert.ok(OWNER_MANUAL_REVISION === '2026-12-21', 'Owner manual has a revision date');
 
-console.log('Owner operations manual integrity: 43 published tools, seven categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');
+console.log('Owner operations manual integrity: 41 validated public tools, seven categories, known error guides, owner-only page guard, noindex, private navigation, and no public footer/sitemap exposure passed.');

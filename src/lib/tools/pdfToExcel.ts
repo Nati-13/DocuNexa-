@@ -25,6 +25,17 @@ export interface PdfToExcelOptions {
   signal?: AbortSignal;
 }
 
+function parseSpreadsheetCellValue(raw: string): string | number {
+  const trimmed = raw.trim();
+  if (!trimmed) return raw;
+  const match = trimmed.match(
+    /^([+-]?)\s*[$€£¥]?\s*((?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d+)?)$/,
+  );
+  if (!match) return raw;
+  const parsed = Number(`${match[1]}${match[2].replace(/,/g, '')}`);
+  return Number.isFinite(parsed) ? parsed : raw;
+}
+
 /**
  * Converts PDF text and coordinate data into a genuine Microsoft Excel (.xlsx) workbook.
  * Employs repeated row/column alignment heuristics across consecutive rows to detect
@@ -228,7 +239,9 @@ export async function convertPdfToExcel(
     }
 
     if (aoa.length > 0) {
-      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      const ws = XLSX.utils.aoa_to_sheet(
+        aoa.map((row) => row.map(parseSpreadsheetCellValue)),
+      );
 
       if (hasRepeatedColumnAlignment && colClusters.length > 0) {
         ws['!cols'] = colClusters.map(() => ({ wch: 22 }));

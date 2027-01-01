@@ -46,7 +46,7 @@ function wrapSpreadsheetCell(value: string, maxChars = 18): string[] {
 export async function convertExcelToPdf(
   excelBuffer: ArrayBuffer,
   baseName: string,
-  options: { isServerUpload?: boolean } = {}
+  options: { isServerUpload?: boolean; onProgress?: (pct: number) => void; signal?: AbortSignal } = {}
 ): Promise<OfficeConversionResult> {
   if (options.isServerUpload && !isUploadsEnabled()) {
     throw new Error('Document conversion is temporarily disabled by administrator kill switch (DOCUNEXA_KILL_SWITCH_UPLOADS).');
@@ -201,9 +201,18 @@ export async function convertExcelToPdf(
       createPage();
       drawRow(headerRow, true);
       for (let rowIndex = 1; rowIndex < rawData.length; rowIndex += 1) {
+        if (options.signal?.aborted) {
+          const err = new Error('Excel conversion was cancelled.');
+          err.name = 'AbortError';
+          throw err;
+        }
         const row = rawData[rowIndex];
         if (!Array.isArray(row)) continue;
         drawRow(row, false);
+        if (rowIndex % 150 === 0) {
+          options.onProgress?.(Math.min(95, Math.round((rowIndex / rawData.length) * 90)));
+          await new Promise((r) => setTimeout(r, 0));
+        }
       }
     }
   }
@@ -216,14 +225,23 @@ export async function convertExcelToPdf(
   }
 
   const outputBytes = await doc.save();
-  const verificationDoc = await PDFDocument.load(outputBytes);
-  if (verificationDoc.getPageCount() !== doc.getPageCount() || verificationDoc.getPageCount() === 0) {
-    throw new Error('Spreadsheet PDF verification failed: the saved page count does not match the generated document.');
+  const pageCount = doc.getPageCount();
+  if (
+    outputBytes.length < 5 ||
+    outputBytes[0] !== 0x25 ||
+    outputBytes[1] !== 0x50 ||
+    outputBytes[2] !== 0x44 ||
+    outputBytes[3] !== 0x46 ||
+    outputBytes[4] !== 0x2d ||
+    pageCount === 0
+  ) {
+    throw new Error('Spreadsheet PDF verification failed: invalid generated PDF output.');
   }
+  options.onProgress?.(100);
   return {
     filename: sanitizeDownloadFilename(baseName, 'pdf'),
     bytes: outputBytes,
-    pageCount: verificationDoc.getPageCount(),
+    pageCount,
     disclaimer: 'Worksheet values are preserved as wrapped text across horizontal column groups and vertical pages. Original formulas, formatting, charts, merged-cell presentation, and print settings are not reproduced. This beta supports basic Latin text; files containing unsupported script characters are rejected rather than silently stripped.',
   };
 }

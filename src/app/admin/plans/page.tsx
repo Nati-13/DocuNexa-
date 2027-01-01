@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { getDailyRunLimitSummary } from '@/lib/tools/toolUsagePolicy';
+import { getPublicToolCount } from '@/config/tools';
 import Link from 'next/link';
 import {
   Layers,
@@ -17,6 +18,8 @@ import {
   AlertTriangle,
   FileCheck,
 } from 'lucide-react';
+
+const PUBLIC_TOOL_COUNT = getPublicToolCount();
 
 export default function AdminPlansPage() {
   const [data, setData] = useState<any>(null);
@@ -126,7 +129,7 @@ export default function AdminPlansPage() {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={14} className="text-emerald-500" />
-                <span>Access to all 43 public tools, with per-tool daily run caps</span>
+                <span>Access to all {PUBLIC_TOOL_COUNT} public tools, with per-tool daily run caps</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={14} className="text-emerald-500" />

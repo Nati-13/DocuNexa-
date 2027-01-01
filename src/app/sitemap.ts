@@ -8,6 +8,12 @@ const CANONICAL_BASE = 'https://docunexa.pro.et';
 const RELEASE_DATE = new Date('2026-12-04T00:00:00.000Z');
 const HOMEPAGE_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
 const TOOL_CONTENT_LAST_MODIFIED = new Date('2026-12-20T00:00:00.000Z');
+const CATALOG_LAST_MODIFIED = new Date('2026-12-30T00:00:00.000Z');
+const UNIT_CUTTER_LAST_MODIFIED = new Date('2026-12-30T00:00:00.000Z');
+const MANUAL_LAST_MODIFIED = new Date('2026-12-31T00:00:00.000Z');
+const TEXTBOOK_GUIDE_LAST_MODIFIED = new Date('2026-12-30T00:00:00.000Z');
+const SCANNED_OCR_GUIDE_LAST_MODIFIED = new Date('2026-12-31T00:00:00.000Z');
+const FAQ_LAST_MODIFIED = new Date('2026-12-28T00:00:00.000Z');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   if (isDocuNexaPublicBetaMode()) return [];
@@ -23,19 +29,25 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${CANONICAL_BASE}/tools`,
-      lastModified,
+      lastModified: CATALOG_LAST_MODIFIED,
       changeFrequency: 'weekly',
       priority: 0.9,
     },
     {
+      url: `${CANONICAL_BASE}/faq`,
+      lastModified: FAQ_LAST_MODIFIED,
+      changeFrequency: 'monthly',
+      priority: 0.8,
+    },
+    {
       url: `${CANONICAL_BASE}/manual`,
-      lastModified: new Date('2026-12-21T00:00:00.000Z'),
+      lastModified: MANUAL_LAST_MODIFIED,
       changeFrequency: 'monthly',
       priority: 0.75,
     },
     {
       url: `${CANONICAL_BASE}/guides/split-textbook-pdf-into-chapters`,
-      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      lastModified: TEXTBOOK_GUIDE_LAST_MODIFIED,
       changeFrequency: 'monthly',
       priority: 0.85,
     },
@@ -47,7 +59,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${CANONICAL_BASE}/guides/ocr-scanned-pdf-extract-text`,
-      lastModified: new Date('2026-12-20T00:00:00.000Z'),
+      lastModified: SCANNED_OCR_GUIDE_LAST_MODIFIED,
       changeFrequency: 'monthly',
       priority: 0.85,
     },
@@ -172,7 +184,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const toolPages: MetadataRoute.Sitemap = ALL_TOOLS.filter((tool) => !tool.isHidden && tool.status !== 'hidden').map((tool) => ({
     url: `${CANONICAL_BASE}/tools/${tool.slug}`,
-    lastModified: TOOL_CONTENT_LAST_MODIFIED,
+    lastModified: tool.slug === 'pdf-unit-cutter' ? UNIT_CUTTER_LAST_MODIFIED : TOOL_CONTENT_LAST_MODIFIED,
     changeFrequency: 'weekly',
     priority: tool.slug === 'pdf-unit-cutter' ? 0.95 : 0.8,
   }));

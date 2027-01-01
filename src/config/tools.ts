@@ -73,7 +73,7 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'PDF Unit Cutter',
     slug: 'pdf-unit-cutter',
     category: 'organize',
-    description: 'Automatically detect textbook units, chapters, and TOC to split into structured PDFs.',
+    description: 'Detect textbook units and chapters in searchable or scanned PDFs with built-in OCR, then review and split them into structured files.',
     iconName: 'Scissors',
     badge: 'Featured',
     isFlagship: true,
@@ -465,10 +465,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'Translate PDF',
     slug: 'translate-pdf',
     category: 'intelligence',
-    description: 'Extract selectable English PDF text and apply a limited local English-to-Amharic glossary. This is terminology substitution, not full-sentence translation; other target languages are listed as unsupported or experimental until an engine is implemented (Beta).',
+    description: 'Currently hidden from public navigation pending validated translation output. Extract selectable English PDF text and apply a limited local English-to-Amharic glossary; this is terminology substitution, not full-sentence translation. Other target languages remain unsupported until a validated translation engine is implemented.',
     iconName: 'Languages',
-    badge: 'Beta',
-    status: 'beta',
+    status: 'hidden',
+    isHidden: true,
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['translate', 'translation', 'amharic', 'language', 'glossary'],
@@ -502,10 +502,10 @@ export const ALL_TOOLS: ToolItem[] = [
     name: 'English–Amharic Glossary Translator',
     slug: 'ai-pdf-translator',
     category: 'intelligence',
-    description: 'Open beta: replace supported English terms with Amharic glossary entries in selectable PDF text. This is not full-sentence or AI translation; the first 25 pages are inspected and matching terms are reported.',
+    description: 'Currently hidden from public navigation pending validation of a complete translated-PDF output. The existing implementation only replaces selected English terms with Amharic glossary entries in selectable text; it is not full-sentence or layout-preserving PDF translation.',
     iconName: 'Languages',
-    badge: 'Beta',
-    status: 'beta',
+    status: 'hidden',
+    isHidden: true,
     clientSide: true,
     supportedInputTypes: ['.pdf'],
     keywords: ['english amharic glossary', 'translator', 'translation', 'translate pdf', 'amharic', 'glossary'],
@@ -632,7 +632,11 @@ export function getToolBySlug(slug: string): ToolItem | undefined {
 }
 
 export function getPublicTools(): ToolItem[] {
-  return ALL_TOOLS.filter((t) => !t.isHidden);
+  return ALL_TOOLS.filter((t) => !t.isHidden && t.status !== 'hidden');
+}
+
+export function getPublicToolCount(): number {
+  return getPublicTools().length;
 }
 
 export function getToolsByCategory(cat: ToolCategory, includeHidden = false): ToolItem[] {

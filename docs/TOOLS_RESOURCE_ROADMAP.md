@@ -80,7 +80,9 @@ All allowances reset at 00:00 UTC. Limits apply separately to each tool. The cur
 - Standards claims are backed by independent validation and human review where required.
 - AI claims are enabled only after the approved provider, data-processing controls, persistent token accounting, and model-quality tests are in place.
 
-## Public tool-by-tool implementation map (43 public tools)
+## Registered tool-by-tool implementation map (44 registered tools: 41 public, 3 hidden or safety-held)
+
+This map includes internal implementation notes for hidden or safety-held registry entries. The two glossary-based translation routes and the safety-held Redact PDF entry are excluded from public navigation, sitemap, manual, and AI-readable catalogues until their respective release requirements pass.
 
 This is the source-level execution map for the current public catalogue. “Current path” describes the engine the code calls today; it does not imply exact round-trip fidelity for every PDF or Office feature.
 
@@ -148,7 +150,7 @@ The guard counts normal DocuNexa application starts on the server before the bro
 Do not market these counters as cryptographic enforcement, GPU-token billing, or a guarantee that every possible offline copy of client code is blocked. If DocuNexa needs strictly enforceable contractual quotas, the relevant processing must move to a server-side/worker job service that authenticates each job, records a signed/idempotent job ID, reserves quota atomically before execution, settles measured work after execution, and rejects replay. That architecture is a separate product/infra change, not implied by this browser-side processing gate.
 
 
-### Exact daily run cap for every public tool
+### Daily run caps by registered tool (public tools plus hidden internal entries)
 
 These are the exact independent counters used by the code. “Standard / Lifetime” means Weekly, Monthly, Yearly and grandfathered Lifetime Ad-Free plans. All counters reset at 00:00 UTC.
 

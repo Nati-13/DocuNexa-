@@ -149,7 +149,6 @@ try {
   };
 
   const openBetaIds = [
-    'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
@@ -162,14 +161,14 @@ try {
 
   const proRestrictedBetaIds = new Set([
     'ai-summarizer',
-    'translate-pdf',
     'pdf-to-markdown',
-    'ai-pdf-translator',
     'ai-humanizer',
     'ai-writing-detector',
     'chat-with-pdf',
     'pdf-accessibility-checker',
   ]);
+  // Unvalidated translation routes remain hidden from the tool registry and are
+  // verified by the discovery/SEO tests, not treated as public Pro/Beta tools.
   // A real Pro/Admin session is optional in hosted CI. Supply a dedicated,
   // short-lived test-account Playwright storage-state file to exercise these
   // protected workspaces; never mock the server-side entitlement decision.
@@ -192,7 +191,7 @@ try {
     const upcomingCards = grid.locator('[data-tool-status="coming-soon"]');
     const originalAvailableCount = await availableLinks.count();
     const originalUpcomingCount = await upcomingCards.count();
-    assert.equal(originalAvailableCount, 43, 'All 43 public tools should be openable');
+    assert.equal(originalAvailableCount, 41, 'All 41 validated public tools should be openable');
     assert.equal(originalUpcomingCount, 0, 'No listed tool may be a dead Coming Soon card');
 
     const liveHrefs = await availableLinks.evaluateAll((elements) =>
@@ -213,9 +212,9 @@ try {
 
     const search = page.locator(searchSelector);
     await search.fill('english amharic glossary');
-    await assertCount(grid.locator('[data-tool-status="available"]'), 1);
+    await assertCount(grid.locator('[data-tool-status="available"]'), 0);
     assert.equal(await grid.locator('[data-tool-status="coming-soon"]').count(), 0);
-    assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').getAttribute('href'), '/tools/ai-pdf-translator');
+    assert.equal(await grid.locator('[data-tool-id="ai-pdf-translator"]').count(), 0, 'Unvalidated glossary translation must stay out of public search and discovery');
 
     await search.fill('Compare PDF');
     const compare = grid.locator('[data-tool-status="available"]').filter({ hasText: 'Compare PDF' });
@@ -292,6 +291,15 @@ try {
     if (!response.ok) failedRoutes.push({ href, status: response.status });
   }
   assert.deepEqual(failedRoutes, [], 'Every published live-tool route must return HTTP 200');
+
+  for (const hiddenTranslationSlug of ['translate-pdf', 'ai-pdf-translator']) {
+    const hiddenResponse = await fetch(baseUrl + '/tools/' + hiddenTranslationSlug);
+    assert.equal(
+      hiddenResponse.status,
+      404,
+      hiddenTranslationSlug + ' must remain unavailable until PDF translation output is validated'
+    );
+  }
 
   // Public Beta routes expose documentation. Intelligence-category tools
   // render a server-side Pro/Admin landing page to guests and do not mount the
@@ -515,16 +523,18 @@ try {
 
     const imageDataUrl = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
-      canvas.width = 2400;
-      canvas.height = 520;
+      // Keep the 2x OCR render under the production 4,096px per-side canvas
+      // safety limit while preserving the original fixture's text proportions.
+      canvas.width = 1920;
+      canvas.height = 416;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create OCR acceptance fixture canvas.');
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.fillStyle = '#111111';
-      context.font = 'bold 112px Arial';
+      context.font = 'bold 90px Arial';
       context.textBaseline = 'middle';
-      context.fillText('DOCUNEXA OCR SENTINEL 7821', 90, 260);
+      context.fillText('DOCUNEXA OCR SENTINEL 7821', 72, 208);
       return canvas.toDataURL('image/png');
     });
     const imageBuffer = Buffer.from(imageDataUrl.split(',')[1], 'base64');
@@ -573,6 +583,195 @@ try {
     assert.equal(ocrPdf.getPageCount(), 1);
     const recognizedText = (await extractPdfText(ocrBytes)).join(' ');
     assert.match(recognizedText, /DOCUNEXA OCR SENTINEL/i);
+    await page.close();
+  }
+
+  // PDF Unit Cutter: exercise its own real scanned-document OCR path in Chromium.
+  // This is a deterministic synthetic scan, not a substitute for the supplied full-size textbook.
+  {
+    const page = await browser.newPage();
+    const diagnostics = {
+      pageErrors: [],
+      consoleErrors: [],
+      dialogs: [],
+      failedRequests: [],
+      ocrResponses: [],
+    };
+    page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') diagnostics.consoleErrors.push(message.text());
+    });
+    page.on('dialog', async (dialog) => {
+      diagnostics.dialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+    page.on('requestfailed', (request) => {
+      if (/tesseract|\/ocr\/|traineddata/i.test(request.url())) {
+        diagnostics.failedRequests.push({
+          url: request.url(),
+          error: request.failure()?.errorText || 'unknown request failure',
+        });
+      }
+    });
+    page.on('response', (response) => {
+      if (/tesseract|\/ocr\/|traineddata/i.test(response.url())) {
+        diagnostics.ocrResponses.push({ url: response.url(), status: response.status() });
+      }
+    });
+    await page.route('**/api/tools/pdf-unit-cutter/access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          accessMode: 'public',
+          requiresPro: false,
+          requiresAuth: false,
+          isAuthenticated: false,
+          allowed: true,
+          error: null,
+        }),
+      });
+    });
+    await page.route('**/api/tools/pdf-unit-cutter/verify-access', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ allowed: true }),
+      });
+    });
+
+    const response = await page.goto(baseUrl + '/tools/pdf-unit-cutter', { waitUntil: 'domcontentloaded' });
+    assert.equal(response?.status(), 200, 'PDF Unit Cutter route must open');
+    // Respect the site's default-deny optional-cookie banner so it cannot cover
+    // the test controls later in the workflow. Wait for client hydration before
+    // deciding whether consent is already stored or the banner needs a choice.
+    const cookieBanner = page.getByRole('region', { name: 'Cookie consent banner' });
+    const rejectOptionalCookies = page.getByRole('button', { name: 'Reject Non-Essential' });
+    try {
+      await rejectOptionalCookies.waitFor({ state: 'visible', timeout: 10000 });
+      await rejectOptionalCookies.click();
+      await cookieBanner.waitFor({ state: 'hidden', timeout: 10000 });
+    } catch (cause) {
+      if (await cookieBanner.isVisible().catch(() => false)) {
+        throw new Error(
+          'Cookie-consent banner is still covering the Unit Cutter workflow after the privacy choice. ' +
+          (cause instanceof Error ? cause.message : String(cause))
+        );
+      }
+      // No banner means the browser context already has a saved consent choice.
+    }
+    // The project-import JSON input precedes the PDF upload input on this page.
+    // Select the PDF input by its accept contract rather than taking the first file input.
+    const fileInput = page.locator('input[type="file"][accept=".pdf,application/pdf"]');
+    await fileInput.waitFor({ state: 'attached', timeout: 10000 });
+
+    const pageSpecs = [
+      { heading: 'UNIT 1: FOUNDATIONS', lines: ['AT THE END OF THIS UNIT', 'LEARNERS ARE EXPECTED TO', 'Identify and explain the main foundations.'] },
+      { heading: 'BODY PAGE', lines: ['This page contains ordinary textbook paragraphs.', 'Learners practise the foundations introduced above.'] },
+      { heading: 'PRACTICE PAGE', lines: ['This page contains review material and worked examples.'] },
+      { heading: 'UNIT 2: READING', lines: ['AT THE END OF THIS UNIT', 'LEARNERS ARE EXPECTED TO', 'Read and interpret a range of short passages.'] },
+      { heading: 'BODY PAGE', lines: ['This page contains ordinary reading passages.', 'Learners practise identifying the main idea.'] },
+      { heading: 'PRACTICE PAGE', lines: ['This page contains comprehension practice.'] },
+      { heading: 'UNIT 3: WRITING', lines: ['AT THE END OF THIS UNIT', 'LEARNERS ARE EXPECTED TO', 'Write clear paragraphs for different purposes.'] },
+      { heading: 'BODY PAGE', lines: ['This page contains ordinary writing lessons.', 'Learners practise organizing ideas into paragraphs.'] },
+      { heading: 'PRACTICE PAGE', lines: ['This page contains writing exercises and review material.'] },
+    ];
+    const scannedDoc = await PDFDocument.create();
+    scannedDoc.setTitle('DocuNexa PDF Unit Cutter scanned OCR acceptance');
+    scannedDoc.setAuthor('Automated browser regression');
+    for (const spec of pageSpecs) {
+      const pngDataUrl = await page.evaluate((value) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1224;
+        canvas.height = 1584;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not create scanned Unit Cutter fixture canvas.');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = '#111111';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.font = 'bold 76px Arial';
+        context.fillText(value.heading, canvas.width / 2, 310, 1120);
+        context.font = 'bold 43px Arial';
+        value.lines.forEach((line, index) => {
+          context.fillText(line, canvas.width / 2, 475 + index * 92, 1120);
+        });
+        return canvas.toDataURL('image/png');
+      }, spec);
+      const pngBytes = Buffer.from(pngDataUrl.slice(pngDataUrl.indexOf(',') + 1), 'base64');
+      const image = await scannedDoc.embedPng(pngBytes);
+      const pdfPage = scannedDoc.addPage([612, 792]);
+      pdfPage.drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+    }
+    const scannedPdfBytes = Buffer.from(await scannedDoc.save());
+    await fileInput.setInputFiles({
+      name: 'unit-cutter-english-scanned-acceptance.pdf',
+      mimeType: 'application/pdf',
+      buffer: scannedPdfBytes,
+    });
+    try {
+      await page.getByText(/Loaded in/).waitFor({ state: 'visible', timeout: 30000 });
+    } catch (cause) {
+      throw new Error(
+        'PDF Unit Cutter did not finish loading the generated scan. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
+        '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
+        '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
+        '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
+      );
+    }
+    await page.getByRole('button', { name: 'Analyze & Detect Units' }).click();
+
+    try {
+      await page.getByText(/^Elapsed /).waitFor({ state: 'visible', timeout: 30000 });
+      await page.getByText(/OCR and unit detection completed in/i).waitFor({ state: 'visible', timeout: 180000 });
+    } catch (cause) {
+      throw new Error(
+        'PDF Unit Cutter browser OCR did not complete. Dialogs: ' + JSON.stringify(diagnostics.dialogs) +
+        '; page errors: ' + JSON.stringify(diagnostics.pageErrors) +
+        '; console errors: ' + JSON.stringify(diagnostics.consoleErrors) +
+        '; failed OCR requests: ' + JSON.stringify(diagnostics.failedRequests) +
+        '; OCR responses: ' + JSON.stringify(diagnostics.ocrResponses) +
+        '; original error: ' + (cause instanceof Error ? cause.message : String(cause))
+      );
+    }
+
+    const detectedRows = page.locator('table tbody tr');
+    await detectedRows.first().waitFor({ state: 'visible', timeout: 15000 });
+    const observedParts = await detectedRows.evaluateAll((rows) => rows.map((row) => {
+      const numberInputs = Array.from(row.querySelectorAll('input[type="number"]'));
+      const titleInput = row.querySelector('input[type="text"]');
+      return {
+        start: Number(numberInputs[0]?.value),
+        end: Number(numberInputs[1]?.value),
+        title: titleInput?.value || '',
+      };
+    }));
+    assert.deepEqual(
+      observedParts.map((part) => [part.start, part.end]),
+      [[1, 3], [4, 6], [7, 9]],
+      'Real browser OCR must detect the three physical unit ranges exactly.'
+    );
+    assert.match(observedParts[0].title, /FOUNDATIONS/i);
+    assert.match(observedParts[1].title, /READING/i);
+    assert.match(observedParts[2].title, /WRITING/i);
+
+    const confirmBoundaries = page.getByRole('button', { name: /Approve & Confirm Displayed Page Boundaries/ });
+    if (await confirmBoundaries.count()) await confirmBoundaries.click();
+    await page.getByRole('button', { name: 'CUT PDF' }).click();
+    await page.getByRole('button', { name: /Confirm and Cut/ }).click();
+    await page.getByRole('heading', { name: 'PDF Splitting Completed!' }).waitFor({ state: 'visible', timeout: 30000 });
+
+    const firstPartDownload = page.locator('button[aria-label^="Download "]').first();
+    await firstPartDownload.waitFor({ state: 'visible', timeout: 15000 });
+    const [firstPartFile] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20000 }),
+      firstPartDownload.click(),
+    ]);
+    const firstPartBytes = await readFile(await firstPartFile.path());
+    const firstPartPdf = await PDFDocument.load(firstPartBytes);
+    assert.equal(firstPartPdf.getPageCount(), 3, 'The first OCR-detected unit export must contain its three physical pages.');
     await page.close();
   }
 
@@ -1350,7 +1549,7 @@ try {
     console.log('SKIP: AI Humanizer daily quota browser test requires a dedicated Pro/Admin storage state.');
   }
 
-  console.log('PASS: 43-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
+  console.log('PASS: 41-tool discovery, public Beta workspace visibility, server-rendered Pro/Admin guest gates, public processing workflows, Repair PDF, PDF/A failure path, metadata editing, AcroForm flattening, embedded-image export, redaction, batch processing, office conversions, page selections, OCR page limits, route responses, and mobile layout.');
   if (hasProBrowserSession) {
     console.log('PASS: Authenticated Pro/Admin browser workflows ran with the supplied dedicated storage state.');
   } else {

@@ -69,10 +69,11 @@ async function runTests() {
     assert.ok(questions.includes('How can I contact human support?'));
   });
 
-  await test('Tool catalog retrieves all 43 public tools and excludes hidden tools', () => {
+  await test('Tool catalog retrieves all 41 validated public tools and excludes hidden tools', () => {
     const tools = getVerifiedToolsList();
-    // 44 registry entries include one hidden tool (redact-pdf).
-    assert.strictEqual(tools.length, 43);
+    // 44 registry entries include three hidden tools: redact-pdf and the two unvalidated translators.
+    assert.strictEqual(tools.length, 41);
+    assert.ok(!tools.some((tool) => ['redact-pdf', 'translate-pdf', 'ai-pdf-translator'].includes(tool.slug)));
     for (const tool of tools) {
       assert.ok(tool.name, 'Tool must have name');
       assert.ok(tool.slug, 'Tool must have slug');
@@ -426,6 +427,182 @@ async function runTests() {
       assert.strictEqual(languageData.suggestsHumanHandoff, true);
       assert.match(languageData.reply, /currently available in English/i);
     } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Support AI quota exhaustion blocks the provider request and consumes no tokens', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+      'AI_MONTHLY_SPEND_LIMIT_USD',
+      'AI_DAILY_TOKEN_LIMIT_FREE',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const previousFetch = globalThis.fetch;
+    const ledger = AiUsageLedger.getInstance();
+    const originalReserve = ledger.reserve.bind(ledger);
+    let providerCallCount = 0;
+    let actorId = '';
+
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+      process.env.WEBSITE_SUPPORT_API_KEY = 'test-website-support-key';
+      process.env.WEBSITE_SUPPORT_API_BASE_URL = 'http://127.0.0.1:7888/v1';
+      process.env.WEBSITE_SUPPORT_API_MODEL = 'test-support-model';
+      process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION = '1';
+      process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION = '1';
+      process.env.AI_MONTHLY_SPEND_LIMIT_USD = '1000';
+      process.env.AI_DAILY_TOKEN_LIMIT_FREE = '50000';
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
+      ledger.setTierQuota('free', 1);
+
+      setMockServerSupabaseClient({
+        auth: {
+          getUser: async () => ({ data: { user: null }, error: null }),
+        },
+      });
+      ledger.reserve = async (params) => {
+        actorId = params.userId || '';
+        return originalReserve(params);
+      };
+      globalThis.fetch = (async () => {
+        providerCallCount += 1;
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: 'This provider response must never be used.' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.91' },
+        body: JSON.stringify({ message: 'How do I split a PDF?', language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+
+      assert.strictEqual(res.status, 429);
+      assert.strictEqual(data.error, 'QUOTA_EXCEEDED');
+      assert.strictEqual(providerCallCount, 0, 'Quota must be reserved before any outbound provider call.');
+      assert.ok(actorId.startsWith('anonymous:'), 'Anonymous support usage must use the server-derived actor key.');
+      const summary = ledger.getUserDailySummary(actorId, 'free');
+      assert.strictEqual(summary.consumedTokens, 0);
+      assert.strictEqual(summary.reservedTokens, 0);
+    } finally {
+      ledger.reserve = originalReserve;
+      globalThis.fetch = previousFetch;
+      setMockServerSupabaseClient(null);
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  await test('Upstream support API HTTP 429 returns human-support fallback and cancels its reservation', async () => {
+    const envKeys = [
+      'VERCEL_ENV',
+      'DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED',
+      'DOCUNEXA_KILL_SWITCH_SUPPORT_CHAT',
+      'WEBSITE_SUPPORT_API_KEY',
+      'WEBSITE_SUPPORT_API_BASE_URL',
+      'WEBSITE_SUPPORT_API_MODEL',
+      'WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION',
+      'WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_API_KEY',
+      'AI_FALLBACK_BASE_URL',
+      'AI_FALLBACK_MODEL',
+      'AI_FALLBACK_PRICE_INPUT_PER_MILLION',
+      'AI_FALLBACK_PRICE_OUTPUT_PER_MILLION',
+      'AI_FALLBACK_INPUT_PRICE_PER_MILLION',
+      'AI_FALLBACK_OUTPUT_PRICE_PER_MILLION',
+      'AI_MONTHLY_SPEND_LIMIT_USD',
+      'AI_DAILY_TOKEN_LIMIT_FREE',
+    ];
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+    const previousFetch = globalThis.fetch;
+    const ledger = AiUsageLedger.getInstance();
+    const originalReserve = ledger.reserve.bind(ledger);
+    let providerCallCount = 0;
+    let actorId = '';
+
+    try {
+      for (const key of envKeys) delete process.env[key];
+      process.env.DOCUNEXA_WEBSITE_AI_SUPPORT_ENABLED = 'true';
+      process.env.WEBSITE_SUPPORT_API_KEY = 'test-website-support-key';
+      process.env.WEBSITE_SUPPORT_API_BASE_URL = 'http://127.0.0.1:7888/v1';
+      process.env.WEBSITE_SUPPORT_API_MODEL = 'test-support-model';
+      process.env.WEBSITE_SUPPORT_API_PRICE_INPUT_PER_MILLION = '1';
+      process.env.WEBSITE_SUPPORT_API_PRICE_OUTPUT_PER_MILLION = '1';
+      process.env.AI_MONTHLY_SPEND_LIMIT_USD = '1000';
+      process.env.AI_DAILY_TOKEN_LIMIT_FREE = '50000';
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
+
+      setMockServerSupabaseClient({
+        auth: {
+          getUser: async () => ({ data: { user: null }, error: null }),
+        },
+      });
+      ledger.reserve = async (params) => {
+        actorId = params.userId || '';
+        return originalReserve(params);
+      };
+      globalThis.fetch = (async () => {
+        providerCallCount += 1;
+        return new Response(JSON.stringify({ error: { message: 'Synthetic upstream rate limit.' } }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const req = new NextRequest('http://localhost:3000/api/ai/support-chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.92' },
+        body: JSON.stringify({ message: 'How do I split a PDF?', language: 'en' }),
+      });
+      const res = await supportChatRoute(req);
+      const data = await res.json();
+
+      assert.strictEqual(res.status, 429);
+      assert.strictEqual(data.error, 'RATE_LIMIT_EXCEEDED');
+      assert.strictEqual(providerCallCount, 1);
+      assert.strictEqual(data.fallback.humanSupportUrl, '/support');
+      assert.strictEqual(data.fallback.toolsCatalogUrl, '/tools');
+      assert.ok(actorId.startsWith('anonymous:'));
+      const summary = ledger.getUserDailySummary(actorId, 'free');
+      assert.strictEqual(summary.consumedTokens, 0, 'A failed upstream attempt must not consume token quota.');
+      assert.strictEqual(summary.reservedTokens, 0, 'A failed upstream attempt must cancel its pending reservation.');
+    } finally {
+      ledger.reserve = originalReserve;
+      globalThis.fetch = previousFetch;
+      setMockServerSupabaseClient(null);
+      ledger.clearCustomQuotas();
+      ledger.setMonthlySpendCeiling(null);
       for (const [key, value] of previous) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;

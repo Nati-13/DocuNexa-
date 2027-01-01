@@ -1,7 +1,7 @@
 /**
- * DocuNexa — 10-Language PDF Unit Cutter Verification Suite
+ * DocuNexa — Multilingual PDF Unit Cutter Verification Suite
  *
- * Verifies complete, end-to-end functionality across all 10 supported languages:
+ * Verifies the original 10-language workflow and catalogue-driven detection across all 39 language entries:
  * 1. English (en)
  * 2. Amharic / አማርኛ (am)
  * 3. Afaan Oromo (om)
@@ -61,7 +61,7 @@ function test(description: string, fn: () => void | Promise<void>) {
 
 async function runMultilingualSuite() {
   console.log('================================================================');
-  console.log(' DOCUNEXA — 10-LANGUAGE PDF UNIT CUTTER VERIFICATION SUITE      ');
+  console.log(' DOCUNEXA — MULTILINGUAL PDF UNIT CUTTER VERIFICATION SUITE     ');
   console.log('================================================================\n');
 
   // --------------------------------------------------------------------------
@@ -227,6 +227,128 @@ async function runMultilingualSuite() {
       assert.ok(['High', 'Medium'].includes(res.confidence), 'Confidence must be High or Medium');
     });
   }
+
+  // New catalogue coverage: language detection now scores the heading/TOC
+  // metadata for the other supported languages and returns no guess on ties.
+  const expandedLanguageSamples: Array<{ code: SupportedLanguageCode; text: string }> = [
+    { code: 'de', text: 'KAPITEL 1: Einführung\nINHALTSVERZEICHNIS' },
+    { code: 'pt', text: 'CAPÍTULO 1: Introdução\nSUMÁRIO' },
+    { code: 'it', text: 'CAPITOLO 1: Introduzione\nSOMMARIO' },
+    { code: 'nl', text: 'HOOFDSTUK 1: Inleiding\nINHOUDSOPGAVE' },
+    { code: 'ru', text: 'ГЛАВА 1: Введение\nСОДЕРЖАНИЕ' },
+    { code: 'uk', text: 'РОЗДІЛ 1: Вступ\nЗМІСТ' },
+    { code: 'pl', text: 'ROZDZIAŁ 1: Wstęp\nSPIS TREŚCI' },
+    { code: 'cs', text: 'KAPITOLA 1: Úvod\nREJSTŘÍK' },
+    { code: 'sk', text: 'KAPITOLA 1: Úvod\nREGISTER' },
+    { code: 'sv', text: 'KAPITEL 1: Inledning\nINNEHÅLLSFÖRTECKNING' },
+    { code: 'no', text: 'KAPITTEL 1: Innledning\nINNHOLDSFORTEGNELSE' },
+    { code: 'da', text: 'KAPITEL 1: Indledning\nINDHOLDSFORTEGNELSE' },
+    { code: 'fi', text: 'LUKU 1: Johdanto\nSISÄLLYSLUETTELO' },
+    { code: 'tr', text: 'BÖLÜM 1: Giriş\nİÇİNDEKİLER' },
+    { code: 'el', text: 'ΚΕΦΑΛΑΙΟ 1: Εισαγωγή\nΠΕΡΙΕΧΟΜΕΝΑ' },
+    { code: 'he', text: 'פרק 1: מבוא\nתוכן עניינים' },
+    { code: 'bn', text: 'অধ্যায় ১: ভূমিকা\nসূচিপত্র' },
+    { code: 'ta', text: 'அத்தியாயம் 1: அறிமுகம்\nபொருளடக்கம்' },
+    { code: 'te', text: 'అధ్యాయం 1: పరిచయం\nవిషయ సూచిక' },
+    { code: 'vi', text: 'CHƯƠNG 1: Giới thiệu\nMỤC LỤC' },
+    { code: 'th', text: 'บทที่ 1: บทนำ\nสารบัญ' },
+    { code: 'ko', text: '단원 1: 서론\n목차와 차례가 포함된 한국어 교과서의 단원별 소개입니다.' },
+    { code: 'ja', text: '第1章 序論。これは日本語の目次と内容です。' },
+    { code: 'fa', text: 'فصل ۱: پژوهش و پیکره\nفهرست مطالب' },
+    { code: 'ur', text: 'باب ۱: ٹیکنالوجی اور تعلیم\nفہرست مضامین' },
+    { code: 'id', text: 'BAB 1: Pendahuluan\nDAFTAR ISI' },
+    { code: 'af', text: 'HOOFSTUK 1: Inleiding\nINHOUDSOPGAWE' },
+    { code: 'mr', text: 'प्रकरण १: परिचय\nअनुक्रमणिका' },
+    { code: 'zh_tw', text: '單元 1: 繁體中文導論與國學體系\n目錄與內容' },
+  ];
+
+  for (const sample of expandedLanguageSamples) {
+    await test(`Catalogue-driven detection identifies ${sample.code}`, () => {
+      const result = detectDocumentLanguage(sample.text);
+      assert.strictEqual(
+        result.detectedLanguage,
+        sample.code,
+        `Expected ${sample.code}, got ${result.detectedLanguage}`
+      );
+    });
+  }
+
+  await test('Does not guess between overlapping Cyrillic language cues', () => {
+    const result = detectDocumentLanguage('Учебный материал без заголовка и без содержания');
+    assert.strictEqual(result.detectedLanguage, null);
+    assert.strictEqual(result.confidence, 'None');
+  });
+
+  await test('Catalogue-driven detector recognizes new Level 1 and Level 2 headings', () => {
+    const germanChapter = isGenuineHeading('KAPITEL 1: Einführung', 0, 12);
+    const germanLesson = isGenuineHeading('LEKTION 1: Grundlagen', 2, 12);
+    const partHeading = isGenuineHeading('PART 1: Foundations', 2, 12);
+    assert.ok(germanChapter);
+    assert.equal(germanChapter?.level, 1);
+    assert.ok(germanLesson);
+    assert.equal(germanLesson?.level, 2);
+    assert.ok(partHeading);
+    assert.equal(partHeading?.level, 2, 'PART remains a subsection, matching the previous hierarchy');
+  });
+
+  await test('Recognizes Korean and Traditional Chinese heading styles', () => {
+    const korean = isGenuineHeading('제1단원: 서론', 0, 12);
+    const traditionalChinese = isGenuineHeading('第1章: 導論', 0, 12);
+    assert.equal(korean?.level, 1);
+    assert.equal(traditionalChinese?.level, 1);
+  });
+
+  await test('Catalogue TOC keywords and headings identify a German contents page', () => {
+    const pages: PageTextData[] = [
+      {
+        pageNumber: 1,
+        rawText: 'INHALTSVERZEICHNIS\\nKAPITEL 1: Einführung .... 1\\nKAPITEL 2: Grundlagen .... 12',
+        lines: [
+          'INHALTSVERZEICHNIS',
+          'KAPITEL 1: Einführung .... 1',
+          'KAPITEL 2: Grundlagen .... 12',
+        ],
+        hasSubstantialText: true,
+      },
+    ];
+    const tocPages = findTocPageNumbers(pages);
+    assert.ok(tocPages.has(1));
+    const entries = extractTocEntries(pages, tocPages);
+    assert.ok(entries.length >= 2);
+    assert.equal(entries[0].level, 1);
+    assert.equal(entries[1].level, 1);
+  });
+
+  await test('Catalogue TOC parsing preserves Korean and Traditional Chinese labels', () => {
+    const koreanPages: PageTextData[] = [
+      {
+        pageNumber: 1,
+        rawText: '목차\\n제1단원: 서론 .... 1\\n제2단원: 기초 .... 10',
+        lines: ['목차', '제1단원: 서론 .... 1', '제2단원: 기초 .... 10'],
+        hasSubstantialText: true,
+      },
+    ];
+    const koreanToc = findTocPageNumbers(koreanPages);
+    assert.ok(koreanToc.has(1));
+    const koreanEntries = extractTocEntries(koreanPages, koreanToc);
+    assert.equal(koreanEntries.length, 2);
+    assert.equal(koreanEntries[0].prefix, '제단원');
+    assert.equal(koreanEntries[0].title.startsWith('제1단원'), true);
+
+    const traditionalPages: PageTextData[] = [
+      {
+        pageNumber: 1,
+        rawText: '目錄\\n第1章: 導論 .... 1\\n第2章: 基礎 .... 10',
+        lines: ['目錄', '第1章: 導論 .... 1', '第2章: 基礎 .... 10'],
+        hasSubstantialText: true,
+      },
+    ];
+    const traditionalToc = findTocPageNumbers(traditionalPages);
+    assert.ok(traditionalToc.has(1));
+    const traditionalEntries = extractTocEntries(traditionalPages, traditionalToc);
+    assert.equal(traditionalEntries.length, 2);
+    assert.equal(traditionalEntries[0].level, 1);
+  });
 
   // --------------------------------------------------------------------------
   // SECTION 4: TABLE OF CONTENTS CALIBRATION FOR 10 LANGUAGES

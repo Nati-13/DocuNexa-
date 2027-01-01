@@ -25,7 +25,7 @@ async function runWeakToolsRemediationAudit() {
   }
 
   // --------------------------------------------------------------------------
-  // 1. ALL 10 TARGET TOOLS STATUS & BADGE INTEGRITY
+  // 1. VALIDATED PUBLIC BETA TOOLS STATUS & BADGE INTEGRITY
   // --------------------------------------------------------------------------
   const splitRouteSource = readFileSync('src/app/tools/[slug]/page.tsx', 'utf8');
   const splitEngineSource = readFileSync('src/lib/pdfEngine.ts', 'utf8');
@@ -40,7 +40,7 @@ async function runWeakToolsRemediationAudit() {
     'The engine rejects invalid ranges before copying pages'
   );
 
-  console.log('--- 1. TARGET 10 WEAK TOOLS STATUS & BADGING ---');
+  console.log('--- 1. VALIDATED PUBLIC BETA TOOLS STATUS & BADGING ---');
 
   const betaSlugs = [
     'word-to-pdf',
@@ -51,7 +51,6 @@ async function runWeakToolsRemediationAudit() {
     'pdf-to-pdfa',
     'edit-pdf',
     'ai-summarizer',
-    'translate-pdf',
   ];
 
   betaSlugs.forEach((slug) => {
@@ -62,6 +61,15 @@ async function runWeakToolsRemediationAudit() {
       `tool.status = '${tool?.status}', tool.badge = '${tool?.badge}'`
     );
   });
+
+  for (const slug of ['translate-pdf', 'ai-pdf-translator']) {
+    const tool = getToolBySlug(slug);
+    assert(
+      `${slug} Tool Status Hidden`,
+      tool?.status === 'hidden' && tool?.isHidden === true,
+      `status = '${tool?.status}', isHidden = ${tool?.isHidden}`
+    );
+  }
 
   const redactTool = getToolBySlug('redact-pdf');
   assert(
@@ -79,8 +87,8 @@ async function runWeakToolsRemediationAudit() {
   const publicSlugs = publicTools.map((t) => t.slug);
   assert(
     'Redact PDF Excluded From Public Tools',
-    !publicSlugs.includes('redact-pdf'),
-    `Public tools count: ${publicTools.length} (43 public tools expected)`
+    !publicSlugs.includes('redact-pdf') && !publicSlugs.includes('translate-pdf') && !publicSlugs.includes('ai-pdf-translator'),
+    `Public tools count: ${publicTools.length} (41 validated public tools expected)`
   );
 
   const previousBetaMode = process.env.DOCUNEXA_PUBLIC_BETA_MODE;
@@ -98,14 +106,14 @@ async function runWeakToolsRemediationAudit() {
   else process.env.VERCEL_GIT_COMMIT_REF = previousVercelBranch;
   const sitemapUrls = sitemapItems.map((item) => item.url);
   assert(
-    'Redact PDF Strictly Excluded From Public Sitemap',
-    !sitemapUrls.some((u) => u.includes('/tools/redact-pdf')),
-    'No redact-pdf URL present in generated sitemap'
+    'All Hidden Tools Excluded From Public Sitemap',
+    !sitemapUrls.some((u) => ['/tools/redact-pdf', '/tools/translate-pdf', '/tools/ai-pdf-translator'].some((route) => u.includes(route))),
+    'No held tool URL present in the generated sitemap'
   );
 
   assert(
-    'Public Sitemap Contains Exactly 43 Tool URLs',
-    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 43,
+    'Public Sitemap Contains Exactly 41 Validated Tool URLs',
+    sitemapItems.filter((i) => i.url.includes('/tools/')).length === 41,
     `Found ${sitemapItems.filter((i) => i.url.includes('/tools/')).length} tool URLs in sitemap`
   );
 

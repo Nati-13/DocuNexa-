@@ -8,7 +8,7 @@ import { ALL_TOOLS } from '@/config/tools';
 export const metadata: Metadata = {
   title: 'Terms of Service — DocuNexa',
   description:
-    'Terms for DocuNexa PDF and document tools, including browser-local workflows, per-tool daily allowances, account access, paid plans, payments, and service limitations.',
+    'Terms for DocuNexa tools, browser-local processing, per-tool daily limits, accounts, paid plans, payments, and service limits.',
   alternates: {
     canonical: 'https://docunexa.pro.et/terms-of-service',
   },

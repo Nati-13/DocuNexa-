@@ -734,12 +734,6 @@ export default function HomePage() {
                 icon: Sparkles,
               },
               {
-                title: 'Translate PDF (Beta)',
-                desc: 'Extract selectable English PDF text, apply limited English-to-Amharic glossary substitutions, and export a .txt file. This is not full-sentence translation or a translated PDF; other languages are experimental or unsupported.',
-                slug: 'translate-pdf',
-                icon: Sparkles,
-              },
-              {
                 title: 'PDF to Markdown',
                 desc: 'Convert formatted PDF text hierarchy into clean Markdown for Obsidian, Notion, or personal notes.',
                 slug: 'pdf-to-markdown',
@@ -1046,6 +1040,14 @@ export default function HomePage() {
               </div>
             </details>
           ))}
+        </div>
+        <div className="mt-6 text-center">
+          <Link
+            href="/faq"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-hidden rounded-sm px-2 py-1"
+          >
+            Read all FAQs
+          </Link>
         </div>
       </Reveal>
     </main>
