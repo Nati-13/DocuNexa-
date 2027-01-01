@@ -717,9 +717,9 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
     const isBodyChapterOpening = lines.slice(0, 25).some((l) => {
       const text = l.trim();
       return (
-        /^\\s*(?:UNIT\\s+OUTCOMES|LEARNING\\s+OBJECTIVES|AT\\s+THE\\s+END\\s+OF\\s+THIS\\s+UNIT)\\b/i.test(text) ||
-        /\\bLEARNING\\s+(?:OUTCOMES?|COMPETENC(?:Y|IES)|OBJECTIVES?)\\b/i.test(text) ||
-        /\\bAT\\s+THE\\s+END\\s+OF\\s+THIS\\s+UNIT\\b/i.test(text)
+        /^\s*(?:UNIT\s+OUTCOMES|LEARNING\s+OBJECTIVES|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT)\b/i.test(text) ||
+        /\bLEARNING\s+(?:OUTCOMES?|COMPETENC(?:Y|IES)|OBJECTIVES?)\b/i.test(text) ||
+        /\bAT\s+THE\s+END\s+OF\s+THIS\s+UNIT\b/i.test(text)
       );
     });
 
@@ -1365,18 +1365,18 @@ function detectContentsLearningOutcomeUnitOpenings(
   tocPages: Set<number>
 ): RawHeadingMatch[] {
   const openings: RawHeadingMatch[] = [];
-  const structureLabel = /^(?:CONTENTS|TABLE\\s+OF\\s+CONTENTS|MAIN\\s+CONTENTS|SECTION)\\b/i;
+  const structureLabel = /^(?:CONTENTS|TABLE\s+OF\s+CONTENTS|MAIN\s+CONTENTS|SECTION)\b/i;
   const learningLabel =
-    /\\b(?:LEARNING\\s+OUTCOMES?\\b|LEARNING\\s+COMPETENC(?:Y|IES)\\b|LEARNING\\s+OBJECTIVES?\\b|UNIT\\s+OBJECTIVES?\\b)/i;
+    /\b(?:LEARNING\s+OUTCOMES?\b|LEARNING\s+COMPETENC(?:Y|IES)\b|LEARNING\s+OBJECTIVES?\b|UNIT\s+OBJECTIVES?\b)/i;
   // Contents pages in two-column textbooks are often reconstructed as one
   // text line per horizontal row. The left-column N.1 subsection can therefore
   // precede, follow, or share a row with the right-column learning outcomes.
-  const firstSubsection = /^\\s*(\\d{1,3})\\s*\\.\\s*1(?!\\s*\\.\\s*\\d)(?:\\b|(?=[.:]))/;
+  const firstSubsection = /^\s*(\d{1,3})\s*\.\s*1(?!\s*\.\s*\d)(?:\b|(?=[.:]))/;
 
   for (const page of pages) {
     if (tocPages.has(page.pageNumber) || !Array.isArray(page.lines)) continue;
     const lines = page.lines
-      .map((line) => String(line || '').normalize('NFKC').replace(/\\s+/g, ' ').trim())
+      .map((line) => String(line || '').normalize('NFKC').replace(/\s+/g, ' ').trim())
       .filter(Boolean);
     if (lines.length < 4) continue;
 
@@ -1415,20 +1415,20 @@ function detectContentsLearningOutcomeUnitOpenings(
     // Start after that number so an earlier unit's header cannot overwrite
     // the actual title (notably at the end of Grade 12).
     const printedPageIndex = lines.findIndex(
-      (line, index) => index < Math.min(markerIndex, 8) && /^\\d{1,4}$/.test(line)
+      (line, index) => index < Math.min(markerIndex, 8) && /^\d{1,4}$/.test(line)
     );
     const titleStart = printedPageIndex >= 0 ? printedPageIndex + 1 : Math.min(1, markerIndex);
     const rawTitleLines = lines.slice(titleStart, markerIndex).filter((line) => {
-      if (!line || /^\\d{1,4}$/.test(line)) return false;
-      if (/^(?:AGRICULTURE\\s+GRADE\\s+\\d+|STUDENT\\s+TEXTBOOK|GRADE\\s+\\d+|UNIT\\s+\\d+|CHAPTER\\s+\\d+)$/i.test(line)) return false;
-      const letters = (line.match(/\\p{L}/gu) || []).length;
+      if (!line || /^\d{1,4}$/.test(line)) return false;
+      if (/^(?:AGRICULTURE\s+GRADE\s+\d+|STUDENT\s+TEXTBOOK|GRADE\s+\d+|UNIT\s+\d+|CHAPTER\s+\d+)$/i.test(line)) return false;
+      const letters = (line.match(/\p{L}/gu) || []).length;
       return letters >= 3 && line.length <= 120;
     }).slice(-3);
 
     // Some PDF extractors return a complete banner title and then the same
     // title split over two or three lines. Keep the most complete form once.
     const normalizedTitles = rawTitleLines.map((line) =>
-      line.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').replace(/\\s+/g, ' ').trim()
+      line.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim()
     );
     const titleLines = rawTitleLines.filter((line, index) => {
       const normalized = normalizedTitles[index];
@@ -1439,8 +1439,8 @@ function detectContentsLearningOutcomeUnitOpenings(
           other.includes(normalized)
       );
     });
-    const title = titleLines.join(' ').replace(/\\s+/g, ' ').trim();
-    const titleLetters = (title.match(/\\p{L}/gu) || []).length;
+    const title = titleLines.join(' ').replace(/\s+/g, ' ').trim();
+    const titleLetters = (title.match(/\p{L}/gu) || []).length;
     if (title.length < 4 || title.length > 140 || titleLetters < 3) continue;
 
     openings.push({
