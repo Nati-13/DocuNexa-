@@ -710,10 +710,18 @@ export function findTocPageNumbers(pages: PageTextData[]): Set<number> {
       return /^(CONTENTS\s*\(CONTINUED\)|TABLE OF CONTENTS\s*\(CONT\)|CONTENTS\s*CONT|CONTINUED|የቀጠለ|تابع\s*الفهرس)(?:\b|$|\s|:|\))/i.test(upper);
     });
 
-    // Check if the page is clearly a body chapter opening (has UNIT OUTCOMES, objectives box, etc.)
-    const isBodyChapterOpening = lines.some((l) =>
-      /^\s*(?:UNIT\s+OUTCOMES|LEARNING\s+OBJECTIVES|AT\s+THE\s+END\s+OF\s+THIS\s+UNIT)\b/i.test(l.trim())
-    );
+    // A two-column unit-opening page can have the word "Contents" in the
+    // left column and "Learning Outcomes"/"Learning Competencies" in the
+    // right column on the same reconstructed line. Treat that as body-page
+    // evidence so it is not mistaken for a table-of-contents page.
+    const isBodyChapterOpening = lines.slice(0, 25).some((l) => {
+      const text = l.trim();
+      return (
+        /^\\s*(?:UNIT\\s+OUTCOMES|LEARNING\\s+OBJECTIVES|AT\\s+THE\\s+END\\s+OF\\s+THIS\\s+UNIT)\\b/i.test(text) ||
+        /\\bLEARNING\\s+(?:OUTCOMES?|COMPETENC(?:Y|IES)|OBJECTIVES?)\\b/i.test(text) ||
+        /\\bAT\\s+THE\\s+END\\s+OF\\s+THIS\\s+UNIT\\b/i.test(text)
+      );
+    });
 
     // Count lines matching TOC entry patterns
     const tocEntryCount = isBodyChapterOpening
