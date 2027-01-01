@@ -35,7 +35,8 @@
           "unit": 4,
           "title": "Coffee, Tea and Spices",
           "startPage": 69,
-          "endPage": 102
+          "endPage": 102,
+          "sourceHeadingTitle": "Coffee, Tea And Spices Production and Management"
         },
         {
           "unit": 5,
@@ -111,9 +112,10 @@
         },
         {
           "unit": 17,
-          "title": "Application of Information and Communication Technologies (ICT) in Agriculture",
+          "title": "Application of ICT in Agriculture",
           "startPage": 292,
-          "endPage": 302
+          "endPage": 302,
+          "sourceHeadingTitle": "Application of Information and Communication Technologies (ICT) in Agriculture"
         }
       ],
       "frontMatterPages": [
