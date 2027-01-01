@@ -28,7 +28,7 @@ The Grade 12 Agriculture golden-reference fixture is:
 - `test/fixtures/reference-corpus/docunexa-grade12-agriculture-reference-corpus.json`
 - `test/grade12-agriculture-reference-corpus.test.ts`
 
-It records 1-based physical PDF page indexes, the 9-page front matter, 17 contiguous unit ranges, source file size and SHA-256. The copyrighted textbook binary and rendered page images are intentionally not committed. The matching regression in `test/pdf-unit-cutter-accuracy.test.ts` uses generated page-layout samples and does not claim the original binary was present in CI.
+It records 1-based physical PDF page indexes, the 9-page front matter, 17 contiguous unit ranges, source file size; a raw digest is computed locally only and is not published. The copyrighted textbook binary and rendered page images are intentionally not committed. The matching regression in `test/pdf-unit-cutter-accuracy.test.ts` uses generated page-layout samples and does not claim the original binary was present in CI.
 
 ## 3. Immediate detector improvements
 
