@@ -559,6 +559,17 @@ async function run() {
     grade12Pages[item.start - 1] = makePage(item.start, lines);
   }
 
+  const grade12TocPages = findTocPageNumbers(grade12Pages);
+  assert.deepEqual(
+    [5, 6, 7, 8, 9].filter((page) => grade12TocPages.has(page)),
+    [5, 6, 7, 8, 9],
+    'The five actual Contents pages must remain classified as TOC pages'
+  );
+  assert.ok(
+    grade12Units.every((unit) => !grade12TocPages.has(unit.start)),
+    'Two-column unit-opening pages with Contents + Learning Outcomes must not be misclassified as TOC pages'
+  );
+
   const grade12Result = detectDocumentUnits(grade12Pages, 302, 'grade-12-agriculture.pdf');
   assert.equal(grade12Result.parts.length, 17, 'Grade 12 must detect all 17 physical textbook units');
   assert.deepEqual(
