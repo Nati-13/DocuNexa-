@@ -552,8 +552,7 @@ async function run() {
                     ? ['Application of Information and', 'Communication Technologies (ICT)', 'in Agriculture']
                     : []
       ),
-      item.label || 'Contents',
-      item.outcome || 'Learning Outcomes',
+      `${item.label || 'Contents'}                 ${item.outcome || 'Learning Outcomes'}`,
       item.section,
       'At the end of this unit, learners will be able to:',
     ];
